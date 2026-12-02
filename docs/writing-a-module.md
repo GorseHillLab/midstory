@@ -124,8 +124,7 @@ invented people and places only ("Pat Example", "Example Corp", `example.com`). 
 midstory run my-module.daily --recorded my-module/tests/recorded/daily.json --dry-run
 ```
 
-Use a home made just for testing. Allow your module first: the question to allow it is raised by the timers, so run
-`midstory tick` once, then `midstory ask` and answer it. The run checks the job's gates, checks the saved answer against your
+Use a home made just for testing. Allow your module first: `midstory ask` shows the question to allow it; answer it there. The run checks the job's gates, checks the saved answer against your
 `[writes]` and shows the diffs. `--dry-run` changes nothing. A refusal shows up as a sentence saying which change broke which
 rule (for example, that a note you append to has no `## Meetings` heading, because your test notes don't match your recorded
 answer). The repository's `demo/recorded/` folder has four examples, made for the invented notes in `demo/notes/`; a copy of

@@ -361,6 +361,46 @@ def test_doctor_module_not_approved_is_a_note_and_init_already_asked(env, capsys
     assert len(allow) == len(open_home(home).modules)  # init raised one ask per module, so `midstory ask` shows them
 
 
+CUSTOM_MODULE = """schema = "midstory.module/1"
+
+[module]
+id = "garden-log"
+name = "Garden log"
+version = "0.1.0"
+kernel = ">=0.0,<0.2"
+summary = "An invented module for a test."
+
+[writes]
+"Garden" = ["create"]
+
+[[jobs]]
+id = "weekly"
+schedule = "02:00"
+prompt = "prompts/p.md"
+inputs = ["notes:Garden"]
+model = "small"
+max_minutes = 5
+max_usd = 0.10
+"""
+
+
+@needs_git
+def test_ask_raises_the_allow_question_for_a_module_added_after_init(env, capsys):
+    home = make_home(env, capsys)
+    mod = home / "modules" / "garden-log"
+    (mod / "prompts").mkdir(parents=True)
+    (mod / "module.toml").write_text(CUSTOM_MODULE)
+    (mod / "prompts" / "p.md").write_text("Write the week's garden note.\n")
+    fake_claude(env)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert "The Garden log module is waiting for you to allow it" in out and "`midstory ask`" in out
+    # no timers have run: `midstory ask` itself raises the question doctor points to
+    code, out, err = run(capsys, "ask", "--home", str(home))
+    assert code == 0 and "Allow Garden log to start?" in out
+    code, out, err = run(capsys, "ask", "--home", str(home))
+    assert out.count("Allow Garden log to start?") == 1  # listing again doesn't raise it twice
+
+
 @needs_git
 def test_doctor_notes_an_older_home_whose_gitignore_lacks_inbox_and_requests(env, capsys):
     home = make_home(env, capsys)

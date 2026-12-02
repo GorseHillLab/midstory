@@ -5,9 +5,10 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 
-from midstory import asks, setup_actions
+from midstory import approvals, asks, setup_actions
 from midstory.cli import common, home_parent
 from midstory.cli.jobs import _plain
+from midstory.errors import MidstoryError
 
 SHORT = 6
 
@@ -29,6 +30,12 @@ def resolve(home, text: str) -> asks.Ask:
 
 def _list(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
+    # A module added since the last tick has no question to allow it yet. Raise it now, as the tick would, so `doctor`'s
+    # advice ("answer it with `midstory ask`") works before the timers are installed.
+    try:
+        approvals.review(home.path, home.modules, now=datetime.now(timezone.utc), models=home.config.models)
+    except MidstoryError:
+        pass  # doctor reports a broken approvals file; listing still works
     items = asks.list_open(home.path)
     if not items:
         print("Nothing is waiting on you.")
