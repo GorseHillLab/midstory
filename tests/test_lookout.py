@@ -298,7 +298,7 @@ def test_security_headers_on_every_response(env):
         assert "default-src 'self'" in h["Content-Security-Policy"] and "frame-ancestors 'none'" in h["Content-Security-Policy"]
         assert "form-action 'self'" in h["Content-Security-Policy"] and "base-uri 'none'" in h["Content-Security-Policy"]
         assert h["X-Content-Type-Options"] == "nosniff"
-        assert h["Referrer-Policy"] == "no-referrer"
+        assert h["Referrer-Policy"] == "same-origin"
         assert h["Cache-Control"] == "no-store"
 
 

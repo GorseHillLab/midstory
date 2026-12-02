@@ -117,6 +117,13 @@ def test_a_wrong_or_expired_link_is_refused(world):
     assert req(world, "POST", f"/setup/{world.code}")[0] == 401
 
 
+def test_pages_send_a_same_origin_referrer_policy_never_no_referrer(world):
+    # Chrome sends `Origin: null` on form posts when the policy is no-referrer, which the server (rightly) refuses.
+    _, headers, _ = req(world, "GET", "/nope")
+    assert headers["Referrer-Policy"] == "same-origin"
+    assert req(world, "POST", f"/setup/{world.code}", origin="null")[0] == 403
+
+
 def test_the_link_needs_a_page_press_from_the_same_origin(world):
     assert req(world, "POST", f"/setup/{world.code}", origin="http://evil.example.com")[0] == 403
     assert req(world, "POST", f"/setup/{world.code}", origin=False)[0] == 403
