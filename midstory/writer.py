@@ -11,7 +11,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from midstory import config as config_mod
+from midstory import config as config_mod, homegit
 from midstory.errors import PlanStale, Refused
 from midstory.ids import is_run_id
 from midstory.policy import WritePolicy
@@ -37,12 +37,20 @@ class Writer:
         plan = self.storage.check(proposal, policy)
         if plan.plan_sha256 != plan_sha256:
             raise PlanStale("The notes or the rules changed since you approved this, so nothing was applied; it needs a new check.")
-        return self.storage.apply(plan)
+        change = self.storage.apply(plan)
+        self._record(change)
+        return change
 
     def undo(self, run_id: str, force: bool = False) -> Change:
         if not is_run_id(run_id):
             raise Refused("That is not a valid run id.")
-        return self.storage.undo(run_id, force)
+        change = self.storage.undo(run_id, force)
+        self._record(change)
+        return change
+
+    def _record(self, change: Change) -> None:
+        """Commit the change's record in the home's git (does nothing if the home isn't a git repo; never raises)."""
+        homegit.commit(self.home, [self.home / "changes" / change.run_id / "record.json"], f"{change.kind} {change.run_id}: {change.summary}"[:200])
 
     def history(self, n: int = 20) -> list[Change]:
         return self.storage.history(n)

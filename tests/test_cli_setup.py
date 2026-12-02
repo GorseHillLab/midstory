@@ -1,0 +1,328 @@
+"""`midstory init`, `doctor` and `demo`. Invented data only; temporary folders only; no network and never a real `claude`."""
+
+import io
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+import pytest
+
+from midstory import approvals, config as config_mod, homegit
+from midstory.agents import CLAUDE_FLAGS
+from midstory.cli import main
+from midstory.cli import setup as setup_cli
+from midstory.cli.common import open_home
+from midstory.ids import new_id
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@pytest.fixture
+def env(tmp_path, monkeypatch):
+    """A fake HOME, an empty git config, a PATH with only git and a fake claude, and a stubbed timer check."""
+    home_dir = tmp_path / "user-home"
+    home_dir.mkdir()
+    empty = tmp_path / "gitconfig"
+    empty.write_text("")
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    git = Path(homegit.git_path() or "")
+    if git.name:
+        (bindir / "git").symlink_to(git)
+    monkeypatch.setenv("HOME", str(home_dir))
+    monkeypatch.setenv("MIDSTORY_HOME", str(tmp_path / "midstory-home"))
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(empty))
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("PATH", str(bindir))
+    monkeypatch.setenv("TZ", "UTC")
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: [])
+    scratch = tmp_path / "scratch"
+    scratch.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(scratch))
+    return tmp_path
+
+
+def fake_claude(env, flags=CLAUDE_FLAGS):
+    script = env / "bin" / "claude"
+    help_text = "Usage: claude [options]\n" + "\n".join(f"  {f}  something" for f in flags)
+    script.write_text(
+        f"#!{sys.executable}\n"
+        "import sys\n"
+        "if '--version' in sys.argv: print('9.9.9 (Fake)'); sys.exit(0)\n"
+        f"if '--help' in sys.argv: print({help_text!r}); sys.exit(0)\n"
+        "sys.stdin.read(); print('ready')\n"
+    )
+    script.chmod(script.stat().st_mode | stat.S_IXUSR)
+    return script
+
+
+def run(capsys, *argv):
+    code = main(list(argv))
+    out = capsys.readouterr()
+    return code, out.out, out.err
+
+
+def make_home(env, capsys):
+    home = env / "home"
+    code, out, err = run(capsys, "init", str(home), "--managed", "--zone", "UTC")
+    assert code == 0, err
+    return home
+
+
+def approve_all(home):
+    for m in open_home(home).modules.values():
+        approvals._store(home, m, None)
+
+
+needs_git = pytest.mark.skipif(homegit.git_path() is None, reason="git is not installed")
+
+
+# ------------------------------------------------------------------ init
+
+
+@needs_git
+def test_init_vault_makes_the_home(env, capsys):
+    notes = env / "mynotes"
+    notes.mkdir()
+    (notes / "Idea.md").write_text("an idea\n")
+    home = env / "home"
+    code, out, err = run(capsys, "init", str(home), "--vault", str(notes), "--zone", "Europe/London")
+    assert code == 0 and err == ""
+    assert "Traceback" not in out
+    assert stat.S_IMODE(home.stat().st_mode) == 0o700
+    cfg = config_mod.load(home)
+    assert cfg.notes_root == notes.resolve() and cfg.zone == "Europe/London"
+    assert cfg.allowed_destinations("calendar") == ("claude",)
+    assert cfg.allowed_destinations("own_answers") == ("claude",)
+    assert (notes / ".midstory-writer").is_file() and (home / "home.json").is_file()
+    ignore = (home / ".gitignore").read_text().splitlines()
+    for line in ("secrets/", "trash/", "runs/", "logs/", "changes/*/prior/", "changes/*/journal.json", "*.lock", "state/scheduler.json"):
+        assert line in ignore
+    log = subprocess.run(["git", "log", "--name-only", "--format=%s"], cwd=home, capture_output=True, text=True).stdout
+    assert "Start the Midstory home" in log and "config.toml" in log and ".gitignore" in log
+    assert (notes / "Idea.md").read_text() == "an idea\n"
+    for step in ("midstory doctor", "midstory demo", "midstory schedule install"):
+        assert step in out
+    assert "may leave" in out and "Claude" in out
+    assert str(notes.resolve()) in out and str(home.resolve()) in out
+
+
+@needs_git
+def test_init_managed_makes_a_notes_folder(env, capsys):
+    home = make_home(env, capsys)
+    notes = home / "notes"
+    assert all((notes / d).is_dir() for d in ("Daily", "Meetings", "People"))
+    assert config_mod.load(home).notes_root == notes.resolve()
+    assert (notes / ".midstory-writer").is_file()
+    assert stat.S_IMODE(home.stat().st_mode) == 0o700
+
+
+def test_init_refuses_an_existing_home(env, capsys):
+    home = make_home(env, capsys)
+    before = (home / "config.toml").read_text()
+    code, out, err = run(capsys, "init", str(home), "--managed")
+    assert code == 1 and "already a Midstory home" in err
+    assert (home / "config.toml").read_text() == before
+
+
+def test_init_without_a_flag_refuses_when_not_a_terminal(env, capsys, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    home = env / "home"
+    code, out, err = run(capsys, "init", str(home))
+    assert code == 1 and "--vault" in err and "--managed" in err and "Traceback" not in err
+    assert not home.exists()
+
+
+def test_init_asks_one_question_at_a_terminal(env, capsys, monkeypatch):
+    class Tty(io.StringIO):
+        def isatty(self):
+            return True
+
+    monkeypatch.setattr(sys, "stdin", Tty())
+    monkeypatch.setattr("builtins.input", lambda prompt="": "")
+    home = env / "home"
+    code, out, err = run(capsys, "init", str(home))
+    assert code == 0, err
+    assert "Do you keep notes in a folder already?" in out and (home / "notes" / "Daily").is_dir()
+
+
+def test_init_rejects_a_missing_vault_and_leaves_no_home(env, capsys):
+    home = env / "home"
+    code, out, err = run(capsys, "init", str(home), "--vault", str(env / "nope"))
+    assert code == 1 and "doesn't exist" in err and not home.exists()
+
+
+def test_init_rejects_a_notes_folder_claimed_by_another_home(env, capsys):
+    other = make_home(env, capsys)
+    code, out, err = run(capsys, "init", str(env / "second"), "--vault", str(other / "notes"))
+    assert code == 1 and "claimed by a different" in err and not (env / "second").exists()
+
+
+def test_init_without_git_says_so(env, capsys, monkeypatch):
+    monkeypatch.setattr(homegit, "git_path", lambda: None)
+    home = env / "home"
+    code, out, err = run(capsys, "init", str(home), "--managed")
+    assert code == 0 and "git isn't installed" in out and not (home / ".git").exists()
+
+
+# ------------------------------------------------------------------ doctor
+
+
+@needs_git
+def test_doctor_all_ok(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0, out
+    assert "PROBLEM" not in out and out.count("ok: ") >= 8
+    assert "checked only with `midstory doctor --live`" in out
+    assert "Traceback" not in out + err
+
+
+@needs_git
+def test_doctor_live_makes_one_call_through_the_fake(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert code == 0 and "sign-in works" in out
+
+
+@needs_git
+def test_doctor_missing_claude(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "PROBLEM: The `claude` command isn't installed" in out
+
+
+@needs_git
+def test_doctor_missing_flag(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env, flags=[f for f in CLAUDE_FLAGS if f != "--restricted"])
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "PROBLEM" in out and "--restricted" in out and "update Claude Code" in out
+
+
+@needs_git
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can write anywhere")
+def test_doctor_notes_not_writable(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    notes = home / "notes"
+    notes.chmod(0o500)
+    try:
+        code, out, err = run(capsys, "doctor", "--home", str(home))
+    finally:
+        notes.chmod(0o700)
+    assert code == 1 and "can't be written" in out
+
+
+@needs_git
+def test_doctor_claim_of_another_home(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    (home / "notes" / ".midstory-writer").write_text(f'{{"schema": "midstory.writer-claim/1", "home_id": "{new_id()}"}}\n')
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "claimed by a different Midstory home" in out
+
+
+@needs_git
+def test_doctor_module_not_approved(env, capsys):
+    home = make_home(env, capsys)
+    fake_claude(env)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "waiting for you: answer it in the Hub or with `midstory ask`" in out
+
+
+@needs_git
+def test_doctor_secrets_file_with_loose_mode(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    (home / "secrets").mkdir()
+    secret = home / "secrets" / "calendar.url"
+    secret.write_text("https://example.com/private.ics\n")
+    secret.chmod(0o644)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "secrets/calendar.url" in out and "chmod 600" in out
+    secret.chmod(0o600)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0
+
+
+@needs_git
+def test_doctor_names_a_timer_problem_and_an_override(env, capsys, monkeypatch):
+    from midstory import overrides
+
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    overrides.set_setting(home, {"key": "writer.enabled", "value": False})
+    problem = "The crontab has no line for this home; run `midstory schedule install` to fix it."
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: [problem])
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "The crontab has no line" in out and "writer.enabled" in out
+
+
+def test_doctor_without_a_home(env, capsys):
+    code, out, err = run(capsys, "doctor", "--home", str(env / "nothing"))
+    assert code == 1 and "There is no Midstory home" in out and "Traceback" not in out + err
+
+
+# ------------------------------------------------------------------ demo
+
+
+def tree(root: Path) -> dict:
+    return {p.relative_to(root).as_posix(): (None if p.is_dir() else p.read_bytes()) for p in sorted(root.rglob("*"))}
+
+
+def notes_only(root: Path) -> dict:
+    return {k: v for k, v in tree(root).items() if k != ".midstory-writer"}
+
+
+@needs_git
+def test_demo_yes_applies_undoes_and_touches_nothing_else(env, capsys):
+    before = tree(env)
+    code, out, err = run(capsys, "demo", "--yes")
+    assert code == 0, out + err
+    assert "Traceback" not in out + err
+    assert "as if you had said yes" in out
+    assert "+++ b/Meetings/2026-12-01 Budget review.md" in out and "\033[" not in out
+    assert "applied" in out and "create Meetings/2026-12-01 Budget review.md" in out
+    assert "back exactly as they were" in out and "The demo folder is removed." in out
+    assert tree(env) == before  # the person's home, their folders and the temporary folder are all as they were
+
+
+@needs_git
+def test_demo_keep_leaves_notes_as_they_were(env, capsys):
+    code, out, err = run(capsys, "demo", "--yes", "--keep")
+    assert code == 0, out + err
+    kept = [p for p in (env / "scratch").iterdir() if p.name.startswith("midstory-demo-")]
+    assert len(kept) == 1
+    assert notes_only(kept[0] / "notes") == tree(ROOT / "demo" / "notes")
+    assert any((kept[0] / "home" / "changes").glob("*/record.json"))  # the apply and the undo are on record
+
+
+@needs_git
+def test_demo_answering_n_applies_nothing(env, capsys, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", io.StringIO("n\n"))
+    code, out, err = run(capsys, "demo", "--keep")
+    assert code == 0, out + err
+    assert "Apply these changes to the demo notes? [y/N]" in out and "Nothing was applied" in out
+    kept = next(p for p in (env / "scratch").iterdir() if p.name.startswith("midstory-demo-"))
+    assert notes_only(kept / "notes") == tree(ROOT / "demo" / "notes")
+    assert not list((kept / "home" / "changes").glob("*/record.json"))
+
+
+def test_demo_with_empty_stdin_applies_nothing(env, capsys, monkeypatch):
+    monkeypatch.setattr(sys, "stdin", io.StringIO(""))
+    code, out, err = run(capsys, "demo")
+    assert code == 0 and "Nothing was applied" in out
