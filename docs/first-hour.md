@@ -3,6 +3,21 @@
 This is the path to follow the first time. Each step says what it does, and what it does not do. Where something is not built
 yet, it says "coming".
 
+## No terminal after install
+
+Prefer a window to a terminal? Install Midstory ([install](install.md)), then run one command:
+
+```
+midstory setup
+```
+
+It opens a setup page in your browser, on this computer only. Pick your notes folder and press **Set up Midstory**, and you
+are in the Lookout with this browser paired. The **Setup**, **Sources**, **Privacy** and **Jobs** tabs then do what steps 2 to
+9 below do with commands: the checks and the demo (2 and 3), allowing modules (4, on the Waiting tab), the calendar and
+transcripts (5 and 6), the timers (7) and moving a job on (9). Changes are made from this computer only; from a phone those
+tabs are read-only. See [the Lookout on your desktop](lookout-on-your-desktop.md). The steps below are the terminal path, and
+every one still works.
+
 ## 1. Install and make your home
 
 Follow [install](install.md), then:
@@ -156,8 +171,8 @@ This opens a one-time pairing page in your browser (it needs the background serv
 `midstory lookout` in a spare terminal first and open the link it prints). The first time, a device has to be paired: the page
 shows a **Pair this device** button, and pressing it pairs that browser (one press, within 10 minutes; `midstory lookout open`
 makes a new link, and `midstory lookout pair` prints one instead of opening it).
-Then it has four tabs: Waiting (your
-decisions), Today, Status and Changes. To keep it as an app with its own window and icon, follow
+Then it has these tabs: Waiting (your
+decisions), Today, Status, Changes, Jobs, Sources, Privacy and Setup. To keep it as an app with its own window and icon, follow
 [the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
 [the Lookout on your phone](lookout-on-your-phone.md).
 

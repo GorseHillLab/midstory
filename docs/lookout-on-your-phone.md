@@ -57,7 +57,7 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
    if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
    in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then
-   "Add to Home Screen". It opens like an app, with the tabs Waiting, Today, Status and Changes along the bottom.
+   "Add to Home Screen". It opens like an app, with the tabs Waiting, Today, Status, Changes, Jobs, Sources, Privacy and Setup along the bottom. Jobs, Sources, Privacy and Setup are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
 6. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
    hard-to-guess topic name, subscribe to it in the ntfy app, and save its address (it must start with `https://`) in
    `secrets/ntfy.url` inside your Midstory home. The file must be private: `chmod 600 secrets/ntfy.url`. Treat the address like a
