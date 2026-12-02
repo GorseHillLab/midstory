@@ -24,7 +24,7 @@ def layout(title: str, here: str, body: str) -> str:
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         f"<title>{esc(title)} - Midstory</title>"
         '<link rel="stylesheet" href="/static/lookout.css">'
-        '<link rel="manifest" href="/manifest.webmanifest">'
+        '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
         '<link rel="apple-touch-icon" href="/icon-180.png">'
         '<meta name="theme-color" content="#2f5fd0">'
         '<meta name="apple-mobile-web-app-capable" content="yes">'

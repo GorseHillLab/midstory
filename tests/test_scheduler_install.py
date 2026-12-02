@@ -19,6 +19,7 @@ class FakeRun:
         self.crontab = None  # None = no crontab
         self.loaded = set()
         self.systemd_ok = systemd_ok
+        self.stopped = set()  # labels or unit names that are loaded but not running
 
     def __call__(self, args, **kw):
         self.calls.append(list(args))
@@ -34,16 +35,21 @@ class FakeRun:
             return ok
         if exe == "launchctl":
             target = rest[-1]
+            lbl = os.path.basename(target)
+            if lbl.endswith(".plist"):
+                lbl = lbl[: -len(".plist")]
             if rest[0] == "bootstrap":
-                self.loaded.add(os.path.basename(target))
-                self.loaded.add("plist")
+                self.loaded.add(lbl)
                 return ok
             if rest[0] == "bootout":
-                had = "plist" in self.loaded
-                self.loaded.discard("plist")
+                had = lbl in self.loaded
+                self.loaded.discard(lbl)
                 return ok if had else fail
             if rest[0] == "print":
-                return ok if "plist" in self.loaded else fail
+                if lbl not in self.loaded:
+                    return fail
+                state = "waiting" if lbl in self.stopped else "running"
+                return SimpleNamespace(returncode=0, stdout=f"state = {state}\n", stderr="")
         if exe == "systemctl":
             if rest[1] == "show-environment":
                 return ok if self.systemd_ok else fail
@@ -51,6 +57,8 @@ class FakeRun:
                 self.loaded.add(rest[-1])
             if rest[1] == "disable":
                 self.loaded.discard(rest[-1])
+            if rest[1] == "is-active":
+                return ok if rest[-1] in self.loaded and rest[-1] not in self.stopped else fail
             if rest[1] == "is-enabled":
                 return ok if rest[-1] in self.loaded else fail
             return ok
@@ -222,3 +230,88 @@ def test_cron_check(env):
 def test_fake_run_never_reaches_the_real_tools(env):
     install("cron", **kw(env, "cron"))
     assert {c[0] for c in env.run.calls} == {"crontab"}
+
+
+# ---------------------------------------------------------------- the Lookout service
+
+
+def lookout_kw(env, **extra):
+    return dict(home=env.home, unit_dir=env.units, run=env.run, lookout=True, **env.kw, **extra)
+
+
+def test_render_launchd_lookout_service(env):
+    files = render("launchd", home=env.home, lookout=True, **env.kw)
+    assert set(files) == {sch.label(env.home) + ".plist", sch.lookout_label(env.home) + ".plist"}
+    p = plistlib.loads(files[sch.lookout_label(env.home) + ".plist"].encode())
+    assert p["Label"] == sch.lookout_label(env.home)
+    assert p["ProgramArguments"] == [*CMD, "lookout", "--home", str(env.home)]
+    assert p["RunAtLoad"] is True and p["KeepAlive"] is True
+    assert p["EnvironmentVariables"] == {"PATH": PATH}
+    log = str(env.home / "logs" / "lookout.log")
+    assert p["StandardOutPath"] == p["StandardErrorPath"] == log
+    assert set(render("launchd", home=env.home, **env.kw)) == {sch.label(env.home) + ".plist"}  # off by default
+
+
+def test_render_systemd_lookout_service(env):
+    files = render("systemd", home=env.home, lookout=True, **env.kw)
+    h = sch.unit_hash(env.home)
+    assert set(files) == {f"midstory-tick-{h}.service", f"midstory-tick-{h}.timer", f"midstory-lookout-{h}.service"}
+    svc = files[f"midstory-lookout-{h}.service"]
+    assert f'ExecStart="/opt/tools/midstory" "lookout" "--home" "{env.home}"' in svc
+    assert f"Environment=PATH={PATH}" in svc and "Restart=on-failure" in svc and "WantedBy=default.target" in svc
+    assert f'StandardOutput=append:"{env.home}/logs/lookout.log"' in svc and "Type=oneshot" not in svc
+
+
+def test_render_cron_has_no_lookout_service(env):
+    assert render("cron", home=env.home, lookout=True, **env.kw) == render("cron", home=env.home, **env.kw)
+
+
+def test_launchd_lookout_install_check_uninstall(env):
+    written = install("launchd", **lookout_kw(env))
+    assert len(written) == 2 and check("launchd", **lookout_kw(env)) == []
+    gui = f"gui/{os.getuid()}"
+    assert ["launchctl", "bootstrap", gui, str(env.units / (sch.lookout_label(env.home) + ".plist"))] in env.run.calls
+    assert install("launchd", **lookout_kw(env)) == written  # twice equals once
+    env.run.stopped.add(sch.lookout_label(env.home))
+    (probs,) = check("launchd", **lookout_kw(env))
+    assert "Lookout service" in probs and "not running" in probs and "midstory schedule install" in probs
+    removed = uninstall("launchd", **lookout_kw(env))
+    assert sorted(removed) == sorted(written) and not list(env.units.iterdir()) and not env.run.loaded
+
+
+def test_launchd_lookout_missing_and_different(env):
+    install("launchd", **kw(env, "launchd"))  # timer only (--no-lookout)
+    assert check("launchd", **kw(env, "launchd")) == []
+    probs = check("launchd", **lookout_kw(env))
+    assert len(probs) == 2 and all(p.startswith("The Lookout service") for p in probs)
+    assert any("is missing;" in p for p in probs) and any("is not loaded;" in p for p in probs)
+    install("launchd", **lookout_kw(env))
+    plist = env.units / (sch.lookout_label(env.home) + ".plist")
+    plist.write_text(plist.read_text() + "<!-- edited -->")
+    (probs,) = check("launchd", **lookout_kw(env))
+    assert probs.startswith("The Lookout service file") and "is different from what Midstory writes now" in probs
+
+
+def test_systemd_lookout_install_check_uninstall(env):
+    h = sch.unit_hash(env.home)
+    svc = f"midstory-lookout-{h}.service"
+    written = install("systemd", **lookout_kw(env))
+    assert len(written) == 3 and check("systemd", **lookout_kw(env)) == []
+    assert ["systemctl", "--user", "enable", svc] in env.run.calls and ["systemctl", "--user", "restart", svc] in env.run.calls
+    env.run.stopped.add(svc)
+    (probs,) = check("systemd", **lookout_kw(env))
+    assert "installed but not running" in probs
+    removed = uninstall("systemd", **lookout_kw(env))
+    assert sorted(removed) == sorted(written) and not list(env.units.iterdir())
+    assert ["systemctl", "--user", "disable", "--now", svc] in env.run.calls
+
+
+def test_systemd_no_lookout_leaves_the_service_alone(env):
+    install("systemd", **kw(env, "systemd"))
+    assert not [c for c in env.run.calls if any("lookout" in a for a in c)]
+    assert sorted(p.suffix for p in env.units.iterdir()) == [".service", ".timer"]
+
+
+def test_cron_check_and_install_say_nothing_about_the_lookout(env):
+    assert install("cron", **lookout_kw(env)) == []
+    assert check("cron", **lookout_kw(env)) == []

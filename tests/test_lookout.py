@@ -383,3 +383,21 @@ def test_apply_ask_without_matching_plan_shows_a_sentence_and_disables_yes(env, 
     assert '<button type="button" disabled>Do it</button>' in page
     assert 'value="yes"' not in page and 'value="no"' in page
 
+
+
+def test_manifest_meets_the_install_rules_and_every_page_links_it(env):
+    raise_ask(env)
+    m = json.loads(req(env, "GET", "/manifest.webmanifest")[2])
+    for key in ("id", "name", "short_name", "start_url", "scope", "theme_color", "background_color"):
+        assert isinstance(m[key], str) and m[key], key
+    assert m["display"] == "standalone" and m["start_url"].startswith(m["scope"])
+    icons = {(i["sizes"], i["purpose"]) for i in m["icons"]}
+    assert {("192x192", "any"), ("512x512", "any"), ("192x192", "maskable"), ("512x512", "maskable")} <= icons
+    assert all(i["type"] == "image/png" and i["src"].startswith("/icon-") for i in m["icons"])
+    for path in ("/", "/today", "/status", "/changes"):
+        page = req(env, "GET", path)[2]
+        assert '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">' in page, path
+        assert '<link rel="apple-touch-icon" href="/icon-180.png">' in page, path
+    # the manifest and icons stay behind pairing
+    for path in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png"):
+        assert req(env, "GET", path, paired=False)[0] == 401

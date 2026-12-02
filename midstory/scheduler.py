@@ -360,6 +360,15 @@ def label(home: Union[str, Path]) -> str:
     return f"midstory.tick.{unit_hash(home)}"
 
 
+def lookout_label(home: Union[str, Path]) -> str:
+    return f"midstory.lookout.{unit_hash(home)}"
+
+
+def lookout_service(home: Union[str, Path]) -> str:
+    """The systemd service name of this home's Lookout."""
+    return f"midstory-lookout-{unit_hash(home)}.service"
+
+
 def _systemd_quote(arg: str) -> str:
     return '"' + arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$") + '"'
 
@@ -376,8 +385,11 @@ def _cron_line(home: str, command: list[str]) -> str:
     return f"{body} # {_names(home)[3]}"
 
 
-def render(backend: str, *, home: Union[str, Path], command: list[str], path_env: str) -> dict[str, str]:
-    """File name -> content. No file I/O (the home path is only resolved to name the unit)."""
+def render(
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, lookout: bool = False
+) -> dict[str, str]:
+    """File name -> content. No file I/O (the home path is only resolved to name the unit). With `lookout`, also the unit
+    that keeps the Lookout running (none for cron: a crontab cannot keep a server alive)."""
     home = str(home)
     plist_name, service, timer, _tag = _names(home)
     if backend == "launchd":
@@ -391,7 +403,20 @@ def render(backend: str, *, home: Union[str, Path], command: list[str], path_env
             "StandardOutPath": log,
             "StandardErrorPath": log,
         }
-        return {plist_name: plistlib.dumps(data).decode("utf-8")}
+        out = {plist_name: plistlib.dumps(data).decode("utf-8")}
+        if lookout:
+            llog = str(Path(home) / "logs" / "lookout.log")
+            ldata = {
+                "Label": lookout_label(home),
+                "ProgramArguments": [*command, "lookout", "--home", home],
+                "RunAtLoad": True,
+                "KeepAlive": True,
+                "EnvironmentVariables": {"PATH": path_env},
+                "StandardOutPath": llog,
+                "StandardErrorPath": llog,
+            }
+            out[f"{lookout_label(home)}.plist"] = plistlib.dumps(ldata).decode("utf-8")
+        return out
     if backend == "systemd":
         exec_start = " ".join(_systemd_quote(a) for a in [*command, "tick", "--home", home])
         env = "PATH=" + path_env
@@ -404,7 +429,16 @@ def render(backend: str, *, home: Union[str, Path], command: list[str], path_env
             "[Unit]\nDescription=Midstory tick, every minute\n\n"
             f"[Timer]\nOnCalendar=*-*-* *:*:00\nUnit={service}\n\n[Install]\nWantedBy=timers.target\n"
         )
-        return {service: svc, timer: tmr}
+        out = {service: svc, timer: tmr}
+        if lookout:
+            llog = _systemd_quote(str(Path(home) / "logs" / "lookout.log"))
+            lexec = " ".join(_systemd_quote(a) for a in [*command, "lookout", "--home", home])
+            out[lookout_service(home)] = (
+                "[Unit]\nDescription=Midstory Lookout (the phone and desktop app)\n\n"
+                f"[Service]\nExecStart={lexec}\n{env_line}\nRestart=on-failure\nRestartSec=5\n"
+                f"StandardOutput=append:{llog}\nStandardError=append:{llog}\n\n[Install]\nWantedBy=default.target\n"
+            )
+        return out
     if backend == "cron":
         return {"crontab": _cron_line(home, command) + "\n"}
     raise SchedulerError(f'Unknown scheduler backend "{backend}"; use one of: auto, launchd, systemd, cron.')
@@ -458,13 +492,14 @@ def _gui() -> str:
 
 
 def install(
-    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
+    lookout: bool = False,
 ) -> list[str]:
     """Write the unit and load it. Safe to run twice. Returns the files written (none for cron)."""
     backend = resolve_backend(backend, run)
     home_s = str(home)
     (Path(home_s) / "logs").mkdir(parents=True, exist_ok=True)
-    files = render(backend, home=home_s, command=command, path_env=path_env)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
     if backend == "cron":
         lines = [ln for ln in _crontab_lines(run) if not ln.rstrip().endswith("# " + tag)]
@@ -476,21 +511,28 @@ def install(
         _write_unit(Path(unit_dir) / name, content)
         written.append(str(Path(unit_dir) / name))
     if backend == "launchd":
-        _run(run, ["launchctl", "bootout", f"{_gui()}/{label(home_s)}"])  # an old copy may not be loaded; fine
-        _must(_run(run, ["launchctl", "bootstrap", _gui(), written[0]]), "launchctl bootstrap")
+        for name, path in zip(files, written):
+            lbl = name[: -len(".plist")]
+            _run(run, ["launchctl", "bootout", f"{_gui()}/{lbl}"])  # an old copy may not be loaded; fine
+            _must(_run(run, ["launchctl", "bootstrap", _gui(), path]), "launchctl bootstrap")
     else:
         _must(_run(run, ["systemctl", "--user", "daemon-reload"]), "systemctl daemon-reload")
         _must(_run(run, ["systemctl", "--user", "enable", "--now", timer]), "systemctl enable")
+        if lookout:
+            # `restart` so a Lookout that is already running picks up a changed unit
+            _must(_run(run, ["systemctl", "--user", "enable", lookout_service(home_s)]), "systemctl enable")
+            _must(_run(run, ["systemctl", "--user", "restart", lookout_service(home_s)]), "systemctl restart")
     return written
 
 
 def uninstall(
-    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
+    lookout: bool = False,
 ) -> list[str]:
     """Unload and remove the unit. Returns the files removed."""
     backend = resolve_backend(backend, run)
     home_s = str(home)
-    files = render(backend, home=home_s, command=command, path_env=path_env)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
     if backend == "cron":
         lines = _crontab_lines(run)
@@ -499,9 +541,12 @@ def uninstall(
             _crontab_write(run, keep)
         return []
     if backend == "launchd":
-        _run(run, ["launchctl", "bootout", f"{_gui()}/{label(home_s)}"])
+        for name in files:
+            _run(run, ["launchctl", "bootout", f"{_gui()}/{name[: -len('.plist')]}"])
     else:
         _run(run, ["systemctl", "--user", "disable", "--now", timer])
+        if lookout:
+            _run(run, ["systemctl", "--user", "disable", "--now", lookout_service(home_s)])
     removed = []
     for name in files:
         p = Path(unit_dir) / name
@@ -514,12 +559,13 @@ def uninstall(
 
 
 def check(
-    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
+    lookout: bool = False,
 ) -> list[str]:
     """Plain sentences, one per problem, each saying what to run. An empty list means all is well."""
     backend = resolve_backend(backend, run)
     home_s = str(home)
-    files = render(backend, home=home_s, command=command, path_env=path_env)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
     fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
     problems = []
@@ -531,16 +577,33 @@ def check(
         elif mine != [want]:
             problems.append(f"The crontab line for this home is different from what Midstory writes now; {fix}.")
         return problems
+    lookout_names = {lookout_label(home_s) + ".plist", lookout_service(home_s)}
     for name, content in files.items():
         p = Path(unit_dir) / name
+        who = "The Lookout service file" if name in lookout_names else "The unit file"
         if not p.exists():
-            problems.append(f"The unit file {p} is missing; {fix}.")
+            problems.append(f"{who} {p} is missing; {fix}.")
         elif p.read_text(encoding="utf-8") != content:
-            problems.append(f"The unit file {p} is different from what Midstory writes now; {fix}.")
+            problems.append(f"{who} {p} is different from what Midstory writes now; {fix}.")
     if backend == "launchd":
         loaded = _run(run, ["launchctl", "print", f"{_gui()}/{label(home_s)}"]).returncode == 0
     else:
         loaded = _run(run, ["systemctl", "--user", "is-enabled", timer]).returncode == 0
     if not loaded:
         problems.append(f"The ticker for this home is not loaded; {fix}.")
+    if lookout:
+        if backend == "launchd":
+            res = _run(run, ["launchctl", "print", f"{_gui()}/{lookout_label(home_s)}"])
+            known = res.returncode == 0
+            running = known and "state = running" in (res.stdout or "")
+        else:
+            known = _run(run, ["systemctl", "--user", "is-enabled", lookout_service(home_s)]).returncode == 0
+            running = known and _run(run, ["systemctl", "--user", "is-active", lookout_service(home_s)]).returncode == 0
+        if not known:
+            problems.append(f"The Lookout service for this home is not loaded; {fix}.")
+        elif not running:
+            problems.append(
+                f"The Lookout service for this home is installed but not running; {fix}, "
+                "or read logs/lookout.log in the home to see why it stopped."
+            )
     return problems
