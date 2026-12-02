@@ -6,6 +6,7 @@ The agent fills the agent fields; the runner overwrites `schema`, `run_id`, `mod
 
 from __future__ import annotations
 
+import html
 import re
 from dataclasses import dataclass
 from typing import Any
@@ -220,20 +221,70 @@ def path_problem(path: object) -> str | None:
 # ---------------------------------------------------------------- executable content
 
 _FENCE = re.compile(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
-_INLINE_JS = re.compile(r"`+\s*\$=")
-_TAG_EVENT = re.compile(r"<[a-z][^>]*?[\s/\"']on\w+\s*=", re.I)
+_INLINE_JS = re.compile(r"`\s*\$=")  # one backtick is enough; `+ was quadratic on a long run of backticks
 _IMG_EMBED = re.compile(r"!\[[^\]]*\]\(\s*<?\s*(?:https?:|//)", re.I)
 _IMG_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?")
 _REF_DEF = re.compile(r"^[ \t>]{0,8}\[([^\]]+)\]:\s*<?\s*(\S*)", re.M)
-_IMG_TAG = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*[\"']?\s*(?:https?:|//)", re.I | re.S)
 _BAD_LINK_INLINE = re.compile(r"\]\(\s*<?\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_AUTO = re.compile(r"<\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_ATTR = re.compile(r"\b(?:href|src)\s*=\s*[\"']?\s*(?:file|obsidian|javascript):", re.I)
 _BAD_TAGS = ("<%", "<script", "<iframe", "<object", "<embed")
 
 
-def executable_problem(text: str) -> str | None:
-    """Return a plain sentence if `text` has executable or self-loading parts (CONTRACTS.md section 1), else None."""
+_GAP = r"[\t\r\n]*"  # browsers drop tabs and newlines inside a URL scheme
+_BAD_SCHEME = re.compile(
+    "(?:" + _GAP.join("javascript") + _GAP + ":|" + _GAP.join("obsidian") + _GAP + ":)(?=\\S)|" + _GAP.join("file") + _GAP + ":" + _GAP + "/",
+    re.I,
+)
+_TAG_START = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9-]*)(?=[\s/>])")
+_HREF_ONLY = re.compile(r"""\A\s*href\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+))\s*/?\s*\Z""", re.I)
+_BANNED_TAGS = frozenset(
+    "script style iframe frame frameset object embed applet link meta base form input button textarea select "
+    "svg math video audio source track picture template img".split()
+)
+_URL_JUNK = re.compile(r"[\x00-\x20\x7f]")
+
+
+def _tags(text: str):
+    """Yield (closing slash, tag name, attribute text) for each HTML tag in one pass, so unclosed tags can't be slow."""
+    pos, n = 0, len(text)
+    while True:
+        m = _TAG_START.search(text, pos)
+        if m is None:
+            return
+        j, quote = m.end(), ""
+        while j < n:
+            c = text[j]
+            if quote:
+                if c == quote:
+                    quote = ""
+            elif c in "\"'":
+                quote = c
+            elif c == ">":
+                break
+            j += 1
+        yield m.group(1), m.group(2), text[m.end() : j]
+        pos = j + 1
+
+
+def _html_problem(text: str) -> str | None:
+    for closing, tag_name, attrs in _tags(text):
+        name = tag_name.lower()
+        if name in _BANNED_TAGS:
+            return f"The text has a <{name}> tag, which can run or load code; remove it."
+        if closing or attrs.strip() in ("", "/"):
+            continue
+        href = _HREF_ONLY.match(attrs) if name == "a" else None
+        if href is None:
+            return f"The text has a <{name}> tag with attributes; only plain tags and simple links are allowed."
+        url = _URL_JUNK.sub("", next(g for g in href.groups() if g is not None))
+        scheme = re.match(r"([a-zA-Z][a-zA-Z0-9+.-]*):", url)
+        if (scheme and scheme.group(1).lower() not in ("https", "http", "mailto")) or url.startswith("//"):
+            return "The text has a link that is not https:, http:, mailto: or a relative path; remove it."
+    return None
+
+
+def _executable_problem_once(text: str) -> str | None:
     low = text.lower()
     for line in text.split("\n"):
         m = _FENCE.match(line)
@@ -246,9 +297,7 @@ def executable_problem(text: str) -> str | None:
     for tag in _BAD_TAGS:
         if tag in low:
             return f"The text has {tag}, which can run or load code; remove it."
-    if _TAG_EVENT.search(text):
-        return "The text has an HTML event attribute (such as onclick=); remove it."
-    if _IMG_EMBED.search(text) or _IMG_TAG.search(text):
+    if _IMG_EMBED.search(text):
         return "The text embeds a remote image or file; only local notes can be embedded."
     defs = {m.group(1).strip().lower(): m.group(2) for m in _REF_DEF.finditer(text)}
     for m in _IMG_REF.finditer(text):
@@ -260,7 +309,22 @@ def executable_problem(text: str) -> str | None:
             return "The text has a file:, obsidian: or javascript: link; remove it."
     if _BAD_LINK_INLINE.search(text) or _BAD_LINK_AUTO.search(text) or _BAD_LINK_ATTR.search(text):
         return "The text has a file:, obsidian: or javascript: link; remove it."
-    return None
+    if _BAD_SCHEME.search(text):
+        return "The text has a file:, obsidian: or javascript: link; remove it."
+    return _html_problem(text)
+
+
+def executable_problem(text: str) -> str | None:
+    """Return a plain sentence if `text` has executable or self-loading parts (CONTRACTS.md section 1), else None.
+
+    The text is checked as written and again with HTML entities decoded, as a renderer would show it.
+    """
+    problem = _executable_problem_once(text)
+    if problem is None:
+        decoded = html.unescape(text)
+        if decoded != text:
+            problem = _executable_problem_once(decoded)
+    return problem
 
 
 # ---------------------------------------------------------------- validate
