@@ -75,6 +75,36 @@ opens the Lookout instead.
    The app opens in its own window with the tabs Waiting, Today, Status, Changes, Jobs, Sources, Privacy and Setup. If it shows "This device isn't paired",
    pair again with `midstory lookout open`: the app uses the same browser's pairing.
 
+## The Mac app
+
+On a Mac with Apple silicon there is also a real app, `Midstory.app`. It is built from this repository for now and is not
+signed or notarized yet (see [the Mac app in the install guide](install.md#the-mac-app)). It shows the same Lookout pages in its
+own window, and adds the parts a web page can't:
+
+- **First run without a terminal.** If there is no Midstory home yet, the window shows the setup page. When you finish, press
+  **Install the timers and the Lookout service** on the Setup tab, or **Install background services** in the window if the
+  home already exists.
+- **A menu bar item** with the number of questions waiting and a one-line status. It checks about once a minute and when the Mac
+  wakes.
+- **Notifications on the Mac** for a new question that blocks a job, or a status alert. They say only how many are waiting,
+  never a title or a note's text, and clicking one opens the app. Nothing is answered from a notification.
+- **A QR code for your phone** (**Pair a phone…** in the window). It lives two minutes, works once, and is cancelled the moment
+  you close it. It needs a Tailscale name in the Lookout's allowed hosts; without one, the app says so instead of showing a code.
+  When a phone pairs, the app says "A device just paired".
+- **The `midstory` command.** The menu item **Install the midstory command** links `~/.local/bin/midstory` to the one inside the
+  app. It will not replace a `midstory` it didn't make (for example the one `uv tool install` made); it tells you what is there.
+- **Remove background services.** The menu item runs `midstory schedule uninstall`. Do this before you put the app in the Trash.
+
+How it keeps your secrets apart: the app pairs itself twice. One device (an `app` device) is for the app's own calls to the
+Lookout, and its secret never goes near a web page. A second device, named "Midstory window", is the window's own browser
+login, and only that one is put in the window, as the usual `HttpOnly` cookie, in a data store that forgets everything when the
+app closes. Before the app gives the window its cookie, it makes the Lookout prove it knows the app's secret. The window may load
+only the Lookout's exact address (`http://127.0.0.1:<port>`); any other address, even another port on this Mac, opens in your
+default browser instead.
+
+The app keeps its secrets in the system keychain (the login keychain, never synced). Which devices are paired is the same list
+as for browsers: `midstory lookout devices`, and `midstory lookout forget <id>` unpairs one at once.
+
 ## Removing it
 
 - Remove the app the way you remove any app from that browser: in Safari, right-click its Dock icon and choose

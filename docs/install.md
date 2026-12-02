@@ -58,6 +58,29 @@ If your home is not `~/midstory-home`, add `--home <that folder>` to each comman
 
 `init` also asks you to allow each built-in module. Nothing runs until you answer. See [your first hour](first-hour.md).
 
+## The Mac app
+
+There is a Mac app for Apple-silicon Macs (macOS 14 or newer). It is not released yet: for now you build it yourself, it is
+unsigned, and it isn't a download. It needs Xcode.
+
+```
+apps/apple/scripts/build-runtime.sh     # makes the bundled Python (downloads one pinned archive; add --from FILE to work offline)
+apps/apple/scripts/build-mac.sh         # makes apps/apple/build/Midstory.app
+```
+
+`build-mac.sh` builds the app, copies the runtime into it, signs it with no identity (Apple silicon needs some signature to run
+it) and checks the runtime inside. The app carries its own Python, so it needs no `uv` and no downloads.
+
+- **Put it in Applications first.** The app won't install background services from a temporary place (a disk image, a temporary
+  folder, or the read-only copy macOS makes for an app opened straight from Downloads), because the services would point there.
+- **Because it is unsigned,** an app you downloaded from someone else needs a right-click, **Open**, then **Open** again, or an
+  allowance in System Settings, Privacy & Security. An app you built yourself is not quarantined, so it opens normally.
+- **It manages one home.** By default `~/midstory-home`; a different one can be given with `--home <folder>` on the command line.
+- **Leave the command line alone if you like.** The menu item **Install the midstory command** is optional, and refuses to
+  replace a `midstory` it didn't make.
+- **If you also use the command line,** `midstory schedule install` says when the app owns the timers for a home and refuses
+  unless you add `--take-over`; the app asks before it does the same the other way.
+
 ## Wispr Flow (optional)
 
 If you record meetings with Wispr Flow's notetaker, Midstory can fetch the transcripts for the meeting-notes job. Set it up once:
@@ -153,3 +176,17 @@ uv tool uninstall midstory
 ```
 
 (or `pipx uninstall midstory`). If you used the Mac app, drag it to the Trash after step 2.
+
+**If you used the Mac app,** do these in this order, because the app's timers keep starting and failing once the app is gone:
+
+1. In the app's menu bar item, choose **Remove background services**. (This runs `schedule uninstall`; it is step 2 above.)
+2. Open Keychain Access, search for `midstory.lookout`, and delete the items (the app's own and "…#window"). Or run
+   `midstory lookout devices` and `midstory lookout forget <id>` for the "Midstory Mac app" and "Midstory window" devices, so the
+   secrets in the keychain stop working.
+3. Delete the speech-to-text folder if you made one: `~/Library/Application Support/Midstory/`.
+4. If you chose **Install the midstory command**, delete `~/.local/bin/midstory`, but only if it is a link into `Midstory.app`
+   (`ls -l ~/.local/bin/midstory`); if `uv` made it, leave it.
+5. Quit the app and drag `Midstory.app` to the Trash. Then do steps 3 to 5 above for the home and the Claude Code plugin.
+
+If you already trashed the app, run `midstory schedule uninstall` from a command-line install; `midstory doctor` tells you when
+the services point at an app that is gone.
