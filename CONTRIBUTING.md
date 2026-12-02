@@ -15,6 +15,8 @@ Ground rules:
 - **No employer or client material.** Do not contribute code or content from any employer or client, or from anyone's private
   notes, mail or messages.
 - **Tests.** Run `uv run pytest` before you push. Tests never touch the network, your real home folder or a real notes folder.
+- **Finding your way.** [The code map](docs/design/code-map.md) lists every source file (a new one needs a line there; a test checks), and
+  [the security-read guide](docs/design/security-read.md) explains the trust boundaries.
 
 Commits:
 

@@ -135,3 +135,5 @@ proposal that is waiting is checked again against the module as it is when you a
 3. Undo: `midstory undo` for the newest change, or `midstory undo <run id>` for one you pick.
 4. Check: `midstory doctor`. Your home is a git repository, so `git log` there shows what Midstory recorded.
 5. Tell the project what happened, with invented examples in place of your real notes.
+
+For a reader who wants to check these promises against the code: [the security-read guide](design/security-read.md) and [the code map](design/code-map.md).
