@@ -720,6 +720,10 @@ def parse_allow(text, source):
         if parts[1] in ("names", "identity", "commit-date"):
             problems.append((source, n, "allow-file", "%s findings cannot be allowed; entry ignored" % parts[1]))
             continue
+        if any(c in parts[0].split("/", 1)[0] for c in "*?["):
+            problems.append((source, n, "allow-file",
+                             "a wildcard in the first path segment would cover the whole repo; entry ignored"))
+            continue
         entries.append((parts[0], parts[1]))
     return entries, problems
 

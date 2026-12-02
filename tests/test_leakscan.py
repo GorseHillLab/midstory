@@ -350,6 +350,22 @@ def test_allow_file_for_generic_rule(tmp_path):
     assert code == 1 and "tailnet" in out
 
 
+@pytest.mark.parametrize("entry", ["* email", "*.md email", "**/a.md email", "[a]* email", "?.md email"])
+def test_allow_file_refuses_catch_all_globs(tmp_path, entry):
+    (tmp_path / "a.md").write_text("write to " + BAD_EMAIL + "\n")
+    (tmp_path / ".leakscan-allow").write_text(entry + "  # too broad\n")
+    code, out, _ = run(["--paths", "a.md", "--generic-only"], tmp_path)
+    assert code == 1 and "email" in rules(out) and "allow-file" in rules(out), out
+
+
+def test_allow_file_keeps_narrow_globs(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "a.md").write_text("write to " + BAD_EMAIL + "\n")
+    (tmp_path / ".leakscan-allow").write_text("docs/*.md email  # invented\n")
+    code, out, _ = run(["--paths", "docs/a.md", "--generic-only"], tmp_path)
+    assert code == 0, out
+
+
 def test_allow_file_cannot_allow_names(tmp_path, names_file):
     (tmp_path / "a.md").write_text("met " + TERM_PERSON + "\n")
     (tmp_path / ".leakscan-allow").write_text("a.md names  # nope\n")
