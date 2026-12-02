@@ -414,7 +414,7 @@ def test_the_commitments_job_proposes_the_replace_for_a_spoken_reword_and_it_nee
 
 def test_after_a_spooled_upload_the_lookout_starts_voice_process_without_a_shell(vo):
     put_note(vo, new_id(), line_target(OPEN, PAT))
-    assert vo.spawned == [[sys.executable, "-B", "-m", "midstory", "voice", "process", "--home", str(vo.home)]]
+    assert vo.spawned == [voice.process_argv(vo.home)] and vo.spawned[0][1] == "-I"
     assert all(isinstance(a, str) for a in vo.spawned[0])
     assert vo.engine.calls == 0  # the request itself transcribed nothing
     assert read(vo, OPEN) == OPEN_TEXT
