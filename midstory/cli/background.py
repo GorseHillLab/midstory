@@ -64,7 +64,13 @@ def _log(home: Path, now: datetime, step: str, exc: BaseException) -> None:
         pass
 
 
+class _Updated(MidstoryError):
+    """The installed version changed while this run was going (`state/runtime-version`)."""
+
+
 def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object]) -> None:
+    if step != "heartbeat" and scheduler.runtime_is_stale(home):  # checked between steps; the step in hand has finished
+        raise _Updated("Midstory was updated; this run stops here and the next one uses the new version")
     try:
         fn()
     except Exception as exc:  # noqa: BLE001 - one failing step must not stop the others
@@ -89,6 +95,13 @@ def tick_once(home: Home, now: datetime) -> None:
     """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises."""
     try:
         _tick_steps(home, now)
+    except _Updated as exc:
+        try:
+            (home.path / "logs").mkdir(parents=True, exist_ok=True)
+            with open(home.path / "logs" / "tick.log", "a", encoding="utf-8") as fh:
+                fh.write(f"{now.isoformat()} {exc}\n")
+        except OSError:
+            pass
     finally:
         _guard(home.path, now, "heartbeat", lambda: _heartbeat(home.path, now))
 
@@ -231,6 +244,7 @@ def _schedule_install(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     with_lookout = not args.no_lookout
     if args.dry_run:
+        scheduler.refuse_other_owner(home.path, _scheduler_args(home)["command"], args.take_over)
         backend, where, commands = scheduler.describe_install("auto", lookout=with_lookout, **_scheduler_args(home))
         print(f"Dry run: nothing is written and nothing is run. With the {backend} scheduler, `midstory schedule install` would "
               "write these:")
@@ -240,9 +254,11 @@ def _schedule_install(args: argparse.Namespace) -> int:
         print("\nand then run these commands, in this order:")
         for c in commands:
             print("  " + " ".join(shlex.quote(a) for a in c))
+        print(f"\nIt would also record what it installed in {scheduler.service_path(home.path)} and stamp the version in "
+              f"{scheduler.stamp_path(home.path)}.")
         print("\nTo do it for real, run the same command without --dry-run.")
         return 0
-    backend, written = setup_actions.schedule_install(home, with_lookout)
+    backend, written = setup_actions.schedule_install(home, with_lookout, take_over=args.take_over)
     print("The timer is installed. It runs `midstory tick` every minute.")
     for w in written:
         print(f"  wrote {w}")
@@ -259,6 +275,16 @@ def _schedule_uninstall(args: argparse.Namespace) -> int:
     print("The timer and the Lookout service are removed." if backend != "cron" else "The timer is removed.")
     for r in removed:
         print(f"  removed {r}")
+    return 0
+
+
+def _schedule_restart(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    backend, done = setup_actions.schedule_restart(home)
+    if not done:
+        print("Nothing to restart: cron starts a fresh `midstory tick` every minute, and has no Lookout service.")
+        return 0
+    print("Restarted the timer and the Lookout service.")
     return 0
 
 
@@ -446,12 +472,7 @@ def _lookout(args: argparse.Namespace) -> int:
     print(f"The Lookout is running at http://{shown}:{port}/ (stop it with Ctrl-C).", flush=True)
     print("Only paired devices can use it.", flush=True)
     _print_pairing_links(home.path, host, port, allowed)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
+    lookout_server.run_until_stopped(server)
     return 0
 
 
@@ -636,12 +657,14 @@ def register(subparsers) -> None:
     for name, fn, text in (
         ("install", _schedule_install, "install the one-minute timer and the Lookout background service"),
         ("uninstall", _schedule_uninstall, "remove the timer"),
+        ("restart", _schedule_restart, "restart the timer and the Lookout service (after an update)"),
         ("check", _schedule_check, "check the timer is installed and current"),
         ("show", _schedule_show, "list each job, its schedule and its next time"),
     ):
         s = sub.add_parser(name, help=text, parents=[hp()])
         if name == "install":
             s.add_argument("--no-lookout", action="store_true", help="install only the timer, not the Lookout background service")
+            s.add_argument("--take-over", action="store_true", help="replace timers that the Mac app (or another install) set up for this home")
             s.add_argument("--dry-run", action="store_true", help="print the files and commands it would use, and change nothing")
         s.set_defaults(func=fn)
 

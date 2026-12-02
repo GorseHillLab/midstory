@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from midstory import actions, config as config_mod, data
+from midstory import actions, config as config_mod, data, scheduler
 from midstory.agents import ClaudeAdapter
 from midstory.errors import MidstoryError
 from midstory.manifest import Module, load_modules
@@ -67,8 +67,14 @@ def unit_dir(backend: str) -> Path:
     return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user"
 
 
-def scheduler_args(home_path: Path, backend: str) -> dict:
-    """The command, PATH and unit folder that `schedule install`, `uninstall`, `check` and `doctor` all use, so doctor checks
-    exactly what install writes."""
-    return dict(home=home_path, command=[sys.executable, "-m", "midstory"], path_env=os.environ.get("PATH", ""),
-                unit_dir=unit_dir(backend))
+def scheduler_args(home_path: Path, backend: str, installed: bool = False) -> dict:
+    """The command, PATH and unit folder that `schedule install` and `uninstall` use. With `installed`, `check` and `doctor`
+    compare the units with the record `install` left (`state/service.json`), not with this caller's own interpreter and PATH, so
+    a terminal does not report drift on a home the Mac app installed. Without a record they use this caller's, as install does. `-I` (isolated mode) keeps a stray `json.py` or `calendar.py` in the person's folders from
+    shadowing a standard module in a service that runs on its own."""
+    command, path_env = [sys.executable, "-I", "-m", "midstory"], os.environ.get("PATH", "")
+    record = scheduler.read_service(home_path) if installed else None
+    if record is not None:
+        command, path_env = list(record["command"]), record["path"]
+    extra = dict(verify_interpreter=True) if installed else {}  # only `check` takes it; `installed` is for checking
+    return dict(home=home_path, command=command, path_env=path_env, unit_dir=unit_dir(backend), **extra)

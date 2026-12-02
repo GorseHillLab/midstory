@@ -331,7 +331,7 @@ def _check_secrets(home: Path, add) -> None:
 def _check_scheduler(home: Path, add, note) -> None:
     try:
         backend = scheduler.resolve_backend("auto", subprocess.run)
-        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend), run=subprocess.run)
+        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend, installed=True), run=subprocess.run)
     except Exception as e:
         add((False, f"The timers couldn't be checked: {e}"))
         return

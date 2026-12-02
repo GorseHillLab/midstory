@@ -162,7 +162,7 @@ def test_schedule_install_calls_the_scheduler_with_the_expected_arguments(env, m
     assert main(["schedule", "install"]) == 0
     assert seen["backend"] == "auto"
     assert seen["home"] == env.home
-    assert seen["command"] == [sys.executable, "-m", "midstory"]
+    assert seen["command"] == [sys.executable, "-I", "-m", "midstory"]
     assert seen["path_env"] == "/example/bin:/other/bin"
     assert seen["unit_dir"] == tmp_path / "userhome" / "Library" / "LaunchAgents"
     assert "a-unit-file" in capsys.readouterr().out
@@ -519,3 +519,27 @@ def test_notify_alone_says_which_mode_is_on_and_how_to_change_it(env, monkeypatc
     assert main(["notify"]) == 0
     out = capsys.readouterr().out
     assert "Private notifications are on" in out and "private = false" in out
+
+
+# ------------------------------------------------------------------ a tick after an update
+
+
+def test_a_tick_stops_between_steps_when_the_version_stamp_changed(env, monkeypatch):
+    ran = []
+    monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
+    scheduler.write_runtime_stamp(env.home)  # this process's own stamp: nothing is stale
+    assert main(["tick"]) == 0
+    assert ran == ["jobs"]
+    scheduler.stamp_path(env.home).write_text("9.9.9\n/some/newer/python\n")
+    ran.clear()
+    assert main(["tick"]) == 0
+    assert ran == []
+    assert "Midstory was updated" in (env.home / "logs" / "tick.log").read_text()
+    assert background.heartbeat_path(env.home).exists()  # still says the timer is alive
+
+
+def test_a_tick_changes_nothing_when_there_is_no_stamp(env, monkeypatch):
+    ran = []
+    monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
+    assert not scheduler.stamp_path(env.home).exists()
+    assert main(["tick"]) == 0 and ran == ["jobs"]
