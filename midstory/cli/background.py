@@ -220,6 +220,18 @@ def _scheduler_args(home: Home) -> dict:
 def _schedule_install(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     with_lookout = not args.no_lookout
+    if args.dry_run:
+        backend, where, commands = scheduler.describe_install("auto", lookout=with_lookout, **_scheduler_args(home))
+        print(f"Dry run: nothing is written and nothing is run. With the {backend} scheduler, `midstory schedule install` would "
+              "write these:")
+        for place, content in where:
+            print(f"\n--- {place}")
+            print(content.rstrip("\n"))
+        print("\nand then run these commands, in this order:")
+        for c in commands:
+            print("  " + " ".join(shlex.quote(a) for a in c))
+        print("\nTo do it for real, run the same command without --dry-run.")
+        return 0
     backend, written = setup_actions.schedule_install(home, with_lookout)
     print("The timer is installed. It runs `midstory tick` every minute.")
     for w in written:
@@ -590,6 +602,7 @@ def register(subparsers) -> None:
         s = sub.add_parser(name, help=text, parents=[hp()])
         if name == "install":
             s.add_argument("--no-lookout", action="store_true", help="install only the timer, not the Lookout background service")
+            s.add_argument("--dry-run", action="store_true", help="print the files and commands it would use, and change nothing")
         s.set_defaults(func=fn)
 
     p = subparsers.add_parser("calendar", help="add a private calendar link or refresh the calendar", parents=[hp()])

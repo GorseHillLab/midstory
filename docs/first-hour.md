@@ -154,7 +154,8 @@ midstory schedule install
 
 This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. It also
 keeps the Lookout (step 8) running in the background (add `--no-lookout` to skip that; on a computer that uses cron there is no
-background service, so start it yourself, see step 8). See what runs when:
+background service, so start it yourself, see step 8). To see the files it would write and the commands it would run first,
+without changing anything, add `--dry-run`. See what runs when:
 
 ```
 midstory schedule show

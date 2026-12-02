@@ -547,6 +547,33 @@ def install(
     return written
 
 
+def describe_install(
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
+    lookout: bool = False,
+) -> tuple[str, list[tuple[str, str]], list[list[str]]]:
+    """What `install` would do, with nothing done: (backend, [(where, content)], the commands in the order they would run).
+    Keep it in step with `install` (a test runs both and compares the commands)."""
+    backend = resolve_backend(backend, run)
+    home_s = str(home)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
+    _, _, timer, _tag = _names(home_s)
+    if backend == "cron":
+        return backend, [("your crontab (one line added; any older line of this home's is replaced)", files["crontab"])], \
+            [["crontab", "-l"], ["crontab", "-"]]
+    where = [(str(Path(unit_dir) / name), content) for name, content in files.items()]
+    commands: list[list[str]] = []
+    if backend == "launchd":
+        for name, path in sorted(zip(files, [w for w, _ in where]), key=lambda p: p[0].startswith(lookout_label(home_s))):
+            lbl = name[: -len(".plist")]
+            commands.append(["launchctl", "bootout", f"{_gui()}/{lbl}"])
+            commands.append(["launchctl", "bootstrap", _gui(), path])
+    else:
+        commands = [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", timer]]
+        if lookout:
+            commands += [["systemctl", "--user", "enable", lookout_service(home_s)], ["systemctl", "--user", "restart", lookout_service(home_s)]]
+    return backend, where, commands
+
+
 def uninstall(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
     lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
