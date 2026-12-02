@@ -1,6 +1,8 @@
 """`today add`, `today where` and `plugin session-start`. Invented data, temporary folders, no network, no timers touched."""
 
 import json
+import os
+import subprocess
 import threading
 import time
 from datetime import datetime, timezone
@@ -21,8 +23,17 @@ from test_status import record
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path / "userhome"))
     monkeypatch.setenv("MIDSTORY_HOME", str(tmp_path / "home"))
-    monkeypatch.setattr(session, "_timer_problems", lambda home: [])  # never ask launchd or systemd
-    return Env(tmp_path)
+    e = Env(tmp_path)
+    beat(e.home)  # a fresh heartbeat: the timers are fine unless a test says otherwise
+    return e
+
+
+def beat(home, age_seconds=0):
+    path = home / "state" / "tick.heartbeat"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("2026-12-02T12:00:00+00:00\n")
+    t = time.time() - age_seconds
+    os.utime(path, (t, t))
 
 
 def today_path(env):
@@ -171,7 +182,7 @@ def test_session_start_is_silent_on_a_healthy_home(env, capsys):
 
 
 def test_session_start_prints_three_short_lines_when_it_matters(env, capsys, monkeypatch):
-    monkeypatch.setattr(session, "_timer_problems", lambda home: ["The ticker is not loaded."])
+    beat(env.home, 3600)
     for n in (1, 2):
         asks.add_card(env.home, module="meeting-notes", title=f"Card {n}", body="Body.")
     record(env.home, "morning-brief.daily", "failed", 1, reason="boom")
@@ -192,7 +203,6 @@ def test_one_waiting_card_is_singular(env, capsys):
 
 
 def test_card_titles_and_run_errors_never_reach_the_output(env, capsys, monkeypatch):
-    monkeypatch.setattr(session, "_timer_problems", lambda home: [f"Unit file {INJECTION} is missing."])
     asks.add_card(env.home, module="meeting-notes", title=INJECTION[:70], body=INJECTION)
     opts = [asks.Option("yes", INJECTION[:40]), asks.Option("no", "No", True)]
     asks.raise_ask(env.home, module="meeting-notes", title=INJECTION[:70], body=INJECTION, options=opts, dedupe_key="inj",
@@ -255,17 +265,24 @@ def test_session_start_makes_no_model_call_or_network_call(env, capsys, monkeypa
     assert run_start(capsys)[:2] == (0, "")
 
 
-def test_the_timer_check_uses_a_short_timeout_and_reads_the_real_checker(env, monkeypatch):
-    monkeypatch.undo()
-    monkeypatch.setenv("MIDSTORY_HOME", str(env.home))
-    seen = {}
+def test_a_fresh_heartbeat_keeps_the_timers_line_out_and_a_stale_or_missing_one_prints_it(env, capsys):
+    beat(env.home, 9 * 60)
+    assert run_start(capsys)[1] == ""
+    beat(env.home, 11 * 60)
+    out = run_start(capsys)[1]
+    assert out.count("\n") == 1 and "timers are not running" in out
+    (env.home / "state" / "tick.heartbeat").unlink()
+    assert run_start(capsys)[1] == out
 
-    def fake_check(backend, **kw):
-        seen["backend"], seen["run"] = backend, kw["run"]
-        return ["not loaded"]
 
-    monkeypatch.setattr(session.scheduler, "resolve_backend", lambda b, run=None: "launchd")
-    monkeypatch.setattr(session.scheduler, "check", fake_check)
-    assert session._timer_problems(env.home) == ["not loaded"]
-    assert seen["backend"] == "launchd" and seen["run"] is session._run_quick
+def test_session_start_never_runs_launchctl_or_systemctl(env, capsys, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("session-start must not start a program")
+
+    monkeypatch.setattr(subprocess, "run", boom)
+    monkeypatch.setattr(subprocess, "Popen", boom)
+    beat(env.home, 3600)  # stale: the line prints, still with no program run
+    code, out, _ = run_start(capsys)
+    assert code == 0 and "timers are not running" in out
+    assert not hasattr(session, "_timer_problems")
     assert json.dumps(session.plugin_dir().as_posix())  # the plugin folder resolves

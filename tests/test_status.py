@@ -146,6 +146,42 @@ def test_rolled_back_is_critical(tmp_path):
     assert "put back" in status.render_text(s)
 
 
+def _left_journal(home, left, hours_ago=1):
+    rid = journal(home, "rolled_back", hours_ago)
+    (home / "changes" / rid / "journal.json").write_text(json.dumps({"state": "rolled_back", "left_as_found": left}))
+    return rid
+
+
+def _critical_text(home):
+    al = status.alerts(status.summary(home, JOBS, NOW), NOW)
+    assert [a.kind for a in al] == ["critical"]
+    return al[0].body
+
+
+def test_rollback_alert_without_left_notes_keeps_the_calm_wording(tmp_path):
+    journal(tmp_path, "rolled_back")
+    body = _critical_text(tmp_path)
+    assert "should be as they were" in body and "left as you edited" not in body
+
+
+def test_rollback_alert_names_notes_left_as_edited_by_title_and_points_to_undo_force(tmp_path):
+    _left_journal(tmp_path, ["Daily/2026-12-02.md", "Meetings/Budget follow-up.md"])
+    body = _critical_text(tmp_path)
+    assert "left as you edited them: 2026-12-02, Budget follow-up" in body
+    assert "should be as they were" not in body
+    assert "midstory undo --force RUN" in body
+    assert "/" not in body and ".md" not in body
+
+
+def test_rollback_alert_caps_titles_and_ignores_junk_entries(tmp_path):
+    _left_journal(tmp_path, [f"Notes/N{i}.md" for i in range(5)] + [7, None])
+    assert "N0, N1, N2 and 2 more" in _critical_text(tmp_path)
+    other = tmp_path / "b"
+    other.mkdir()
+    _left_journal(other, [7])
+    assert "left as you edited them: some notes" in _critical_text(other)
+
+
 def test_bad_records_skipped_with_problem(tmp_path):
     all_ok(tmp_path)
     bad = tmp_path / "runs" / new_run_id(NOW - timedelta(hours=5))
