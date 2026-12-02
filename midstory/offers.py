@@ -139,7 +139,7 @@ def _offer(home: Path, module: Module, job, now: datetime) -> bool:
             asks.Option("not-now", "Not now"),
         ],
         action=asks.Action(
-            "ask", "set_job_state", {"job": full_id, "states": {"ask": "ask", "live": "live"}, "also_on": ["live"]}
+            "ask", "set_job_state", {"job": full_id, "states": {"ask": "ask", "live": "live"}, "also_on": ["live"], "prompt_sha256": job.prompt_sha256}
         ),
         dedupe_key=key,
         now=now,

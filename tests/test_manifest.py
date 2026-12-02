@@ -412,6 +412,15 @@ def test_widening_each_case(tmp_path):
     assert all("/" not in s for s in out)
 
 
+def test_widening_when_a_narrower_subfolder_is_removed(tmp_path):
+    old = mod(tmp_path, "o", writes={"Projects": ["create", "append", "replace"], "Projects/Private": ["append"]})
+    new = mod(tmp_path, "n", writes={"Projects": ["create", "append", "replace"]})
+    out = manifest.widening(old, new)
+    assert len(out) == 1 and '"Projects > Private"' in out[0] and "add new notes" in out[0] and "replace" in out[0]
+    # Adding a sub-folder that is no wider than its parent is not a widening.
+    assert manifest.widening(new, old) == []
+
+
 def test_prompt_changes(tmp_path):
     old = mod(tmp_path, "o", prompt_text="one")
     assert manifest.prompt_changes(old, mod(tmp_path, "same", prompt_text="one")) == []

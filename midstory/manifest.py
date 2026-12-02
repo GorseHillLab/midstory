@@ -457,13 +457,18 @@ def widening(old: Module | None, new: Module) -> list[str]:
             out.append(f"{name} asks for no write access and has no jobs.")
         return out
 
+    # Compare what each folder may do under the deepest matching rule on both sides, for every folder either one names.
+    # A dropped narrower sub-folder falls back to its parent's wider rule, which is a widening too.
     old_folders = _folder_ops(old)
-    for key, (folder, ops) in new_folders.items():
-        before = old_folders.get(key)
+    for key in [*new_folders, *(k for k in old_folders if k not in new_folders)]:
+        folder = (new_folders.get(key) or old_folders[key])[0]
+        before = old.writes._deepest(folder + "/x")
+        after = new.writes._deepest(folder + "/x") or frozenset()
         if before is None:
-            out.append(f'{name} may now {_ops_text(ops)} in {shown_folder(folder)}.')
-        elif ops - before[1]:
-            out.append(f'{name} may now also {_ops_text(ops - before[1])} in {shown_folder(folder)}.')
+            if after:
+                out.append(f'{name} may now {_ops_text(after)} in {shown_folder(folder)}.')
+        elif after - before:
+            out.append(f'{name} may now also {_ops_text(after - before)} in {shown_folder(folder)}.')
     old_jobs = {j.id: j for j in old.jobs}
     for j in new.jobs:
         before_job = old_jobs.get(j.id)
