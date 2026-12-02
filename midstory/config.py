@@ -45,6 +45,9 @@ class Config:
     module_values: dict[str, dict[str, Any]] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
     overridden: tuple[str, ...] = ()
+    hub_host: str = "127.0.0.1"
+    hub_port: int = 8765
+    hub_allowed_hosts: tuple[str, ...] = ()
 
     def model_for(self, tier: str) -> str:
         """The model name (for Claude Code's `--model`) behind a tier: small, medium or large."""
@@ -189,6 +192,19 @@ def load(home: Path) -> Config:
             raise ConfigError(f'In config.toml, kinds in [folders."{folder}"] must be a list of text values.')
         folder_kinds[folder] = tuple(kinds)
 
+    hub = _table(data.get("hub", {}), "hub")
+    _no_unknown(hub, {"host", "port", "allowed_hosts"}, "hub")
+    hub_host = _typed(hub, "host", str, "hub", "127.0.0.1").strip()
+    if not hub_host or any(c.isspace() for c in hub_host):
+        raise ConfigError('In config.toml, host in [hub] must be an address such as "127.0.0.1".')
+    hub_port = _typed(hub, "port", int, "hub", 8765)
+    if not 0 <= hub_port <= 65535:
+        raise ConfigError("In config.toml, port in [hub] must be a number from 0 to 65535.")
+    allowed = hub.get("allowed_hosts", [])
+    if not isinstance(allowed, list) or not all(isinstance(h, str) and h.strip() and not any(c.isspace() for c in h) for h in allowed):
+        raise ConfigError('In config.toml, allowed_hosts in [hub] must be a list of host names such as ["laptop.example.com"].')
+    hub_allowed = tuple(dict.fromkeys(h.strip() for h in allowed))
+
     overridden = []
     for key, entry in load_overrides(Path(home)).items():
         value = entry["value"]
@@ -203,7 +219,7 @@ def load(home: Path) -> Config:
             module_values.setdefault(parts[1], {})[parts[3]] = value
         overridden.append(key)
 
-    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy"}
+    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy", "hub"}
     return Config(
         notes_root=root,
         writer_enabled=enabled,
@@ -217,4 +233,7 @@ def load(home: Path) -> Config:
         folder_kinds=folder_kinds,
         extra={k: v for k, v in data.items() if k not in known},
         overridden=tuple(overridden),
+        hub_host=hub_host,
+        hub_port=hub_port,
+        hub_allowed_hosts=hub_allowed,
     )

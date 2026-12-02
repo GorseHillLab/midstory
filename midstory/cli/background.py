@@ -10,7 +10,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import approvals, asks, notify, scheduler, status
+from midstory import approvals, asks, notify, offers, scheduler, status
 from midstory.cli import common, home_parent
 from midstory.cli.common import Home
 from midstory.cli.jobs import job_states
@@ -109,6 +109,7 @@ def tick_once(home: Home, now: datetime) -> None:
     if (path / "STOP").exists():
         return
     _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))
+    _guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
     _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
     _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
     _guard(path, now, "jobs", lambda: _tick_jobs(home, now))
@@ -212,25 +213,6 @@ def _schedule_check(args: argparse.Namespace) -> int:
     return 1
 
 
-def next_slot(spec: scheduler.Spec, now: datetime, zone: str) -> datetime:
-    """The first slot after `now`."""
-    from zoneinfo import ZoneInfo
-
-    tz = ZoneInfo(zone)
-    now = now.astimezone(timezone.utc)
-    if spec.kind == "hourly":
-        return scheduler.latest_slot(spec, now, tz) + timedelta(hours=1)
-    local_day = now.astimezone(tz).date()
-    for ahead in range(0, 16):
-        day = local_day + timedelta(days=ahead)
-        if spec.kind == "weekly" and day.weekday() != spec.weekday:
-            continue
-        slot = scheduler._local_to_utc(day, spec.at or time(0, 0), tz)
-        if slot > now:
-            return slot
-    raise scheduler.SchedulerError("Could not find the next time for this schedule.")
-
-
 def _schedule_show(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     specs = scheduler.load_schedule(home.path, _defaults(home))
@@ -249,7 +231,7 @@ def _schedule_show(args: argparse.Namespace) -> int:
         text = home.modules[full_id.partition(".")[0]]
         sched = next(j.schedule for j in text.jobs if j.full_id == full_id)
         override = _read_override(home.path, full_id)
-        nxt = next_slot(spec, now, zone).astimezone(ZoneInfo(zone))
+        nxt = scheduler.next_slot(spec, now, zone).astimezone(ZoneInfo(zone))
         print(f"{full_id}: {override or sched}; next {nxt.strftime('%Y-%m-%d %H:%M')} ({zone})")
     return 0
 
@@ -334,9 +316,11 @@ def _hub(args: argparse.Namespace) -> int:
         writer=home.writer,
         now=lambda: datetime.now(timezone.utc),
     )
-    host = args.host
+    host = args.host if args.host is not None else home.config.hub_host
+    port = args.port if args.port is not None else home.config.hub_port
+    allowed = tuple(args.allow_host) if args.allow_host else home.config.hub_allowed_hosts
     shown = f"[{host}]" if ":" in host else host
-    server = hub_server.make_server(home.path, ctx, host, args.port, tuple(args.allow_host))
+    server = hub_server.make_server(home.path, ctx, host, port, allowed)
     print(f"The Hub is running. Open http://{shown}:{server.server_address[1]}/ (stop it with Ctrl-C).", flush=True)
     try:
         server.serve_forever()
@@ -388,7 +372,7 @@ def register(subparsers) -> None:
     s.set_defaults(func=_notify_set)
 
     p = subparsers.add_parser("hub", help="start the Hub, the phone app", parents=[hp()])
-    p.add_argument("--host", default="127.0.0.1")
-    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--host", default=None, help="address to listen on (default: [hub] host in config.toml, else 127.0.0.1)")
+    p.add_argument("--port", type=int, default=None, help="port (default: [hub] port in config.toml, else 8765)")
     p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Hub may answer to (repeatable)")
     p.set_defaults(func=_hub)
