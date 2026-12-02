@@ -1,0 +1,16 @@
+{
+  "change": "<run>",
+  "device": "<device>",
+  "engine": "parakeet-mlx",
+  "id": "<note>",
+  "intent": "detail",
+  "made": "2026-12-02T12:00:00+00:00",
+  "received": "2026-12-02T12:00:00+00:00",
+  "schema": "midstory.voice-note/1",
+  "state": "added",
+  "target": {
+    "item": "Commitments/Open.md@3e647b3e",
+    "kind": "line"
+  },
+  "transcript": "Yes, but only the 2025 ones"
+}

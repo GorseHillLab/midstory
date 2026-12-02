@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 import midstory
-from midstory.config import DEFAULT_MODELS, Config
+from midstory.config import DEFAULT_MODELS, VOICE_FOLDERS, VOICE_KIND, Config
 from midstory.errors import ConfigError
 from midstory.names import fold
 from midstory.policy import OPS, WritePolicy
@@ -339,7 +339,7 @@ def _overlap(a: tuple[str, ...], b: tuple[str, ...]) -> bool:
 
 def _job_kind_map(modules: dict[str, Module], config: Config) -> dict[str, frozenset[str]]:
     """Kinds of every job, as a fixed point: a notes input carries the kinds of every job of every module that may write there."""
-    tags = [(_folder_key(f), set(k)) for f, k in config.folder_kinds.items() if folder_problem(f) is None]
+    tags = [(_folder_key(f), set(k)) for f, k in folder_tags(config).items() if folder_problem(f) is None]
     writers = [(key, job.full_id) for m in modules.values() for key, _f, _ops in m.writes.folders for job in m.jobs]
     jobs = [j for m in modules.values() for j in m.jobs]
     kinds: dict[str, set[str]] = {j.full_id: set() for j in jobs}
@@ -359,21 +359,39 @@ def _job_kind_map(modules: dict[str, Module], config: Config) -> dict[str, froze
                         if _overlap(key, wkey):
                             acc |= kinds[wjob]
                 else:
-                    acc.add(_plain_kind(inp))
+                    acc |= _plain_kinds(inp, config)
             if not acc <= kinds[j.full_id]:
                 kinds[j.full_id] |= acc
                 changed = True
     return {k: frozenset(v) for k, v in kinds.items()}
 
 
-def _plain_kind(inp: str) -> str:
-    """The data kind of an input that is not a notes folder. `requests` are the person's own words, so they are `own_answers`."""
-    return "own_answers" if inp == "requests" else inp
+def folder_tags(config: Config) -> dict[str, tuple[str, ...]]:
+    """The data-kind tags on notes folders: the ones in config.toml, plus `voice_notes` on each folder voice notes write to once
+    voice notes are on (and after: turning them off leaves the tag, because the text is still in the notes). With voice never
+    on, nothing is added, so no existing job's kinds change."""
+    tags = dict(config.folder_kinds)
+    if config.voice_tagged:
+        for folder in VOICE_FOLDERS:
+            have = tags.get(folder, ())
+            if VOICE_KIND not in have:
+                tags[folder] = (*have, VOICE_KIND)
+    return tags
+
+
+def _plain_kinds(inp: str, config: Config | None = None) -> frozenset[str]:
+    """The data kinds of an input that is not a notes folder. `requests` are the person's own words, so they are `own_answers`,
+    and also `voice_notes` while voice notes are on or any open request was spoken (CONTRACTS.md section 3)."""
+    if inp != "requests":
+        return frozenset({inp})
+    if config is not None and (config.voice_enabled or config.voice_request_open):
+        return frozenset({"own_answers", VOICE_KIND})
+    return frozenset({"own_answers"})
 
 
 def _input_kinds(inp: str, jobmap: dict[str, frozenset[str]], modules: dict[str, Module], config: Config) -> frozenset[str]:
     if inp in ("calendar", "transcripts", "own_answers", "requests"):
-        return frozenset({_plain_kind(inp)})
+        return _plain_kinds(inp, config)
     if not inp.startswith("notes:"):
         raise ConfigError(f'"{inp}" is not an input Midstory knows.')
     folder = inp[len("notes:"):]
@@ -382,7 +400,7 @@ def _input_kinds(inp: str, jobmap: dict[str, frozenset[str]], modules: dict[str,
         raise ConfigError(f'The input "{inp}" {problem}.')
     key = _folder_key(folder)
     kinds = {"notes"}
-    for f, tagged in config.folder_kinds.items():
+    for f, tagged in folder_tags(config).items():
         if folder_problem(f) is None and _overlap(key, _folder_key(f)):
             kinds |= set(tagged)
     for m in modules.values():
@@ -407,9 +425,12 @@ def job_kinds(job: Job, modules: dict[str, Module], config: Config) -> frozenset
     return frozenset(out)
 
 
-def job_untrusted(job: Job) -> bool:
-    """True if any input is calendar, transcripts or a notes folder."""
-    return any(i in UNTRUSTED_INPUTS or i.startswith("notes:") for i in job.inputs)
+def job_untrusted(job: Job, config: Config | None = None) -> bool:
+    """True if any input is calendar, transcripts or a notes folder, or `requests` while that row carries `voice_notes`
+    (an untrusted kind: speech-to-text also hears other voices). Without a config the row is the person's own words."""
+    if any(i in UNTRUSTED_INPUTS or i.startswith("notes:") for i in job.inputs):
+        return True
+    return config is not None and "requests" in job.inputs and VOICE_KIND in _plain_kinds("requests", config)
 
 
 # ---------------------------------------------------------------- widening and prompt changes

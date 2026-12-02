@@ -1,0 +1,15 @@
+{
+  "device": "<device>",
+  "engine": "parakeet-mlx",
+  "id": "<note>",
+  "intent": "detail",
+  "made": "2026-12-02T12:00:00+00:00",
+  "received": "2026-12-02T12:00:00+00:00",
+  "schema": "midstory.voice-note/1",
+  "state": "draft_reply",
+  "target": {
+    "id": "<ask>",
+    "kind": "question"
+  },
+  "transcript": "Yes, but only the 2025 ones"
+}
