@@ -86,9 +86,9 @@ def test_schema_refused():
 def test_zone_offset_from_config(home):
     notes = home.parent / "notes"
     (home / "config.toml").write_text(
-        f'schema = "midstory.config/1"\n[notes]\nroot = "{notes}"\n[time]\nzone = "America/New_York"\n')
+        f'schema = "midstory.config/1"\n[notes]\nroot = "{notes}"\n[time]\nzone = "Asia/Tokyo"\n')
     a = raise_one(home)
-    assert a.created == "2026-12-02T07:00:00-05:00" and a.expires.endswith("-05:00")
+    assert a.created == "2026-12-02T21:00:00+09:00" and a.expires.endswith("+09:00")
 
 
 def test_no_temp_files_and_valid_json(home):

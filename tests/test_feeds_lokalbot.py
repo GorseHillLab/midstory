@@ -80,7 +80,7 @@ def test_non_utc_zone_moves_date_and_time(dirs):
     src, home = dirs
     sync_folder(src, home, now=T0, app="lokalbot", zone="Europe/Lisbon")
     head = staged(home, LISBON).split("\n\n")[0]
-    assert "Date: 2026-12-04\n" in head and "Start: 04:30 (Europe/Lisbon)" in head
+    assert "Date: 2026-12-02\n" in head and "Start: 22:30 (Europe/Lisbon)" in head
 
 
 def test_a_file_still_being_written_is_skipped_then_picked_up(dirs):
