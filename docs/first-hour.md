@@ -77,7 +77,7 @@ shell history:
 midstory calendar add
 ```
 
-The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable only by you. To
+The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable only by you. Only `https:` and `webcal:` links are used. To
 fetch the calendar now:
 
 ```
@@ -155,9 +155,12 @@ move it on:
 midstory ask live meeting-notes.daily
 ```
 
-That raises one question. Answering it yes moves the job. Until then its changes are only shown. With a job set to ask, each
-proposal becomes a question like "File 2 changes from Meeting notes?", with a count of what changes and where, and the diff
-to read. Nothing is applied until you say yes.
+That raises one question. Answering it yes moves the job to **live**: from then on it files new notes and additions on its own
+(replacing a note still asks), and prints the id to undo them with (step 10). Until you answer, its changes are only shown.
+
+The middle setting, **ask**, is where each proposal becomes a question like "File 5 changes from Meeting notes?", with a count of
+what changes and where, and the diff to read. Nothing is applied until you say yes. You reach it by answering "ask me before each
+change" to the offer that comes after a clean week (step 11).
 
 ## 10. Undo
 
