@@ -3,8 +3,10 @@
 machine from entering this repository. Standard library only; runs on Python 3.9+.
 
 Modes (exactly one):
-  --pre-push        read git's pre-push stdin; scan the tree of each pushed commit plus the
-                    message, author and committer of every commit the remote lacks
+  --pre-push [REMOTE URL]
+                    read git's pre-push stdin; scan the files, message, author and committer of
+                    every commit the remote lacks. Only REMOTE's own refs count as published:
+                    a remote with no refs (a first push) gets the whole history scanned
   --tree [REV]      scan a committed tree (default HEAD)
   --worktree        scan tracked and untracked-not-ignored files on disk
   --paths FILE...   scan the given files (directories are walked)
@@ -612,7 +614,24 @@ def allowed_emails():
     return set(l.strip().lower() for l in dec(p.stdout).splitlines() if l.strip())
 
 
-def run_pre_push(scanner, check_identity):
+def remote_ref_shas(remote):
+    """Object names of the remote-tracking refs we hold for `remote` (empty: a new remote, or one never fetched)."""
+    if not remote:
+        return []
+    p = git(["for-each-ref", "--format=%(objectname) %(symref)", "refs/remotes/%s/" % remote], check=False)
+    shas = []
+    for l in dec(p.stdout).splitlines():
+        parts = l.split()
+        if len(parts) == 1 and len(parts[0]) >= 40:
+            shas.append(parts[0])
+    return shas
+
+
+def run_pre_push(scanner, check_identity, hook_args=()):
+    """hook_args are git's own pre-push arguments: the remote's name and URL. Only that remote's refs count as
+    already published; a remote with no refs gets every commit's files, message and identities scanned."""
+    remote = hook_args[0] if hook_args else None
+    known = remote_ref_shas(remote)
     lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
     allowed = None
     if check_identity:
@@ -635,11 +654,12 @@ def run_pre_push(scanner, check_identity):
             a, pr = scan_tree(scanner, lsha, cat, seen)
             all_allow += a
             problems += pr
-            excl = ["--remotes"]
+            excl = list(known)
             if rsha != ZERO_SHA and git(["cat-file", "-e", rsha + "^{commit}"], check=False).returncode == 0:
                 excl.append(rsha)
             fmt = "%H%n%an%n%ae%n%cn%n%ce%n%B"
-            log = git(["log", "-z", "--format=" + fmt, lsha, "--not"] + excl).stdout
+            revs = (lsha + "\n" + "".join("^%s\n" % x for x in excl)).encode()
+            log = git(["log", "-z", "--format=" + fmt, "--stdin"], input_bytes=revs).stdout
             for rec in log.split(b"\x00"):
                 rec = rec.lstrip(b"\n")
                 if not rec.strip():
@@ -651,13 +671,14 @@ def run_pre_push(scanner, check_identity):
                 if sha in seen_commits:
                     continue
                 seen_commits.add(sha)
+                scan_tree(scanner, sha, cat, seen)   # every published commit's files, not only the tip's
                 tag = "commit-" + sha[:12]
                 scanner.scan_message(tag + "/message", msg)
                 for who, nm, em in (("author", an, ae), ("committer", cn, ce)):
                     # The maintainer's own name is necessarily on every commit: an allowed identity is checked by email
                     # only, so a names file may list the owner (to catch the name in content) without blocking every push.
-                    known = bool(allowed) and em.strip().lower() in allowed
-                    if scanner.names is not None and not known:
+                    is_known = bool(allowed) and em.strip().lower() in allowed
+                    if scanner.names is not None and not is_known:
                         for _l, c, nl in scanner.names.scan("%s <%s>" % (nm, em)):
                             scanner.add("%s/%s" % (tag, who), 0, "names",
                                         "category '%s' (names file line %d)" % (c, nl))
@@ -758,7 +779,7 @@ def main(argv=None):
         names = load_names(os.environ.get("MIDSTORY_NAMES_FILE") or DEFAULT_NAMES)
     scanner = Scanner(names)
     if args.pre_push:
-        allow, problems = run_pre_push(scanner, not args.no_identity)
+        allow, problems = run_pre_push(scanner, not args.no_identity, args.hook_args)
     elif args.tree is not None:
         allow, problems = run_tree(scanner, args.tree)
     elif args.worktree:

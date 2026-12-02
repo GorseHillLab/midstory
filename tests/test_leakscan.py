@@ -337,6 +337,63 @@ def test_pre_push_ref_deletion_and_no_input(tmp_path):
     assert run(["--pre-push", "--generic-only"], repo, stdin=line)[0] == 0
 
 
+def _bare(path):
+    path.mkdir(parents=True)
+    git(path, "init", "-q", "--bare", "-b", "main")
+    return path
+
+
+def test_pre_push_new_remote_scans_all_history(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    leaky = "ip " + ".".join(["192", "168", "0", "9"]) + "\n"
+    commit(repo, {"gone.md": leaky}, "first\n\n" + SESSION)
+    git(repo, "rm", "-q", "gone.md")
+    git(repo, "commit", "-q", "-m", "remove it")
+    tip = commit(repo, {"b.md": "fine\n"}, "third")
+    bare = _bare(tmp_path / "new.git")
+    git(repo, "remote", "add", "fresh", str(bare))
+    code, out, _ = run(["--pre-push", "--generic-only", "fresh", str(bare)], repo, stdin=push_line(tip))
+    assert code == 1
+    assert "gone.md:1: tailnet" in out, out          # added and removed before the tip
+    assert "session-link" in rules(out), out         # message of the oldest commit
+
+
+def test_pre_push_only_the_target_remotes_refs_count(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    old = commit(repo, {"a.md": "fine\n"}, SESSION)
+    git(repo, "remote", "add", "origin", str(_bare(tmp_path / "o.git")))
+    git(repo, "remote", "add", "fresh", str(_bare(tmp_path / "f.git")))
+    git(repo, "push", "-q", "origin", "main")        # origin now has the old commit (tracking ref made)
+    new = commit(repo, {"b.md": "fine\n"}, "second")
+    ok, out, _ = run(["--pre-push", "--generic-only", "origin", "x"], repo, stdin=push_line(new, old))
+    assert ok == 0, out
+    code, out, _ = run(["--pre-push", "--generic-only", "fresh", "x"], repo, stdin=push_line(new))
+    assert code == 1 and "session-link" in rules(out), out
+
+
+def test_hook_passes_remote_arguments(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    (repo / "tools").mkdir()
+    (repo / "tools" / "leakscan.py").write_text(Path(SCANNER).read_text())
+    (repo / ".githooks").mkdir()
+    hook = repo / ".githooks" / "pre-push"
+    hook.write_text((ROOT / ".githooks" / "pre-push").read_text())
+    hook.chmod(0o755)
+    git(repo, "config", "core.hooksPath", ".githooks")
+    names = tmp_path / "names.txt"
+    names.write_text("Zorblatt " + "Quux\n")
+    names.chmod(0o600)
+    env = dict(MIDSTORY_NAMES_FILE=str(names), HOME=str(tmp_path))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "first\n\n" + SESSION)
+    commit(repo, {"b.md": "fine\n"}, "second")
+    bare = _bare(tmp_path / "n.git")
+    git(repo, "remote", "add", "fresh", str(bare))
+    p = subprocess.run(["git", "push", "fresh", "main"], cwd=str(repo), capture_output=True, text=True,
+                       env=dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", **env))
+    assert p.returncode != 0 and "session-link" in p.stdout + p.stderr, p.stdout + p.stderr
+
+
 def test_worktree_sees_untracked_but_not_ignored(tmp_path):
     repo = make_repo(tmp_path / "r")
     commit(repo, {".gitignore": "secret.txt\n", "a.md": "fine\n"}, "note")
