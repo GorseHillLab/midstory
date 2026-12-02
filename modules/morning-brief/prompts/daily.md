@@ -20,7 +20,7 @@ One op: `append` to `Daily/<today>.md` with `under` `## Brief` and `create_if_mi
 ```
 - Calendar: 09:00 Budget follow-up in Room 2 (Pat Example, Sam Sample); 13:00 Badge design review.
 - Due today: Jordan Test: add the new registration person to the launch channel.
-- Overdue: Sam Sample: confirm the Room 2 booking (due 2026-12-01).
+- Overdue: Sam Sample (owes you): confirm the Room 2 booking (due 2026-12-01).
 - Owed to you, due soon: Pat Example: send the Q3 numbers (due 2026-12-04).
 - Waiting for you: Sam Sample needs the second-day room decided.
 ```
@@ -28,8 +28,9 @@ One op: `append` to `Daily/<today>.md` with `under` `## Brief` and `create_if_mi
 - **Calendar:** today's events in time order, with the time in the person's zone (the zone is named above; a time with an
   offset or `Z` is converted to it, a time without one is used as written), the title, the place and the people if given.
   Several events may share a line; with more than six events, use one line per three or four.
-- **Due today** and **Overdue:** open (`[ ]`) lines of `## I owe` whose due date is today, or before today. **Owed to you, due
-  soon:** open lines of `## Owed to me` that are overdue or due within the next three days.
+- **Due today** and **Overdue:** open (`[ ]`) lines whose due date is today (Due today) or before today (Overdue), from both
+  sections; say whose it is, since the line's `<who>` is the person doing it. **Owed to you, due soon:** open lines of
+  `## Owed to me` due after today and within the next three days; never list the same line twice.
 - **Waiting for you:** anything in the recent daily notes that asks the person for a decision or a reply and shows no answer
   yet (check `own_answers` too). One clause each, at most three.
 - Use only what the inputs say. Never guess a time, a date or a person. Plain words, no markup beyond the `- ` bullets.

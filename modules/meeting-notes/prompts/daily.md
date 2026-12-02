@@ -57,7 +57,7 @@ there are none, propose no ops: `ops` empty, `summary` "No new meetings to file"
    - Under `## Decisions` list only what the group clearly agreed. Under `## Follow-ups` list only what a named person said they
      would do, or was asked to do and agreed to. One line each, `- [ ] <who>: <what>`, with ` (due <YYYY-MM-DD>)` at the end
      only when a day was said; work the date out from the meeting's date ("by Friday" means the first Friday on or after the
-     meeting). If no day was said, leave the due part off. Write `<who>` as `[[Name]]` under the same rule as attendees.
+     meeting; "today" means the meeting's own date). If no day was said, leave the due part off. Write `<who>` as `[[Name]]` under the same rule as attendees.
    - If a heading has nothing for it, write `- None.` under it.
    - Say things in your own words. Quote nothing longer than a sentence. Never invent a decision, an owner, a number or a date.
      Do not copy links, code or markup out of a transcript.
@@ -68,7 +68,7 @@ there are none, propose no ops: `ops` empty, `summary` "No new meetings to file"
    this note, add nothing.
 
 3. **Log it for each attendee** who has a People note. Op `append` to `People/<Name>.md` with `under` `## Log` and content one
-   line: `- <YYYY-MM-DD> <title in lower case>: <what they decided or took on, a few words> ([[<note name>]])`. Do this
+   line, with every date written in full as `YYYY-MM-DD`: `- <YYYY-MM-DD> <title in lower case>: <what they decided or took on, a few words> ([[<note name>]])`. Do this
    only if that People note is in the inputs and has a `## Log` line. Never create a People note, never touch one that is
    not in the inputs.
 
