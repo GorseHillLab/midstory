@@ -71,6 +71,24 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    Lookout's front page. To see titles and details in the push, set `private = false`. A home made before this setting existed
    keeps its old pushes until you add the lines. `midstory notify` shows which mode is on.
 
+## For native apps: the JSON API
+
+The Mac and iPhone apps talk to the same server through `/api/v1/` instead of the pages. Every answer is JSON with a `schema`
+field, and every error is one plain sentence in `{"error": ...}`.
+
+- **Pairing an app.** `midstory lookout pair --json --kind app --ttl 120` prints a one-use code (at most 600 seconds; the QR
+  view uses 120). The app sends it to `POST /api/v1/pair` and gets a token to keep in its own secure storage. A code is
+  cancelled with `midstory lookout pair --revoke <code>`. A `browser` token (for the Mac app's web view) is only given to a
+  request from this computer.
+- **Tokens.** An app sends `Authorization: Bearer <token>`. Only `app` devices are accepted, and only under `/api/`; a browser's
+  cookie opens pages and nothing else. `midstory lookout devices` lists and forgets devices. Device names are letters, digits,
+  spaces and `-`, at most 40 characters.
+- **Routes.** `GET proof` (an HMAC that shows the server holds the paired secret, no token needed), `GET hello`, `GET summary`,
+  `GET asks`, `POST asks/<id>/answer` (needs the ask's `nonce`), `POST asks/<id>/dismiss`, `GET changes`,
+  `POST changes/<run_id>/undo`. Answers and undo go through the same checks as the pages. No route changes setup.
+- **What is refused.** Any request with an `Origin` header (403), a `Host` that isn't allowed (421), a body without
+  `Content-Length` or chunked (411), over 64 KB (413) or not `application/json` (415). Nothing logs a token.
+
 ## If something does not work
 
 - "This address is not one the Lookout answers to": the name in your browser is not in the Lookout's allowed hosts (step 4).
