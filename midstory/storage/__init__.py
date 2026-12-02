@@ -10,6 +10,7 @@ import abc
 import hashlib
 import json
 from dataclasses import dataclass, field
+from datetime import datetime
 
 from midstory.policy import WritePolicy
 from midstory.proposal import Proposal
@@ -58,8 +59,27 @@ class Plan:
 
 
 @dataclass(frozen=True)
+class FileChange:
+    """One file in a change: the ops that touched it and its hashes before and after (`"absent"` when there was no file)."""
+
+    path: str  # as on disk, relative to the notes root
+    ops: tuple[str, ...]
+    hash_before: str
+    hash_after: str
+
+
+@dataclass(frozen=True)
 class Change:
-    """TODO next brief: the record of an applied change (run id, files, hashes before and after, prior bytes)."""
+    """The record of one applied change or undo. Holds no note text; prior bytes live beside the record, not in it."""
+
+    run_id: str
+    kind: str  # "apply" or "undo"
+    undoes: str | None  # the run id an undo reverses
+    module: str
+    summary: str
+    at: datetime  # carries a UTC offset
+    files: tuple[FileChange, ...] = ()
+    pruned: bool = False  # the prior copies were deleted after the retention time
 
 
 def compute_plan_sha256(proposal: Proposal, ops: tuple[PlannedOp, ...], refusals: tuple[Refusal, ...]) -> str:
