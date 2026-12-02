@@ -184,25 +184,53 @@ def _critical(home: Path, now: datetime) -> tuple[list[Critical], list[str]]:
         if when < cutoff:
             continue
         try:
-            state = _read_json(d / "journal.json").get("state")
+            journal = _read_json(d / "journal.json")
         except FileNotFoundError:
             continue
         except (OSError, ValueError):
             unreadable += 1
             continue
-        if state == "rolled_back":
-            found.append(Critical(
-                key=f"critical:{d.name}",
-                text=(
-                    f"A change to your notes failed part-way on {when.strftime('%d %b')} and was put back. "
+        if journal.get("state") == "rolled_back":
+            day = when.strftime("%d %b")
+            left = _left_titles(journal)
+            if left:
+                text = (
+                    f"A change to your notes failed part-way on {day} and was put back, except for notes you had edited "
+                    f"meanwhile. Those were left as you edited them: {left}. "
+                    "Midstory's text is saved next to your edits; look them over. "
+                    "`midstory undo --force RUN` can still reverse the change (RUN is the run's id in `midstory history`)."
+                )
+            else:
+                text = (
+                    f"A change to your notes failed part-way on {day} and was put back. "
                     "Your notes should be as they were; look them over, and undo or retry the change."
-                ),
-                when=when,
-            ))
+                )
+            found.append(Critical(key=f"critical:{d.name}", text=text, when=when))
     return found, _count_problem(unreadable, "change record")
 
 
 # ------------------------------------------------------------------------------------------------ health
+
+
+def _left_titles(journal: dict) -> str:
+    """The notes a rollback left as the person edited them, by title (file name without folder or extension), as one phrase.
+
+    Titles come from file names, so they are cut short, stripped of control characters and capped at three; paths never show.
+    """
+    left = journal.get("left_as_found")
+    if not isinstance(left, list):
+        return ""
+    titles = []
+    for p in left:
+        if not isinstance(p, str):
+            continue
+        t = "".join(c for c in Path(p).stem if c.isprintable() and c not in "`/\\").strip()[:60]
+        if t:
+            titles.append(t)
+    if not titles:
+        return "" if not left else "some notes"
+    shown = ", ".join(titles[:3])
+    return shown + (f" and {len(titles) - 3} more" if len(titles) > 3 else "")
 
 
 def _health(job: str, state: str, runs: list[_Run], now: datetime) -> JobHealth:
