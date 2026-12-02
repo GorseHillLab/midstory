@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import approvals, asks, notify, offers, scheduler, status
+from midstory import approvals, asks, notify, offers, scheduler, setup_actions, status
 from midstory.cli import common, home_parent
 from midstory.cli.common import Home
 from midstory.cli.jobs import job_states
@@ -27,62 +27,25 @@ from midstory.runner import run_job
 from midstory.storage.fsio import write_atomic
 
 CALENDAR_EVERY = timedelta(minutes=30)
-SOURCES_SCHEMA = "midstory.sources/1"
-FEEDS_SCHEMA = "midstory.feeds-state/1"
 
 
 # ------------------------------------------------------------------ small state files
 
 
-def _read_json(path: Path) -> dict:
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _write_json(path: Path, data: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomic(path, (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8"))
-
-
-def _feeds_path(home: Path) -> Path:
-    return home / "state" / "feeds.json"
-
-
-def _sources_path(home: Path) -> Path:
-    return home / "state" / "sources.json"
-
-
-def _feeds_time(home: Path, key: str) -> datetime | None:
-    try:
-        when = datetime.fromisoformat(str(_read_json(_feeds_path(home)).get(key)))
-    except ValueError:
-        return None
-    return when if when.tzinfo is not None else None
-
-
-def _set_feeds_time(home: Path, key: str, when: datetime) -> None:
-    data = _read_json(_feeds_path(home))
-    data["schema"] = FEEDS_SCHEMA
-    data[key] = when.isoformat()
-    _write_json(_feeds_path(home), data)
-
-
-def transcripts_folder(home: Path) -> Path | None:
-    value = _read_json(_sources_path(home)).get("transcripts_folder")
-    return Path(value) if isinstance(value, str) and value else None
-
-
-def transcripts_app(home: Path) -> str:
-    value = _read_json(_sources_path(home)).get("transcripts_app")
-    return value if value in transcripts_feed.APPS else "generic"
+_read_json = setup_actions.read_json
+_write_json = setup_actions.write_json
+_feeds_path = setup_actions.feeds_path
+_sources_path = setup_actions.sources_path
+_feeds_time = setup_actions.feeds_time
+_set_feeds_time = setup_actions.set_feeds_time
+transcripts_folder = setup_actions.transcripts_folder
+transcripts_app = setup_actions.transcripts_app
+SOURCES_SCHEMA = setup_actions.SOURCES_SCHEMA
+FEEDS_SCHEMA = setup_actions.FEEDS_SCHEMA
 
 
 def _sync_transcripts(home: Home, now: datetime | None = None):
-    folder = transcripts_folder(home.path)
-    return transcripts_feed.sync_folder(folder, home.path, now=now, app=transcripts_app(home.path), zone=home.config.zone)
+    return setup_actions.sync_transcripts(home, now)
 
 
 # ------------------------------------------------------------------ tick
@@ -142,9 +105,7 @@ def _tick_audio(home: Home, now: datetime) -> None:
 
 
 def _sync_audio_transcripts(home: Path, now: datetime | None = None):
-    """Carry the audio transcripts into the home through the ordinary transcripts sync."""
-    out = audio_feed.output_folder(home)
-    return transcripts_feed.sync_folder(out, home, now=now) if out.is_dir() else None
+    return setup_actions.sync_audio_transcripts(home, now)
 
 
 def _tick_transcripts(home: Home, now: datetime) -> None:
@@ -215,9 +176,8 @@ def _scheduler_args(home: Home) -> dict:
 
 def _schedule_install(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    backend = scheduler.resolve_backend("auto")
     with_lookout = not args.no_lookout
-    written = scheduler.install("auto", lookout=with_lookout, **_scheduler_args(home))
+    backend, written = setup_actions.schedule_install(home, with_lookout)
     print("The timer is installed. It runs `midstory tick` every minute.")
     for w in written:
         print(f"  wrote {w}")
@@ -230,8 +190,8 @@ def _schedule_install(args: argparse.Namespace) -> int:
 
 def _schedule_uninstall(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    removed = scheduler.uninstall("auto", lookout=True, **_scheduler_args(home))
-    print("The timer and the Lookout service are removed." if scheduler.resolve_backend("auto") != "cron" else "The timer is removed.")
+    backend, removed = setup_actions.schedule_uninstall(home)
+    print("The timer and the Lookout service are removed." if backend != "cron" else "The timer is removed.")
     for r in removed:
         print(f"  removed {r}")
     return 0
@@ -239,7 +199,7 @@ def _schedule_uninstall(args: argparse.Namespace) -> int:
 
 def _schedule_check(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    problems = scheduler.check("auto", lookout=True, **_scheduler_args(home))
+    problems = setup_actions.schedule_check(home)
     if not problems:
         print("The timer and the Lookout service are installed and match what Midstory writes.")
         return 0
@@ -290,17 +250,14 @@ def _read_override(home: Path, full_id: str) -> str | None:
 
 def _calendar_add(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    feed_secrets.add_calendar_url(home.path, sys.stdin.read())
-    n = len(feed_secrets.read_calendar_urls(home.path))
+    n = setup_actions.calendar_add(home.path, sys.stdin.read())
     print(f"Saved. You now have {n} calendar link{'' if n == 1 else 's'}. Refresh with: midstory calendar refresh")
     return 0
 
 
 def _calendar_refresh(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    now = datetime.now(timezone.utc)
-    problems = calendar_feed.refresh(home.path, now=now)
-    _set_feeds_time(home.path, "calendar_refreshed", now)
+    problems = setup_actions.calendar_refresh(home.path, datetime.now(timezone.utc))
     if not problems:
         print("The calendar is up to date.")
         return 0
@@ -309,15 +266,17 @@ def _calendar_refresh(args: argparse.Namespace) -> int:
     return 1
 
 
+def _calendar_remove(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    removed = setup_actions.calendar_remove_all(home.path)
+    print("Every saved calendar link is removed." if removed else "No calendar link was saved.")
+    return 0
+
+
 def _transcripts_folder(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    folder = Path(args.path).expanduser().resolve()
-    if not folder.is_dir():
-        raise MidstoryError("That is not a folder; check the path.")
     app = getattr(args, "app", "generic")
-    sources = {**_read_json(_sources_path(home.path)), "schema": SOURCES_SCHEMA, "transcripts_folder": str(folder)}
-    sources["transcripts_app"] = app
-    _write_json(_sources_path(home.path), sources)
+    setup_actions.transcripts_set_folder(home.path, args.path, app)
     what = "The LokalBot export folder is set" if app == "lokalbot" else "The transcripts folder is set"
     print(f"{what}. Copy them in now with: midstory transcripts sync")
     return 0
@@ -325,10 +284,7 @@ def _transcripts_folder(args: argparse.Namespace) -> int:
 
 def _transcripts_sync(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    folder = transcripts_folder(home.path)
-    if folder is None:
-        raise MidstoryError("No transcripts folder is set; set one with: midstory transcripts folder PATH")
-    r = _sync_transcripts(home)
+    r = setup_actions.transcripts_sync(home)
     print(f"Transcripts: {len(r.new)} new, {len(r.changed)} changed, {len(r.unchanged)} unchanged, {len(r.skipped)} skipped.")
     for name, reason in r.skipped:
         print(f"  skipped {name}: {reason}")
@@ -339,10 +295,7 @@ def _transcripts_sync(args: argparse.Namespace) -> int:
 
 def _transcripts_audio(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    folder = Path(args.path).expanduser().resolve()
-    if not folder.is_dir():
-        raise MidstoryError("That is not a folder; check the path.")
-    _write_json(_sources_path(home.path), {**_read_json(_sources_path(home.path)), "schema": SOURCES_SCHEMA, "audio_folder": str(folder)})
+    setup_actions.audio_set_folder(home.path, args.path)
     print("The audio folder is set. Recordings in it are transcribed on this computer, never sent anywhere and never changed.")
     print("Do it now with: midstory transcripts audio-run")
     return 0
@@ -350,24 +303,27 @@ def _transcripts_audio(args: argparse.Namespace) -> int:
 
 def _transcripts_audio_run(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    folder = audio_feed.audio_folder(home.path)
-    if folder is None:
-        raise MidstoryError("No audio folder is set; set one with: midstory transcripts audio PATH")
-    r = audio_feed.run(home.path, folder, settings=audio_feed.read_settings(home.path))
-    for line in r.lines:
+    lines, notes = setup_actions.audio_run(home.path)
+    for line in lines:
         print(line)
-    for note in r.notes:
+    for note in notes:
         print(note)
-    if not r.lines and not r.notes:
+    if not lines and not notes:
         print("No audio files are waiting.")
-    _sync_audio_transcripts(home.path)
     return 0
 
 
 def _notify_set(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    notify.save_topic_url(home.path, sys.stdin.read())
+    setup_actions.notify_set(home.path, sys.stdin.read())
     print("Saved. Midstory will send alerts to that topic.")
+    return 0
+
+
+def _notify_remove(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    removed = setup_actions.notify_remove(home.path)
+    print("The phone notification topic is removed." if removed else "No notification topic was saved.")
     return 0
 
 
@@ -502,6 +458,8 @@ def register(subparsers) -> None:
     s.set_defaults(func=_calendar_add)
     s = sub.add_parser("refresh", help="fetch the calendar now", parents=[hp()])
     s.set_defaults(func=_calendar_refresh)
+    s = sub.add_parser("remove", help="forget every saved calendar link", parents=[hp()])
+    s.set_defaults(func=_calendar_remove)
 
     p = subparsers.add_parser("transcripts", help="choose the transcripts folder or sync it now", parents=[hp()])
     sub = p.add_subparsers(dest="transcripts_command", metavar="action", required=True)
@@ -522,6 +480,8 @@ def register(subparsers) -> None:
     sub = p.add_subparsers(dest="notify_command", metavar="action", required=True)
     s = sub.add_parser("set", help="save the ntfy topic address, read from standard input", parents=[hp()])
     s.set_defaults(func=_notify_set)
+    s = sub.add_parser("remove", help="forget the saved ntfy topic address", parents=[hp()])
+    s.set_defaults(func=_notify_remove)
 
     p = subparsers.add_parser("lookout", help="start the Lookout, the phone app", parents=[hp()])
     p.add_argument("--host", default=None, help="address to listen on (default: [lookout] host in config.toml, else 127.0.0.1)")

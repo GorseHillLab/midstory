@@ -5,16 +5,13 @@ from __future__ import annotations
 import argparse
 from datetime import datetime, timezone
 
-from midstory import asks
+from midstory import asks, setup_actions
 from midstory.cli import common, home_parent
-from midstory.errors import MidstoryError
-from midstory.runner import find_job
 
 SHORT = 6
 
 
-class AskLookup(MidstoryError):
-    """The id given doesn't name exactly one open ask."""
+AskLookup = setup_actions.AskLookup
 
 
 def resolve(home, text: str) -> asks.Ask:
@@ -73,28 +70,7 @@ def _dismiss(args: argparse.Namespace) -> int:
 def _move(state: str):
     def run(args: argparse.Namespace) -> int:
         home = common.open_home(args.home)
-        found = find_job(home.modules, args.job)
-        if found is None:
-            raise AskLookup(f"There is no job called {args.job}; check the name.")
-        module, job = found
-        if state == "live":
-            body = "The job would then make its simple changes without asking each time. You can undo every change."
-        elif state == "ask":
-            body = "The job would then propose its changes and ask you before filing each set. You can undo every change."
-        else:
-            body = "The job would then only keep its proposals and change nothing."
-        title = f"Have {module.name} {job.id} ask before each change?" if state == "ask" else f"Move {module.name} {job.id} to {state}?"
-        label = "Yes, ask me each time" if state == "ask" else f"Move to {state}"
-        ask = asks.raise_ask(
-            home.path,
-            module=module.id,
-            title=title,
-            body=body,
-            options=[asks.Option("yes", label), asks.Option("no", "Leave it", True)],
-            action=asks.Action("yes", "set_job_state", {"job": job.full_id, "state": state, "prompt_sha256": job.prompt_sha256}),
-            dedupe_key=f"job-state:{job.full_id}:{state}:{job.prompt_sha256[:16]}",
-            now=datetime.now(timezone.utc),
-        )
+        ask = setup_actions.request_job_state(home, args.job, state, datetime.now(timezone.utc))
         print(f"A question is waiting in the Lookout or with: midstory ask (ask {ask.id[:SHORT]}).")
         return 0
 
