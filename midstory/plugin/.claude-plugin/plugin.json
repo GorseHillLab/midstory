@@ -1,0 +1,8 @@
+{
+  "name": "midstory",
+  "version": "0.0.1",
+  "description": "Midstory inside Claude Code: see what is waiting on you, ask questions of your notes, and add a line to today's note, all through the guarded writer.",
+  "author": { "name": "Midstory" },
+  "license": "MIT",
+  "keywords": ["notes", "markdown", "chief-of-staff", "local-first"]
+}

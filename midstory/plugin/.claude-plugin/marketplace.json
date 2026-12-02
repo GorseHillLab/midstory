@@ -1,0 +1,13 @@
+{
+  "name": "midstory",
+  "owner": { "name": "Midstory" },
+  "metadata": { "description": "The Claude Code plugin that ships with Midstory." },
+  "plugins": [
+    {
+      "name": "midstory",
+      "source": "./",
+      "description": "See what is waiting on you, ask questions of your notes, and add a line to today's note.",
+      "version": "0.0.1"
+    }
+  ]
+}
