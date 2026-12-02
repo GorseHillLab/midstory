@@ -56,9 +56,16 @@ there are none, propose no ops: `ops` empty, `summary` "No new meetings to file"
    - `source` is the transcript's file name.
    - Under `## Decisions` list only what the group clearly agreed. Under `## Follow-ups` list only what a named person said they
      would do, or was asked to do and agreed to. One line each, `- [ ] <who>: <what>`, with ` (due <YYYY-MM-DD>)` at the end
-     only when a day was said; work the date out from the meeting's date ("by Friday" means the first Friday on or after the
-     meeting; "today" means the meeting's own date). If no day was said, leave the due part off. Write `<who>` as `[[Name]]` under the same rule as attendees.
-   - If a heading has nothing for it, write `- None.` under it.
+     only when a day was said; work the date out from the meeting's date: "today" and "after the call" mean the meeting's own
+     date; a weekday name means the first such day strictly after the meeting ("by Friday" said on a Tuesday is that week's
+     Friday; "by Tuesday" said on a Tuesday is the Tuesday a week later). Count on a calendar; never guess. "This week",
+     "soon" and "end of the month" are not days: leave the due part off. If no day was said, leave the due part off. Write
+     `<who>` as `[[Name]]` under the same rule as attendees, on every line, so the same person is written the same way each time.
+   - Every Decisions and Follow-ups line is one real decision or one task for one person; never a comment, a note to
+     yourself or a line that says nothing was asked. If a heading has nothing for it, write `- None.` under it.
+   - Before you finish, check each Summary line against the transcript: every number, name and reason must be in it, and no
+     two separate facts joined into one. A thing one person was asked to do is a follow-up, not also a decision. Call something "late" or "overdue" only
+     if its date is before the meeting's date; "later than planned" is not late.
    - Say things in your own words. Quote nothing longer than a sentence. Never invent a decision, an owner, a number or a date.
      Do not copy links, code or markup out of a transcript.
 
@@ -74,7 +81,8 @@ there are none, propose no ops: `ops` empty, `summary` "No new meetings to file"
 
 Give each op a `why` such as `transcript budget-review.vtt`. In `sources` list each transcript you filed as
 `{"kind": "transcripts", "ref": "<file name>"}`. `summary` is one line: "File 2 meeting notes from 2026-12-01". Use
-`notes_for_user` only for something the person must know (a skipped transcript, a promise that looks urgent), at most three.
+`notes_for_user` only for something the person must know (a skipped transcript, a promise that looks urgent), at most three;
+do not repeat what the notes already say, and do not explain a date you worked out.
 
 ## Never
 

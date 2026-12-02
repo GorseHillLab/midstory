@@ -1,13 +1,13 @@
 {
-  "summary": "Morning brief for 2026-12-02: four events, one due, one overdue, two waiting",
+  "summary": "Morning brief for 2026-12-02: four events, one due today, one overdue, one owed to you due soon",
   "ops": [
     {
       "op": "append",
       "path": "Daily/2026-12-02.md",
+      "content": "- Calendar: 09:00 Budget follow-up in Room 2 (Pat Example, Sam Sample); 10:00 Launch timeline draft at Main Street Office (Alex Placeholder, Jordan Test); 13:00 Badge design review (Sam Sample, Alex Placeholder); 15:00 Speaker travel check-in in Room 2 (Pat Example).\n- Due today: Jordan Test: add the new registration person to the launch channel and send the onboarding notes (due 2026-12-02).\n- Overdue: Sam Sample (owes you): confirm the Room 2 booking for the launch review (due 2026-12-01).\n- Owed to you, due soon: Pat Example: send the Q3 numbers and copy Sam Sample (due 2026-12-04).",
+      "why": "calendar 2026-12-02 for Calendar; notes Commitments/Open.md for Due today, Overdue and Owed to you due soon; Daily/2026-12-02.md for the existing empty ## Brief heading. No waiting items found in the recent daily notes or own_answers (none present).",
       "under": "## Brief",
-      "create_if_missing": true,
-      "content": "- Calendar: 09:00 Budget follow-up in Room 2 (Pat Example, Sam Sample); 10:00 Launch timeline draft at Main Street Office; 13:00 Badge design review; 15:00 Speaker travel check-in in Room 2.\n- Due today: Jordan Test: add the new registration person to the launch channel and send the onboarding notes.\n- Overdue: Sam Sample: confirm the Room 2 booking for the launch review (due 2026-12-01).\n- Waiting for you: Sam Sample needs the second-day room decided; Alex Placeholder needs the print-size choice.",
-      "why": "calendar 2026-12-02, Commitments and the daily note"
+      "create_if_missing": true
     }
   ],
   "notes_for_user": [],
@@ -19,6 +19,10 @@
     {
       "kind": "notes",
       "ref": "Commitments/Open.md"
+    },
+    {
+      "kind": "notes",
+      "ref": "Daily/2026-12-02.md"
     },
     {
       "kind": "notes",

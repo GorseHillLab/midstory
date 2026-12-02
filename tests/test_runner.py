@@ -43,7 +43,7 @@ def test_unknown_state_is_shadow_and_applies_nothing(tmp_path):
     stored = json.loads((d / "record.json").read_text())
     assert stored["schema"] == "midstory.run/1" and stored["job"] == MN and stored["status"] == "ok"
     assert stored["model"] == "sonnet" and stored["adapter"] == "recorded" and stored["cost_usd"] == 0.0
-    assert stored["staged"]["transcripts"] == 2 and stored["ops"] == 5 and stored["refusals"] == 0
+    assert stored["staged"]["transcripts"] == 2 and stored["ops"] == 7 and stored["refusals"] == 0
     assert stored["started"].endswith("+00:00") and stored["finished"].endswith("+00:00")
     plan = json.loads((d / "plan.json").read_text())
     assert plan["plan_sha256"] == stored["plan_sha256"] and plan["ops"][0]["diff"]
@@ -82,8 +82,8 @@ def test_ask_state_raises_one_kernel_written_ask_then_answering_applies_and_undo
     assert rec.status == "ok" and not rec.applied and rec.ask_id
     assert env.snapshot() == before
     (ask,) = [a for a in env.open_asks() if a["action"]]
-    assert ask["title"] == "File 5 changes from Meeting notes?"
-    assert ask["body"].startswith("2 new notes in Meetings, 2 additions in Daily, 1 addition in People.")
+    assert ask["title"] == "File 7 changes from Meeting notes?"
+    assert ask["body"].startswith("2 new notes in Meetings, 1 addition in Daily, 4 additions in People.")
     for agent_text in ("budget", "Pat", "contingency", "Q3"):
         assert agent_text not in ask["title"] and agent_text not in ask["body"]
     assert ask["action"] == {"on": "yes", "do": "apply_proposal", "run_id": rec.run_id, "plan_sha256": rec.plan_sha256}
@@ -156,7 +156,7 @@ def test_dry_run_checks_and_records_nothing(tmp_path):
     env.set_state(MN, "ask")
     before = env.snapshot()
     rec = go(env, MN, dry_run=True)
-    assert rec.status == "ok" and rec.plan is not None and rec.plan.ok and len(rec.plan.ops) == 5
+    assert rec.status == "ok" and rec.plan is not None and rec.plan.ok and len(rec.plan.ops) == 7
     assert env.open_asks() == [] and env.snapshot() == before
     assert not (env.home / "runs").exists() and not (env.cache / rec.run_id).exists()
     assert jobstate.last_success(env.home, MN) is None
