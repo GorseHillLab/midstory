@@ -30,10 +30,8 @@ try:  # tomllib is 3.11+; tomli is the declared dependency on 3.10
 except ModuleNotFoundError:  # pragma: no cover
     import tomli as tomllib  # type: ignore[no-redef]
 
-try:
-    from midstory.errors import MidstoryError as _Base
-except ImportError:  # errors.py is built in another part; fall back until it lands
-    _Base = Exception  # type: ignore[assignment,misc]
+from midstory import config as _config
+from midstory.errors import MidstoryError
 
 UTC = timezone.utc
 SCHEDULE_SCHEMA = "midstory.schedule/1"
@@ -45,7 +43,7 @@ FORMS = (
 )
 
 
-class SchedulerError(_Base):
+class SchedulerError(MidstoryError):
     """A schedule, schedule file, state file or unit is wrong; the message is a plain sentence."""
 
 
@@ -263,13 +261,14 @@ def write_state(home: Union[str, Path], slots: dict[str, datetime], started: dic
 
 
 def _home_zone(home: Path) -> str:
-    cfg = home / "config.toml"
-    if cfg.exists():
-        try:
-            return tomllib.loads(cfg.read_text(encoding="utf-8")).get("time", {}).get("zone", "UTC")
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError, AttributeError):
-            return "UTC"
-    return "UTC"
+    """`[time] zone` from the home's config; UTC when the home has no config yet. A broken config stops the tick (it is logged)
+    rather than running jobs at the wrong hour."""
+    if not (home / "config.toml").exists():
+        return "UTC"
+    try:
+        return _config.load(home).zone
+    except MidstoryError as exc:
+        raise SchedulerError(f"The home's config can't be read, so no job was started: {exc}") from None
 
 
 def _log(home: Path, now: datetime, message: str) -> None:

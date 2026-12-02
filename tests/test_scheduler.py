@@ -286,7 +286,9 @@ def test_first_tick_starts_nothing_then_next_day_runs_each_once(tmp_path):
 
 def test_tick_uses_the_zone_from_config(tmp_path):
     z = zone("Europe/Berlin")
-    (tmp_path / "config.toml").write_text('[time]\nzone = "Europe/Berlin"\n')
+    (tmp_path / "config.toml").write_text(
+        f'schema = "midstory.config/1"\n[notes]\nroot = "{tmp_path / "notes"}"\n[time]\nzone = "Europe/Berlin"\n'
+    )
     ran = []
     tick(tmp_path, defaults={"m.a": "07:00"}, run_job=ran.append, now=utc(2026, 6, 10, 12))
     # 07:00 Berlin (summer) is 05:00 UTC
@@ -344,3 +346,19 @@ def test_a_bad_schedule_file_is_logged_not_raised(tmp_path):
     ran = []
     assert tick(tmp_path, defaults=D2, run_job=ran.append, now=utc(2026, 6, 10, 12)) == []
     assert "schedule.toml" in (tmp_path / "logs" / "scheduler.log").read_text()
+
+
+def test_tick_with_a_broken_config_starts_nothing_and_logs(tmp_path):
+    from datetime import datetime, timezone
+
+    from midstory.scheduler import tick
+
+    home = tmp_path / "home"
+    home.mkdir()
+    (home / "config.toml").write_text('schema = "midstory.config/1"\n[notes]\nroot = 7\n', encoding="utf-8")
+    started = []
+    out = tick(home, defaults={"meeting-notes.daily": "07:15"}, run_job=started.append,
+               now=datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc))
+    assert out == [] and started == []
+    log = (home / "logs" / "scheduler.log").read_text(encoding="utf-8")
+    assert "config" in log and len(log.strip().splitlines()) == 1
