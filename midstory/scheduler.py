@@ -353,6 +353,12 @@ def tick(
 BACKENDS = ("launchd", "systemd", "cron")
 
 
+def resolve_home(home: Union[str, Path]) -> Path:
+    """The one spelling of a home path: `~` expanded and symlinks followed (`/tmp` is `/private/tmp` on a Mac). A folder that
+    does not exist yet is resolved through its nearest existing parent, with the rest appended."""
+    return Path(home).expanduser().resolve()
+
+
 def unit_hash(home: Union[str, Path]) -> str:
     return hashlib.sha256(os.path.realpath(home).encode("utf-8")).hexdigest()[:8]
 
@@ -395,7 +401,7 @@ def render(
     """File name -> content. No file I/O (the home path is only resolved to name the unit). With `lookout`, also the unit
     that keeps the Lookout running (none for cron: a crontab cannot keep a server alive). `marker` adds `--service` to the
     commands (only `check` turns it off, to recognise units an older Midstory wrote)."""
-    home = str(home)
+    home = str(resolve_home(home))
     flag = [SERVICE_FLAG] if marker else []
     plist_name, service, timer, _tag = _names(home)
     if backend == "launchd":
@@ -531,7 +537,7 @@ def install(
     """Write the unit and load it. Safe to run twice. Returns the files written (none for cron). The Lookout service is
     (re)started last; with `defer_lookout` (called from the Lookout itself) that happens in a detached child after a short wait."""
     backend = resolve_backend(backend, run)
-    home_s = str(home)
+    home_s = str(resolve_home(home))
     (Path(home_s) / "logs").mkdir(parents=True, exist_ok=True)
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
@@ -574,7 +580,7 @@ def restart(
     """Restart the Lookout service and the timer cleanly (launchd `kickstart -k`, systemd `restart`), for after an update.
     Returns the units restarted (none for cron, which has no service to restart: the next tick is already a fresh process)."""
     backend = resolve_backend(backend, run)
-    home_s = str(home)
+    home_s = str(resolve_home(home))
     if backend == "cron":
         return []
     if backend == "launchd":
@@ -599,7 +605,7 @@ def describe_install(
     """What `install` would do, with nothing done: (backend, [(where, content)], the commands in the order they would run).
     Keep it in step with `install` (a test runs both and compares the commands)."""
     backend = resolve_backend(backend, run)
-    home_s = str(home)
+    home_s = str(resolve_home(home))
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, _tag = _names(home_s)
     if backend == "cron":
@@ -627,7 +633,7 @@ def uninstall(
     last; with `defer_lookout` (called from the Lookout itself) that stop happens in a detached child after a short wait, so
     the request that asked for it is answered."""
     backend = resolve_backend(backend, run)
-    home_s = str(home)
+    home_s = str(resolve_home(home))
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
     if backend == "cron":
@@ -682,26 +688,30 @@ def _older_renders(backend: str, home: str, command: list[str], path_env: str, l
 
 def check(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False, verify_interpreter: bool = False,
+    lookout: bool = False, verify_interpreter: bool = False, paths: bool = True,
 ) -> list[str]:
     """Plain sentences, one per problem, each saying what to run. An empty list means all is well. With `verify_interpreter`,
-    also say so when the Python the units run no longer exists."""
+    also say so when the Python the units run no longer exists. With `paths` off (the app's window and the Lookout), a sentence
+    names no file or folder, only what is wrong."""
     backend = resolve_backend(backend, run)
-    home_s = str(home)
+    home_s = str(resolve_home(home))
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
-    fix = (
-        "open the Setup tab in the Midstory app and press Install to fix it (the app owns these, so `midstory schedule install` "
-        "from a terminal would refuse)"
-        if held_by_app(home_s)
-        else f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
-    )
+    if held_by_app(home_s):
+        fix = (
+            "open the Setup tab in the Midstory app and press Install to fix it (the app owns these, so `midstory schedule "
+            "install` from a terminal would refuse)"
+        )
+    elif owner_of(sys.executable) == "app" and not held_by_cli(home_s):
+        fix = "open the Setup tab and press Install to fix it"
+    else:
+        fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
     problems = []
     gone = command[0] if verify_interpreter and command and os.path.isabs(command[0]) and not os.path.exists(command[0]) else None
     if gone:
         problems.append(
-            f"The timers and the Lookout service run {gone}, which is no longer there (an app moved to the Trash, or a Python "
-            f"that was removed), so nothing runs; {fix.replace('to fix it', 'from a Midstory that works to point them at it')}, "
+            f"The timers and the Lookout service run {gone if paths else 'a Python'}, which is no longer there (an app moved to "
+            f"the Trash, or a Python that was removed), so nothing runs;{fix.replace('to fix it', 'from a Midstory that works to point them at it')}, "
             f"or `midstory schedule uninstall --home {shlex.quote(home_s)}` to remove them."
         )
     if backend == "cron":
@@ -720,9 +730,12 @@ def check(
     changed = []
     for name, content in files.items():
         p = Path(unit_dir) / name
-        who = "The Lookout service file" if name in lookout_names else "The unit file"
+        if paths:
+            who = "The Lookout service file" if name in lookout_names else "The unit file"
+        else:
+            who = "The Lookout service for this home" if name in lookout_names else "The background timer for this home"
         if not p.exists():
-            problems.append(f"{who} {p} is missing; {fix}.")
+            problems.append(f"{who} {p} is missing; {fix}." if paths else f"{who} is missing; {fix}.")
         elif p.read_text(encoding="utf-8") != content:
             changed.append((name, p, who))
     if changed:
@@ -731,7 +744,9 @@ def check(
             problems.append(_OLDER_NOTICE.format(fix=fix))
             changed = []
     for _name, p, who in changed:
-        problems.append(f"{who} {p} is different from what Midstory writes now; {fix}.")
+        problems.append(
+            f"{who} {p} is different from what Midstory writes now; {fix}." if paths else f"{who} is out of date; {fix}."
+        )
     if backend == "launchd":
         loaded = _run(run, ["launchctl", "print", f"{_gui()}/{label(home_s)}"]).returncode == 0
     else:
@@ -864,6 +879,15 @@ def held_by_app(home: Union[str, Path]) -> bool:
         return False
     theirs = record.get("owner") if record.get("owner") in ("app", "cli") else owner_of(record["command"][0])
     return theirs == "app"
+
+
+def held_by_cli(home: Union[str, Path]) -> bool:
+    """True when the command line installed this home's services and its Python still exists: the app's Install would refuse."""
+    record = read_service(home)
+    if record is None or not os.path.exists(record["command"][0]):
+        return False
+    theirs = record.get("owner") if record.get("owner") in ("app", "cli") else owner_of(record["command"][0])
+    return theirs == "cli"
 
 
 def refuse_other_owner(home: Union[str, Path], command: list[str], take_over: bool = False) -> None:

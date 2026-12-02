@@ -53,7 +53,7 @@ def module_folders(home: Path) -> list[Path]:
 
 
 def open_home(path: Path) -> Home:
-    path = Path(path).expanduser()
+    path = scheduler.resolve_home(path)
     if not (path / "config.toml").is_file():
         raise NoHome(f"There is no Midstory home at {path}; make one with: midstory init {path}")
     cfg = config_mod.load(path)
@@ -72,6 +72,7 @@ def scheduler_args(home_path: Path, backend: str, installed: bool = False) -> di
     compare the units with the record `install` left (`state/service.json`), not with this caller's own interpreter and PATH, so
     a terminal does not report drift on a home the Mac app installed. Without a record they use this caller's, as install does. `-I` (isolated mode) keeps a stray `json.py` or `calendar.py` in the person's folders from
     shadowing a standard module in a service that runs on its own."""
+    home_path = scheduler.resolve_home(home_path)
     command, path_env = [sys.executable, "-I", "-m", "midstory"], os.environ.get("PATH", "")
     if sys.flags.dont_write_bytecode:  # carry the installer's `-B` into the services, so they don't write .pyc files either
         command.insert(2, "-B")

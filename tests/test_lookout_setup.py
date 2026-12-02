@@ -456,6 +456,13 @@ def test_setup_page_lists_doctor_lines_and_fixes(lk, monkeypatch):
     assert "claude" in page.lower()  # no claude on PATH here: a problem line, never a real call
 
 
+def test_setup_page_asks_for_problem_sentences_without_file_paths(lk, monkeypatch):
+    seen = []
+    monkeypatch.setattr(scheduler, "check", lambda *a, **k: seen.append(k.get("paths")) or [])
+    req(lk, "GET", "/setup")
+    assert seen == [False]
+
+
 def test_install_and_remove_the_timers_use_the_shared_functions(lk, monkeypatch):
     monkeypatch.setattr(scheduler, "check", lambda *a, **k: ["The ticker for this home is not loaded; run `midstory schedule install`."])
     _, _, page = post(lk, "/setup/timers/install")

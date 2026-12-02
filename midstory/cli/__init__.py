@@ -99,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     if getattr(args, "home", None) is None:
         args.home = default_home()
+    from midstory import scheduler
+
+    args.home = scheduler.resolve_home(args.home)  # one spelling of the home everywhere (symlinks followed)
     try:
         return int(args.func(args) or 0)
     except MidstoryError as exc:

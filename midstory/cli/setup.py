@@ -202,7 +202,7 @@ def _claude_live_line(claude: str, out: list[tuple[bool, str]], live: bool) -> l
     return out
 
 
-def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) -> list[tuple[bool | None, str, str | None]]:
+def collect_doctor(home_path: Path, live: bool = False, cached: bool = False, paths: bool = True) -> list[tuple[bool | None, str, str | None]]:
     """Doctor's lines as (status, text, fix): status True ok, False a problem, None a note (waiting on you, not broken); fix names
     the setup page button that helps ("modules", "timers", "lookout"), or None. `midstory doctor` and the Lookout both use this."""
     results: list[tuple[bool | None, str]] = []
@@ -275,7 +275,7 @@ def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) ->
             add((True, f"The time zone {home.config.zone} is valid."))
         else:
             add((False, f'The time zone "{home.config.zone}" is not valid; set zone in [time] to a name such as "Europe/London".'))
-        _check_scheduler(home.path, add, note)
+        _check_scheduler(home.path, add, note, paths)
         from midstory.feeds import audio as audio_feed
 
         line = audio_feed.doctor_line(home.path)
@@ -343,10 +343,10 @@ def _check_secrets(home: Path, add) -> None:
         add((True, "The files in secrets/ are private (mode 600)."))
 
 
-def _check_scheduler(home: Path, add, note) -> None:
+def _check_scheduler(home: Path, add, note, paths: bool = True) -> None:
     try:
         backend = scheduler.resolve_backend("auto", subprocess.run)
-        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend, installed=True), run=subprocess.run)
+        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend, installed=True), run=subprocess.run, paths=paths)
     except Exception as e:
         add((False, f"The timers couldn't be checked: {e}"))
         return
@@ -369,6 +369,8 @@ def _check_scheduler(home: Path, add, note) -> None:
 
 
 def _install_hint(home: Path) -> str:
+    if scheduler.owner_of(sys.executable) == "app" and not scheduler.held_by_cli(home):
+        return "the Setup tab"
     return "the Setup tab in the Midstory app" if scheduler.held_by_app(home) else "`midstory schedule install`"
 
 

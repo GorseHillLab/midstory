@@ -566,7 +566,10 @@ def _lookout(args: argparse.Namespace) -> int:
     port = server.server_address[1]
     print(f"The Lookout is running at http://{shown}:{port}/ (stop it with Ctrl-C).", flush=True)
     print("Only paired devices can use it.", flush=True)
-    _print_pairing_links(home.path, host, port, allowed)
+    if getattr(args, "service", False):  # the service's output goes to logs/lookout.log: no live link or code in a log
+        print("To pair a device, use Pair a phone... in the Midstory app, or run `midstory lookout pair`.", flush=True)
+    else:
+        _print_pairing_links(home.path, host, port, allowed)
     lookout_server.run_until_stopped(server)
     return 0
 
@@ -663,7 +666,7 @@ def _lookout_open(args: argparse.Namespace) -> int:
         home = common.open_home(args.home)
     except common.NoHome:
         print("There is no Midstory home yet, so first-time setup opens instead.")
-        return _first_run(Path(args.home).expanduser())
+        return _first_run(scheduler.resolve_home(args.home))
     host, port, _allowed = _lookout_address(args, home)
     if not _lookout_is_up(host, port):  # check first: no dead page, no pairing code
         quoted = shlex.quote(str(home.path))
@@ -726,7 +729,7 @@ def _first_run(home_path: Path, port: int = 0, app: bool = False) -> int:
 
 
 def _setup(args: argparse.Namespace) -> int:
-    home_path = Path(args.home).expanduser()
+    home_path = scheduler.resolve_home(args.home)
     if (home_path / "config.toml").is_file():
         if args.app:
             print("There is already a Midstory home here, so there is no first-run setup to show.", file=sys.stderr)
