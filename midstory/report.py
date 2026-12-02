@@ -43,7 +43,7 @@ NOTE_NAME_CAP = 5000
 
 _STATUSES = ("ok", "refused", "failed", "timed_out", "blocked_privacy", "stopped")
 _KINDS = ("calendar", "transcripts", "notes", "own_answers")
-_KNOWN_LOGS = ("tick.log", "scheduler.log", "lookout.log", "homegit.log")
+_KNOWN_LOGS = ("tick.log", "scheduler.log", "lookout.log", "homegit.log", "app.log", "ui.log")  # the last two: dev mode's
 _KERNEL_DIRS = frozenset({"logs", "state", "secrets", "runs", "changes", "asks", "modules", "trash", "locks"})
 # Words that are part of Midstory's own sentences; a name made of one of these is not scrubbed (it would wreck the text).
 _COMMON = frozenset(

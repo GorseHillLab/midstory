@@ -21,7 +21,7 @@ from midstory import __version__
 from midstory.errors import MidstoryError
 
 # Group modules under midstory.cli, in help order. Missing ones are skipped.
-GROUPS = ("setup", "jobs", "decisions", "background", "session", "report")
+GROUPS = ("setup", "jobs", "decisions", "background", "session", "report", "dev")
 
 PLANNED: dict[str, str] = {
     "init": "make a home folder with config, state, asks and logs",
