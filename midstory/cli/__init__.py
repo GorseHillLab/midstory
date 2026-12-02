@@ -66,6 +66,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="midstory",
         description="A local-first chief of staff for people who keep their notes in Markdown.",
+        epilog="To make a job run now: midstory run JOB (JOB is module.job, for example meeting-notes.daily). "
+               "Add --dry-run to see what it would change and change nothing.",
     )
     parser.add_argument("--version", action="version", version=f"midstory {__version__}")
     subparsers = parser.add_subparsers(dest="command", metavar="command")

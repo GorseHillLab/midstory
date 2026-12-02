@@ -93,6 +93,11 @@ def _status(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     s = status.summary(home.path, job_states(home), datetime.now(timezone.utc))
     print(status.render_text(s), end="")
+    first = next((h.job for h in s.jobs if h.never_run), None)
+    if first is not None:
+        print()
+        print(f"{first} has never run. Run a job now with: midstory run JOB")
+        print(f"To see what it would change without changing anything: midstory run {first} --dry-run")
     return 0
 
 
