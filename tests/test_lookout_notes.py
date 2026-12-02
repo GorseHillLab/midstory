@@ -6,6 +6,7 @@ import threading
 import urllib.parse
 
 import pytest
+from lookout_html import INLINE_SCRIPT, assert_no_inline_code
 from runner_env import NOW, Env
 
 from midstory import itemnotes, jobstate
@@ -88,7 +89,7 @@ def follow(e, resp, **kw):
 def test_today_shows_a_link_on_each_item_of_commitments_and_the_daily_note(lk):
     (lk.notes / DAILY).write_text(DAILY_TEXT.replace("Plan the review", f"Plan {XSS} review"))
     page = req(lk, "GET", "/today")[2]
-    assert "<h2>Commitments</h2>" in page and "Pat Example" in page
+    assert "<span>Commitments</span>" in page and "Pat Example" in page
     links = re.findall(r'href="(/note\?item=[^"]+)"', page)
     assert len(links) == 4 + 2  # four commitments, two daily lines; not the line inside the code block
     assert urllib.parse.quote(ident(lk, DAILY, AGENDA), safe="") in page
@@ -99,7 +100,7 @@ def test_today_shows_a_link_on_each_item_of_commitments_and_the_daily_note(lk):
 def test_the_note_page_shows_the_item_escaped_with_one_textarea_and_both_buttons(lk):
     ident_cmt = ident(lk, OPEN, "- [ ] [[Pat Example]]")
     status, headers, page = req(lk, "GET", "/note?item=" + urllib.parse.quote(ident_cmt, safe=""))
-    assert status == 200 and page.count("<textarea") == 1 and "<script" not in page
+    assert status == 200 and page.count("<textarea") == 1 and not INLINE_SCRIPT.search(page)
     assert "Add as detail" in page and "Ask to reword" in page and "send the Q3 numbers" in page
     assert 'name="token"' in page and f'value="{ident_cmt}"' in page
     assert headers["Content-Security-Policy"].count("script-src 'self'") == 1

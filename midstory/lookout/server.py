@@ -30,7 +30,7 @@ from midstory import devlog
 from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import api, pages_notes, pages_setup, pairing, render
+from midstory.lookout import api, live, pages_notes, pages_setup, pairing, render
 from midstory.lookout import pages_voice
 from midstory.ids import is_id, is_run_id
 
@@ -38,7 +38,6 @@ log = logging.getLogger("midstory.lookout")
 
 MAX_BODY = 64 * 1024
 GUIDE = "docs/lookout-on-your-phone.md"
-_STATIC = Path(__file__).resolve().parent / "static"
 # Tailscale's published address ranges (allowed for this file in .leakscan-allow).
 _TAILSCALE = (
     ipaddress.ip_network("100.64.0.0/10"),
@@ -182,7 +181,8 @@ class _Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Security-Policy", CSP)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "same-origin")
-        self.send_header("Cache-Control", "no-store")
+        if not extra or "Cache-Control" not in extra:
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Connection", "close")
         for k, v in (extra or {}).items():
             self.send_header(k, v)
@@ -354,6 +354,7 @@ class _Handler(BaseHTTPRequestHandler):
             self.server.request_finished()
 
     def _dispatch(self) -> None:
+        render.set_live(None)  # nothing live until this device is known to be paired (a thread may be reused)
         try:
             path = urlsplit(self.path).path
             is_api = path == "/api" or path.startswith("/api/")
@@ -369,6 +370,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._pair(path[len("/pair/"):])
             if not self._paired():
                 return self._unpaired()
+            render.set_live(lambda: live.build(self.server.home, self.server.ctx))
             if self.command == "GET":
                 return self._get()
             if self.command == "POST":
@@ -390,14 +392,14 @@ class _Handler(BaseHTTPRequestHandler):
         path = parts.path
         query = parse_qs(parts.query, max_num_fields=5)
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
-        try:
-            render.show_voice_tab(config_mod.load(self.server.home).voice_enabled)
-        except MidstoryError:
-            render.show_voice_tab(False)
         if path == "/":
             open_asks = list(asks_mod.list_open(self.server.home, self.server.ctx.now()))
             plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}
-            return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans))
+            try:
+                n = int((query.get("n") or ["1"])[0])
+            except ValueError:
+                n = 1
+            return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans, n))
         if path == "/voice":
             return self._page(200, pages_voice.page(self.server.home, self.server.ctx.now(), self.server.token, flash))
         if path == "/today":
@@ -410,8 +412,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._changes(flash)
         if path in pages_setup.PAGES:
             return self._page(200, pages_setup.PAGES[path](self._env(), flash))
-        if path == "/static/lookout.css":
-            return self._send(200, (_STATIC / "lookout.css").read_bytes(), "text/css; charset=utf-8")
+        asset = render.static_asset(path)
+        if asset is not None:
+            return self._send(200, asset[0], asset[1], {"Cache-Control": "private, max-age=3600"} if path.endswith(".woff2") else None)
         if path == "/manifest.webmanifest":
             manifest = {
                 "id": "/",
@@ -421,8 +424,8 @@ class _Handler(BaseHTTPRequestHandler):
                 "start_url": "/",
                 "scope": "/",
                 "display": "standalone",
-                "background_color": "#fafafa",
-                "theme_color": "#2f5fd0",
+                "background_color": render.THEME_LIGHT,
+                "theme_color": render.THEME_LIGHT,
                 "icons": [
                     {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
                     {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},

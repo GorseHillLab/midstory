@@ -23,6 +23,7 @@ from urllib.parse import parse_qs, urlsplit
 from midstory import devlog, setup_actions
 from midstory.errors import MidstoryError, Refused
 from midstory.lookout import pairing
+from midstory.lookout import render
 from midstory.lookout.render import esc
 from midstory.lookout.server import CSP, MAX_BODY
 
@@ -30,7 +31,6 @@ log = logging.getLogger("midstory.lookout")
 
 CODE_TTL = pairing.CODE_TTL
 SESSION_COOKIE = "midstory_setup"
-_STATIC = Path(__file__).resolve().parent / "static"
 _UNKNOWN = "Midstory could not do that because of an unexpected problem; check the Midstory log and try again."
 
 
@@ -39,12 +39,7 @@ def _hash(secret: str) -> str:
 
 
 def _page(title: str, body: str) -> bytes:
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
-        f'<title>{esc(title)} - Midstory</title><link rel="stylesheet" href="/static/lookout.css"></head>'
-        f"<body><main><h1>{esc(title)}</h1>{body}</main></body></html>"
-    ).encode("utf-8")
+    return render.layout(title, "", body, bare=True).encode("utf-8")  # bare chrome: nothing about this computer is shown
 
 
 class SetupServer(ThreadingHTTPServer):
@@ -229,8 +224,9 @@ class _SetupHandler(BaseHTTPRequestHandler):
     do_GET = do_POST = do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _handle
 
     def _get(self, path: str) -> None:
-        if path == "/static/lookout.css":
-            return self._send(200, (_STATIC / "lookout.css").read_bytes(), "text/css; charset=utf-8")
+        asset = render.static_asset(path)
+        if asset is not None:
+            return self._send(200, asset[0], asset[1])
         if path.startswith("/setup/"):
             code = path[len("/setup/"):]
             if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code) or not self.server.code_is_open(code):

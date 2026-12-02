@@ -9,6 +9,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from apply_env import NOON, POLICY, make_env, op, proposal, put
+from lookout_html import HANDLER, INLINE_SCRIPT, assert_no_inline_code
 
 from midstory import asks
 from midstory.errors import Refused
@@ -113,14 +114,17 @@ def test_waiting_page_escapes_and_marks_recommended(env):
     status, headers, page = req(env, "GET", "/")
     assert status == 200
     assert XSS not in page and "&lt;script&gt;" in page
-    assert "(suggested)" in page and "Dismiss" in page and "<textarea" in page
+    assert "(suggested)" in page and "<textarea" in page and "Work order 1 of 2" in page
+    card_page = req(env, "GET", "/?n=2")[2]  # one work order at a time
+    assert XSS not in card_page and "Dismiss" in card_page.replace("<u>D</u>", "D") and "Work order 2 of 2" in card_page
 
 
 def test_blockers_come_first(env):
     raise_ask(env, title="Ordinary one")
     raise_ask(env, title="Blocking one", blocks=True)
-    page = req(env, "GET", "/")[2]
-    assert page.index("Blocking one") < page.index("Ordinary one")
+    first, second = req(env, "GET", "/?n=1")[2], req(env, "GET", "/?n=2")[2]
+    assert "Blocking one" in first and "Ordinary one" not in first and "A job is waiting on this." in first
+    assert "Ordinary one" in second and "Blocking one" not in second
 
 
 def test_today_renders_calendar_and_daily_note_safely(env):
@@ -143,7 +147,7 @@ def test_today_with_nothing(env):
 
 def test_status_page(env):
     page = req(env, "GET", "/status")[2]
-    assert "notes.daily" in page and "<pre>" in page
+    assert "notes.daily" in page and '<pre class="list">' in page
 
 
 def test_changes_page_lists_change_and_escapes_shadow_diff(env):
@@ -306,7 +310,7 @@ def test_no_inline_script_or_style_in_pages(env):
     raise_ask(env)
     for p in ("/", "/today", "/status", "/changes"):
         page = req(env, "GET", p)[2]
-        assert "<script" not in page and "style=" not in page and "<style" not in page and "onclick" not in page
+        assert not INLINE_SCRIPT.search(page) and "style=" not in page and "<style" not in page and not HANDLER.search(page)
 
 
 def test_manifest_and_icon(env):
@@ -368,8 +372,17 @@ def test_apply_ask_page_shows_its_escaped_diff(env):
     write_plan(env, sha, f"--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -1 +1,2 @@\n alpha\n+{XSS}\n-old\n")
     page = req(env, "GET", "/")[2]
     assert XSS not in page and f"+{render.esc(XSS)}" in page
-    assert 'class="add"' in page and 'class="del"' in page and "<details" in page and "Daily/a.md" in page
+    assert 'class="add"' in page and 'class="del"' in page and "Daily/a.md" in page
+    assert "<details" not in page  # 20 lines or fewer: open as a black list
     assert "disabled" not in page
+
+
+def test_a_longer_plan_is_collapsed(env):
+    sha = "a" * 64
+    raise_apply(env, sha)
+    write_plan(env, sha, "--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -0,0 +1,30 @@\n" + "".join(f"+line {i}\n" for i in range(30)))
+    page = req(env, "GET", "/")[2]
+    assert '<details class="plan">' in page and "+line 29" in page
 
 
 @pytest.mark.parametrize("how", ["missing", "other_hash"])
@@ -380,7 +393,7 @@ def test_apply_ask_without_matching_plan_shows_a_sentence_and_disables_yes(env, 
         write_plan(env, "b" * 64, "+sneaky\n")
     page = req(env, "GET", "/")[2]
     assert "could not be shown" in page and "sneaky" not in page
-    assert '<button type="button" disabled>Do it</button>' in page
+    assert '<button type="button" class="tv" disabled><span><u>D</u>o it</span></button>' in page
     assert 'value="yes"' not in page and 'value="no"' in page
 
 
@@ -411,7 +424,7 @@ def test_long_diff_shows_notice_disables_yes_and_server_refuses_yes(env):
     page = req(env, "GET", "/")[2]
     assert "LASTMARK" not in page
     assert "more lines not shown" in page
-    assert '<button type="button" disabled>Do it</button>' in page and 'value="yes"' not in page
+    assert '<button type="button" class="tv" disabled><span><u>D</u>o it</span></button>' in page and 'value="yes"' not in page
     req(env, "POST", f"/asks/{ask.id}/answer", headers=origin(env),
         body={"token": token(env), "nonce": ask.nonce, "option": "yes"})
     assert (env.home / "asks" / "open" / f"{ask.id}.json").exists()

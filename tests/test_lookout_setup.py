@@ -10,6 +10,7 @@ import urllib.parse
 from types import SimpleNamespace
 
 import pytest
+from lookout_html import assert_no_inline_code
 from runner_env import NOW, Env
 
 from midstory import asks, jobstate, overrides, scheduler, setup_actions
@@ -155,7 +156,7 @@ def test_unpaired_post_is_refused_and_changes_nothing(lk, path):
 def test_each_page_renders_with_tabs_and_forms_on_this_computer(lk, path):
     status, headers, page = req(lk, "GET", path)
     assert status == 200 and "script-src 'self'" in headers["Content-Security-Policy"]
-    assert "<script" not in page and ' style="' not in page and "<style" not in page
+    assert_no_inline_code(page, path)
     assert all(f'href="{p}"' in page for p in ["/jobs", "/sources", "/privacy", "/setup"])
     assert "Change this on your computer" not in page
     assert 'name="token"' in page and 'method="post"' in page

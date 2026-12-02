@@ -94,12 +94,17 @@ class Browser:
         return out
 
     def card(self, title_start: str) -> str:
-        """The Waiting card whose title starts with `title_start`."""
-        _, _, page = self.request("GET", "/")
-        for card in re.findall(r"<section class=\"card.*?</section>", page, re.S):
-            if f"<h3>{title_start}" in card:
-                return card
-        raise AssertionError(f"no card starting {title_start!r}: {page}")
+        """The work order on the Waiting page whose title starts with `title_start` (the page shows one at a time)."""
+        n, total = 1, 1
+        while n <= total:
+            _, _, page = self.request("GET", f"/?n={n}")
+            for card in re.findall(r"<section class=\"dlg.*?</section>", page, re.S):
+                if f"<h2>{title_start}" in card:
+                    return card
+            found = re.search(r"Work order \d+ of (\d+)", page)
+            total = int(found.group(1)) if found else 0
+            n += 1
+        raise AssertionError(f"no card starting {title_start!r}")
 
     def answer(self, title_start: str, option: str) -> str:
         """Press `option` on that card, as a person would. Returns the card as it was."""

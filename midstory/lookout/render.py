@@ -8,44 +8,160 @@ import html
 import re
 import struct
 import zlib
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from pathlib import Path
 from urllib.parse import quote
 
 TABS = (
     ("/", "Waiting"), ("/today", "Today"), ("/status", "Status"), ("/changes", "Changes"),
     ("/jobs", "Jobs"), ("/sources", "Sources"), ("/privacy", "Privacy"), ("/setup", "Setup"),
 )
-
-
 VOICE_TAB = ("/voice", "Voice notes")
-_voice_tab = contextvars.ContextVar("midstory_voice_tab", default=False)
+
+# The files the Lookout serves under /static/, by exact request path (never a path built from the request).
+STATIC = {
+    "/static/lookout.css": ("lookout.css", "text/css; charset=utf-8"),
+    "/static/lookout.js": ("lookout.js", "text/javascript; charset=utf-8"),
+    "/static/fonts/VT323-Regular.woff2": ("fonts/VT323-Regular.woff2", "font/woff2"),
+    "/static/fonts/ArchivoNarrow-Variable.woff2": ("fonts/ArchivoNarrow-Variable.woff2", "font/woff2"),
+}
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-def show_voice_tab(on: bool) -> None:
-    """Set for the request being served (each request has its own thread): the navigation links to the Voice notes page while
-    voice notes are on."""
-    _voice_tab.set(bool(on))
+def static_asset(path: str) -> tuple[bytes, str] | None:
+    """(bytes, content type) for one of the fixed static files, else None."""
+    entry = STATIC.get(path)
+    if entry is None:
+        return None
+    return (_STATIC_DIR / entry[0]).read_bytes(), entry[1]
+
+
+@dataclass(frozen=True)
+class Live:
+    """What the live parts of a page show (the annunciators, the page keys' count, the owl, the title bar's clock). Only a
+    paired device's request has one; every other page is drawn with bare chrome."""
+
+    waiting: int = 0
+    blockers: int = 0
+    lamps: tuple[tuple[str, str, str], ...] = ()  # (legend, state, "off" | "amber" | "red")
+    day: str = ""
+    clock: str = ""
+    voice: bool = False
+
+
+class _Source:
+    """The live state of the request being served, worked out once, the first time a page asks for it."""
+
+    def __init__(self, make: Callable[[], Live]) -> None:
+        self._make = make
+        self._live: Live | None = None
+
+    def get(self) -> Live:
+        if self._live is None:
+            try:
+                self._live = self._make()
+            except Exception:  # noqa: BLE001 - a page is never lost because its lamps could not be read
+                self._live = Live(lamps=tuple((n, "--", "off") for n in LAMPS))
+        return self._live
+
+
+LAMPS = ("TIMER", "LOOKOUT", "CLAUDE", "ASKS")
+_source = contextvars.ContextVar("midstory_live_source", default=None)
+
+
+def set_live(make: Callable[[], Live] | None) -> None:
+    """Set for the request being served (each request has its own thread): how to work out its live state, once. None (the
+    default, and what every unpaired request has) means pages are drawn with bare chrome."""
+    _source.set(_Source(make) if make is not None else None)
 
 
 def esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def layout(title: str, here: str, body: str) -> str:
-    here_attr = ' class="here" aria-current="page"'
-    shown = TABS[:2] + (VOICE_TAB,) + TABS[2:] if _voice_tab.get() else TABS
-    tabs = "".join(f'<a href="{href}"{here_attr if href == here else ""}>{label}</a>' for href, label in shown)
+def _keys(live: Live, here: str) -> str:
+    shown = TABS[:2] + (VOICE_TAB,) + TABS[2:] if live.voice else TABS
+    out = []
+    for i, (href, label) in enumerate(shown, 1):
+        lit = " lit-amber" if href == "/" and live.waiting else (" lit-white" if href == here else "")
+        small = str(live.waiting) if href == "/" and live.waiting else f"F{i}"
+        current = ' aria-current="page"' if href == here else ""
+        out.append(f'<a class="key{lit}" href="{href}"{current}>{esc(label.upper())}<small>{small}</small></a>')
+    return f'<nav class="panel bank n{len(shown)}" aria-label="Pages"><span class="plate">PAGE SELECT</span>{"".join(out)}</nav>'
+
+
+def _lamps(live: Live) -> str:
+    wins = "".join(
+        f'<div class="win {esc(level)}"><span class="lg">{esc(name)}</span><small>{esc(state)}</small></div>'
+        for name, state, level in live.lamps
+    )
+    return f'<div class="ann" role="group" aria-label="Annunciators">{wins}</div>'
+
+
+def owl_html(live: Live, mood: str | None = None) -> str:
+    """The lookout, in text characters: awake while anything waits, asleep when nothing does, happy after an answer. Decorative
+    (aria-hidden) except the button, which with a script says "Hoo."."""
+    asleep = not live.waiting and mood != "happy"
+    if mood == "happy":
+        eyes, top, state = '<span class="eye">^</span>,<span class="eye">^</span>', "    ", "happy"
+    elif asleep:
+        eyes, top, state = '<span class="eye">-</span>,<span class="eye">-</span>', " zZ ", "asleep"
+    else:
+        eyes = (
+            '<span class="eyes"><span class="open"><span class="eye">O</span>,<span class="eye">O</span></span>'
+            '<span class="shut"><span class="eye">-</span>,<span class="eye">-</span></span></span>'
+        )
+        top, state = "    ", "awake"
+    art = f" ,_,{top}\n({eyes})   \n(   )   \n-\"-\"-   "
+    say = "All clear. The lookout is napping." if asleep else ""
     return (
+        f'<div class="perch"><span class="say" id="say" aria-hidden="true">{say}</span>'
+        f'<button type="button" class="owl {state}" id="owl" aria-label="The lookout. Press to say hello.">'
+        f'<span aria-hidden="true">{art}</span></button></div>'
+    )
+
+
+def layout(title: str, here: str, body: str, *, mood: str | None = None, bare: bool = False) -> str:
+    """One page. With a live source set (a paired device) the page has the annunciators, the page keys and the owl; without
+    one, or with `bare`, only the plate, the title bar and the screen: nothing about this computer's state."""
+    source = None if bare else _source.get()
+    live = source.get() if source is not None else None
+    head = (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         f"<title>{esc(title)} - Midstory</title>"
         '<link rel="stylesheet" href="/static/lookout.css">'
-        '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
-        '<link rel="apple-touch-icon" href="/icon-180.png">'
-        '<meta name="theme-color" content="#2f5fd0">'
-        '<meta name="apple-mobile-web-app-capable" content="yes">'
-        f'</head><body><main><h1>{esc(title)}</h1>{body}</main><nav class="tabs">{tabs}</nav></body></html>'
     )
+    if live is not None:
+        head += (
+            '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
+            '<link rel="apple-touch-icon" href="/icon-180.png">'
+            f'<meta name="theme-color" content="{THEME_LIGHT}" media="(prefers-color-scheme: light)">'
+            f'<meta name="theme-color" content="{THEME_DARK}" media="(prefers-color-scheme: dark)">'
+            '<meta name="apple-mobile-web-app-capable" content="yes">'
+            '<script src="/static/lookout.js" defer></script>'
+        )
+    head += "</head>"
+    lamps = _lamps(live) if live is not None else ""
+    keys = _keys(live, here) if live is not None else ""
+    when = (
+        f'<span class="when"><span class="day">{esc(live.day)} </span>{esc(live.clock)}</span>' if live is not None else ""
+    )
+    owl = owl_html(live, mood) if live is not None else ""
+    return (
+        f'{head}<body><div class="desk">'
+        f'<header class="panel top"><span class="plate">MIDSTORY LOOKOUT</span>{lamps}</header>{keys}'
+        '<section class="panel"><div class="bezel"><div class="crt">'
+        '<div class="bar"><span class="bl"><span class="bar-slot"></span>'
+        f'<span class="brand">MIDSTORY <b>\u2502</b> </span><h1 class="where">{esc(title)}</h1></span>{when}</div>'
+        f'<main class="body">{body}</main>{owl}'
+        "</div></div></section></div></body></html>"
+    )
+
+
+THEME_LIGHT = "#c3c8bf"  # the panel's colours, light and dark
+THEME_DARK = "#2c302d"
 
 
 def error_page(code: int, sentence: str) -> str:
@@ -83,7 +199,7 @@ def flash_html(flash: tuple[str, str] | None) -> str:
         return ""
     kind, text = flash
     if kind == "text":  # a block of plain lines (the demo's output), escaped and kept as written
-        return f'<pre role="status">{esc(text)}</pre>'
+        return f'<pre class="list" role="status">{esc(text)}</pre>'
     return f'<div class="notice{" error" if kind == "error" else ""}" role="status">{esc(text)}</div>'
 
 
@@ -91,14 +207,20 @@ def _token(token: str) -> str:
     return f'<input type="hidden" name="token" value="{esc(token)}">'
 
 
-rec_attr = ' class="recommended"'
+PLAN_OPEN_LINES = 20  # a plan this short is shown open; a longer one is collapsed
+
+
+def dos_label(label: str) -> str:
+    """A button's label with its first letter marked (the DOS hot key look)."""
+    return f"<span><u>{esc(label[:1])}</u>{esc(label[1:])}</span>" if label else ""
 
 
 def plan_html(plan: tuple[str, list[tuple[str, str]]]) -> str:
-    """The diffs an apply ask will make, from its run's plan, collapsed by default (a long list is hard on a phone)."""
+    """The diffs an apply ask will make, from its run's plan: a black list, open when short, else collapsed (a long list is hard
+    on a phone)."""
     state, diffs = plan
+    body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs)
     if state == "cut":
-        body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs)
         return (
             '<div class="notice error">Part of this change is too long to show here, so it cannot be approved here. '
             "Review it with the midstory command line, which prints the whole change.</div>"
@@ -108,17 +230,41 @@ def plan_html(plan: tuple[str, list[tuple[str, str]]]) -> str:
         return '<div class="notice error">The planned changes for this question could not be shown, so it cannot be approved here.</div>'
     if not diffs:
         return '<p class="muted">No file changes are planned.</p>'
-    body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs)
+    if sum(d.count("\n") + 1 for _, d in diffs) <= PLAN_OPEN_LINES:
+        return f'<div class="plan">{body}</div>'
     return f'<details class="plan"><summary>See the changes ({len(diffs)})</summary>{body}</details>'
 
 
-def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: dict | None = None) -> str:
+def _option_button(o, disabled: bool) -> str:
+    if disabled:  # approving a plan that is cut or unreadable
+        return f'<button type="button" class="tv" disabled>{dos_label(o.label)}</button>'
+    mark = '<span class="sr"> (suggested)</span>' if o.recommended else ""
+    cls = "tv def" if o.recommended else "tv"
+    return f'<button type="submit" name="option" value="{esc(o.id)}" class="{cls}">{dos_label(o.label)}{mark}</button>'
+
+
+def _order_nav(n: int, total: int) -> str:
+    if total < 2:
+        return ""
+    prev_n, next_n = (n - 2) % total + 1, n % total + 1
+    return (
+        f'<div class="nav"><a class="tv" rel="prev" href="/?n={prev_n}">&#9668; Prev</a>'
+        f'<a class="tv" rel="next" href="/?n={next_n}">Next &#9658;</a></div>'
+    )
+
+
+def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: dict | None = None, n: int = 1) -> str:
+    """The Waiting page: one work order at a time. `n` (1-based) is clamped to the orders there are."""
+    waiting = list(asks)
+    total = len(waiting)
     parts = [flash_html(flash)]
-    count = 0
-    for a in asks:
-        count += 1
-        cls = "card blocker" if a.blocks else "card"
-        out = [f'<section class="{cls}"><h3>{esc(a.title)}</h3>']
+    if total == 0:
+        parts.append('<div class="dlg"><div class="dt"><span>All clear</span></div><p>Nothing is waiting on you.</p></div>')
+    else:
+        n = min(max(int(n), 1), total)
+        a = waiting[n - 1]
+        out = [f'<section class="dlg{" blocker" if a.blocks else ""}"><div class="dt"><span>Work order {n} of {total}</span></div>']
+        out.append(f"<h2>{esc(a.title)}</h2>")
         if a.blocks:
             out.append('<p class="muted">A job is waiting on this.</p>')
         out.append("".join(f"<p>{esc(line)}</p>" for line in a.body.split("\n") if line.strip()))
@@ -130,28 +276,24 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
             out.append(plan_html(plan))
         if a.is_card:
             out.append(
-                f'<form method="post" action="/asks/{esc(a.id)}/dismiss">{_token(token)}<button type="submit">Dismiss</button></form>'
+                f'<form method="post" action="/asks/{esc(a.id)}/dismiss">{_token(token)}'
+                f'<div class="btns"><button type="submit" class="tv">{dos_label("Dismiss")}</button></div></form>'
             )
         else:
-            buttons = "".join(
-                f'<button type="submit" name="option" value="{esc(o.id)}"{rec_attr if o.recommended else ""}>'
-                f'{esc(o.label)}{" (suggested)" if o.recommended else ""}</button>'
-                if not (blocked and a.action is not None and o.id == a.action.on)
-                else f'<button type="button" disabled>{esc(o.label)}</button>'
-                for o in a.options
-            )
+            buttons = "".join(_option_button(o, blocked and a.action is not None and o.id == a.action.on) for o in a.options)
             out.append(
                 f'<form method="post" action="/asks/{esc(a.id)}/answer">{_token(token)}'
-                f'<input type="hidden" name="nonce" value="{esc(a.nonce)}">{buttons}'
-                f'<label class="muted" for="t-{esc(a.id)}">Or write a reply</label>'
-                f'<textarea id="t-{esc(a.id)}" name="text" maxlength="2000"></textarea>'
-                '<button type="submit" name="send" value="text">Send reply</button></form>'
+                f'<input type="hidden" name="nonce" value="{esc(a.nonce)}"><div class="btns">{buttons}</div>'
+                f'<div class="reply"><span aria-hidden="true">&gt;</span>'
+                f'<textarea id="t-{esc(a.id)}" name="text" rows="1" maxlength="2000" aria-label="Or write a reply" '
+                'placeholder="Or write a reply_"></textarea>'
+                f'<button type="submit" name="send" value="text" class="tv">{dos_label("Send")}</button></div></form>'
             )
+        out.append(_order_nav(n, total))
         out.append("</section>")
         parts.append("".join(out))
-    if count == 0:
-        parts.append('<p class="muted">Nothing is waiting on you.</p>')
-    return layout("Waiting on you", "/", "".join(parts))
+    mood = "happy" if flash and flash[0] == "ok" else None
+    return layout("Waiting on you", "/", "".join(parts), mood=mood)
 
 
 # ------------------------------------------------------------------------------------------------ markdown
@@ -228,6 +370,11 @@ def markdown(text: str, links: dict[str, str] | None = None) -> str:
     return "".join(out)
 
 
+def _dialog(title: str, inner: str, cls: str = "") -> str:
+    """A grey dialog with a double frame and its title set into the top edge."""
+    return f'<section class="{("dlg " + cls).strip()}"><div class="dt"><span>{esc(title)}</span></div>{inner}</section>'
+
+
 def today_page(
     date_text: str, calendar: str | None, daily: str | None, problems: list[str],
     commitments: str | None = None, commitment_links: dict[str, str] | None = None, daily_links: dict[str, str] | None = None,
@@ -235,16 +382,11 @@ def today_page(
 ) -> str:
     parts = [flash_html(flash), f'<p class="muted">{esc(date_text)}</p>']
     parts += [f'<div class="notice error">{esc(p)}</div>' for p in problems]
-    parts.append("<h2>Calendar</h2>")
-    parts.append(
-        f'<div class="card note-body">{markdown(calendar)}</div>' if calendar else '<p class="muted">No calendar for today.</p>'
-    )
+    parts.append(_dialog("Calendar", markdown(calendar), "note-body") if calendar else '<p class="muted">No calendar for today.</p>')
     if commitments:
-        parts.append("<h2>Commitments</h2>")
-        parts.append(f'<div class="card note-body">{markdown(commitments, commitment_links)}</div>')
-    parts.append("<h2>Daily note</h2>")
+        parts.append(_dialog("Commitments", markdown(commitments, commitment_links), "note-body"))
     parts.append(
-        f'<div class="card note-body">{markdown(daily, daily_links)}</div>' if daily else '<p class="muted">No daily note for today.</p>'
+        _dialog("Daily note", markdown(daily, daily_links), "note-body") if daily else '<p class="muted">No daily note for today.</p>'
     )
     return layout("Today", "/today", "".join(parts))
 
@@ -256,12 +398,12 @@ def status_page(text: str, jobs: Iterable) -> str:
         for h in jobs
     )
     table = (
-        "<h2>Jobs</h2><table><thead><tr><th>Job</th><th>State</th><th>Last run</th><th>Failures in a row</th></tr></thead>"
-        f"<tbody>{rows}</tbody></table>"
+        '<h2>Jobs</h2><div class="list"><table><thead><tr><th>Job</th><th>State</th><th>Last run</th><th>Failures in a row</th></tr></thead>'
+        f"<tbody>{rows}</tbody></table></div>"
         if rows
         else ""
     )
-    return layout("Status", "/status", f"<pre>{esc(text)}</pre>{table}")
+    return layout("Status", "/status", f'<pre class="list">{esc(text)}</pre>{table}')
 
 
 MAX_DIFF_LINES = 3000
@@ -282,7 +424,7 @@ def diff_html(diff: str) -> str:
         else:
             cls = "ctx"
         lines.append(f'<span class="{cls}">{esc(line)}</span>')
-    out = "<pre>" + "".join(lines) + "</pre>"
+    out = '<pre class="list">' + "".join(lines) + "</pre>"
     if len(all_lines) > MAX_DIFF_LINES:
         out += f'<div class="notice error">{len(all_lines) - MAX_DIFF_LINES} more lines not shown.</div>'
     return out
