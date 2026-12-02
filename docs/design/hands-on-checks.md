@@ -6,9 +6,11 @@ account. Parts 2 and 3 need the Apple developer account, a real iPhone and a rea
 How to use this guide:
 - Do the checks in order within a part. Fill in each **Write down** line as you go.
 - Afterwards copy the results into `docs/design/native-apps.md`: section 3 for the phone and the watch, section 1 for the Mac.
+  That file is public: leave out step 11's values (the remembered home path), and replace every device, phone and host name with an
+  invented one first.
 - **[SAFETY]** marks a check about something that must never go wrong (a leaked token, a lost note, a change to the wrong
   home). If one fails, stop and report it before going on.
-- Anything you share uses invented data only: "Pat Example", `mac-example.tail0000.ts.net`. Don't paste real host names, tokens
+- Anything you share uses invented data only: "Pat Example", `<your-mac>.<your-tailnet>.ts.net`. Don't paste real host names, tokens
   or pairing links into a report.
 
 ---
@@ -401,5 +403,7 @@ Write down: near ___; away ___; Tailscale off ___; or "skipped" ___
 ## After the checks
 
 1. Copy each **Write down** line into `docs/design/native-apps.md`, section 3 for the phone and the watch, section 1 for the Mac.
+   The design doc is public: leave out step 11's values (the remembered home path), and replace device, phone and host names with
+   invented ones first.
 2. Report any failed **[SAFETY]** check first.
 3. Forget any test pairings and delete the temporary homes.

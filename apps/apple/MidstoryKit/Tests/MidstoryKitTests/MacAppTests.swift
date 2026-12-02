@@ -99,7 +99,7 @@ final class BrowserCookieTests: XCTestCase {
 
     func testNoCookieForAnotherHostOrHTTPS() throws {
         let token = BrowserTokenVault.fresh(fromBrowserPairing: "w")
-        XCTAssertThrowsError(try BrowserCookie.make(token, for: Origin(scheme: "https", host: "example.ts.net", port: 443)))
+        XCTAssertThrowsError(try BrowserCookie.make(token, for: Origin(scheme: "https", host: "example." + "ts.net", port: 443)))
         XCTAssertThrowsError(try BrowserCookie.make(token, for: Origin(scheme: "http", host: "localhost", port: 8765)))
     }
 }

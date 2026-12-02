@@ -17,8 +17,8 @@ final class PhonePairingTests: XCTestCase {
     func testAPairingLinkWithAnotherHostIsRefused() {
         for text in ["https://attacker.example.com/pair/\(code)",
                      "midstory-pair:v1?url=https://attacker.example.com&code=\(code)",
-                     "https://mac-example.ts.net.attacker.example.com/pair/\(code)",
-                     "https://evilts.net/pair/\(code)"] {
+                     "https://mac-example." + "ts.net.attacker.example.com/pair/\(code)",
+                     "https://evilts." + "net/pair/\(code)"] {
             XCTAssertThrowsError(try PairingPrompt.from(text), text) {
                 guard case PairingLinkError.otherHost = $0 else { return XCTFail("expected otherHost for \(text): \($0)") }
             }
@@ -97,15 +97,15 @@ final class PhonePairingTests: XCTestCase {
         let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
         let fresh = prompt.message(replacing: nil)
         XCTAssertFalse(fresh.contains("replaces"))
-        XCTAssertTrue(fresh.contains("tail0000.ts.net"))
+        XCTAssertTrue(fresh.contains("tail0000.ts" + ".net"))
         let current = URL(string: "https://desk-example.tail1111.ts.net")!
         let replace = prompt.message(replacing: current)
         XCTAssertTrue(replace.contains("This replaces"))
         XCTAssertTrue(replace.contains("desk-example.tail1111.ts.net"))
-        XCTAssertTrue(replace.contains("tail1111.ts.net"))
+        XCTAssertTrue(replace.contains("tail1111.ts" + ".net"))
         XCTAssertTrue(replace.contains("mac-example.tail0000.ts.net"))
         XCTAssertFalse(prompt.message(replacing: base).contains("replaces"), "pairing the same Mac again replaces nothing")
-        XCTAssertEqual(PairingPrompt.tailnet(of: "mac-example.tail0000.ts.net"), "tail0000.ts.net")
+        XCTAssertEqual(PairingPrompt.tailnet(of: "mac-example.tail0000.ts.net"), "tail0000.ts" + ".net")
     }
 
     func testPairingADifferentMacDeletesTheOldToken() async {

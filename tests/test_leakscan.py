@@ -76,11 +76,11 @@ PLANTS = {
     "hex": ("t " + "ab12" * 10, "secret"),
     "b64": ("t " + "Ab3" * 25, "secret"),
     "pem": ("-----BEGIN " + "RSA PRIVATE" + " KEY-----", "secret"),
-    "phone-parens": ("call " + "(415) " + "867" + "-5309", "phone"),
-    "phone-dashes": ("call " + "415" + "-867-" + "5309", "phone"),
+    "phone-parens": ("call " + "(415) " + "123" + "-4567", "phone"),
+    "phone-dashes": ("call " + "415" + "-123-" + "4567", "phone"),
     "phone-intl": ("call " + "+44 " + "20 7946 " + "0958", "phone"),
-    "phone-uk-national": ("call " + "020 " + "7183 " + "8750", "phone"),
-    "phone-uk-mobile": ("call " + "07911 " + "123456", "phone"),
+    "phone-uk-national": ("call " + "020 " + "1234 " + "5678", "phone"),
+    "phone-uk-mobile": ("call " + "07000 " + "000000", "phone"),
     "zip": ("lives in " + "Springfield, " + "IL " + "62704", "postcode"),
     "zip4": ("send to " + "CA " + "94110" + "-1234", "postcode"),
     "uk-postcode": ("at " + "SW1A " + "2AA", "postcode"),
@@ -147,6 +147,38 @@ PLACEHOLDER_OK = "\n".join([
 def test_placeholders_pass(tmp_path):
     code, out, _ = scan_text(tmp_path, PLACEHOLDER_OK)
     assert code == 0, out
+
+
+def _ts(*parts):
+    return ".".join(parts)
+
+
+RESERVED_TS_HOSTS = [_ts("mac", "tail0000", "ts", "net"), _ts("desk-example", "tail1111", "ts", "net"),
+                     _ts("pat-mac", "example", "ts", "net"), _ts("a", "b", "tail0000", "ts", "net")]
+LOOKALIKE_TS_HOSTS = [_ts("box", "tail1234", "ts", "net"), _ts("mac", "tail00000", "ts", "net"),
+                      _ts("mac", "xtail0000", "ts", "net"), _ts("mac", "tail0000", "ts", "net", "evil", "com"),
+                      _ts("xtail0000", "ts", "net"), _ts("mac", "tail0000x", "ts", "net"),
+                      _ts("tail0000", "ts", "net"), _ts("mac", "example", "ts", "net", "evil", "com"),
+                      _ts("100", "64", "1", "2")]
+
+
+@pytest.mark.parametrize("host", RESERVED_TS_HOSTS)
+def test_reserved_invented_tailnets_pass_both_rules(tmp_path, host):
+    code, out, _ = scan_text(tmp_path, "host %s and https://%s/pair/x and https://%s:8765/\n" % (host, host, host))
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("host", LOOKALIKE_TS_HOSTS)
+def test_lookalike_tailnets_are_still_caught(tmp_path, host):
+    code, out, _ = scan_text(tmp_path, "host %s\n" % host)
+    assert code == 1 and "tailnet" in rules(out), out
+    code, out, _ = scan_text(tmp_path, "see https://%s/x\n" % host)
+    assert code == 1, out
+
+
+def test_a_bare_ts_net_web_address_is_caught(tmp_path):
+    code, out, _ = scan_text(tmp_path, "see https://" + _ts("ts", "net") + "/pair/x\n")
+    assert code == 1 and "web-address" in rules(out), out
 
 
 def test_lock_file_hashes_pass(tmp_path):

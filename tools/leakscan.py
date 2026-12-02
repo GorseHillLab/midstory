@@ -410,8 +410,21 @@ URL_HOSTS_OK = ("example.com", "example.org", "example.net", "localhost", "127.0
 URL_TLDS_OK = ("example", "test", "invalid", "localhost")
 
 
+# The project's invented tailnets, exact literals only: <name>.tail0000.ts.net, <name>.tail1111.ts.net, <name>.example.ts.net.
+RESERVED_TAILNETS = ("tail0000", "tail1111", "example")
+
+
+def reserved_tailnet(host):
+    """True for a host that is exactly <one or more labels>.<reserved tailnet>.ts.net and nothing more."""
+    labels = host.lower().rstrip(".").split(".")
+    return len(labels) >= 4 and labels[-2:] == ["ts", "net"] and labels[-3] in RESERVED_TAILNETS \
+        and all(re.fullmatch(r"[a-z0-9][a-z0-9\-]*", x) for x in labels[:-3])
+
+
 def url_ok(host):
     h = host.lower().rstrip(".")
+    if reserved_tailnet(h):
+        return True
     if h.rsplit(".", 1)[-1] in URL_TLDS_OK:
         return True
     return any(h == ok or h.endswith("." + ok) for ok in URL_HOSTS_OK)
@@ -467,6 +480,8 @@ def scan_line(line, basename):
                 out.append(("home-path", "home folder path %s" % m.group(0)))
     if "." in line:
         for m in TSNET_RE.finditer(line):
+            if reserved_tailnet(m.group(0)) and not re.match(r"\.[A-Za-z0-9]", line[m.end():m.end() + 2]):
+                continue   # an invented tailnet, and not the front of a longer host
             out.append(("tailnet", "tailnet name %s" % m.group(0)))
         for m in DOTTED_RE.finditer(line):
             kind = classify_ip(m.group(1))

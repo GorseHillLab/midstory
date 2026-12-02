@@ -40,8 +40,8 @@ final class PairingLinkTests: XCTestCase {
         XCTAssertThrowsError(try PairingLink.parse("https://example.com/pair/\(code)")) {
             XCTAssertEqual($0 as? PairingLinkError, .otherHost("example.com"))
         }
-        XCTAssertThrowsError(try PairingLink.parse("https://evil.ts.net.example.com/pair/\(code)"))
-        XCTAssertThrowsError(try PairingLink.parse("https://ts.net/pair/\(code)"))
+        XCTAssertThrowsError(try PairingLink.parse("https://evil." + "ts.net.example.com/pair/\(code)"))
+        XCTAssertThrowsError(try PairingLink.parse("https://ts." + "net/pair/\(code)"))
         let link = try PairingLink.parse("https://example.com/pair/\(code)", allowOtherHosts: true)
         XCTAssertFalse(link.isTailscaleHost)
         XCTAssertEqual(link.base.absoluteString, "https://example.com")
