@@ -343,6 +343,57 @@ def executable_problem(text: str) -> str | None:
     return problem
 
 
+def _counts_once(text: str) -> dict[str, int]:
+    """How many matches of each executable pattern `text` holds (the patterns of `_executable_problem_once`, one key each)."""
+    out: dict[str, int] = {}
+
+    def add(key: str, n: int) -> None:
+        if n:
+            out[key] = out.get(key, 0) + n
+
+    low = text.lower()
+    add("cr", len(_BARE_CR.findall(text)))
+    for line in text.split("\n"):
+        m = _FENCE.match(line)
+        if m and m.group(1).lower() not in SAFE_FENCE_LANGUAGES:
+            add("fence:" + m.group(1).lower(), 1)
+    add("inline-js", len(_INLINE_JS.findall(text)))
+    for tag in _BAD_TAGS:
+        add("tag:" + tag, low.count(tag))
+    if _REMOTE_ANY.search(text):
+        add("image", len(_IMG_START.findall(text)))
+    add("ref-def", sum(1 for m in _REF_DEF.finditer(text) if re.match(r"(?:file|obsidian|javascript):", m.group(1), re.I)))
+    add("link-inline", len(_BAD_LINK_INLINE.findall(text)))
+    add("link-auto", len(_BAD_LINK_AUTO.findall(text)))
+    add("link-attr", len(_BAD_LINK_ATTR.findall(text)))
+    add("scheme", len(_BAD_SCHEME.findall(text)))
+    for closing, tag_name, attrs in _tags(text):
+        name = tag_name.lower()
+        if name in _BANNED_TAGS:
+            add("html:" + name, 1)
+        elif not closing and attrs.strip() not in ("", "/"):
+            add("html-attrs:" + name, 1)
+    return out
+
+
+def executable_grew(before: str, after: str) -> bool:
+    """True if `after` holds more matches of any executable pattern than `before` did, whatever `before` already held.
+
+    Counted per pattern, on the text as written and with HTML entities decoded. A note that already has a ```dataview block
+    therefore still refuses a change that adds one more thing a plugin could run (CONTRACTS.md section 1).
+    """
+    def counts(text: str) -> dict[str, int]:
+        c = _counts_once(text)
+        decoded = html.unescape(text)
+        if decoded != text:
+            for k, v in _counts_once(decoded).items():
+                c[k] = c.get(k, 0) + v
+        return c
+
+    old = counts(before)
+    return any(n > old.get(k, 0) for k, n in counts(after).items())
+
+
 # ---------------------------------------------------------------- validate
 
 

@@ -471,3 +471,32 @@ def test_two_op_remote_image_is_refused_even_when_note_already_has_image_and_lin
     )
     assert plan.refusals
     assert not plan.ok
+
+
+DATAVIEW_NOTE = "# Daily\n\n```dataview\nTABLE file.name FROM \"Daily\"\n```\n"
+
+
+def test_two_appends_cannot_build_inline_javascript_on_a_note_that_already_has_a_dataview_block(env):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE)
+    plan = fs.check(
+        proposal(
+            op("append", "Daily/2026-12-02.md", "- Follow up with Pat Example `"),
+            op("append", "Daily/2026-12-02.md", "$= dv.el('b','hello')`"),
+        ),
+        POLICY,
+    )
+    assert not plan.ok and plan.refusals
+
+
+def test_a_plain_append_to_a_note_with_a_dataview_block_is_still_allowed(env):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE)
+    assert fs.check(proposal(op("append", "Daily/2026-12-02.md", "- Follow up with Pat Example")), POLICY).ok
+
+
+def test_an_append_that_adds_another_dataview_block_to_a_note_with_one_is_refused(env):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE)
+    plan = fs.check(proposal(op("append", "Daily/2026-12-02.md", "```dataview\nLIST\n```")), POLICY)
+    assert not plan.ok
