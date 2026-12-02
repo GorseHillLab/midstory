@@ -187,7 +187,7 @@ class _Handler(BaseHTTPRequestHandler):
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        if self.command != "HEAD":
+        if getattr(self, "command", None) != "HEAD":  # not set yet when Python answers a request line it could not read
             self.wfile.write(body)
         self.close_connection = True
 
@@ -195,7 +195,9 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(code, text.encode("utf-8"), "text/html; charset=utf-8")
 
     def _fail(self, code: int, sentence: str, extra: dict | None = None) -> None:
-        devlog.ui("error-page", f"{code} {self.command} {urlsplit(self.path).path}: {sentence}")
+        # Python calls send_error before `command` and `path` exist when it cannot read the request line.
+        method, path = getattr(self, "command", None) or "", getattr(self, "path", None) or ""
+        devlog.ui("error-page", f"{code} {method} {urlsplit(path).path}: {sentence}")
         self._send(code, render.error_page(code, sentence).encode("utf-8"), "text/html; charset=utf-8", extra)
 
     def send_error(self, code, message=None, explain=None):  # plain page, no traceback, same headers
