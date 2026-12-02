@@ -1,0 +1,22 @@
+[project]
+name = "midstory"
+version = "0.0.1"
+description = "A local-first chief of staff for people who keep their notes in Markdown: scheduled AI jobs propose, you decide, one writer applies, everything can be undone."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["tomli>=2; python_version < '3.11'"]
+
+[project.scripts]
+midstory = "midstory.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
