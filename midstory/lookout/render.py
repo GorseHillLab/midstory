@@ -11,7 +11,7 @@ import zlib
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from midstory.lookout import colors
 
@@ -360,6 +360,22 @@ _INLINE = re.compile(
 )
 
 
+def _site(url: str) -> str:
+    """The site a link goes to, as a person should read it: the host (in its ASCII form, so a look-alike letter can't pass for
+    another site) and a port if the link names one. Never the user name or password a link may carry."""
+    try:
+        parts = urlsplit(url)
+        host, port = parts.hostname or "", parts.port
+    except ValueError:
+        return ""
+    if not host.isascii():
+        try:
+            host = host.encode("idna").decode("ascii")
+        except UnicodeError:
+            return ""
+    return f"{host}:{port}" if port else host
+
+
 def inline_md(text: str) -> str:
     out: list[str] = []
     pos = 0
@@ -368,7 +384,10 @@ def inline_md(text: str) -> str:
         if m.group("wiki") is not None:
             out.append(f'<span class="wikilink">{esc(m.group("wiki").split("|")[-1])}</span>')
         elif m.group("label") is not None:
-            out.append(f'<a href="{esc(m.group("url"))}" rel="noreferrer noopener">{esc(m.group("label"))}</a>')
+            label, site = m.group("label"), _site(m.group("url"))
+            out.append(f'<a href="{esc(m.group("url"))}" rel="noreferrer noopener">{esc(label)}</a>')
+            if site and site not in label.lower():  # a link's words may be someone else's: show where it really goes
+                out.append(f'<span class="site"> ({esc(site)})</span>')
         elif m.group("bold") is not None:
             out.append(f"<strong>{esc(m.group('bold'))}</strong>")
         else:

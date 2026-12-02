@@ -100,3 +100,38 @@ def test_a_link_to_another_site_still_links():
     out = render.inline_md("[x](https://example.com/a?b=1)")
     assert re.search(r'<a href="https://example.com/a\?b=1" rel="noreferrer noopener">x</a>', out)
     assert "<a " in render.inline_md("[x](https://a)")
+
+
+# ------------------------------------------------------------------------------------------- a link shows the site it goes to
+
+
+@pytest.mark.parametrize(
+    "text, site",
+    [
+        ("[Join the call](https://meet.example.com/t?id=1)", "meet.example.com"),
+        ("[Join the call](https://MEET.Example.com/x)", "meet.example.com"),
+        ("[Agenda](https://docs.example.org:8443/a)", "docs.example.org:8443"),
+        ("[Bank](https://bank.example.com@login.example.net/)", "login.example.net"),  # never the user name a link carries
+        ("[Shop](https://bücher.example/)", "xn--bcher-kva.example"),  # a look-alike letter shows in its ASCII form
+    ],
+)
+def test_a_link_shows_the_site_it_goes_to_after_its_words(text, site):
+    out = render.inline_md(text)
+    assert out.endswith(f'</a><span class="site"> ({site})</span>'), out
+    assert "bank.example.com" not in out.split("</a>")[1]
+
+
+def test_a_link_whose_words_already_name_its_site_shows_it_once():
+    out = render.inline_md("[meet.example.com](https://meet.example.com/x)")
+    assert 'class="site"' not in out and out.count("meet.example.com") == 2  # the href and the words
+
+
+def test_the_site_is_escaped_and_a_bad_port_shows_no_site():
+    assert 'class="site"' not in render.inline_md("[x](https://a.example:99999/)")
+    out = render.inline_md("[x](https://a.example/&lt;)")
+    assert "<span class=\"site\"> (a.example)</span>" in out
+
+
+def test_the_today_page_shows_a_calendar_links_site():
+    page = render.markdown("- 09:00 Planning, [Join](https://meet.example.com/abc)")
+    assert '<span class="site"> (meet.example.com)</span>' in page

@@ -20,7 +20,8 @@ table `init` printed, or run the command below, and change it if you want less.
 
 A web link you tap in a note or in a calendar event opens outside Midstory, in your browser (on an iPhone, in Safari or an app that
 claims that site). That site sees the visit and the full link. Midstory sends it no address of your Lookout and no referrer.
-Calendar events, and notes written from mail, can hold links from other people.
+Calendar events, and notes written from mail, can hold links from other people, so the Lookout shows the site each link
+goes to after its words: "Join the call (meet.example.com)".
 
 ## Read the report
 
