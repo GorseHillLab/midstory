@@ -61,7 +61,7 @@ def write_pin(path: Path, archive: Path) -> Path:
 
 def build(tmp_path, archive, pin, wheel=None, out=None):
     out = out or tmp_path / "out"
-    env = dict(os.environ, MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable)
+    env = dict(os.environ, MIDSTORY_TESTING="1", MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable)
     cmd = ["bash", str(SCRIPTS / "build-runtime.sh"), "--from", str(archive), "--out", str(out),
            "--wheel", str(wheel or fake_wheel(tmp_path / "midstory-0.0.1-py3-none-any.whl"))]
     return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120), out
@@ -91,7 +91,7 @@ def test_wrong_hash_is_refused_before_extracting(tmp_path):
     pin.write_text(pin.read_text().replace(sha(arc), "0" * 64))
     tmpdir = tmp_path / "tmp"
     tmpdir.mkdir()
-    env = dict(os.environ, MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable, TMPDIR=str(tmpdir))
+    env = dict(os.environ, MIDSTORY_TESTING="1", MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable, TMPDIR=str(tmpdir))
     res = subprocess.run(["bash", str(SCRIPTS / "build-runtime.sh"), "--from", str(arc), "--out", str(tmp_path / "out"),
                           "--wheel", str(fake_wheel(tmp_path / "w.whl"))], env=env, capture_output=True, text=True)
     assert res.returncode != 0
@@ -313,3 +313,16 @@ def test_directpath_files_compile_only_under_the_debug_condition():
     assert pbx.count("DIRECT_PATH_EXPERIMENT") == 1
     assert pbx.index("DIRECT_PATH_EXPERIMENT") > pbx.index("C10000000000000000000010 /* Debug */")
     assert pbx.index("DIRECT_PATH_EXPERIMENT") < pbx.index("C10000000000000000000011 /* Release */")
+
+
+def test_the_pin_override_counts_only_with_the_test_switch(tmp_path):
+    arc = fake_archive(tmp_path / "a.tar.gz")
+    pin = write_pin(tmp_path / "pin", arc)  # a pin that matches the invented archive
+    env = {k: v for k, v in dict(os.environ, MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable).items() if k != "MIDSTORY_TESTING"}
+    cmd = ["bash", str(SCRIPTS / "build-runtime.sh"), "--from", str(arc), "--out", str(tmp_path / "out"), "--wheel", str(fake_wheel(tmp_path / "w.whl"))]
+    # without the switch the real runtime.pin is used, and the invented archive is not what it names
+    res = subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120)
+    assert res.returncode != 0 and "mismatch" in res.stderr and not (tmp_path / "out" / "bin").exists()
+    # with the switch the override is honoured
+    res = subprocess.run(cmd, env={**env, "MIDSTORY_TESTING": "1"}, capture_output=True, text=True, timeout=120)
+    assert res.returncode == 0, res.stderr

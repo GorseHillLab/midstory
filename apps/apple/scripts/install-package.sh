@@ -14,12 +14,14 @@
 # way build-runtime.sh does. The hash covers every file under the installed midstory/ (never __pycache__); the tree's side of the
 # comparison reads the same file names from the checkout, so a stale wheel fails; and every file git tracks under midstory/,
 # modules/ and demo/ must be in the installed copy (a stylesheet, font or module file the wheel left out fails).
-# Environment: PYTHON, the Python that unpacks the wheel and hashes (default: python3); it runs with -I.
+# Environment: PYTHON, the Python that unpacks the wheel and hashes (default: python3); it runs with -I. Honoured only when
+# MIDSTORY_TESTING=1 is also set.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repo="$(cd "$here/../../.." && pwd -P)"
-py="${PYTHON:-python3}"
+py="python3"
+[ "${MIDSTORY_TESTING:-}" != "1" ] || py="${PYTHON:-$py}"   # the override counts only with the test switch
 
 die() { echo "install-package: $*" >&2; exit 1; }
 
@@ -32,7 +34,7 @@ while [ $# -gt 0 ]; do
     --repo)    [ $# -ge 2 ] || die "--repo needs a folder"; repo="$(cd "$2" && pwd -P)"; shift 2 ;;
     --verify)  verify=1; shift ;;
     --allow-any-runtime) any_runtime=1; shift ;;
-    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,20p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done

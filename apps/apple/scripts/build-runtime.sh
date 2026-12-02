@@ -9,14 +9,16 @@
 # Environment:
 #   MIDSTORY_RUNTIME_PIN  path of a pin file to use instead of runtime.pin (the tests use this).
 #   PYTHON                the Python that checks archive members and the wheel (default: python3); it runs with -I.
+#   Both are honoured only when MIDSTORY_TESTING=1 is also set; without that switch they are ignored.
 # The archive's SHA-256 is checked against the pin BEFORE anything is extracted. Nothing is ever deleted except folders this
 # script made itself.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 repo="$(cd "$here/../../.." && pwd -P)"
-pin="${MIDSTORY_RUNTIME_PIN:-$here/runtime.pin}"
-py="${PYTHON:-python3}"
+# The two test overrides count only with the test switch MIDSTORY_TESTING=1; otherwise the real pin and python3 are used.
+pin="$here/runtime.pin"; py="python3"
+if [ "${MIDSTORY_TESTING:-}" = "1" ]; then pin="${MIDSTORY_RUNTIME_PIN:-$pin}"; py="${PYTHON:-$py}"; fi
 
 die() { echo "build-runtime: $*" >&2; exit 1; }
 
@@ -26,7 +28,7 @@ while [ $# -gt 0 ]; do
     --from)  [ $# -ge 2 ] || die "--from needs a file"; from="$2"; shift 2 ;;
     --out)   [ $# -ge 2 ] || die "--out needs a folder"; out="$2"; shift 2 ;;
     --wheel) [ $# -ge 2 ] || die "--wheel needs a file"; wheel="$2"; shift 2 ;;
-    -h|--help) sed -n '2,14p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done

@@ -60,7 +60,7 @@ def make_runtime(path: Path) -> Path:
 
 
 def run(args, **kw):
-    env = dict(os.environ, PYTHON=sys.executable)
+    env = dict(os.environ, MIDSTORY_TESTING="1", PYTHON=sys.executable)
     args = list(args)
     if "--strict-runtime" in args:  # the runtime-folder rule as shipped; the other tests use a fake runtime anywhere
         args.remove("--strict-runtime")
@@ -190,3 +190,13 @@ def test_a_site_packages_that_leads_outside_the_runtime_is_refused(tmp_path):
     r = run(["--runtime", rt, "--repo", tree, "--wheel", wheel, "--stamp", stamp])
     assert r.returncode != 0 and "outside" in r.stderr
     assert (outside / "midstory" / "precious.py").exists()
+
+
+def test_the_python_override_counts_only_with_the_test_switch(tmp_path):
+    tree, wheel, rt, stamp = setup(tmp_path)
+    args = ["--runtime", rt, "--repo", tree, "--wheel", wheel, "--stamp", stamp, "--allow-any-runtime"]
+    base = {k: v for k, v in os.environ.items() if k != "MIDSTORY_TESTING"}
+    off = subprocess.run(["bash", str(SCRIPT), *map(str, args)], env={**base, "PYTHON": "/nonexistent/python"}, capture_output=True, text=True, timeout=120)
+    assert off.returncode == 0, off.stderr  # the override is ignored: python3 is used
+    on = subprocess.run(["bash", str(SCRIPT), *map(str, args)], env={**base, "PYTHON": "/nonexistent/python", "MIDSTORY_TESTING": "1"}, capture_output=True, text=True, timeout=120)
+    assert on.returncode != 0  # honoured, and it does not exist
