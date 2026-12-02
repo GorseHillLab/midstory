@@ -121,6 +121,16 @@ def test_a_job_that_reads_only_requests_is_untrusted_when_the_row_carries_voice_
     assert manifest.job_untrusted(job, config_mod.load(spoken)) is True
 
 
+def test_the_writer_checks_a_job_that_reads_requests_as_untrusted_whatever_job_untrusted_says(vo):
+    from apply_env import POLICY, op, proposal
+
+    job = only_requests_job()
+    assert manifest.job_untrusted(job) is False  # the runner never asks; this is the answer it would get
+    risky = proposal(op("create", "Daily/2026-12-09.md", "```js\nalert(1)\n```\n"))
+    plan = vo.writer.check(risky, POLICY)
+    assert not plan.ok and "code block" in plan.refusals[0].reason
+
+
 # ------------------------------------------------------------------ the upload
 
 

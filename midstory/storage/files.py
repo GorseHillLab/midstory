@@ -307,6 +307,8 @@ class FileStorage(ChangesMixin, Storage):
 
     def check(self, proposal: Proposal, policy: WritePolicy) -> Plan:
         try:
+            # Always as untrusted text (the default): the strictest check runs for every job and every person-made change, so
+            # nothing needs to ask `manifest.job_untrusted` first (a job that reads spoken `requests` is held to it too).
             validate(proposal)
         except ProposalError as err:
             return self._plan(proposal, policy, [], [Refusal(-1, "", str(err))], {})
