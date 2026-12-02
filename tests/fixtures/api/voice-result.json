@@ -1,0 +1,7 @@
+{
+  "change": "<run>",
+  "message": "Added to today's note.",
+  "ok": true,
+  "schema": "midstory.api.result/1",
+  "state": "added"
+}

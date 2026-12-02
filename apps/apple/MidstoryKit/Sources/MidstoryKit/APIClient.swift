@@ -1,7 +1,6 @@
 import Foundation
 
-/// Header carrying the base64url voice-note metadata on `PUT /api/v1/voice-notes/<id>`. GUESSED name (the design says only
-/// "in a header").
+/// Header carrying the base64url voice-note metadata on `PUT /api/v1/voice-notes/<id>` (the name the server reads).
 public let voiceNoteMetadataHeader = "X-Midstory-Note"
 
 public enum BaseURL {
@@ -102,7 +101,8 @@ public actor APIClient {
         try await call(VoiceNoteStatus.self, "GET", "voice-notes/\(try voiceId(id))")
     }
 
-    /// Delivers a voice note (audio or text). Idempotent by id. Returns the HTTP status (200 or 201) on success.
+    /// Delivers a voice note: audio only (`audio/mp4`; typed text goes through `note`). Idempotent by id: 201 the first time,
+    /// 200 for the same bytes again.
     @discardableResult
     public func putVoiceNote(_ meta: VoiceNoteMetadata, body: Data, contentType: String) async throws -> Int {
         let response = try await send("PUT", "voice-notes/\(try voiceId(meta.id))", query: [],
@@ -113,6 +113,14 @@ public actor APIClient {
 
     public func noteToToday(id: String) async throws -> ActionResponse {
         try await call(ActionResponse.self, "POST", "voice-notes/\(try voiceId(id))/to-today", json: [String: String]())
+    }
+
+    /// Sends a draft reply (the transcript of a voice note on a question) as the answer, with the question's own `nonce` and,
+    /// if the person picked one, an option. Only after the person has read the draft; never from the watch.
+    public func sendReply(id: String, nonce: String, option: String? = nil) async throws -> ActionResponse {
+        var body = ["nonce": nonce]
+        if let option = option { body["option"] = option }
+        return try await call(ActionResponse.self, "POST", "voice-notes/\(try voiceId(id))/send", json: body)
     }
 
     public func discardNote(id: String) async throws -> ActionResponse {

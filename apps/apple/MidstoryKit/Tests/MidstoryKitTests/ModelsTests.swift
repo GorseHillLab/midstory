@@ -80,6 +80,12 @@ final class ModelsTests: XCTestCase {
         "undo.json": { _ = try APICodec.decode(UndoneResponse.self, from: $0) },
         "note.json": { _ = try APICodec.decode(NoteResponse.self, from: $0) },
         "targets.json": { _ = try APICodec.decode(TargetsResponse.self, from: $0) },
+        "voice-note-received.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
+        "voice-note-added.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
+        "voice-note-held.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
+        "voice-note-draft-reply.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
+        "voice-result.json": { _ = try APICodec.decode(ActionResponse.self, from: $0) },
+        "voice-discarded.json": { _ = try APICodec.decode(ActionResponse.self, from: $0) },
         // An error body has no schema: it must read as the server's own sentence.
         "error.json": { data in
             let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]

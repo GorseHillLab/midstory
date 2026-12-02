@@ -123,6 +123,22 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(body["code"], "Ab3_dEf-9xYz0123")
     }
 
+    func testSendReplyPostsTheNonceAndTheOptionalOptionToTheSendRoute() async throws {
+        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.result/1\",\"ok\":true,\"message\":\"Sent.\",\"state\":\"answered\",\"change\":null}") }
+        let client = try APIClient(base: base, token: token, transport: t)
+        let id = VoiceNoteID.make()
+        let done = try await client.sendReply(id: id, nonce: "abc123", option: "yes")
+        XCTAssertEqual(done.state, "answered")
+        let r = t.requests.last!
+        XCTAssertEqual(r.method, "POST")
+        XCTAssertEqual(r.url.path, "/api/v1/voice-notes/\(id)/send")
+        let body = try JSONSerialization.jsonObject(with: r.body!) as! [String: String]
+        XCTAssertEqual(body, ["nonce": "abc123", "option": "yes"])
+        _ = try await client.sendReply(id: id, nonce: "abc123")
+        XCTAssertEqual((try JSONSerialization.jsonObject(with: t.requests.last!.body!) as! [String: String]), ["nonce": "abc123"])
+        do { _ = try await client.sendReply(id: "not-an-id", nonce: "x"); XCTFail() } catch { XCTAssertTrue(error is APIError) }
+    }
+
     func testWrongSchemaRefused() async throws {
         let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.asks/1\",\"asks\":[]}") }
         let client = try APIClient(base: base, token: token, transport: t)

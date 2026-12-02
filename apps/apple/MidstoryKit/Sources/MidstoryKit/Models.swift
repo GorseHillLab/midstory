@@ -2,8 +2,8 @@ import Foundation
 
 // JSON models for the routes of docs/design/native-apps.md, section 2. The models for pair, proof, hello, summary, asks,
 // answer, dismiss, changes, undo, targets and note match what `midstory/lookout/api.py` sends (the golden files in
-// tests/fixtures/api/ are decoded by the tests). The voice-note models (and `ActionResponse`, used only by the voice-note
-// actions) are NOT yet checked against the server.
+// tests/fixtures/api/ are decoded by the tests). The voice-note models and `ActionResponse` (the answer to the voice-note
+// actions) match it too: the golden files voice-*.json come from `midstory/lookout/api.py`.
 
 public enum APIError: Error, Equatable, LocalizedError {
     /// The server's own `{"error": ...}` sentence.
@@ -234,7 +234,8 @@ public struct UndoneResponse: APIModel {
     enum CodingKeys: String, CodingKey { case schema; case runId = "run_id" }
 }
 
-/// Answers to the voice-note actions `to-today` and `discard`. NOT yet checked against the server: everything is optional.
+/// Answers to the voice-note actions `to-today`, `discard` and `send`: `ok`, a sentence, the note's new `state` (`added`,
+/// `discarded` or `answered`) and, for `to-today`, the run id of the change (null otherwise). Matches the golden files.
 public struct ActionResponse: APIModel {
     public static let schemaName = "midstory.api.result"
     public let schema: String
@@ -315,8 +316,10 @@ public struct NoteResponse: APIModel {
     enum CodingKeys: String, CodingKey { case schema, intent, kept; case runId = "run_id" }
 }
 
-/// `GET /api/v1/voice-notes/<id>`: its state and, once done, its transcript and change id. Also what the server keeps in
-/// `note.json` (schema `midstory.voice-note/1`). GUESSED: the route uses the stored note's schema.
+/// `GET` (and the answer to `PUT`) `/api/v1/voice-notes/<id>`: its state and, once done, its transcript and change id. The
+/// server shows the device-made fields (`made`, `target`, `intent`) and its own (`device`, `received`, `state`, `transcript`,
+/// `engine`, `change`, `request`, and `reason` for a held or failed note). While a question's note is a `draft_reply`, the
+/// `transcript` is the draft to show under the question with Send.
 public struct VoiceNoteStatus: APIModel {
     public static let schemaName = "midstory.voice-note"
     public let schema: String
@@ -329,4 +332,8 @@ public struct VoiceNoteStatus: APIModel {
     public let received: String?
     public let made: String?
     public let device: String?
+    public let intent: String?
+    public let target: VoiceNoteTarget?
+    /// One sentence from the Mac for a `held` or `failed` note (or a try that will be repeated).
+    public let reason: String?
 }

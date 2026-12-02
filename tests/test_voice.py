@@ -19,6 +19,7 @@ from midstory import asks, itemnotes, voice
 from midstory import config as config_mod
 from midstory import manifest, privacy
 from midstory.cli import common
+from midstory.lookout import pairing
 from midstory.ids import new_id
 
 
@@ -669,3 +670,41 @@ def test_a_voice_upload_cannot_send_a_reply_or_choose_an_option_through_its_deta
     meta = meta_for(new_id(), {"kind": "question", "id": ask.id}, option="yes", answer="yes", nonce=ask.nonce)
     assert error_of(put_note(vo, meta["id"], None, meta=meta)) == 400
     assert asks.get(vo.home, ask.id).answer is None and stored(vo) == []
+
+
+# ------------------------------------------------------------------ golden files (MidstoryKit decodes the same files)
+
+
+def _normal(body, **swaps):
+    text = json.dumps(body)
+    for placeholder, value in swaps.items():
+        if value:
+            text = text.replace(value, f"<{placeholder}>")
+    return json.loads(text)
+
+
+def test_the_voice_routes_match_their_golden_files(vo, golden):
+    device = next(d["id"] for d in pairing.list_devices(vo.home) if d["kind"] == "app")
+    nid, held, drafted, discarded = new_id(), new_id(), new_id(), new_id()
+    status, _, body = put_note(vo, nid, line_target(OPEN, PAT))
+    assert status == 201
+    golden("api/voice-note-received.json", _normal(body, note=nid, device=device))
+    ask = question(vo)
+    vo.engine.say("Yes, but only the 2025 ones")
+    for other, target in ((held, line_target(OPEN, PAT)), (drafted, {"kind": "question", "id": ask.id}), (discarded, line_target(OPEN, PAT))):
+        assert put_note(vo, other, target)[0] == 201
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))  # held and discarded: the line was ticked
+    first_ok = put_note(vo, new_id(), line_target(OPEN, "- [ ] [[Sam Sample]]: review the badge design (due 2026-12-05)"))
+    assert first_ok[0] == 201
+    run_voice(vo)
+    added = get_note(vo, first_ok[2]["id"])[2]
+    assert added["state"] == "added"
+    golden("api/voice-note-added.json", _normal(added, note=added["id"], device=device, run=added["change"]))
+    golden("api/voice-note-held.json", _normal(get_note(vo, held)[2], note=held, device=device))
+    golden("api/voice-note-draft-reply.json", _normal(get_note(vo, drafted)[2], note=drafted, device=device, ask=ask.id))
+    status, _, result = call(vo, "POST", f"/api/v1/voice-notes/{held}/to-today", {}, token=vo.app_token)
+    assert status == 200
+    golden("api/voice-result.json", _normal(result, run=result["change"]))
+    status, _, result = call(vo, "POST", f"/api/v1/voice-notes/{discarded}/discard", {}, token=vo.app_token)
+    assert status == 200
+    golden("api/voice-discarded.json", result)
