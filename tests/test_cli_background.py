@@ -608,3 +608,71 @@ def test_a_private_push_carries_no_host_name_anywhere(env, monkeypatch):
         everything = repr(headers) + data.decode() + url.split("/", 3)[-1]
         assert "laptop.example.com" not in everything
         assert not any(k.lower() == "click" for k in headers)
+
+
+def _pair(env, kind, platform):
+    code = pairing.new_code(env.home)
+    assert pairing.use_code(env.home, code, "Pat's device", kind=kind, platform=platform)
+
+
+def _clicks_sent(env, monkeypatch, config_extra):
+    """The Click headers of the pushes a tick sends for one blocking ask (no network)."""
+    import urllib.request
+
+    seen = []
+
+    class Opener:
+        def open(self, request, timeout=None):
+            seen.append(dict(request.header_items()))
+
+            class Resp:
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+            return Resp()
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Opener())
+    p = env.home / "config.toml"
+    p.write_text(p.read_text() + config_extra)
+    ask = asks.raise_ask(
+        env.home, module="meeting-notes", title="A blocking question?", body="Body.", blocks=True,
+        options=[asks.Option("yes", "Yes"), asks.Option("no", "No", True)], dedupe_key="blk",
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(TOPIC))
+    assert main(["notify", "set"]) == 0
+    assert main(["tick"]) == 0
+    assert seen
+    return [h.get("Click") for h in seen], ask.id
+
+
+HOSTS = '\n[lookout]\nallowed_hosts = ["laptop.example.com"]\n'
+
+
+def test_an_iphone_app_paired_gets_the_ask_link_in_a_normal_push(env, monkeypatch):
+    _pair(env, "app", "iphone")
+    clicks, ask_id = _clicks_sent(env, monkeypatch, HOSTS)
+    assert clicks == [f"midstory://asks/{ask_id}"]
+
+
+def test_an_iphone_app_paired_gets_the_bare_link_in_private_mode(env, monkeypatch):
+    _pair(env, "app", "iphone")
+    clicks, ask_id = _clicks_sent(env, monkeypatch, HOSTS + "[notify]\nprivate = true\n")
+    assert clicks == ["midstory://"] and ask_id not in repr(clicks)
+
+
+@pytest.mark.parametrize("extra", ["", "[notify]\nprivate = true\n"])
+@pytest.mark.parametrize(("kind", "platform"), [("app", "mac"), ("browser", "iphone"), ("app", "other")])
+def test_other_devices_do_not_turn_the_app_link_on(env, monkeypatch, kind, platform, extra):
+    _pair(env, kind, platform)
+    clicks, _ = _clicks_sent(env, monkeypatch, HOSTS + extra)
+    assert clicks == [None]
+
+
+def test_no_device_paired_sends_no_link_and_no_host_name(env, monkeypatch):
+    clicks, _ = _clicks_sent(env, monkeypatch, HOSTS)
+    assert clicks == [None]

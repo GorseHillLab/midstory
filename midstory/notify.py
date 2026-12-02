@@ -133,8 +133,26 @@ def private_messages(alerts: Iterable[Alert]) -> list[tuple[str, str]]:
     return out
 
 
+APP_LINK = "midstory://"
+
+
+def app_link(ask_id: str | None = None) -> str:
+    """The tap target for the iPhone app: `midstory://asks/<id>`, or `midstory://` (the waiting list) with no valid id. It holds
+    an ask id at most, never a host name or a secret."""
+    from midstory.ids import is_id
+
+    return f"{APP_LINK}asks/{ask_id}" if ask_id and is_id(ask_id) else APP_LINK
+
+
 def send_alerts(
-    home: Path, alerts: Iterable[Alert], *, post: Callable[..., None] = post_url, private: bool = False, click: str | None = None
+    home: Path,
+    alerts: Iterable[Alert],
+    *,
+    post: Callable[..., None] = post_url,
+    private: bool = False,
+    click: str | None = None,
+    app_links: bool = False,
+    ask_id: str | None = None,
 ) -> list[str]:
     """Send each alert to the saved ntfy topic; `critical` goes with priority high. Returns plain sentences for failures.
 
@@ -143,6 +161,10 @@ def send_alerts(
 
     When `private`, no alert's own title or text is sent: only "N questions waiting" or "Midstory needs a look", and the
     tap opens `click` (the Lookout's front page).
+
+    `app_links` (set only when an iPhone app is paired) adds the app's own link to each message: `midstory://` in private mode,
+    and otherwise `midstory://asks/<ask_id>` on a "questions waiting" alert (`midstory://` if there is no id) and `midstory://`
+    on the rest. An explicit `click` wins. No link ever holds a host name.
     """
     alerts = list(alerts)
     try:
@@ -152,11 +174,18 @@ def send_alerts(
     if url is None or not alerts:
         return []
     problems: list[str] = []
-    extra = {"click": click} if click else {}
+    def extra_for(alert: Alert | None) -> dict[str, str]:
+        if click:
+            return {"click": click}
+        if not app_links:
+            return {}
+        asks_link = alert is not None and alert.kind == "needs_you" and not private
+        return {"click": app_link(ask_id) if asks_link else APP_LINK}
+
     if private:
         for text, priority in private_messages(alerts):
             try:
-                post(url, PRIVATE_TITLE, text, priority, **extra)
+                post(url, PRIVATE_TITLE, text, priority, **extra_for(None))
             except Exception as exc:
                 reason = str(exc) if isinstance(exc, NotifyError) else "the notification could not be sent"
                 problems.append(f"A notification (\"{text}\") was not sent: {reason.replace(url, 'the saved address').rstrip('.')}.")
@@ -164,7 +193,7 @@ def send_alerts(
     for alert in alerts:
         priority = "high" if alert.kind == "critical" else "default"
         try:
-            post(url, _oneline(alert.title, 200), str(alert.body)[:4000], priority, **extra)
+            post(url, _oneline(alert.title, 200), str(alert.body)[:4000], priority, **extra_for(alert))
         except Exception as exc:
             reason = str(exc) if isinstance(exc, NotifyError) else "the notification could not be sent"
             reason = reason.replace(url, "the saved address")

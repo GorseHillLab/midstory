@@ -220,13 +220,25 @@ def _tick_prune(home: Home, now: datetime) -> None:
     _set_feeds_time(home.path, "pruned", now)
 
 
+def _iphone_paired(home: Path) -> bool:
+    try:
+        return any(d["kind"] == "app" and d["platform"] == "iphone" for d in pairing.list_devices(home))
+    except Exception:  # noqa: BLE001 - a bad devices file must not stop the alerts
+        return False
+
+
 def _tick_alerts(home: Home, now: datetime) -> None:
     if notify.read_topic_url(home.path) is None:
         return
     summary = status.summary(home.path, job_states(home), now)
     due = status.due_alerts(home.path, status.alerts(summary, now), now)
-    # No `Click` link, even in private mode: it would carry the Tailscale machine name to the ntfy server.
-    for problem in notify.send_alerts(home.path, due, private=home.config.notify_private):
+    # No link holds a host name (it would carry the Tailscale machine name to the ntfy server). The app's own `midstory://` link
+    # is sent only when an iPhone app is paired; otherwise a tap would go nowhere, and there is no `Click` link at all.
+    links: dict = {}
+    if _iphone_paired(home.path):
+        blocking = [a for a in asks.list_open(home.path, now) if a.blocks]
+        links = {"app_links": True, "ask_id": blocking[0].id if blocking else None}
+    for problem in notify.send_alerts(home.path, due, private=home.config.notify_private, **links):
         _log(home.path, now, "alerts", MidstoryError(problem))
 
 

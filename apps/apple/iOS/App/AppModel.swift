@@ -1,0 +1,395 @@
+import SwiftUI
+import UIKit
+import UserNotifications
+import WebKit
+import MidstoryKit
+
+struct ClosureUploader: NoteUploading {
+    let run: @Sendable (OutboxItem) async -> UploadOutcome
+    func upload(_ item: OutboxItem) async -> UploadOutcome { await run(item) }
+}
+
+/// Everything the screens show, and every call to the Lookout. In demo mode the same code talks to `DemoLookout` instead of a Mac.
+@MainActor
+final class AppModel: ObservableObject {
+    static let shared = AppModel()
+
+    enum Mode: Equatable { case unpaired, demo, paired(URL) }
+
+    @Published private(set) var mode: Mode = .unpaired
+    @Published private(set) var asks: [Ask] = []
+    @Published private(set) var summary: SummaryResponse?
+    @Published private(set) var changes: [Change] = []
+    @Published private(set) var targets: TargetsResponse?
+    @Published private(set) var outbox: [OutboxItem] = []
+    @Published private(set) var records: [String: NoteRecord] = [:]
+    @Published private(set) var statuses: [String: VoiceNoteStatus] = [:]
+    /// One plain sentence for the person (an error, or what just happened). Cleared by the screens.
+    @Published var message: String?
+    /// Set when the Mac can't be reached; says why, in a sentence.
+    @Published private(set) var offline: String?
+    @Published var busy = false
+    @Published var pendingLink: AppLink?
+    @Published var pagesPaired = Prefs.pagesPaired
+
+    private(set) var demo: DemoLookout?
+    private var client: APIClient?
+    private var store: TokenStore = PhoneKeychainStore()
+    private var files = PhoneFiles.standard(demo: false)
+    private var box: Outbox
+
+    var isDemo: Bool { mode == .demo }
+    var base: URL? { if case .paired(let url) = mode { return url } else if isDemo { return DemoLookout.baseURL } else { return nil } }
+
+    private init() {
+        box = (try? Outbox(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
+        BackgroundUploader.shared.onFinish = { [weak self] id, outcome in self?.recordUpload(id: id, outcome: outcome) }
+        if LaunchOptions.demo {
+            enterDemo()
+        } else if let base = Prefs.baseURL, let token = try? store.token(forAccount: PhonePairing.account(for: base)) {
+            connect(base: base, token: token)
+        }
+    }
+
+    // MARK: modes
+
+    private func connect(base: URL, token: String) {
+        store = PhoneKeychainStore()
+        files = PhoneFiles.standard(demo: false)
+        box = (try? Outbox(storage: FileOutboxStorage(files: files))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
+        client = try? APIClient(base: base, token: token, transport: URLSessionTransport())
+        records = NoteRecordStore(files: files).load()
+        outbox = box.items
+        demo = nil
+        mode = client == nil ? .unpaired : .paired(base)
+        BackgroundUploader.shared.reconnect()
+    }
+
+    /// The demo: a Lookout inside the app, with invented data. It holds no token, touches no keychain and writes only to a temporary folder.
+    func enterDemo() {
+        let lookout = DemoLookout()
+        demo = lookout
+        store = MemoryTokenStore()
+        files = PhoneFiles.standard(demo: true)
+        try? FileManager.default.removeItem(at: files.root)
+        files = PhoneFiles.standard(demo: true)
+        box = (try? Outbox(storage: InMemoryOutboxStorage())) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
+        client = try? APIClient(base: DemoLookout.baseURL, token: DemoLookout.token, transport: lookout, requireProof: false)
+        records = [:]
+        statuses = [:]
+        outbox = []
+        mode = .demo
+        Task { await refresh() }
+    }
+
+    func leaveDemo() {
+        demo = nil
+        client = nil
+        asks = []; summary = nil; changes = []; targets = nil; outbox = []; records = [:]; statuses = [:]
+        mode = .unpaired
+        if let base = Prefs.baseURL, let token = try? PhoneKeychainStore().token(forAccount: PhonePairing.account(for: base)) {
+            connect(base: base, token: token)
+            Task { await refresh() }
+        }
+    }
+
+    // MARK: pairing
+
+    func prompt(for text: String) throws -> PairingPrompt { try PairingPrompt.from(text) }
+
+    func confirm(_ prompt: PairingPrompt) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let keychain = PhoneKeychainStore()
+            let paired = try await PhonePairing.pair(prompt, transport: URLSessionTransport(), store: keychain,
+                                                     deviceName: UIDevice.current.name, appVersion: Self.version)
+            Prefs.baseURL = paired.base
+            Prefs.pagesPaired = false
+            pagesPaired = false
+            if let token = try keychain.token(forAccount: PhonePairing.account(for: paired.base)) { connect(base: paired.base, token: token) }
+            try? box.resumeAfterPairing()
+            message = "Paired with \(prompt.host)."
+            await Self.askForNotificationRights()
+            await refresh()
+            await syncOutbox()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    func unpair() async {
+        if case .paired(let base) = mode { try? store.deleteToken(forAccount: PhonePairing.account(for: base)) }
+        Prefs.baseURL = nil
+        Prefs.pagesPaired = false
+        pagesPaired = false
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        client = nil
+        asks = []; summary = nil; changes = []; targets = nil; statuses = [:]
+        mode = .unpaired
+        try? await UNUserNotificationCenter.current().setBadgeCount(0)
+    }
+
+    func pagesPaired(_ value: Bool) {
+        Prefs.pagesPaired = value
+        pagesPaired = value
+    }
+
+    static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }
+
+    // MARK: reading
+
+    func refresh() async {
+        guard let client = client else { return }
+        do {
+            async let s = client.summary()
+            async let a = client.asks()
+            async let c = client.changes()
+            async let t = client.targets()
+            let (summary, asks, changes, targets) = try await (s, a, c, t)
+            self.summary = summary
+            self.asks = asks.asks
+            self.changes = changes.changes
+            self.targets = targets
+            offline = nil
+            await refreshNoteStatuses()
+            await updateBadge(summary)
+        } catch let error as APIError {
+            switch error {
+            case .server(let status, _) where status == 401 || status == 403:
+                offline = "This phone isn't paired with your Mac any more. Pair it again in Settings."
+            case .transport:
+                offline = "Waiting for your Mac (is Tailscale on? is your Mac awake?)"
+            default:
+                offline = error.localizedDescription
+            }
+        } catch {
+            offline = error.localizedDescription
+        }
+    }
+
+    func ask(_ id: String) -> Ask? { asks.first { $0.id == id } }
+
+    private func refreshNoteStatuses() async {
+        guard let client = client else { return }
+        for (id, _) in records.sorted(by: { $0.value.made > $1.value.made }).prefix(20) {
+            if let s = statuses[id], ["added", "kept", "answered", "discarded", "declined", "failed"].contains(s.state) { continue }
+            guard outbox.first(where: { $0.id == id })?.state == .delivered else { continue }
+            if let s = try? await client.voiceNoteStatus(id: id) { statuses[id] = s }
+        }
+    }
+
+    // MARK: asks
+
+    func answer(_ ask: Ask, option: String?, text: String?) async -> Bool {
+        guard let client = client else { return false }
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await client.answer(askId: ask.id, option: option, text: text, nonce: ask.nonce)
+            message = "Answered."
+            await refresh()
+            return true
+        } catch {
+            message = error.localizedDescription
+            await refresh()
+            return false
+        }
+    }
+
+    func dismiss(_ ask: Ask) async -> Bool {
+        guard let client = client else { return false }
+        do {
+            _ = try await client.dismiss(askId: ask.id)
+            await refresh()
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    func undo(_ change: Change) async {
+        guard let client = client else { return }
+        do {
+            _ = try await client.undo(runId: change.runId)
+            message = "Undone."
+        } catch {
+            message = error.localizedDescription
+        }
+        await refresh()
+    }
+
+    // MARK: notes
+
+    func sendTyped(item: String, intent: String, text: String) async -> Bool {
+        guard let client = client else { return false }
+        busy = true
+        defer { busy = false }
+        do {
+            let r = try await client.note(item: item, intent: intent, text: text)
+            message = r.kept ? "Kept for the next Commitments run." : "Added. You can undo it under Changes."
+            await refresh()
+            return true
+        } catch {
+            message = error.localizedDescription
+            return false
+        }
+    }
+
+    /// A draft reply for a question, from a voice note the Mac turned into text. Shown on the question, with Send.
+    func draft(for askId: String) -> (record: NoteRecord, status: VoiceNoteStatus)? {
+        for (id, record) in records where record.target.kind == .question && record.target.reference == askId {
+            if let s = statuses[id], s.state == "draft_reply" { return (record, s) }
+        }
+        return nil
+    }
+
+    func sendDraft(_ noteId: String, ask: Ask, option: String?) async {
+        guard let client = client else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            _ = try await client.sendReply(id: noteId, nonce: ask.nonce, option: option)
+            message = "Answered."
+        } catch {
+            message = error.localizedDescription
+        }
+        statuses[noteId] = try? await client.voiceNoteStatus(id: noteId)
+        await refresh()
+    }
+
+    func discardNote(_ noteId: String) async {
+        guard let client = client else { return }
+        _ = try? await client.discardNote(id: noteId)
+        statuses[noteId] = try? await client.voiceNoteStatus(id: noteId)
+    }
+
+    func noteToToday(_ noteId: String) async {
+        guard let client = client else { return }
+        do { _ = try await client.noteToToday(id: noteId); message = "Added to today's note." } catch { message = error.localizedDescription }
+        statuses[noteId] = try? await client.voiceNoteStatus(id: noteId)
+    }
+
+    // MARK: the outbox
+
+    func outboxItem(_ id: String) -> OutboxItem? { box.items.first { $0.id == id } }
+
+    /// A recording is finished: keep it, put it in the outbox and send it.
+    func enqueueRecording(file: URL, seconds: Double, target: VoiceNoteTarget, intent: VoiceNoteIntent) async {
+        do {
+            let id = VoiceNoteID.make()
+            try FileManager.default.createDirectory(at: files.audio, withIntermediateDirectories: true)
+            let kept = files.audioFile(id)
+            try FileManager.default.moveItem(at: file, to: kept)
+            let digest = try FileDigest.sha256(of: kept)
+            try box.enqueue(id: id, sha256: digest.hex, bytes: digest.bytes, seconds: seconds)
+            records[id] = NoteRecord(id: id, target: target, intent: intent, made: Date(), seconds: seconds)
+            NoteRecordStore(files: files).save(records)
+            outbox = box.items
+            message = "Saved. It will go to your Mac."
+            await syncOutbox()
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    /// Foreground, a network change or a background refresh: everything waiting is tried now.
+    func retryNow() async {
+        try? box.retryNow()
+        await syncOutbox()
+    }
+
+    func syncOutbox() async {
+        guard let client = client, !box.due().isEmpty else { outbox = box.items; return }
+        if isDemo {
+            let runner = OutboxRunner(outbox: box, uploader: ClosureUploader { [weak self] item in await self?.demoUpload(item) ?? .unreachable("gone") })
+            _ = try? await runner.runDue()
+            outbox = box.items
+            await refreshNoteStatuses()
+            return
+        }
+        guard case .paired(let base) = mode, let token = try? store.token(forAccount: PhonePairing.account(for: base)) else { return }
+        do {
+            // The server proves it is the Lookout before any upload task carries the token; a background task can't do that itself.
+            try await client.proveServer()
+        } catch {
+            for item in box.due() { try? box.record(id: item.id, outcome: .unreachable(error.localizedDescription)) }
+            outbox = box.items
+            offline = error.localizedDescription
+            return
+        }
+        for item in box.due() {
+            guard let record = records[item.id], let meta = try? VoiceNoteMetadata(
+                id: item.id, made: record.made, target: record.target, intent: record.intent,
+                body: VoiceNoteBody(type: VoiceNoteBody.audioType, bytes: item.bytes, sha256: item.sha256, seconds: record.seconds)),
+                  let request = try? UploadRequest.make(base: base, token: token, metadata: meta) else { continue }
+            try? box.markSending(id: item.id)
+            await BackgroundUploader.shared.start(item: item, request: request, file: files.audioFile(item.id))
+        }
+        outbox = box.items
+    }
+
+    private func demoUpload(_ item: OutboxItem) async -> UploadOutcome {
+        guard let client = client, let record = records[item.id],
+              let meta = try? VoiceNoteMetadata(id: item.id, made: record.made, target: record.target, intent: record.intent,
+                                                body: VoiceNoteBody(type: VoiceNoteBody.audioType, bytes: item.bytes, sha256: item.sha256, seconds: record.seconds)),
+              let data = try? Data(contentsOf: files.audioFile(item.id)) else { return .unreachable("The recording is missing.") }
+        do {
+            let status = try await client.putVoiceNote(meta, body: data, contentType: VoiceNoteBody.audioType)
+            return .response(status: status, sha256: item.sha256)
+        } catch {
+            return .unreachable(error.localizedDescription)
+        }
+    }
+
+    func recordUpload(id: String, outcome: UploadOutcome) {
+        try? box.record(id: id, outcome: outcome)
+        outbox = box.items
+        Task { await refresh() }
+    }
+
+    func removeFromOutbox(_ id: String) {
+        try? box.remove(id: id)
+        records[id] = nil
+        NoteRecordStore(files: files).save(records)
+        outbox = box.items
+    }
+
+    // MARK: badge and notifications
+
+    static func askForNotificationRights() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.badge, .alert])
+    }
+
+    private func updateBadge(_ summary: SummaryResponse) async {
+        guard !isDemo else { return }
+        try? await UNUserNotificationCenter.current().setBadgeCount(summary.waiting)
+    }
+
+    /// `BGAppRefreshTask`: update the badge, post a local notification for a new blocking question, and try the outbox again.
+    /// The notification says a number and nothing else (no question text), as private mode does.
+    func backgroundRefresh() async {
+        guard !isDemo, let client = client else { return }
+        if let s = try? await client.summary() {
+            summary = s
+            await updateBadge(s)
+            if s.blocking > Prefs.lastBlocking {
+                let content = UNMutableNotificationContent()
+                content.title = "Midstory"
+                content.body = s.blocking == 1 ? "1 question waiting" : "\(s.blocking) questions waiting"
+                content.sound = .default
+                let request = UNNotificationRequest(identifier: "blocking-ask", content: content, trigger: nil)
+                try? await UNUserNotificationCenter.current().add(request)
+            }
+            Prefs.lastBlocking = s.blocking
+        }
+        await retryNow()
+    }
+
+    // MARK: links
+
+    func open(_ url: URL) {
+        if let link = AppLink.parse(url) { pendingLink = link }
+    }
+}

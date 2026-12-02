@@ -8,16 +8,23 @@
 
 /* Begin PBXBuildFile section */
 		A10000000000000000000001 /* MidstoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000020 /* MidstoryKit */; };
+		B10000000000000000000001 /* MidstoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000020 /* MidstoryKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
 		A10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		A10000000000000000000003 /* Mac */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = Mac;
+			sourceTree = "<group>";
+		};
+		B10000000000000000000003 /* App */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = iOS/App;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -31,6 +38,14 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B10000000000000000000004 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B10000000000000000000001 /* MidstoryKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -38,6 +53,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000003 /* Mac */,
+				B10000000000000000000003 /* App */,
 				A10000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -46,6 +62,7 @@
 			isa = PBXGroup;
 			children = (
 				A10000000000000000000002 /* Midstory.app */,
+				B10000000000000000000002 /* Midstory.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -74,6 +91,29 @@
 			);
 			productName = Midstory;
 			productReference = A10000000000000000000002 /* Midstory.app */;
+			productType = "com.apple.product-type.application";
+		};
+		B10000000000000000000007 /* MidstoryiOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B10000000000000000000012 /* Build configuration list for PBXNativeTarget "MidstoryiOS" */;
+			buildPhases = (
+				B10000000000000000000008 /* Sources */,
+				B10000000000000000000004 /* Frameworks */,
+				B10000000000000000000009 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B10000000000000000000003 /* App */,
+			);
+			name = MidstoryiOS;
+			packageProductDependencies = (
+				B10000000000000000000020 /* MidstoryKit */,
+			);
+			productName = MidstoryiOS;
+			productReference = B10000000000000000000002 /* Midstory.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -105,6 +145,7 @@
 			projectRoot = "";
 			targets = (
 				A10000000000000000000007 /* Midstory */,
+				B10000000000000000000007 /* MidstoryiOS */,
 			);
 		};
 /* End PBXProject section */
@@ -117,10 +158,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B10000000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		A10000000000000000000008 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B10000000000000000000008 /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -195,6 +250,62 @@
 			};
 			name = Release;
 		};
+		B10000000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Midstory;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Midstory is open source (MIT).";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.midstory.Midstory.iphone;
+				PRODUCT_NAME = Midstory;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		B10000000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = NO;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Midstory;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "Midstory is open source (MIT).";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = org.midstory.Midstory.iphone;
+				PRODUCT_NAME = Midstory;
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				TARGETED_DEVICE_FAMILY = 1;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -216,6 +327,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		B10000000000000000000012 /* Build configuration list for PBXNativeTarget "MidstoryiOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B10000000000000000000010 /* Debug */,
+				B10000000000000000000011 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -227,6 +347,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		A10000000000000000000020 /* MidstoryKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = MidstoryKit;
+		};
+		B10000000000000000000020 /* MidstoryKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MidstoryKit;
 		};

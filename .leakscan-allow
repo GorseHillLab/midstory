@@ -11,3 +11,11 @@ apps/apple/MidstoryKit/Tests/MidstoryKitTests/PairingLinkTests.swift web-address
 tests/fixtures/proof-vector.json secret  # one HMAC test vector for an invented token, checked by the Python and Swift tests; nothing else lives in this file
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/MacAppTests.swift tailnet  # invented Tailscale names: the QR payload and the pairing-link parser only accept Tailscale hosts
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/MacAppTests.swift web-address  # the same invented Tailscale names, as https addresses
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhoneKeychainTests.swift tailnet  # invented Tailscale names: the phone accepts only Tailscale hosts, so its tests and demo need them
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhoneKeychainTests.swift web-address  # the same invented Tailscale names, as https addresses
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift tailnet  # invented Tailscale names: the phone accepts only Tailscale hosts, so its tests and demo need them
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift web-address  # the same invented Tailscale names, as https addresses
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhoneUploadTests.swift tailnet  # invented Tailscale names: the phone accepts only Tailscale hosts, so its tests and demo need them
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhoneUploadTests.swift web-address  # the same invented Tailscale names, as https addresses
+apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift tailnet  # invented Tailscale names: the phone accepts only Tailscale hosts, so its tests and demo need them
+apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift web-address  # the same invented Tailscale names, as https addresses

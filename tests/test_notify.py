@@ -143,3 +143,49 @@ def test_post_url_adds_a_click_header_only_when_given(monkeypatch):
     notify.post_url(URL, "Midstory", "1 question waiting", "default", "https://laptop.example.com/")
     notify.post_url(URL, "Midstory", "1 question waiting", "default")
     assert seen[0]["Click"] == "https://laptop.example.com/" and "Click" not in seen[1]
+
+
+# ------------------------------------------------------------------ the app's click link (only when an iPhone app is paired)
+
+ASK_ID = "f76ycmqo6qcv4scnod3zlixpli"
+
+
+def _links(tmp_path, alerts, **kw):
+    notify.save_topic_url(tmp_path, URL)
+    sent = []
+    notify.send_alerts(tmp_path, alerts, post=lambda url, title, body, priority, **k: sent.append((title, k)), **kw)
+    return sent
+
+
+def test_no_app_links_means_no_click_link_at_all(tmp_path):
+    for private in (False, True):
+        sent = _links(tmp_path, [alert()], private=private, ask_id=ASK_ID)
+        assert sent and all(k == {} for _title, k in sent)
+
+
+def test_a_questions_alert_opens_that_ask_in_the_app(tmp_path):
+    sent = _links(tmp_path, [alert()], app_links=True, ask_id=ASK_ID)
+    assert sent == [("Two questions are waiting", {"click": f"midstory://asks/{ASK_ID}"})]
+
+
+def test_other_alerts_and_a_missing_id_open_the_waiting_list(tmp_path):
+    sent = _links(tmp_path, [alert("failing", "A job is failing"), alert()], app_links=True)
+    assert [k for _t, k in sent] == [{"click": "midstory://"}, {"click": "midstory://"}]
+
+
+def test_private_mode_link_carries_no_ask_id(tmp_path):
+    sent = _links(tmp_path, [alert(), alert("failing")], private=True, app_links=True, ask_id=ASK_ID)
+    assert [k for _t, k in sent] == [{"click": "midstory://"}, {"click": "midstory://"}]
+    assert ASK_ID not in repr(sent)
+
+
+def test_an_id_that_is_not_an_ask_id_is_never_put_in_a_link():
+    assert notify.app_link("../../evil?x=1") == "midstory://"
+    assert notify.app_link("https://laptop.example.com/") == "midstory://"
+    assert notify.app_link(ASK_ID) == f"midstory://asks/{ASK_ID}"
+
+
+def test_no_app_link_ever_holds_a_host_name(tmp_path):
+    sent = _links(tmp_path, [alert(), alert("critical"), alert("failing")], app_links=True, ask_id=ASK_ID)
+    for _t, k in sent:
+        assert k["click"].startswith("midstory://") and "." not in k["click"] and "example" not in k["click"]

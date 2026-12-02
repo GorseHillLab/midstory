@@ -72,6 +72,32 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    the Lookout yourself. To see titles and details in the push, set `private = false`. A home made before this setting existed
    keeps its old pushes until you add the lines. `midstory notify` shows which mode is on.
 
+## The iPhone app
+
+The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in. It needs Tailscale on the phone and
+`tailscale serve` on the Mac, as above. It has five tabs: **Waiting** (your questions, answered natively), **Note** (type or
+record a note about a line or a question), and **Today**, **Changes** and **Status** (your Mac's pages).
+
+- **Pair it.** On the Mac, open the Mac app's "Pair a phone…" (it shows a QR code that lives 2 minutes), or run
+  `midstory lookout pair` and send the link to your phone. In the app choose "Pair with your Mac", then scan the code or paste the
+  link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
+  Before it keeps anything, the phone checks that the server can prove it is your Lookout.
+- **Pair the pages.** Today, Changes and Status are web pages, and a page view is paired as its own browser device: the phone's
+  token never goes into it. Run `midstory lookout pair` once more, paste that link into any of the three tabs, open the page
+  and press "Pair this device". (A Mac can't hand a browser token to a phone over the API, by design.)
+- **Answer.** Tap a question. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
+  becomes a draft on the question: nothing is answered until you press Send.
+- **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes) waits in the phone's outbox and uploads in the
+  background, even when the app is closed. If your Mac is asleep or Tailscale is off, it says "Waiting for your Mac" and tries
+  again; nothing is thrown away.
+- **Notifications.** For prompt pushes use ntfy (see the notifications section of the setup guide). Once an iPhone app is paired,
+  each push opens the app when tapped: `midstory://asks/<id>` for a question, or `midstory://` (the waiting list) in private
+  mode. The link holds no host name and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge
+  and posts a notice for a new blocking question when iOS gives it time.
+- **Try it with no Mac.** "Try the demo" on the first screen runs every screen on invented data. It touches no keychain, camera,
+  microphone or network.
+- **Unpair.** "Forget this Mac" in the app's Settings deletes the token on the phone; `midstory lookout forget <id>` ends it on the Mac.
+
 ## For native apps: the JSON API
 
 The Mac and iPhone apps talk to the same server through `/api/v1/` instead of the pages. Every answer is JSON with a `schema`
