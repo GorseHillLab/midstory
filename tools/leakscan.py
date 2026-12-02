@@ -3,8 +3,10 @@
 machine from entering this repository. Standard library only; runs on Python 3.9+.
 
 Modes (exactly one):
-  --pre-push        read git's pre-push stdin; scan the tree of each pushed commit plus the
-                    message, author and committer of every commit the remote lacks
+  --pre-push [REMOTE URL]
+                    read git's pre-push stdin; scan the files, message, author and committer of
+                    every commit the remote lacks. Only REMOTE's own refs count as published:
+                    a remote with no refs (a first push) gets the whole history scanned
   --tree [REV]      scan a committed tree (default HEAD)
   --worktree        scan tracked and untracked-not-ignored files on disk
   --paths FILE...   scan the given files (directories are walked)
@@ -12,6 +14,8 @@ Modes (exactly one):
 Flags:
   --generic-only    skip the private names file (for CI)
   --no-identity     skip the commit author/committer email check (for CI)
+  --dates           with --pre-push: author and committer dates must carry the offset +0000 (off by default;
+                    turn it on in the hook by adding --dates, once history has been rewritten to match)
 
 Exit codes: 0 clean, 1 findings, 2 error.
 
@@ -22,7 +26,10 @@ Exceptions for generic rules live in a tracked `.leakscan-allow` file, one entry
 `path rule-id  # reason` (path may be a glob). Names findings cannot be allowed.
 """
 import argparse
+import base64
+import binascii
 import fnmatch
+import html
 import os
 import re
 import string
@@ -30,6 +37,7 @@ import struct
 import subprocess
 import sys
 import unicodedata
+import urllib.parse
 
 ALLOW_FILE = ".leakscan-allow"
 DEFAULT_NAMES = os.path.join("~", ".config", "midstory-dev", "names.txt")
@@ -53,15 +61,115 @@ def _reaches_ascii(ch):
     return any(rx.fullmatch(a) for a in _ASCII_ALNUM)
 
 
+# --------------------------------------------------------------------------- disguised text
+
+_CONFUSABLES = str.maketrans({
+    # Cyrillic and Greek letters that look like Latin ones
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x",
+    "\u0456": "i", "\u0458": "j", "\u0455": "s", "\u0501": "d", "\u04bb": "h", "\u04cf": "l", "\u0261": "g",
+    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O",
+    "\u0420": "P", "\u0421": "C", "\u0422": "T", "\u0425": "X", "\u0406": "I", "\u0408": "J", "\u0405": "S",
+    "\u03bf": "o", "\u03bd": "v", "\u03c1": "p", "\u03b9": "i", "\u03c5": "u", "\u03ba": "k", "\u03b1": "a",
+    "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0397": "H", "\u0399": "I", "\u039a": "K", "\u039c": "M",
+    "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a7": "X", "\u03a5": "Y", "\u0396": "Z",
+})
+_ESC_U = re.compile(r"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})")
+_B64_TOKEN = re.compile(r"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{8,}={0,2}(?![A-Za-z0-9+/_\-])")
+
+
+def fold_accents(text):
+    """Letters without their accents (NFKD, combining marks dropped, composed again)."""
+    d = unicodedata.normalize("NFKD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in d if not unicodedata.combining(c)))
+
+
+def _unescape_code(m):
+    n = m.group(1) or m.group(2) or m.group(3)
+    try:
+        return chr(int(n, 16))
+    except (ValueError, OverflowError):
+        return m.group(0)
+
+
+def _b64_text(token):
+    t = token.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(t) % 4 == 1 or not (re.search(r"[A-Z]", token) or re.search(r"\d", token)):
+        return None
+    try:
+        raw = base64.b64decode(t + "=" * (-len(t) % 4))
+    except (binascii.Error, ValueError):
+        return None
+    if len(raw) >= 4 and all(32 <= b < 127 for b in raw):
+        return raw.decode("ascii")
+    return None
+
+
+def disguise_line(line):
+    """The line again with common disguises undone: HTML entities, %-escapes, \\u and \\x escapes, full-width and
+    other compatibility letters (NFKC), invisible characters, look-alike letters and accents; any base64 word that
+    decodes to plain text is appended. Returns the line itself when nothing changes."""
+    out = line
+    if "&" in out:
+        out = html.unescape(out)
+    if "%" in out:
+        out = urllib.parse.unquote(out, errors="replace")
+    if "\\" in out:
+        out = _ESC_U.sub(_unescape_code, out)
+    if not out.isascii():
+        out = unicodedata.normalize("NFKC", out)
+        out = "".join(c for c in out if unicodedata.category(c) != "Cf")
+        out = out.translate(_CONFUSABLES)
+        out = fold_accents(out)
+    if len(line) >= 8:
+        extra = []
+        for i, m in enumerate(_B64_TOKEN.finditer(line)):
+            if i >= 30:
+                break
+            dec_ = _b64_text(m.group(0))
+            if dec_:
+                extra.append(dec_)
+        if extra:
+            out = out + " " + " ".join(extra)
+    return out.replace("\r", "").replace("\n", " ").replace("\u2028", " ").replace("\u2029", " ")
+
+
+def disguise_view(text):
+    """Line-for-line copy of `text` with disguises undone, or None if it would read the same."""
+    lines = text.split("\n")
+    new = [disguise_line(l) for l in lines]
+    if new == lines:
+        return None
+    return "\n".join(new)
+
+
+def name_variants(words):
+    """Extra word lists a term is also matched as: joined with no separator (two or more words) and without accents."""
+    forms = [list(words)]
+    if len(words) >= 2:
+        forms.append(["".join(words)])
+    for w in list(forms):
+        f = [fold_accents(x) for x in w]
+        if f != w:
+            forms.append(f)
+    return forms[1:]
+
+
 class Names:
     """All terms are matched exactly as one big alternation would (leftmost match, first listed term wins,
     case-insensitive, whole-word), but terms are grouped by their first word so each word of the scanned text
     is tried against a handful of terms instead of thousands."""
 
-    SEP = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+    SEP = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-.]{1,3})"
 
     def __init__(self, terms):
-        # terms: list of (words, category, names_file_line)
+        # terms: list of (words, category, names_file_line). Each term is also matched joined with no separator
+        # (FirstLast) and without accents; those extra forms are pseudo-terms pointing back at the real one.
+        terms = list(terms)
+        self.orig = list(range(len(terms)))
+        for i, (words, cat, ln) in enumerate(list(terms)):
+            for extra in name_variants(words):
+                terms.append((extra, cat, ln))
+                self.orig.append(i)
         self.meta = [(cat, ln) for _w, cat, ln in terms]
         self.bodies = [self.SEP.join(re.escape(w) for w in words) for words, _c, _l in terms]
         self.keys = [_ALNUM_RUN.match(words[0]).group(0) for words, _c, _l in terms]
@@ -141,8 +249,7 @@ class Names:
                 last = end
         return out
 
-    def redact(self, text):
-        """Return text with every match replaced by [name] (for printing paths safely)."""
+    def _redact_one(self, text):
         text = unicodedata.normalize("NFC", text)
         parts, last = [], 0
         for start, end, _idx in self._matches(text):
@@ -152,18 +259,34 @@ class Names:
         parts.append(text[last:])
         return "".join(parts)
 
-    def scan(self, text):
-        """Yield (line, category, names_file_line) for each match. Never yields the term."""
+    def redact(self, text):
+        """Return text with every match replaced by [name] (for printing paths safely)."""
+        view = disguise_view(text)
+        if view is not None and self._matches(unicodedata.normalize("NFC", view)):
+            return self._redact_one(view)
+        return self._redact_one(text)
+
+    def _scan_one(self, text, seen):
         text = unicodedata.normalize("NFC", text)
-        seen = set()
         for start, _end, idx in self._matches(text):
             line = text.count("\n", 0, start) + 1
-            key = (line, idx)
+            key = (line, self.orig[idx])
             if key in seen:
                 continue
             seen.add(key)
             cat, nl = self.meta[idx]
             yield line, cat, nl
+
+    def scan(self, text):
+        """Yield (line, category, names_file_line) for each match, in the text as written and again with
+        disguises undone. Never yields the term."""
+        seen = set()
+        for hit in self._scan_one(text, seen):
+            yield hit
+        view = disguise_view(text)
+        if view is not None:
+            for hit in self._scan_one(view, seen):
+                yield hit
 
 
 def load_names(path):
@@ -201,8 +324,18 @@ def load_names(path):
 
 # --------------------------------------------------------------------------- generic rules
 
-HOME_RE = re.compile(r"(?<![\w.\-])/(?:Users|home)/([^/\s\"'`<>:;,)\]}]*)")
-HOME_OK = {"you", "user", "me", "example", "name", "username", "yourname", "your-name"}
+_WHO = r"([^/\\\s\"'`<>:;,)\]}]*)"
+HOME_RE = re.compile(r"(?<![\w.\-])/(?:Users|home)/" + _WHO)
+# the same folders reached other ways: WSL drives, ostree systems, Windows drive letters, mounted disks, ~name
+HOME_RES = [
+    HOME_RE,
+    re.compile(r"(?<![\w.\-])/(?:mnt/[A-Za-z]|c|d|var)/(?:Users|home)/" + _WHO, re.IGNORECASE),
+    re.compile(r"(?<![\w])[A-Za-z]:(?:\\+|/+)Users(?:\\+|/+)" + _WHO, re.IGNORECASE),
+    re.compile(r"(?<![\w.\-])/Volumes/" + _WHO),
+    re.compile(r"(?<![\w~$/.\-])~([A-Za-z][\w.\-]*)(?=/)"),
+]
+HOME_OK = {"you", "user", "me", "example", "name", "username", "yourname", "your-name",
+           "public", "default", "shared"}
 
 DOTTED_RE = re.compile(r"(?<![\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w]|\.\d)")
 TSNET_RE = re.compile(r"(?<![\w.\-])(?:[A-Za-z0-9\-]+\.)+ts\.net(?![\w\-])", re.IGNORECASE)
@@ -210,6 +343,28 @@ TSNET_RE = re.compile(r"(?<![\w.\-])(?:[A-Za-z0-9\-]+\.)+ts\.net(?![\w\-])", re.
 EMAIL_RE = re.compile(
     r"(?<![\w.%+\-])([A-Za-z0-9][A-Za-z0-9._%+\-]*)@"
     r"([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})")
+
+# ssh/scp/rsync/sftp destinations (`user@host`, host with no dot), and scp-style `user@host:path` anywhere
+SSH_LINE_RE = re.compile(r"(?<![\w\-])(?:ssh|scp|sftp|rsync|mosh)(?![\w\-])")
+DEST_RE = re.compile(r"(?<![\w.%+\-])([A-Za-z0-9_][\w.\-]*)@([A-Za-z0-9][\w\-]*)(?![\w.@\-])")
+SCP_RE = re.compile(r"(?<![\w.%+\-])([A-Za-z0-9_][\w.\-]*)@([A-Za-z0-9][\w\-]*):(?=[~/.]|[\w\-]+/)")
+DEST_USER_OK = {"user", "username", "you", "me", "name", "yourname", "your-name", "someone", "foo", "bar", "alice",
+                "bob", "pat", "dev"}
+DEST_HOST_OK = {"host", "hostname", "server", "remote", "example", "localhost", "yourhost", "your-host",
+                "yourserver", "your-server", "myserver", "my-server", "machine", "box", "remotehost", "remote-host"}
+# names that end like a home network's: foo.local, foo.lan, foo.internal, foo.home.arpa
+LOCALNET_RE = re.compile(
+    r"(?<![\w.\-@/])((?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+(?:local|lan|internal|home\.arpa))(?![\w\-]|\.\w)",
+    re.IGNORECASE)
+LOCALNET_OK_FIRST = {"threading", "self", "cls", "this", "os", "sys", "ctx", "args", "kwargs", "claude", "settings", "env",
+                     "config", "example", "test", "tests", "foo", "bar", "name", "host", "hostname", "server"}
+# default machine names: a first name before MacBook, iMac, iPhone and the like, or a Windows DESKTOP-/LAPTOP- name
+MACHINE_RE = re.compile(
+    r"(?<![\w])([A-Za-z0-9][A-Za-z0-9]*)-(?:MacBook|iMac|Mac-?mini|Mac-?Studio|Mac-?Pro|iPhone|iPad|ThinkPad|Surface)"
+    r"(?![A-Za-z])[\w\-]*"
+    r"|(?<![\w])([A-Z][A-Za-z]+)['\u2019]s[ \t]+(?:MacBook|iMac|Mac[ \t]+mini|Mac[ \t]+Studio|iPhone|iPad)(?![A-Za-z])"
+    r"|(?<![\w])(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}(?![\w])")
+MACHINE_OK_FIRST = {"your", "my", "the", "example", "name", "hostname", "user", "foo", "apple", "a", "an"}
 
 PRIVKEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
 TOKEN_RES = [
@@ -233,6 +388,35 @@ PHONE_NA_RE = re.compile(
     r"(?![\w\-]|\.\d)")
 PHONE_INTL_RE = re.compile(r"(?<![\w+])\+\d{1,3}(?:[ .\-]?\(?\d{1,4}\)?){2,5}(?![\w])")
 
+# national phone formats with no +: 020 7946 0958, 01632 960123
+PHONE_NAT_RE = re.compile(r"(?<![\w.\-+/])0\d{2,4}[ .\-]\d{3,4}[ .\-]?\d{3,4}(?![\w\-]|\.\d)")
+# numbers Ofcom reserves for drama use
+PHONE_NAT_FICTION = ("02079460", "07700900", "01632960", "03069990", "0161496", "0191498", "0113496", "0114496",
+                     "0115496", "0116496", "0117496", "0118496", "0121496", "0131496", "02896496", "02920180")
+
+US_STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC "
+             "ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI").split()
+ZIP_RE = re.compile(r"(?<![\w])(?:" + "|".join(US_STATES) + r")[ \t]*,?[ \t]+(\d{5}(?:-\d{4})?)(?![\w\-]|\.\d)")
+ZIP_OK = {"00000", "12345", "54321", "99999", "11111", "90210"}
+UK_POSTCODE_RE = re.compile(r"(?<![\w])[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}(?![\w])")
+CA_POSTCODE_RE = re.compile(r"(?<![\w])[ABCEGHJ-NPRSTVXY]\d[A-CEGHJ-NPRSTV-Z][ ]\d[A-CEGHJ-NPRSTV-Z]\d(?![\w])")
+POSTCODE_OK = {"A1 1AA", "AA1 1AA", "AA11 1AA", "A11 1AA", "X1 1XX", "XX1 1XX", "XX11 1XX", "A1A 1A1", "X1X 1X1"}
+
+URL_RE = re.compile(r"(?<![\w])(?:https?|wss?|ftp|sftp)://(?:[^/\s@]*@)?([A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,})(?::\d+)?")
+# hosts the project really uses; reserved example/test names are always fine
+URL_HOSTS_OK = ("example.com", "example.org", "example.net", "localhost", "127.0.0.1", "0.0.0.0",
+                "api.wisprflow.ai", "ntfy.sh", "astral.sh", "claude.com", "claude.ai", "anthropic.com",
+                "pypi.org", "pythonhosted.org", "www.apple.com", "www.w3.org", "www.python.org")
+URL_TLDS_OK = ("example", "test", "invalid", "localhost")
+
+
+def url_ok(host):
+    h = host.lower().rstrip(".")
+    if h.rsplit(".", 1)[-1] in URL_TLDS_OK:
+        return True
+    return any(h == ok or h.endswith("." + ok) for ok in URL_HOSTS_OK)
+
+
 STREET_RE = re.compile(
     r"(?<![\w$#.,/\-])(\d{1,6})[ \t]+((?:[A-Z][A-Za-z'\-]*[ \t]+){1,3}?)"
     r"(?i:(St|Street|Rd|Road|Ave|Avenue|Lane|Ln|Dr|Drive|Blvd|Boulevard|Way|Ct|Court|Hwy|Highway))\b")
@@ -251,8 +435,8 @@ def email_ok(local, domain):
     for ok in ("example.com", "example.org", "example.net"):
         if d == ok or d.endswith("." + ok):
             return True
-    if d == "users.noreply.github.com" or d.endswith(".users.noreply.github.com"):
-        return True
+    # A GitHub noreply address carries a username: fine as a commit identity (checked by leakscan.allowedEmail),
+    # never in file contents or messages.
     return d == "anthropic.com" and local.lower() == "noreply"
 
 
@@ -273,13 +457,14 @@ def classify_ip(text):
 def scan_line(line, basename):
     """Return a list of (rule, detail) for one line of text."""
     out = []
-    if "/" in line:
-        for m in HOME_RE.finditer(line):
-            who = m.group(1)
-            low = who.lower()
-            if not who or low in HOME_OK or who[0] in "<$.{%~" or who.startswith("..."):
-                continue
-            out.append(("home-path", "home folder path %s" % m.group(0)))
+    if "/" in line or "\\" in line:
+        for rx in HOME_RES:
+            for m in rx.finditer(line):
+                who = m.group(1)
+                low = who.lower()
+                if not who or low in HOME_OK or who[0] in "<$.{%~" or who.startswith("..."):
+                    continue
+                out.append(("home-path", "home folder path %s" % m.group(0)))
     if "." in line:
         for m in TSNET_RE.finditer(line):
             out.append(("tailnet", "tailnet name %s" % m.group(0)))
@@ -291,6 +476,28 @@ def scan_line(line, basename):
         for m in EMAIL_RE.finditer(line):
             if not email_ok(m.group(1), m.group(2)):
                 out.append(("email", "email address %s" % m.group(0)))
+        dests = list(SCP_RE.finditer(line))
+        if SSH_LINE_RE.search(line):
+            dests += list(DEST_RE.finditer(line))
+        for m in dests:   # dotted hosts are the email rule's business
+            if m.group(1).lower() in DEST_USER_OK or m.group(2).lower() in DEST_HOST_OK:
+                continue
+            out.append(("ssh-target", "login target %s" % m.group(0)))
+    if "://" in line:
+        for m in URL_RE.finditer(line):
+            if not url_ok(m.group(1)):
+                out.append(("web-address", "web address on %s (not in the list of hosts this project uses)" % m.group(1)))
+    if "." in line:
+        for m in LOCALNET_RE.finditer(line):
+            first = m.group(1).split(".", 1)[0].lower()
+            if first in LOCALNET_OK_FIRST or "example" in m.group(1).lower():
+                continue
+            out.append(("local-host", "home-network host name %s" % m.group(1)))
+    for m in MACHINE_RE.finditer(line):
+        first = (m.group(1) or m.group(2) or "").lower()
+        if first in MACHINE_OK_FIRST:
+            continue
+        out.append(("machine-name", "machine name %s" % m.group(0)))
     if basename.lower() not in LOCK_NAMES:
         if "-----BEGIN" in line and PRIVKEY_RE.search(line):
             out.append(("secret", "private key block"))
@@ -322,6 +529,18 @@ def scan_line(line, basename):
             if 8 <= n <= 15:
                 out.append(("phone", "phone number %s" % m.group(0)))
     if any(ch.isdigit() for ch in line):
+        for m in PHONE_NAT_RE.finditer(line):
+            digits = re.sub(r"\D", "", m.group(0))
+            if digits.startswith(PHONE_NAT_FICTION):
+                continue
+            out.append(("phone", "phone number %s" % m.group(0)))
+        for m in ZIP_RE.finditer(line):
+            if m.group(1)[:5] not in ZIP_OK:
+                out.append(("postcode", "US ZIP code %s" % m.group(0)))
+        for rx in (UK_POSTCODE_RE, CA_POSTCODE_RE):
+            for m in rx.finditer(line):
+                if m.group(0) not in POSTCODE_OK:
+                    out.append(("postcode", "postcode %s" % m.group(0)))
         for m in STREET_RE.finditer(line):
             words = set(w.lower() for w in re.findall(r"[A-Za-z']+", m.group(2)))
             if words & STREET_OK:
@@ -335,13 +554,23 @@ def scan_line(line, basename):
     return out
 
 
+DISGUISE_RULES = ("email", "ssh-target", "home-path", "local-host", "machine-name", "tailnet")
+
+
 def scan_text_generic(text, basename):
     """Yield (line_no, rule, detail)."""
     for i, line in enumerate(text.split("\n"), 1):
         if len(line) < 6:
             continue
-        for rule, detail in scan_line(line, basename):
+        found = scan_line(line, basename)
+        for rule, detail in found:
             yield i, rule, detail
+        view = disguise_line(line)
+        if view != line:
+            have = set(found)
+            for rule, detail in scan_line(view, basename):
+                if rule in DISGUISE_RULES and (rule, detail) not in have:
+                    yield i, rule, detail + " (after undoing disguise)"
 
 
 # --------------------------------------------------------------------------- images
@@ -484,16 +713,18 @@ class Scanner:
 
     def scan_file(self, path, data):
         self.scan_path_name(path)
-        if image_kind(data):
-            gps, warn = scan_image(data)
-            if gps:
-                self.add(path, 0, "exif-gps", gps)
-            if warn:
-                self.warnings.append((path, 0, "exif-warn", warn))
+        text = decode_text(data)
+        if text is None:
+            # Not text: its contents cannot be read, so it is refused unless `.leakscan-allow` lists it.
+            if image_kind(data):
+                gps, warn = scan_image(data)
+                if gps:
+                    self.add(path, 0, "exif-gps", gps)
+                if warn:
+                    self.warnings.append((path, 0, "exif-warn", warn))
+            self.add(path, 0, "binary-file",
+                     "binary file whose contents cannot be scanned (list it in %s if it is intended)" % ALLOW_FILE)
             return
-        if b"\x00" in data[:8192]:
-            return  # other binary
-        text = data.decode("utf-8", errors="replace")
         base = path.rsplit("/", 1)[-1]
         for line, rule, detail in scan_text_generic(text, base):
             self.add(path, line, rule, detail)
@@ -503,6 +734,21 @@ class Scanner:
         for line, rule, detail in scan_text_generic(text, ""):
             self.add(label, line, rule, detail)
         self._names_text(label, text)
+
+
+def decode_text(data):
+    """Text of a file, or None if it is binary. UTF-16 that starts with a byte-order mark is decoded."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:
+            return None
+    if image_kind(data) or b"\x00" in data[:8192]:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def parse_allow(text, source):
@@ -516,8 +762,12 @@ def parse_allow(text, source):
         if len(parts) != 2:
             problems.append((source, n, "allow-file", "expected `path rule-id  # reason`; entry ignored"))
             continue
-        if parts[1] in ("names", "identity"):
+        if parts[1] in ("names", "identity", "commit-date"):
             problems.append((source, n, "allow-file", "%s findings cannot be allowed; entry ignored" % parts[1]))
+            continue
+        if any(c in parts[0].split("/", 1)[0] for c in "*?["):
+            problems.append((source, n, "allow-file",
+                             "a wildcard in the first path segment would cover the whole repo; entry ignored"))
             continue
         entries.append((parts[0], parts[1]))
     return entries, problems
@@ -529,7 +779,7 @@ def apply_allow(findings, entries):
     keep = []
     for f in findings:
         path, _l, rule, _d = f
-        if rule in ("names", "identity", "allow-file"):
+        if rule in ("names", "identity", "commit-date", "allow-file"):
             keep.append(f)
             continue
         if any(r == rule and (p == path or fnmatch.fnmatchcase(path, p)) for p, r in entries):
@@ -612,7 +862,51 @@ def allowed_emails():
     return set(l.strip().lower() for l in dec(p.stdout).splitlines() if l.strip())
 
 
-def run_pre_push(scanner, check_identity):
+def remote_ref_shas(remote):
+    """Object names of the remote-tracking refs we hold for `remote` (empty: a new remote, or one never fetched)."""
+    if not remote:
+        return []
+    p = git(["for-each-ref", "--format=%(objectname) %(symref)", "refs/remotes/%s/" % remote], check=False)
+    shas = []
+    for l in dec(p.stdout).splitlines():
+        parts = l.split()
+        if len(parts) == 1 and len(parts[0]) >= 40:
+            shas.append(parts[0])
+    return shas
+
+
+def scan_ref_names(scanner, *refs):
+    for ref in refs:
+        if ref and ref != "(delete)":
+            scanner.scan_message("ref-name", ref)
+
+
+def scan_tag(scanner, sha, cat, allowed, check_identity):
+    """An annotated tag publishes its own message and tagger, as a commit does."""
+    text = dec(cat.read(sha))
+    head, _, msg = text.partition("\n\n")
+    label = "tag-" + sha[:12]
+    scanner.scan_message(label + "/message", msg)
+    for line in head.split("\n"):
+        if not line.startswith("tagger "):
+            continue
+        ident = line[len("tagger "):]
+        em = re.search(r"<([^>]*)>", ident)
+        email = em.group(1).strip().lower() if em else ""
+        who = ident.rsplit(">", 1)[0] + ">" if em else ident
+        is_known = bool(allowed) and email in allowed
+        if scanner.names is not None and not is_known:
+            for _l, c, nl in scanner.names.scan(who):
+                scanner.add(label + "/tagger", 0, "names", "category '%s' (names file line %d)" % (c, nl))
+        if check_identity and allowed and email not in allowed:
+            scanner.add(label + "/tagger", 0, "identity", "tagger email %s is not in leakscan.allowedEmail" % email)
+
+
+def run_pre_push(scanner, check_identity, hook_args=(), check_dates=False):
+    """hook_args are git's own pre-push arguments: the remote's name and URL. Only that remote's refs count as
+    already published; a remote with no refs gets every commit's files, message and identities scanned."""
+    remote = hook_args[0] if hook_args else None
+    known = remote_ref_shas(remote)
     lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
     allowed = None
     if check_identity:
@@ -635,29 +929,39 @@ def run_pre_push(scanner, check_identity):
             a, pr = scan_tree(scanner, lsha, cat, seen)
             all_allow += a
             problems += pr
-            excl = ["--remotes"]
+            scan_ref_names(scanner, _lref, _rref)
+            if git(["cat-file", "-t", lsha], check=False).stdout.strip() == b"tag":
+                scan_tag(scanner, lsha, cat, allowed, check_identity)
+            excl = list(known)
             if rsha != ZERO_SHA and git(["cat-file", "-e", rsha + "^{commit}"], check=False).returncode == 0:
                 excl.append(rsha)
-            fmt = "%H%n%an%n%ae%n%cn%n%ce%n%B"
-            log = git(["log", "-z", "--format=" + fmt, lsha, "--not"] + excl).stdout
+            fmt = "%H%n%an%n%ae%n%cn%n%ce%n%ad%n%cd%n%B"
+            revs = (lsha + "\n" + "".join("^%s\n" % x for x in excl)).encode()
+            log = git(["log", "-z", "--date=raw", "--format=" + fmt, "--stdin"], input_bytes=revs).stdout
             for rec in log.split(b"\x00"):
                 rec = rec.lstrip(b"\n")
                 if not rec.strip():
                     continue
-                f = dec(rec).split("\n", 5)
-                while len(f) < 6:
+                f = dec(rec).split("\n", 7)
+                while len(f) < 8:
                     f.append("")
-                sha, an, ae, cn, ce, msg = f
+                sha, an, ae, cn, ce, ad, cd, msg = f
                 if sha in seen_commits:
                     continue
                 seen_commits.add(sha)
+                scan_tree(scanner, sha, cat, seen)   # every published commit's files, not only the tip's
                 tag = "commit-" + sha[:12]
                 scanner.scan_message(tag + "/message", msg)
-                for who, nm, em in (("author", an, ae), ("committer", cn, ce)):
+                for who, nm, em, when in (("author", an, ae, ad), ("committer", cn, ce, cd)):
+                    if check_dates:
+                        off = when.split()[-1] if when.split() else ""
+                        if off != "+0000":
+                            scanner.add("%s/%s" % (tag, who), 0, "commit-date",
+                                        "%s date has the time-zone offset %s (must be +0000)" % (who, off or "?"))
                     # The maintainer's own name is necessarily on every commit: an allowed identity is checked by email
                     # only, so a names file may list the owner (to catch the name in content) without blocking every push.
-                    known = bool(allowed) and em.strip().lower() in allowed
-                    if scanner.names is not None and not known:
+                    is_known = bool(allowed) and em.strip().lower() in allowed
+                    if scanner.names is not None and not is_known:
                         for _l, c, nl in scanner.names.scan("%s <%s>" % (nm, em)):
                             scanner.add("%s/%s" % (tag, who), 0, "names",
                                         "category '%s' (names file line %d)" % (c, nl))
@@ -747,6 +1051,8 @@ def build_parser():
     g.add_argument("--paths", nargs="+", metavar="FILE", help="scan these files")
     ap.add_argument("--generic-only", action="store_true", help="skip the private names file")
     ap.add_argument("--no-identity", action="store_true", help="skip the commit email check")
+    ap.add_argument("--dates", action="store_true",
+                    help="with --pre-push: also require author and committer time-zone offsets of +0000 (off by default)")
     ap.add_argument("hook_args", nargs="*", help=argparse.SUPPRESS)
     return ap
 
@@ -758,7 +1064,7 @@ def main(argv=None):
         names = load_names(os.environ.get("MIDSTORY_NAMES_FILE") or DEFAULT_NAMES)
     scanner = Scanner(names)
     if args.pre_push:
-        allow, problems = run_pre_push(scanner, not args.no_identity)
+        allow, problems = run_pre_push(scanner, not args.no_identity, args.hook_args, args.dates)
     elif args.tree is not None:
         allow, problems = run_tree(scanner, args.tree)
     elif args.worktree:

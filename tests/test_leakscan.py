@@ -52,11 +52,19 @@ def rules(out):
 PLANTS = {
     "home-mac": ("see " + "/Us" + "ers/" + "pat" + "/notes", "home-path"),
     "home-linux": ("see " + "/ho" + "me/" + "pat" + "/notes", "home-path"),
+    "home-wsl": ("see " + "/mnt/c/" + "Us" + "ers/" + "pat" + "/x", "home-path"),
+    "home-ostree": ("see " + "/var/" + "ho" + "me/" + "pat" + "/x", "home-path"),
+    "home-windows": ("see " + "C:" + "\\Us" + "ers\\" + "pat" + "\\x", "home-path"),
+    "home-windows-json": ("see " + "C:" + "\\\\Us" + "ers\\\\" + "pat", "home-path"),
+    "home-windows-slash": ("see " + "d:/Us" + "ers/" + "pat" + "/x", "home-path"),
+    "home-volume": ("see " + "/Vol" + "umes/" + "PatsDisk" + "/x", "home-path"),
+    "home-tilde-user": ("see " + "~" + "pat" + "/notes", "home-path"),
     "ts-name": ("host box." + "tail1234" + ".ts" + ".net", "tailnet"),
     "cgnat-ip": ("ssh " + ".".join(["100", "101", "5", "9"]), "tailnet"),
     "ip-192": ("at " + ".".join(["192", "168", "1", "20"]), "tailnet"),
     "ip-10": ("at " + ".".join(["10", "2", "3", "4"]), "tailnet"),
     "ip-172": ("at " + ".".join(["172", "20", "3", "4"]), "tailnet"),
+    "email-github-noreply": ("by 123+bot" + "@users." + "noreply.github.com", "email"),
     "email": ("write to " + BAD_EMAIL, "email"),
     "tok-ant": ("key " + "sk-" + "ant-" + "a1b2c3d4e5f6g7h8", "secret"),
     "tok-sk": ("key " + "sk-" + "A" * 30, "secret"),
@@ -71,8 +79,26 @@ PLANTS = {
     "phone-parens": ("call " + "(415) " + "867" + "-5309", "phone"),
     "phone-dashes": ("call " + "415" + "-867-" + "5309", "phone"),
     "phone-intl": ("call " + "+44 " + "20 7946 " + "0958", "phone"),
+    "phone-uk-national": ("call " + "020 " + "7183 " + "8750", "phone"),
+    "phone-uk-mobile": ("call " + "07911 " + "123456", "phone"),
+    "zip": ("lives in " + "Springfield, " + "IL " + "62704", "postcode"),
+    "zip4": ("send to " + "CA " + "94110" + "-1234", "postcode"),
+    "uk-postcode": ("at " + "SW1A " + "2AA", "postcode"),
+    "ca-postcode": ("at " + "K1A " + "0B1", "postcode"),
+    "web-address": ("see https://" + "git" + "hub.com/pat", "web-address"),
+    "web-address-port": ("see http://" + "pats-site.dev:8080/x", "web-address"),
     "street-lane": ("lives at " + "42 " + "Birch " + "Lane", "street-address"),
     "street-road": ("lives at " + "9 " + "Cedar " + "Road", "street-address"),
+    "ssh-target": ("run " + "ssh " + "pat" + "ty@" + "buildbox", "ssh-target"),
+    "scp-target": ("scp f.txt " + "pat" + "ty@" + "nas:/srv/x", "ssh-target"),
+    "rsync-target": ("rsync -a d/ " + "pat" + "ty@" + "nas2:~/d", "ssh-target"),
+    "dot-local": ("open " + "pats-mini" + "." + "local", "local-host"),
+    "dot-lan": ("open " + "nas" + "." + "lan" + " now", "local-host"),
+    "dot-internal": ("open " + "db1" + "." + "internal", "local-host"),
+    "dot-home-arpa": ("open " + "tv" + "." + "home" + "." + "arpa", "local-host"),
+    "mac-machine": ("host " + "Pat" + "-MacBook" + "-Pro", "machine-name"),
+    "mac-possessive": ("on " + "Pat" + "\u2019s " + "MacBook", "machine-name"),
+    "win-machine": ("host " + "DESK" + "TOP-" + "AB12CD3", "machine-name"),
     "session-line": (SESSION, "session-link"),
     "session-url": ("https://claude.ai/" + "code/session_" + "01abc", "session-link"),
 }
@@ -103,11 +129,17 @@ PLACEHOLDER_OK = "\n".join([
     "/ho" + "me/$USER/x",
     "127.0.0.1", "192.0.2.7", "198.51.100.9", "203.0.113.5", "8.8.8.8",
     "pat" + "@" + "example.com", "pat" + "@" + "example.org", "pat" + "@" + "example.net",
-    "123+bot" + "@users." + "noreply.github.com", "noreply" + "@" + "anthropic.com",
+    "noreply" + "@" + "anthropic.com",
     "sha256:" + "ab" * 32, "sha512:" + "cd" * 64,
     "released 2026-12-01 at 10:30:45, v1.2.3, 2026-12-01T10:00:00+01:00",
     "100 Main St", "7 Example Way", "3 Elm Street", "5 Maple Ave", "1 Oak Rd", "2 Sample Dr",
     "Step 3 then 4 days", "call 555-" + "0142 or " + "(212) " + "555-" + "0100",
+    "call 020 " + "7946 0958", "call 07700 " + "900123", "Springfield, IL 00000", "ZIP CA 12345", "at XX1 1XX",
+    "https://example.com/x", "https://a.example.com", "http://localhost:8080", "http://127.0.0.1:9", "https://ntfy.sh/x",
+    "https://api.wisprflow.ai/v1", "https://x.test/y", "file at a.b.c",
+    "~/notes and ~5 min and ~weekly", "C:" + "\\Us" + "ers\\you\\x", "/Vol" + "umes/Example/x", "~user/x",
+    "docs/ho" + "me/page and var/ho" + "me/x", "ssh user@host", "scp a.txt you@server:/tmp/x", "ssh -p 22 user@example.com", "see notes.local.md and CLAUDE.local",
+    "threading.local()", "Apple's iPhone and your-MacBook-Pro", "foo@bar baz without a command",
     "",
 ])
 
@@ -143,15 +175,41 @@ def test_exif_gps_caught(tmp_path):
     assert code == 1 and "exif-gps" in out
 
 
-def test_exif_without_gps_is_only_a_warning(tmp_path):
+def test_exif_without_gps_is_a_warning_and_the_image_needs_an_allow_entry(tmp_path):
     (tmp_path / "p.jpg").write_bytes(_jpeg(0x0112))
     code, out, _ = run(["--paths", "p.jpg", "--generic-only"], tmp_path)
-    assert code == 0 and "exif-warn" in out
+    assert code == 1 and "binary-file" in rules(out) and "exif-warn" in out
+    (tmp_path / ".leakscan-allow").write_text("p.jpg binary-file  # invented test image\n")
+    code, out, _ = run(["--paths", "p.jpg", "--generic-only"], tmp_path)
+    assert code == 0 and "exif-warn" in out, out
 
 
-def test_plain_binary_skipped(tmp_path):
+def test_binary_file_is_a_finding_unless_allowed(tmp_path):
     (tmp_path / "b.bin").write_bytes(b"\x00\x01" + b"sk-" + b"A" * 30)
     code, out, _ = run(["--paths", "b.bin", "--generic-only"], tmp_path)
+    assert code == 1 and "b.bin:0: binary-file" in out, out
+    (tmp_path / ".leakscan-allow").write_text("b.bin binary-file  # invented fixture\n")
+    code, out, _ = run(["--paths", "b.bin", "--generic-only"], tmp_path)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("name,data", [
+    ("doc.pdf", b"%PDF-1.4\n1 0 obj\x00\x01\x02"), ("x.zip", b"PK\x03\x04\x00\x00"),
+    ("x.sqlite", b"SQLite format 3\x00" + b"\x00" * 8), ("x.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 12),
+    ("latin.txt", b"caf\xe9 \xff\xfe"),
+])
+def test_binary_kinds_are_findings(tmp_path, name, data):
+    (tmp_path / name).write_bytes(data)
+    code, out, _ = run(["--paths", name, "--generic-only"], tmp_path)
+    assert code == 1 and "binary-file" in rules(out), out
+
+
+def test_utf16_text_with_bom_is_decoded_and_scanned(tmp_path):
+    (tmp_path / "u.txt").write_bytes(("write to " + BAD_EMAIL + "\n").encode("utf-16"))
+    code, out, _ = run(["--paths", "u.txt", "--generic-only"], tmp_path)
+    assert code == 1 and "email" in rules(out) and "binary-file" not in rules(out), out
+    (tmp_path / "ok.txt").write_bytes("all fine here\n".encode("utf-16-le").join([b"\xff\xfe", b""]))
+    code, out, _ = run(["--paths", "ok.txt", "--generic-only"], tmp_path)
     assert code == 0, out
 
 
@@ -187,6 +245,64 @@ def test_names_in_body_across_lines_and_in_file_name(tmp_path, names_file):
     assert "[name].txt:0: names" in out
     assert "ok.md" not in out
     assert_no_term(out, err)
+
+
+def test_names_joined_by_dot_or_nothing(tmp_path, names_file):
+    forms = {"dot.md": "quentin.fakename", "none.md": "quentinfakename", "camel.md": "QuentinFakename",
+             "dotplace.md": "Zorblatt.Farm", "caps.md": "ZORBLATTFARM"}
+    for name, text in forms.items():
+        (tmp_path / name).write_text("see " + text + " here\n")
+    (tmp_path / "ok.md").write_text("quentinfakenamesake and xquentinfakename\n")
+    code, out, err = run(["--paths", "."], tmp_path, names=names_file)
+    assert code == 1
+    for name in forms:
+        assert name + ":1: names" in out, out
+    assert "ok.md" not in out
+    assert_no_term(out, err)
+
+
+def test_names_disguised_in_text(tmp_path, names_file):
+    zw = "\u200b"
+    forms = {
+        "zerowidth.md": "Quen" + zw + "tin Fakename",
+        "softhyphen.md": "Quentin Fake\u00adname",
+        "fullwidth.md": "\uff31uentin \uff26akename",
+        "cyrillic.md": "Qu\u0435ntin Fakenam\u0435",
+        "percent.md": "Quentin%20Fakename",
+        "entity.md": "&#81;uentin Fakename",
+        "uescape.md": "\\u0051uentin Fakename",
+        "base64.md": "token " + __import__("base64").b64encode(TERM_PERSON.encode()).decode(),
+    }
+    for name, text in forms.items():
+        (tmp_path / name).write_text("see " + text + " here\n")
+    code, out, err = run(["--paths", "."], tmp_path, names=names_file)
+    assert code == 1
+    for name in forms:
+        assert name + ":1: names" in out, (name, out)
+    assert_no_term(out, err)
+
+
+def test_names_with_accents_match_without_and_the_reverse(tmp_path):
+    f = tmp_path / "names.txt"
+    f.write_text("Jos\u00e9 " + "Zorblatt\nZoe " + "Fakename\n", encoding="utf-8")
+    f.chmod(0o600)
+    (tmp_path / "a.md").write_text("see Jose Zorblatt\n", encoding="utf-8")
+    (tmp_path / "b.md").write_text("see Zo\u00eb Fakename\n", encoding="utf-8")
+    (tmp_path / "c.md").write_text("see Jose Other\n", encoding="utf-8")
+    code, out, err = run(["--paths", "a.md", "b.md", "c.md"], tmp_path, names=f)
+    assert code == 1 and "a.md:1: names" in out and "b.md:1: names" in out and "c.md" not in out, out
+    assert_no_term(out, err)
+
+
+@pytest.mark.parametrize("text", [
+    "pat" + "%4" + "0corp.test", "pat" + "&#6" + "4;corp.test", "pat" + "&#x4" + "0;corp.test",
+    "pat" + "\\" + "u0040corp.test", "pat" + chr(0xFF20) + "corp.test",
+    "pat" + "@" + "co\u200b" + "rp.test", "pat" + "@" + "c\u043e" + "rp.test",
+    "see " + __import__("base64").b64encode(BAD_EMAIL.encode()).decode(),
+])
+def test_disguised_email_caught(tmp_path, text):
+    code, out, _ = scan_text(tmp_path, text + "\n")
+    assert code == 1 and "email" in rules(out), out
 
 
 def test_names_whole_word_only(tmp_path, names_file):
@@ -243,6 +359,22 @@ def test_allow_file_for_generic_rule(tmp_path):
     (tmp_path / "doc.md").write_text("mail " + BAD_EMAIL + "\nip " + ".".join(["10", "1", "1", "1"]) + "\n")
     code, out, _ = run(["--paths", "doc.md", "--generic-only"], tmp_path)
     assert code == 1 and "tailnet" in out
+
+
+@pytest.mark.parametrize("entry", ["* email", "*.md email", "**/a.md email", "[a]* email", "?.md email"])
+def test_allow_file_refuses_catch_all_globs(tmp_path, entry):
+    (tmp_path / "a.md").write_text("write to " + BAD_EMAIL + "\n")
+    (tmp_path / ".leakscan-allow").write_text(entry + "  # too broad\n")
+    code, out, _ = run(["--paths", "a.md", "--generic-only"], tmp_path)
+    assert code == 1 and "email" in rules(out) and "allow-file" in rules(out), out
+
+
+def test_allow_file_keeps_narrow_globs(tmp_path):
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "docs" / "a.md").write_text("write to " + BAD_EMAIL + "\n")
+    (tmp_path / ".leakscan-allow").write_text("docs/*.md email  # invented\n")
+    code, out, _ = run(["--paths", "docs/a.md", "--generic-only"], tmp_path)
+    assert code == 0, out
 
 
 def test_allow_file_cannot_allow_names(tmp_path, names_file):
@@ -304,6 +436,32 @@ def test_pre_push_catches_bad_author_and_session_line(tmp_path):
     assert "/author:0: identity" in out and "/message:" in out
 
 
+def test_github_noreply_is_fine_only_as_the_commit_identity(tmp_path):
+    noreply = "123+bot" + "@users." + "noreply.github.com"
+    repo = make_repo(tmp_path / "r", email=noreply)
+    sha = commit(repo, {"a.md": "fine\n"}, "note")
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(sha))
+    assert code == 0, out
+    sha = commit(repo, {"b.md": "by " + noreply + "\n"}, "second")
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(sha))
+    assert code == 1 and "b.md:1: email" in out, out
+
+
+def test_pre_push_scans_tag_message_tagger_and_ref_names(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    sha = commit(repo, {"a.md": "fine\n"}, "note")
+    git(repo, "tag", "-a", "v1", "-m", "release\n\n" + SESSION, env={"GIT_COMMITTER_EMAIL": BAD_EMAIL})
+    tag = git(repo, "rev-parse", "v1")
+    git(repo, "tag", BAD_EMAIL.replace("@", "-at-") + "-" + "x", sha)
+    line = "refs/tags/v1 %s refs/tags/v1 %s\n" % (tag, "0" * 40)
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=line)
+    assert code == 1, out
+    assert "/message:" in out and "session-link" in rules(out) and "tag-" in out and "/tagger:0: identity" in out, out
+    line = "refs/heads/" + "pat" + "@" + "corp" + ".test " + sha + " refs/heads/x " + "0" * 40 + "\n"
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=line)
+    assert code == 1 and "ref-name:1: email" in out, out
+
+
 def test_pre_push_skips_commits_the_remote_has(tmp_path):
     repo = make_repo(tmp_path / "r")
     old = commit(repo, {"a.md": "fine\n"}, SESSION)
@@ -335,6 +493,83 @@ def test_pre_push_ref_deletion_and_no_input(tmp_path):
     assert run(["--pre-push", "--generic-only"], repo, stdin="")[0] == 0
     line = "(delete) %s refs/heads/x %s\n" % ("0" * 40, "1" * 40)
     assert run(["--pre-push", "--generic-only"], repo, stdin=line)[0] == 0
+
+
+def _bare(path):
+    path.mkdir(parents=True)
+    git(path, "init", "-q", "--bare", "-b", "main")
+    return path
+
+
+def test_pre_push_new_remote_scans_all_history(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    leaky = "ip " + ".".join(["192", "168", "0", "9"]) + "\n"
+    commit(repo, {"gone.md": leaky}, "first\n\n" + SESSION)
+    git(repo, "rm", "-q", "gone.md")
+    git(repo, "commit", "-q", "-m", "remove it")
+    tip = commit(repo, {"b.md": "fine\n"}, "third")
+    bare = _bare(tmp_path / "new.git")
+    git(repo, "remote", "add", "fresh", str(bare))
+    code, out, _ = run(["--pre-push", "--generic-only", "fresh", str(bare)], repo, stdin=push_line(tip))
+    assert code == 1
+    assert "gone.md:1: tailnet" in out, out          # added and removed before the tip
+    assert "session-link" in rules(out), out         # message of the oldest commit
+
+
+def test_pre_push_only_the_target_remotes_refs_count(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    old = commit(repo, {"a.md": "fine\n"}, SESSION)
+    git(repo, "remote", "add", "origin", str(_bare(tmp_path / "o.git")))
+    git(repo, "remote", "add", "fresh", str(_bare(tmp_path / "f.git")))
+    git(repo, "push", "-q", "origin", "main")        # origin now has the old commit (tracking ref made)
+    new = commit(repo, {"b.md": "fine\n"}, "second")
+    ok, out, _ = run(["--pre-push", "--generic-only", "origin", "x"], repo, stdin=push_line(new, old))
+    assert ok == 0, out
+    code, out, _ = run(["--pre-push", "--generic-only", "fresh", "x"], repo, stdin=push_line(new))
+    assert code == 1 and "session-link" in rules(out), out
+
+
+def test_hook_passes_remote_arguments(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    (repo / "tools").mkdir()
+    (repo / "tools" / "leakscan.py").write_text(Path(SCANNER).read_text())
+    (repo / ".githooks").mkdir()
+    hook = repo / ".githooks" / "pre-push"
+    hook.write_text((ROOT / ".githooks" / "pre-push").read_text())
+    hook.chmod(0o755)
+    git(repo, "config", "core.hooksPath", ".githooks")
+    names = tmp_path / "names.txt"
+    names.write_text("Zorblatt " + "Quux\n")
+    names.chmod(0o600)
+    env = dict(MIDSTORY_NAMES_FILE=str(names), HOME=str(tmp_path))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "first\n\n" + SESSION)
+    commit(repo, {"b.md": "fine\n"}, "second")
+    bare = _bare(tmp_path / "n.git")
+    git(repo, "remote", "add", "fresh", str(bare))
+    p = subprocess.run(["git", "push", "fresh", "main"], cwd=str(repo), capture_output=True, text=True,
+                       env=dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", **env))
+    assert p.returncode != 0 and "session-link" in p.stdout + p.stderr, p.stdout + p.stderr
+
+
+def test_pre_push_dates_flag_checks_offsets(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    utc = {"GIT_AUTHOR_DATE": "2026-12-01T10:00:00+0000", "GIT_COMMITTER_DATE": "2026-12-01T10:00:00+0000"}
+    local = {"GIT_AUTHOR_DATE": "2026-12-01T10:00:00+0100", "GIT_COMMITTER_DATE": "2026-12-01T10:00:00+0000"}
+    (repo / "a.md").write_text("fine\n")
+    git(repo, "add", "a.md")
+    git(repo, "commit", "-q", "-m", "one", env=utc)
+    good = git(repo, "rev-parse", "HEAD")
+    (repo / "b.md").write_text("fine\n")
+    git(repo, "add", "b.md")
+    git(repo, "commit", "-q", "-m", "two", env=local)
+    bad = git(repo, "rev-parse", "HEAD")
+    code, out, _ = run(["--pre-push", "--generic-only", "--dates"], repo, stdin=push_line(good))
+    assert code == 0, out
+    code, out, _ = run(["--pre-push", "--generic-only", "--dates"], repo, stdin=push_line(bad, good))
+    assert code == 1 and "/author:0: commit-date" in out and "/committer" not in out, out
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(bad, good))   # off by default
+    assert code == 0, out
 
 
 def test_worktree_sees_untracked_but_not_ignored(tmp_path):
@@ -417,13 +652,20 @@ def _reference_scan(words_lists, text):
     """The scanner's original matcher: every term in one case-insensitive alternation."""
     import re
     import unicodedata
-    sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+    sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-.]{1,3})"
+    mod = _load_scanner_module()
+    orig = list(range(len(words_lists)))
+    words_lists = list(words_lists)
+    for i, words in enumerate(list(words_lists)):   # extra forms: joined with no separator, accents dropped
+        for extra in mod.name_variants(words):
+            words_lists.append(extra)
+            orig.append(i)
     parts = ["(?P<n%d>%s)" % (i, sep.join(re.escape(w) for w in words)) for i, words in enumerate(words_lists)]
     rx = re.compile(r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts), re.IGNORECASE)
     text = unicodedata.normalize("NFC", text)
     seen, out = set(), []
     for m in rx.finditer(text):
-        idx = int(m.lastgroup[1:])
+        idx = orig[int(m.lastgroup[1:])]
         key = (text.count("\n", 0, m.start()) + 1, idx + 1)
         if key not in seen:
             seen.add(key)
