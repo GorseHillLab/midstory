@@ -220,9 +220,13 @@ class _Handler(BaseHTTPRequestHandler):
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
             return self._unpaired("That pairing link isn't valid.")
         try:
+            agent = self.headers.get("User-Agent")
             token = pairing.use_code(
-                self.server.home, code, pairing.label_from_agent(self.headers.get("User-Agent")), self.server.ctx.now()
+                self.server.home, code, pairing.label_from_agent(agent), self.server.ctx.now(),
+                platform=pairing.platform_from_agent(agent),
             )
+        except pairing.PairingError as exc:
+            return self._unpaired(str(exc))
         except OSError:
             log.exception("Pairing failed unexpectedly")
             return self._unpaired("Pairing could not be saved; check the Midstory log.")
