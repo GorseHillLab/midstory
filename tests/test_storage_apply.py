@@ -152,7 +152,7 @@ def test_crash_recovery_by_recover_and_by_next_apply(tmp_path, monkeypatch):
 
         with monkeypatch.context() as m:
             m.setattr(FileStorage, "_write_target", crash)
-            m.setattr(FileStorage, "_rollback", lambda self, journal, folder: None)  # no rollback: a real crash
+            m.setattr(FileStorage, "_rollback", lambda self, journal, folder, live=False: None)  # no rollback: a real crash
             plan = st.check(proposal(op("append", "Daily/a.md", "one"), op("append", "Daily/b.md", "two"), op("create", "Meetings/N/x.md", "y")), POLICY)
             with pytest.raises(KeyboardInterrupt):
                 st.apply(plan)

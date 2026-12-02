@@ -241,3 +241,10 @@ def test_the_structured_output_step_is_not_a_forbidden_tool(tmp_path):
     for other in ("structuredoutput", "StructuredOutput2", "Write"):
         rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["StructuredOutput", other], "", "ok")))
         assert rec.status == "failed" and other in rec.reason
+
+
+def test_every_run_record_carries_the_prompt_hash(tmp_path):
+    env = Env(tmp_path)
+    rec = go(env, MN)
+    job = next(j for j in env.modules["meeting-notes"].jobs if j.full_id == MN)
+    assert env.record(rec.run_id)["prompt_sha256"] == job.prompt_sha256

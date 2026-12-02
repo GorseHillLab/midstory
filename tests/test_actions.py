@@ -187,3 +187,33 @@ def test_move_to_live_is_refused_if_the_prompt_changed_after_the_ask(tmp_path):
     # With the prompt unchanged the same ask works.
     asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, env.modules), now=NOW)
     assert jobstate.get_state(env.home, MN) == "live"
+
+
+def test_a_failed_write_that_leaves_a_note_as_the_person_edited_it_names_the_note_on_the_card(tmp_path, monkeypatch):
+    from midstory.errors import PlanStale
+    from midstory.storage.changes import ChangesMixin
+
+    env = Env(tmp_path)
+    rec = propose(env)
+    ask = apply_ask(env)
+    real = ChangesMixin._write_target
+    state = {"n": 0}
+
+    def write_edit_fail(self, run_id, t, entry):
+        real(self, run_id, t, entry)
+        state["n"] += 1
+        if state["n"] == 1:
+            target = env.notes / t.path
+            target.write_text(target.read_text() + "typed by the person\n")  # saved on top of what the agent wrote
+            raise PlanStale("changed while it was being written; nothing was changed.")
+
+    monkeypatch.setattr(ChangesMixin, "_write_target", write_edit_fail)
+    answer(env, ask, "yes")
+    monkeypatch.undo()
+    cards = [a for a in env.open_asks() if not a["action"] and a["dedupe_key"].startswith("stale-write:")]
+    assert len(cards) == 1
+    text = (cards[0]["title"] + " " + cards[0]["body"]).lower()
+    assert "nothing was changed" not in text and "nothing was filed" not in text
+    assert "undo" in text
+    assert ("pat example" in text) or ("budget review" in text)
+    assert env.record(rec.run_id)["discarded"] is True

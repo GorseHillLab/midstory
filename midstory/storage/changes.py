@@ -178,6 +178,9 @@ class ChangesMixin:
             "schema": JOURNAL_SCHEMA,
             "run_id": run_id,
             "state": "applying",
+            "kind": kind,
+            "module": module,
+            "summary": summary,
             "files": [
                 {
                     "path": t.path,
@@ -213,7 +216,7 @@ class ChangesMixin:
                 self._rmdir_if_empty(rel)
             record = self._save_record(folder, run_id, kind, undoes, module, summary, targets, journal)
         except BaseException:
-            self._rollback(journal, folder)
+            self._rollback(journal, folder, live=True)
             raise
         # record.json is the commit point; a journal left behind after it is cleaned up by recover()
         try:
@@ -268,6 +271,7 @@ class ChangesMixin:
             dest.parent.mkdir(parents=True, exist_ok=True)
             write_atomic(dest, cur, 0o600)
             os.unlink(full)
+            entry["written"] = True
             fsync_dir(parent)
             return
         tmp = parent / entry["tmp"]
@@ -300,6 +304,7 @@ class ChangesMixin:
                         raise
             else:
                 os.replace(tmp, full)
+            entry["written"] = True
             fsync_dir(parent)
         finally:
             try:
@@ -307,9 +312,15 @@ class ChangesMixin:
             except OSError:
                 pass
 
-    def _rollback(self, journal: dict, folder: Path) -> None:
-        """Put every file back from the journal and mark it rolled back. A file the person edited meanwhile is left as they had it."""
+    def _rollback(self, journal: dict, folder: Path, live: bool = False) -> None:
+        """Put every file back from the journal and mark it rolled back.
+
+        A file the person edited meanwhile is left as they had it. Each such file is named in the journal's `left_as_found`
+        and gets a change record, so `undo --force` can reverse it. `live` is true when this process was writing the files
+        and so knows which ones it wrote; after a crash (recovery) every file is treated as possibly written.
+        """
         run_id = journal["run_id"]
+        left: list[dict] = []
         for entry in reversed(journal["files"]):
             full = self._full(entry["path"])
             try:
@@ -323,16 +334,17 @@ class ChangesMixin:
                 continue  # not a plain file; leave it alone
             if _sha(cur) == _sha(prior):
                 continue
-            if prior is None and _sha(cur) != entry["after"]:
-                continue  # a file this change did not write appeared here; it is somebody else's, leave it
+            if live and not entry.get("written"):
+                continue  # this change never wrote it, so whatever is there is the person's
             if cur is not None and _sha(cur) != entry["after"]:
-                # The person edited this file while the change was being written. Their version stays; a copy of the
-                # prior bytes is kept in trash, and the journal says the file was left as they had it.
+                # The person edited this file after the change wrote it. Their version stays; a copy of the prior bytes
+                # is kept in trash, and the journal and a change record say the file was left as they had it.
                 if prior is not None:
                     keep = self._trash / run_id / f"{entry['path']}.prior-{secrets.token_hex(3)}"
                     keep.parent.mkdir(parents=True, exist_ok=True)
                     write_atomic(keep, prior, 0o600)
                 entry["left_as_found"] = True
+                left.append(entry)
                 continue
             if prior is None:
                 os.unlink(full)
@@ -348,11 +360,36 @@ class ChangesMixin:
         for rel in reversed(journal.get("created_dirs", [])):
             self._rmdir_if_empty(rel)
         journal = dict(journal, state="rolled_back")
-        left = [e["path"] for e in journal["files"] if e.get("left_as_found")]
-        if left:
-            journal["left_as_found"] = left
+        names = [e["path"] for e in journal["files"] if e.get("left_as_found")]
+        if names:
+            journal["left_as_found"] = names
         write_atomic(folder / "journal.json", self._json_bytes(journal), 0o600)
         shutil.rmtree(folder / "prior", ignore_errors=True)
+        if left:
+            self._save_left_record(folder, journal, list(reversed(left)))
+
+    def _save_left_record(self, folder: Path, journal: dict, left: list[dict]) -> None:
+        """A change record for the files a rollback left as the person had them, so `undo --force` can put them back."""
+        (folder / "prior").mkdir(exist_ok=True)
+        files = []
+        for n, e in enumerate(left):
+            prior = None if e["prior"] == ABSENT else base64.b64decode(e["prior"])
+            if prior is not None:
+                write_atomic(folder / "prior" / str(n), prior, 0o600)
+            files.append({"path": e["path"], "ops": ["left_as_found"], "hash_before": _sha(prior), "hash_after": e["after"]})
+        record = {
+            "schema": RECORD_SCHEMA,
+            "run_id": journal["run_id"],
+            "kind": "rollback",  # not "apply" and not "undo": it must not count as an applied run or mark another run undone
+            "undoes": None,
+            "module": journal.get("module", ""),
+            "summary": f"Left as found after a failed change: {journal.get('summary', '')}",
+            "at": self._clock().isoformat(),
+            "files": files,
+            "created_dirs": [],
+            "pruned": False,
+        }
+        write_atomic(folder / "record.json", self._json_bytes(record), 0o600)
 
     # ------------------------------------------------------------ recovery
 

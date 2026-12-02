@@ -134,6 +134,30 @@ def set_override(home: Path, key: str, value: Any, *, now: datetime | None = Non
         _write(home, items)
 
 
+def privacy_entry_stale(entry: dict[str, Any], in_file: Any) -> bool:
+    """True if a privacy answer no longer stands. `in_file` is what config.toml lists for the kind now (None if unlisted).
+    The stricter setting wins: an answer stands only while the file still says what it said when the answer was given, and
+    an answer stored without the file's value stands only while the file says nothing about the kind."""
+    if "file" in entry:
+        return entry["file"] != (None if in_file is None else sorted(in_file))
+    return in_file is not None
+
+
+def drop_stale_privacy(home: Path, file_privacy: dict[str, Any]) -> None:
+    """Delete the privacy answers that no longer stand, under the writer lock. Never raises: if the lock is busy or the
+    home can't be written, the answers are still skipped by `config.load` and are deleted on a later load."""
+    try:
+        with writer_lock(home, timeout=2.0):
+            items = _read(home)
+            gone = [k for k, e in items.items() if k.startswith("privacy.") and privacy_entry_stale(e, file_privacy.get(k.split(".", 1)[1]))]
+            for k in gone:
+                del items[k]
+            if gone:
+                _write(home, items)
+    except (OSError, Refused, ConfigError):
+        pass
+
+
 def clear_override(home: Path, key: str) -> bool:
     """Drop one override so `config.toml` applies again. False if there was none."""
     with writer_lock(home):
@@ -149,6 +173,9 @@ def set_setting(home: Path, params: dict[str, Any]) -> str:
     """The handler body for the `set_setting` action: params `key` and `value`."""
     if not isinstance(params, dict) or set(params) != {"key", "value"}:
         raise Refused("A setting change needs exactly a key and a value.")
+    if isinstance(params["key"], str) and params["key"].startswith("privacy."):
+        # A privacy answer must carry what config.toml said when it was given; only the privacy question does that.
+        raise Refused("A privacy setting can only be changed by answering a privacy question.")
     try:
         set_override(home, params["key"], params["value"])
     except ConfigError as e:

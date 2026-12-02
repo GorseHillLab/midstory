@@ -89,7 +89,8 @@ def last_success(home: Path, full_id: str) -> datetime | None:
     return dt if dt.tzinfo is not None and dt.utcoffset() is not None else None
 
 
-def record_success(home: Path, full_id: str, started: datetime) -> None:
+def record_success(home: Path, full_id: str, started: datetime, prompt_sha256: str | None = None) -> None:
+    """Note a successful run. In shadow, a prompt that differs from the one the earlier runs used starts the week again."""
     if started.tzinfo is None or started.utcoffset() is None:
         raise ValueError("a start time needs a UTC offset")
     with writer_lock(home):
@@ -97,6 +98,11 @@ def record_success(home: Path, full_id: str, started: datetime) -> None:
         e = _entry(jobs, full_id)
         if e.setdefault("state", "shadow") == "shadow":
             e.setdefault("shadow_since", started.isoformat())  # an old file without it counts from the first run seen
+            seen = e.get("shadow_prompt_sha256")
+            if prompt_sha256 is not None:
+                if isinstance(seen, str) and seen != prompt_sha256:
+                    e["shadow_since"] = started.isoformat()  # a new prompt has never run: the clean week starts over
+                e["shadow_prompt_sha256"] = prompt_sha256
         e["last_success"] = started.isoformat()
         jobs[full_id] = e
         _save(home, jobs)

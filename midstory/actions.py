@@ -39,6 +39,19 @@ def _load_proposal(home: Path, run_id: object) -> Proposal:
         raise Refused("The saved proposal for this run is missing or unreadable, so nothing was applied.") from None
 
 
+def _left_as_found(home: Path, run_id: str) -> list[str]:
+    """Notes a rolled-back write left as the person had them (named in the run's journal)."""
+    try:
+        data = json.loads((home / "changes" / run_id / "journal.json").read_text(encoding="utf-8"))
+        left = data.get("left_as_found", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+    if not isinstance(left, list):
+        return []
+    # Cards never show paths, so each note is named by its title.
+    return [Path(p).stem for p in left if isinstance(p, str)]
+
+
 def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime] | None = None) -> dict[str, Handler]:
     home = Path(home)
     clock = now or (lambda: datetime.now(timezone.utc))
@@ -64,14 +77,27 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
                 # The notes changed during the write itself. The run's change record now exists, so a second ask for
                 # this run could never be applied. Nothing was written: drop the run and say to run the job again.
                 runner.update_record(home, run_id, discarded=True)
+                left = _left_as_found(home, run_id)
+                if left:
+                    title = f"{module.name}: some notes were left as you edited them"
+                    body = (
+                        "A note changed while Midstory was filing these changes, so the filing was stopped and put back, "
+                        "except for notes you had edited meanwhile. Those still hold Midstory's text next to yours: "
+                        + ", ".join(left)
+                        + ". The change can still be undone from the history; it will ask you to confirm because of your edits. "
+                        "This proposal was dropped; run the job again if you still want it."
+                    )
+                else:
+                    title = f"{module.name}: your notes changed, so nothing was filed"
+                    body = (
+                        "A note changed while Midstory was filing these changes, so nothing was changed and this "
+                        "proposal was dropped. Run the job again, or wait for it to run on its schedule."
+                    )
                 asks.add_card(
                     home,
                     module=module.id,
-                    title=f"{module.name}: your notes changed, so nothing was filed"[:79],
-                    body=(
-                        "A note changed while Midstory was filing these changes, so nothing was changed and this "
-                        "proposal was dropped. Run the job again, or wait for it to run on its schedule."
-                    ),
+                    title=title[:79],
+                    body=body,
                     dedupe_key=f"stale-write:{run_id}",
                     now=clock(),
                 )
@@ -120,9 +146,19 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
             if not isinstance(kinds, list) or not kinds or dest not in ("claude", "local"):
                 raise Refused("This ask doesn't say which data may go where, so nothing was changed.")
             cfg = config_mod.load(home)
+            asked = params.get("file")  # what config.toml listed for each kind when the question was raised
+            if not isinstance(asked, dict):
+                raise Refused("This question is from an older Midstory and can't be checked against your settings, so nothing was changed. Ask again.")
             for kind in kinds:
                 if not isinstance(kind, str):
                     raise Refused("This ask names data in a form Midstory doesn't know, so nothing was changed.")
+                now_in_file = cfg.privacy_file.get(kind)
+                if asked.get(kind) != (None if now_in_file is None else sorted(now_in_file)):
+                    raise Refused(
+                        "Your privacy settings in config.toml changed after this was asked, so nothing was changed. "
+                        "The stricter setting wins; ask again if you still want to allow it."
+                    )
+            for kind in kinds:
                 allowed = sorted(set(cfg.allowed_destinations(kind)) | {dest})
                 in_file = cfg.privacy_file.get(kind)
                 overrides.set_override(
