@@ -79,6 +79,14 @@ PLANTS = {
     "phone-parens": ("call " + "(415) " + "867" + "-5309", "phone"),
     "phone-dashes": ("call " + "415" + "-867-" + "5309", "phone"),
     "phone-intl": ("call " + "+44 " + "20 7946 " + "0958", "phone"),
+    "phone-uk-national": ("call " + "020 " + "7183 " + "8750", "phone"),
+    "phone-uk-mobile": ("call " + "07911 " + "123456", "phone"),
+    "zip": ("lives in " + "Springfield, " + "IL " + "62704", "postcode"),
+    "zip4": ("send to " + "CA " + "94110" + "-1234", "postcode"),
+    "uk-postcode": ("at " + "SW1A " + "2AA", "postcode"),
+    "ca-postcode": ("at " + "K1A " + "0B1", "postcode"),
+    "web-address": ("see https://" + "git" + "hub.com/pat", "web-address"),
+    "web-address-port": ("see http://" + "pats-site.dev:8080/x", "web-address"),
     "street-lane": ("lives at " + "42 " + "Birch " + "Lane", "street-address"),
     "street-road": ("lives at " + "9 " + "Cedar " + "Road", "street-address"),
     "ssh-target": ("run " + "ssh " + "pat" + "ty@" + "buildbox", "ssh-target"),
@@ -126,6 +134,9 @@ PLACEHOLDER_OK = "\n".join([
     "released 2026-12-01 at 10:30:45, v1.2.3, 2026-12-01T10:00:00+01:00",
     "100 Main St", "7 Example Way", "3 Elm Street", "5 Maple Ave", "1 Oak Rd", "2 Sample Dr",
     "Step 3 then 4 days", "call 555-" + "0142 or " + "(212) " + "555-" + "0100",
+    "call 020 " + "7946 0958", "call 07700 " + "900123", "Springfield, IL 00000", "ZIP CA 12345", "at XX1 1XX",
+    "https://example.com/x", "https://a.example.com", "http://localhost:8080", "http://127.0.0.1:9", "https://ntfy.sh/x",
+    "https://api.wisprflow.ai/v1", "https://x.test/y", "file at a.b.c",
     "~/notes and ~5 min and ~weekly", "C:" + "\\Us" + "ers\\you\\x", "/Vol" + "umes/Example/x", "~user/x",
     "docs/ho" + "me/page and var/ho" + "me/x", "ssh user@host", "scp a.txt you@server:/tmp/x", "ssh -p 22 user@example.com", "see notes.local.md and CLAUDE.local",
     "threading.local()", "Apple's iPhone and your-MacBook-Pro", "foo@bar baz without a command",
@@ -434,6 +445,21 @@ def test_github_noreply_is_fine_only_as_the_commit_identity(tmp_path):
     sha = commit(repo, {"b.md": "by " + noreply + "\n"}, "second")
     code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(sha))
     assert code == 1 and "b.md:1: email" in out, out
+
+
+def test_pre_push_scans_tag_message_tagger_and_ref_names(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    sha = commit(repo, {"a.md": "fine\n"}, "note")
+    git(repo, "tag", "-a", "v1", "-m", "release\n\n" + SESSION, env={"GIT_COMMITTER_EMAIL": BAD_EMAIL})
+    tag = git(repo, "rev-parse", "v1")
+    git(repo, "tag", BAD_EMAIL.replace("@", "-at-") + "-" + "x", sha)
+    line = "refs/tags/v1 %s refs/tags/v1 %s\n" % (tag, "0" * 40)
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=line)
+    assert code == 1, out
+    assert "/message:" in out and "session-link" in rules(out) and "tag-" in out and "/tagger:0: identity" in out, out
+    line = "refs/heads/" + "pat" + "@" + "corp" + ".test " + sha + " refs/heads/x " + "0" * 40 + "\n"
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=line)
+    assert code == 1 and "ref-name:1: email" in out, out
 
 
 def test_pre_push_skips_commits_the_remote_has(tmp_path):

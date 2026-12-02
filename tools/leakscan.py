@@ -388,6 +388,35 @@ PHONE_NA_RE = re.compile(
     r"(?![\w\-]|\.\d)")
 PHONE_INTL_RE = re.compile(r"(?<![\w+])\+\d{1,3}(?:[ .\-]?\(?\d{1,4}\)?){2,5}(?![\w])")
 
+# national phone formats with no +: 020 7946 0958, 01632 960123
+PHONE_NAT_RE = re.compile(r"(?<![\w.\-+/])0\d{2,4}[ .\-]\d{3,4}[ .\-]?\d{3,4}(?![\w\-]|\.\d)")
+# numbers Ofcom reserves for drama use
+PHONE_NAT_FICTION = ("02079460", "07700900", "01632960", "03069990", "0161496", "0191498", "0113496", "0114496",
+                     "0115496", "0116496", "0117496", "0118496", "0121496", "0131496", "02896496", "02920180")
+
+US_STATES = ("AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC "
+             "ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY PR GU VI").split()
+ZIP_RE = re.compile(r"(?<![\w])(?:" + "|".join(US_STATES) + r")[ \t]*,?[ \t]+(\d{5}(?:-\d{4})?)(?![\w\-]|\.\d)")
+ZIP_OK = {"00000", "12345", "54321", "99999", "11111", "90210"}
+UK_POSTCODE_RE = re.compile(r"(?<![\w])[A-Z]{1,2}\d[A-Z\d]?[ ]\d[A-Z]{2}(?![\w])")
+CA_POSTCODE_RE = re.compile(r"(?<![\w])[ABCEGHJ-NPRSTVXY]\d[A-CEGHJ-NPRSTV-Z][ ]\d[A-CEGHJ-NPRSTV-Z]\d(?![\w])")
+POSTCODE_OK = {"A1 1AA", "AA1 1AA", "AA11 1AA", "A11 1AA", "X1 1XX", "XX1 1XX", "XX11 1XX", "A1A 1A1", "X1X 1X1"}
+
+URL_RE = re.compile(r"(?<![\w])(?:https?|wss?|ftp|sftp)://(?:[^/\s@]*@)?([A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,})(?::\d+)?")
+# hosts the project really uses; reserved example/test names are always fine
+URL_HOSTS_OK = ("example.com", "example.org", "example.net", "localhost", "127.0.0.1", "0.0.0.0",
+                "api.wisprflow.ai", "ntfy.sh", "astral.sh", "claude.com", "claude.ai", "anthropic.com",
+                "pypi.org", "pythonhosted.org", "www.apple.com", "www.w3.org", "www.python.org")
+URL_TLDS_OK = ("example", "test", "invalid", "localhost")
+
+
+def url_ok(host):
+    h = host.lower().rstrip(".")
+    if h.rsplit(".", 1)[-1] in URL_TLDS_OK:
+        return True
+    return any(h == ok or h.endswith("." + ok) for ok in URL_HOSTS_OK)
+
+
 STREET_RE = re.compile(
     r"(?<![\w$#.,/\-])(\d{1,6})[ \t]+((?:[A-Z][A-Za-z'\-]*[ \t]+){1,3}?)"
     r"(?i:(St|Street|Rd|Road|Ave|Avenue|Lane|Ln|Dr|Drive|Blvd|Boulevard|Way|Ct|Court|Hwy|Highway))\b")
@@ -454,6 +483,10 @@ def scan_line(line, basename):
             if m.group(1).lower() in DEST_USER_OK or m.group(2).lower() in DEST_HOST_OK:
                 continue
             out.append(("ssh-target", "login target %s" % m.group(0)))
+    if "://" in line:
+        for m in URL_RE.finditer(line):
+            if not url_ok(m.group(1)):
+                out.append(("web-address", "web address on %s (not in the list of hosts this project uses)" % m.group(1)))
     if "." in line:
         for m in LOCALNET_RE.finditer(line):
             first = m.group(1).split(".", 1)[0].lower()
@@ -496,6 +529,18 @@ def scan_line(line, basename):
             if 8 <= n <= 15:
                 out.append(("phone", "phone number %s" % m.group(0)))
     if any(ch.isdigit() for ch in line):
+        for m in PHONE_NAT_RE.finditer(line):
+            digits = re.sub(r"\D", "", m.group(0))
+            if digits.startswith(PHONE_NAT_FICTION):
+                continue
+            out.append(("phone", "phone number %s" % m.group(0)))
+        for m in ZIP_RE.finditer(line):
+            if m.group(1)[:5] not in ZIP_OK:
+                out.append(("postcode", "US ZIP code %s" % m.group(0)))
+        for rx in (UK_POSTCODE_RE, CA_POSTCODE_RE):
+            for m in rx.finditer(line):
+                if m.group(0) not in POSTCODE_OK:
+                    out.append(("postcode", "postcode %s" % m.group(0)))
         for m in STREET_RE.finditer(line):
             words = set(w.lower() for w in re.findall(r"[A-Za-z']+", m.group(2)))
             if words & STREET_OK:
@@ -830,6 +875,33 @@ def remote_ref_shas(remote):
     return shas
 
 
+def scan_ref_names(scanner, *refs):
+    for ref in refs:
+        if ref and ref != "(delete)":
+            scanner.scan_message("ref-name", ref)
+
+
+def scan_tag(scanner, sha, cat, allowed, check_identity):
+    """An annotated tag publishes its own message and tagger, as a commit does."""
+    text = dec(cat.read(sha))
+    head, _, msg = text.partition("\n\n")
+    label = "tag-" + sha[:12]
+    scanner.scan_message(label + "/message", msg)
+    for line in head.split("\n"):
+        if not line.startswith("tagger "):
+            continue
+        ident = line[len("tagger "):]
+        em = re.search(r"<([^>]*)>", ident)
+        email = em.group(1).strip().lower() if em else ""
+        who = ident.rsplit(">", 1)[0] + ">" if em else ident
+        is_known = bool(allowed) and email in allowed
+        if scanner.names is not None and not is_known:
+            for _l, c, nl in scanner.names.scan(who):
+                scanner.add(label + "/tagger", 0, "names", "category '%s' (names file line %d)" % (c, nl))
+        if check_identity and allowed and email not in allowed:
+            scanner.add(label + "/tagger", 0, "identity", "tagger email %s is not in leakscan.allowedEmail" % email)
+
+
 def run_pre_push(scanner, check_identity, hook_args=(), check_dates=False):
     """hook_args are git's own pre-push arguments: the remote's name and URL. Only that remote's refs count as
     already published; a remote with no refs gets every commit's files, message and identities scanned."""
@@ -857,6 +929,9 @@ def run_pre_push(scanner, check_identity, hook_args=(), check_dates=False):
             a, pr = scan_tree(scanner, lsha, cat, seen)
             all_allow += a
             problems += pr
+            scan_ref_names(scanner, _lref, _rref)
+            if git(["cat-file", "-t", lsha], check=False).stdout.strip() == b"tag":
+                scan_tag(scanner, lsha, cat, allowed, check_identity)
             excl = list(known)
             if rsha != ZERO_SHA and git(["cat-file", "-e", rsha + "^{commit}"], check=False).returncode == 0:
                 excl.append(rsha)
