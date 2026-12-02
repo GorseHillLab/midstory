@@ -35,8 +35,10 @@ final class AppModel: ObservableObject {
     private(set) var demo: DemoLookout?
     private var client: APIClient?
     private var store: TokenStore = PhoneKeychainStore()
-    private var files = PhoneFiles.standard(demo: false)
-    private var box: Outbox
+    private(set) var files = PhoneFiles.standard(demo: false)
+    private(set) var box: Outbox
+    /// Notes that came from the watch: their ids only, so statuses can go back to it.
+    private(set) var watchNotes: Set<String> = []
 
     var isDemo: Bool { mode == .demo }
     var base: URL? { if case .paired(let url) = mode { return url } else if isDemo { return DemoLookout.baseURL } else { return nil } }
@@ -44,6 +46,9 @@ final class AppModel: ObservableObject {
     private init() {
         box = (try? Outbox(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
         BackgroundUploader.shared.onFinish = { [weak self] id, outcome in self?.recordUpload(id: id, outcome: outcome) }
+        records = NoteRecordStore(files: files).load() // notes the watch hands over before pairing are kept beside these
+        watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
+        if !LaunchOptions.demo { WatchBridge.shared.start() }
         if LaunchOptions.demo {
             enterDemo()
         } else if let base = Prefs.baseURL, let token = try? store.token(forAccount: PhonePairing.account(for: base)) {
@@ -59,6 +64,7 @@ final class AppModel: ObservableObject {
         box = (try? Outbox(storage: FileOutboxStorage(files: files))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
         client = try? APIClient(base: base, token: token, transport: URLSessionTransport())
         records = NoteRecordStore(files: files).load()
+        watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
         outbox = box.items
         demo = nil
         mode = client == nil ? .unpaired : .paired(base)
@@ -153,6 +159,7 @@ final class AppModel: ObservableObject {
             self.targets = targets
             offline = nil
             await refreshNoteStatuses()
+            pushToWatch()
             await updateBadge(summary)
         } catch let error as APIError {
             switch error {
@@ -346,6 +353,7 @@ final class AppModel: ObservableObject {
     func recordUpload(id: String, outcome: UploadOutcome) {
         try? box.record(id: id, outcome: outcome)
         outbox = box.items
+        pushToWatch()
         Task { await refresh() }
     }
 
@@ -391,5 +399,46 @@ final class AppModel: ObservableObject {
 
     func open(_ url: URL) {
         if let link = AppLink.parse(url) { pendingLink = link }
+    }
+
+    // MARK: the watch
+
+    /// Moves what the watch handed over (already safe in the app's own folder) into the outbox, then sends it.
+    func drainWatchInbox() async {
+        guard !isDemo else { return }
+        let report = WatchBridge.shared.inbox.drain(into: self)
+        if !report.queued.isEmpty || !report.refused.isEmpty { pushToWatch() }
+        outbox = box.items
+        if !report.queued.isEmpty { await syncOutbox() }
+    }
+
+    /// The item list and each watch note's status, for the watch. Nothing is sent in demo mode.
+    func pushToWatch() {
+        guard !isDemo else { return }
+        if let t = targets { WatchBridge.shared.push(targets: t) }
+        var out: [String: WatchNoteStatus] = [:]
+        for id in watchNotes { out[id] = WatchNoteStatus.from(outbox: outboxItem(id)?.state, server: statuses[id]?.state) }
+        WatchBridge.shared.push(statuses: out)
+    }
+}
+
+/// A note from the watch joins the existing outbox, so the existing upload path sends it: proof first, then a background `PUT`, resent
+/// by note id until the Mac confirms the digest. The phone's list of targets isn't consulted: a note made against a stale list is sent
+/// all the same, and the Mac decides.
+extension AppModel: @preconcurrency WatchNoteSink {
+    func accept(_ m: VoiceNoteMetadata, stagedFile: URL) throws {
+        if let existing = box.items.first(where: { $0.id == m.id }) {
+            guard existing.sha256 == m.body.sha256 else { throw OutboxError.conflict }
+            try? FileManager.default.removeItem(at: stagedFile) // a second delivery of the same note
+            return
+        }
+        try FileManager.default.createDirectory(at: files.audio, withIntermediateDirectories: true)
+        let kept = files.audioFile(m.id)
+        if !FileManager.default.fileExists(atPath: kept.path) { try FileManager.default.moveItem(at: stagedFile, to: kept) }
+        try box.enqueue(id: m.id, sha256: m.body.sha256, bytes: m.body.bytes, seconds: m.body.seconds)
+        records[m.id] = NoteRecord(id: m.id, target: m.target, intent: m.intent, made: m.made, seconds: m.body.seconds)
+        NoteRecordStore(files: files).save(records)
+        watchNotes.insert(m.id)
+        WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).save(watchNotes)
     }
 }
