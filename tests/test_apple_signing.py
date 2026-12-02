@@ -544,6 +544,7 @@ def test_release_stops_before_anything_changes_when_something_is_missing(env):
     env.identities(env.developer_id())
     r = env.run("release-mac.sh", "--out", out)
     assert r.returncode == 1 and "xcrun notarytool store-credentials midstory-notary" in r.stderr
+    assert "screen may be locked" in r.stderr  # a locked screen hides a sign-in that exists; say so before "make it"
     # a bad team
     assert env.run("release-mac.sh", "--team", "abc", "--out", out).returncode == 1
     assert not out.exists()
@@ -627,6 +628,7 @@ def test_setup_check_reports_everything_missing_in_order(env):
     assert pos == sorted(pos)
     assert out.count("MISSING") == 4
     assert "xcrun notarytool store-credentials midstory-notary" in out
+    assert out.index("screen may be locked") < out.index("xcrun notarytool store-credentials")
     assert "4 thing(s) missing" in out
     assert not env.local.exists()  # --check writes nothing
     assert not any(c.startswith("xcrun") and not c.startswith("xcrun notarytool history") for c in env.calls())  # only the read-only profile check; it prints the store-credentials command

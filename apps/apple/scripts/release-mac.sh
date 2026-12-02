@@ -67,7 +67,7 @@ sl_valid_team "$team" || die "the team ID must be 10 upper-case letters or digit
 identity="$(sl_identity "Developer ID Application" "$team")"
 [ -n "$identity" ] || die "no \"Developer ID Application\" identity for team $team in your keychain. In Xcode: Settings, Accounts, Manage Certificates, + , Developer ID Application. Then run $setup --check."
 if [ "$profile_check" -eq 1 ] && ! sl_notary_profile_exists "$profile"; then
-  die "no notarytool profile called $profile in your keychain. Make it once: xcrun notarytool store-credentials $profile (it asks for your Apple ID and an app-specific password). Or pass --notary-profile NAME."
+  die "notarytool cannot read a profile called $profile. If you made it already, the Mac's screen may be locked (notarytool cannot read its sign-in then): unlock it and run this again. Otherwise make it once: xcrun notarytool store-credentials $profile (it asks for your Apple ID and an app-specific password). Or pass --notary-profile NAME."
 fi
 identity_name="$(sl_identity_name "$identity")"
 echo "Team $team, identity ${identity_name:-$identity}, notary profile $profile"

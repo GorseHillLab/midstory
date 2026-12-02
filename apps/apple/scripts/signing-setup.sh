@@ -98,7 +98,9 @@ echo "4. A notarytool profile called $profile (lets the release script send the 
 if sl_notary_profile_exists "$profile"; then
   have "profile $profile"
 else
-  lack "no profile of that name in your keychain" "Make it once. This command asks for your Apple ID and an app-specific password itself:" \
+  lack "notarytool cannot read a profile of that name" \
+       "If you made it already, the Mac's screen may be locked: notarytool cannot read its sign-in then. Unlock it and run this again." \
+       "Otherwise make it once. This command asks for your Apple ID and an app-specific password itself:" \
        "    xcrun notarytool store-credentials $profile" \
        "(Make the password at account.apple.com, Sign-In and Security, App-Specific Passwords. This script never sees it.)"
 fi

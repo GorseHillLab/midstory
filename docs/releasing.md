@@ -93,7 +93,8 @@ account are yours. Every value below is invented.
 4. Run `apps/apple/scripts/signing-setup.sh --check`. It says, in order, what is present and what is missing. Everything should
    say OK. The *Apple Development* check passes only for a certificate made for your team (the team ID is in the
    certificate's subject, not in its name); for one from another team it names that team, and Xcode's Manage Certificates,
-   with your team picked, makes one for yours.
+   with your team picked, makes one for yours. Run the check, and a release, with the Mac unlocked: newer Xcode keeps the
+   notarization login where nothing can read it while the screen is locked, so a locked Mac looks as if the login were missing.
 
 **Each release:**
 
