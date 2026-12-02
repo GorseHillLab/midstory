@@ -242,7 +242,7 @@ def test_foreign_host_refused_everywhere(env):
 
 def test_allowed_host_and_localhost_work(env):
     assert req(env, "GET", "/", host=f"localhost:{env.port}")[0] == 200
-    name = "your-computer.tailnet-name." + "ts" + ".net"  # built in parts: the leak scanner flags literal tailnet names
+    name = "your-computer.tailnet-name.ts.net"  # an invented tailnet name; allowed in .leakscan-allow
     env.server.hosts = env.server.hosts | {name}
     assert req(env, "GET", "/", host=name)[0] == 200
 
@@ -312,13 +312,11 @@ def test_manifest_and_icon(env):
         assert data[:8] == b"\x89PNG\r\n\x1a\n"
 
 
-def quad(*n):
-    return ".".join(str(x) for x in n)  # built in parts: the leak scanner flags literal network addresses
 
 
 @pytest.mark.parametrize(
     "host",
-    ["0.0.0.0", quad(192, 168, 1, 20), quad(10, 0, 0, 5), quad(8, 8, 8, 8), quad(100, 128, 0, 1), "example.com", "::", "fd7b::1"],
+    ["0.0.0.0", "192.168.1.20", "10.0.0.5", "8.8.8.8", "100.128.0.1", "example.com", "::", "fd7b::1"],
 )
 def test_non_tailscale_bind_refused(env, host):
     with pytest.raises(HubError) as exc:
@@ -329,7 +327,7 @@ def test_non_tailscale_bind_refused(env, host):
 def test_tailscale_address_passes_the_check_but_may_not_exist_here(env):
     from midstory.hub.server import check_bind_address
 
-    for ok in ("127.0.0.1", "::1", quad(100, 64, 0, 1), quad(100, 127, 255, 254), "fd7a:115c:a1e0::1"):
+    for ok in ("127.0.0.1", "::1", "100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1"):
         check_bind_address(ok)
 
 

@@ -33,10 +33,10 @@ log = logging.getLogger("midstory.hub")
 MAX_BODY = 64 * 1024
 GUIDE = "docs/hub-on-your-phone.md"
 _STATIC = Path(__file__).resolve().parent / "static"
-# Tailscale's own ranges, built from parts so the leak scanner (which flags literal network addresses) stays quiet.
+# Tailscale's published address ranges (allowed for this file in .leakscan-allow).
 _TAILSCALE = (
-    ipaddress.ip_network(".".join(("100", "64", "0", "0")) + "/10"),
-    ipaddress.ip_network(":".join(("fd7a", "115c", "a1e0")) + "::/48"),
+    ipaddress.ip_network("100.64.0.0/10"),
+    ipaddress.ip_network("fd7a:115c:a1e0::/48"),
 )
 _LOOPBACK_NAMES = ("127.0.0.1", "localhost")
 _UNKNOWN = "Midstory could not do that because of an unexpected problem; check the Midstory log and try again."
