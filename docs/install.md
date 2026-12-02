@@ -30,6 +30,9 @@ Check it worked:
 midstory --version
 ```
 
+If the terminal says `command not found`, the folder uv installs programs into is not on your path yet. Run
+`uv tool update-shell`, then close the terminal and open a new one (with pipx, `pipx ensurepath` does the same).
+
 ## Make your home
 
 The quickest way is from your browser: run `midstory setup`, pick your notes folder on the page that opens, and carry on in
