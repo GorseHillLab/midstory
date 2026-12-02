@@ -96,6 +96,7 @@ final class ModelsTests: XCTestCase {
     /// golden file can't be skipped without someone choosing its model.
     static let goldenModels: [String: (Data) throws -> Void] = [
         "pair.json": { _ = try APICodec.decode(PairedResponse.self, from: $0) },
+        "page-code.json": { _ = try APICodec.decode(PageCodeResponse.self, from: $0) },
         "proof.json": { _ = try APICodec.decode(ProofResponse.self, from: $0) },
         "hello.json": { _ = try APICodec.decode(HelloResponse.self, from: $0) },
         "summary.json": { _ = try APICodec.decode(SummaryResponse.self, from: $0) },

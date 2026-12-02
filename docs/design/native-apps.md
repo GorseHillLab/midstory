@@ -387,10 +387,24 @@ in section 2 also works for an iPhone app paired to a Lookout on Linux.
 - **Where each kind is accepted:**
   - An `app` token is accepted **only as a bearer token on `/api/` routes**.
   - A `browser` token is accepted **only as the cookie on the HTML pages**, and never as a bearer token.
-  - **The app's web view is a `browser` device of its own** (`platform` as the app's, `name` "Midstory window"), with its own
+  - **The Mac app's web view is a `browser` device of its own** (`platform` as the app's, `name` "Midstory window"), with its own
     token kept in the keychain and injected as an `HttpOnly` cookie (section 1). First-run setup already pairs a browser this
     way (`firstrun.py`). The app's bearer token therefore never sits in a web view, where a link to another local port could
-    hand it to whatever listens there. A `browser` token is issued over the API only to a request `_is_local` accepts.
+    hand it to whatever listens there. A `browser` token is issued over the API only to a request `_is_local` accepts, or as a
+    page code to a paired app device for its own pages (next).
+  - **The iPhone app's pages use a page code** (the maintainer's decision of 12-02, replacing a second pairing link pasted once).
+    `POST /api/v1/page-code` (bearer token, `app` devices only) answers `{"schema": "midstory.api.page-code/1", "code",
+    "expires"}`. The code lasts 60 seconds, works once, is tied to the app device that asked, and at most one is live per app
+    device. The app's own web view redeems it by posting nothing to `/pair/<code>`; the Lookout answers with a **session** cookie
+    (no `Max-Age` or `Expires`) for a `browser` device that is the app device's **child**. A child belongs to one app device (a
+    new one replaces the old), is forgotten whenever its parent is, is listed under its parent (`midstory lookout devices`, the
+    `parent` field of `--json`), and is not counted toward the device cap. The web view uses a non-persistent data store, so the
+    cookie ends with the app's process; each launch the app checks the server's proof, asks for a code and redeems it. The app
+    never reads the cookie. Every other browser rule holds: the cookie works on pages only (never `/api/`), and setup changes
+    only from this computer. The redemption is a POST, so a link preview or a page that merely opens the address changes
+    nothing; the POST carries no `Origin` or `Referer` (the app's view sends none), and a request from another site always
+    carries an `Origin`, so it is refused as before. That no-`Origin` POST redeems a page code and nothing else: an ordinary
+    pairing code still needs the button and the origin check.
 - **Public keys rejected.** A Secure Enclave key that signs requests would be stronger against a stolen phone backup. But it
   needs ECDSA verification, which isn't in the standard library, and the server already keeps only hashes. Keeping the token
   out of backups (below) closes most of the gap.
@@ -446,6 +460,7 @@ JSON with a `schema` field (`midstory.api.<kind>/1`). Every error is one plain s
 | Route | Method | Does |
 |---|---|---|
 | `/api/v1/pair` | POST | Spend a one-time code; returns the device token. Needs no token. |
+| `/api/v1/page-code` | POST | A page code for the iPhone app's web view (see "The credential"). Bearer token of an `app` device only. |
 | `/api/v1/proof` | GET | Answers a random challenge with an HMAC keyed by the stored token's hash (see above). Needs no token and reveals nothing. |
 | `/api/v1/hello` | GET | Kernel and API version, this device's id and name, and `local` (true only for a request `_is_local` accepts). |
 | `/api/v1/summary` | GET | Waiting and blocking counts, the quiet status line, the time of the newest change. For the menu bar and the badge. |

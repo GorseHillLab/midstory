@@ -262,16 +262,28 @@ class _Handler(BaseHTTPRequestHandler):
         if int(length_text) > MAX_BODY:
             return self._fail(413, "That request is too large.")
         self.rfile.read(int(length_text))
-        if not self._origin_ok():
+        from_page = self._origin_ok()
+        # The app's own web view posts a page code with no Origin or Referer. A request from another site always carries an
+        # Origin, so this is not open to one; and it can only redeem a page code (below), which is an app token's secret.
+        from_app = self.headers.get("Origin") is None and self.headers.get("Referer") is None
+        if not (from_page or from_app):
             return self._fail(403, "That request did not come from the pairing page, so nothing was changed.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
             return self._unpaired("That pairing link isn't valid.")
+        session = False
         try:
             agent = self.headers.get("User-Agent")
-            token = pairing.use_code(
-                self.server.home, code, pairing.label_from_agent(agent), self.server.ctx.now(),
-                platform=pairing.platform_from_agent(agent),
-            )
+            token = None
+            if from_page:  # an ordinary code: the button and the origin check, as before
+                token = pairing.use_code(
+                    self.server.home, code, pairing.label_from_agent(agent), self.server.ctx.now(),
+                    platform=pairing.platform_from_agent(agent),
+                )
+            if token is None:
+                token = pairing.use_page_code(
+                    self.server.home, code, self.server.ctx.now(), platform=pairing.platform_from_agent(agent)
+                )
+                session = token is not None
         except pairing.PairingError as exc:
             return self._unpaired(str(exc))
         except OSError:
@@ -279,7 +291,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._unpaired("Pairing could not be saved; check the Midstory log.")
         if token is None:
             return self._unpaired("That pairing link was already used or has expired.")
-        cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
+        # A page child's cookie is a session cookie (no Max-Age, no Expires): it ends with the web view's own memory.
+        age = "" if session else f"; Max-Age={pairing.COOKIE_MAX_AGE}"
+        cookie = f"{pairing.COOKIE}={token}{age}; Path=/; HttpOnly; SameSite=Strict"
         if self._came_over_https():
             cookie += "; Secure"  # never on plain http://127.0.0.1, where browsers would drop it
         self._redirect("/", {"Set-Cookie": cookie})

@@ -12,6 +12,7 @@ final class PhoneForgetEffects: PhoneEffects {
     func deleteToken(forAccount account: String) { try? store.deleteToken(forAccount: account) }
     func clearWebData() async {
         await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+        await PagesSession.shared.reset()
     }
 }
 
@@ -45,7 +46,6 @@ final class AppModel: ObservableObject {
     @Published private(set) var refusedFromWatch: [String] = []
     @Published var busy = false
     @Published var pendingLink: AppLink?
-    @Published var pagesPaired = Prefs.pagesPaired
 
     private(set) var demo: DemoLookout?
     private var client: APIClient?
@@ -175,8 +175,7 @@ final class AppModel: ObservableObject {
                                                      deviceName: UIDevice.current.name, appVersion: Self.version)
             Prefs.baseURL = paired.base
             Prefs.pairedAt = Date()
-            Prefs.pagesPaired = false
-            pagesPaired = false
+            await PagesSession.shared.reset()  // the pages sign in again, with a code from this pairing's token
             // A different Mac replaces the old one: its uploads stop and its token leaves the keychain.
             await PhoneForgetting.replace(old: previous, with: paired.base, effects: PhoneForgetEffects(store: keychain))
             if let token = try keychain.token(forAccount: PhonePairing.account(for: paired.base)) { connect(base: paired.base, token: token) }
@@ -195,8 +194,7 @@ final class AppModel: ObservableObject {
         if case .paired(let current) = mode { base = current }
         await PhoneForgetting.forget(base: base, effects: PhoneForgetEffects(store: store))
         Prefs.baseURL = nil
-        Prefs.pagesPaired = false
-        pagesPaired = false
+        await PagesSession.shared.reset()
         client = nil
         asks = []; summary = nil; changes = []; targets = nil; statuses = [:]
         mode = .unpaired
@@ -207,9 +205,13 @@ final class AppModel: ObservableObject {
     /// The app came to the front (or woke in the background): the next request that carries the token checks the server again.
     func forgetProof() async { await client?.forgetProof() }
 
-    func pagesPaired(_ value: Bool) {
-        Prefs.pagesPaired = value
-        pagesPaired = value
+    /// What `PagesSession` needs to sign the pages in: the paired Mac's address, and a page code asked for with the app's token
+    /// (after the server's proof; the code is spent by the web view's own request, and this app never sees a cookie).
+    func pagesSignInRequest() async throws -> URLRequest {
+        guard let client = client, case .paired(let base) = mode else { throw APIError.invalidArgument("This phone isn't paired yet.") }
+        await client.forgetProof()  // a fresh check of the server before the token is sent
+        let answer = try await client.pageCode()
+        return try PagesSignIn.redemption(code: answer.code, pairedBase: base)
     }
 
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0" }

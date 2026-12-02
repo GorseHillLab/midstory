@@ -70,6 +70,7 @@ public enum APICodec {
         guard let schema = schemaField(of: data) else { throw APIError.decoding("no schema field") }
         switch schema {
         case "\(PairedResponse.schemaName)/1": return try decode(PairedResponse.self, from: data)
+        case "\(PageCodeResponse.schemaName)/1": return try decode(PageCodeResponse.self, from: data)
         case "\(ProofResponse.schemaName)/1": return try decode(ProofResponse.self, from: data)
         case "\(HelloResponse.schemaName)/1": return try decode(HelloResponse.self, from: data)
         case "\(SummaryResponse.schemaName)/1": return try decode(SummaryResponse.self, from: data)
@@ -131,6 +132,15 @@ public struct PairedResponse: APIModel {
     public let api: Int
 
     enum CodingKeys: String, CodingKey { case schema, token, kernel, api; case deviceId = "device_id" }
+}
+
+/// A one-time code the paired app takes to its own web view (`POST /api/v1/page-code`): 60 seconds, once.
+public struct PageCodeResponse: APIModel {
+    public static let schemaName = "midstory.api.page-code"
+    public let schema: String
+    public let code: String
+    /// When the code stops working (UTC, `YYYY-MM-DDTHH:MM:SSZ`).
+    public let expires: String
 }
 
 public struct ProofResponse: APIModel {

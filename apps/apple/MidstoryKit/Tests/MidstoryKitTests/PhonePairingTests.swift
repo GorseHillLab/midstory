@@ -150,13 +150,6 @@ final class PhonePairingTests: XCTestCase {
         XCTAssertEqual(same.calls, [])
     }
 
-    func testThePagesPairLinkMustBeOnThePairedHost() throws {
-        let url = try PhonePairing.pagesPairURL("https://mac-example.tail0000.ts.net/pair/\(code)", pairedBase: base)
-        XCTAssertEqual(url.absoluteString, "https://mac-example.tail0000.ts.net/pair/\(code)")
-        XCTAssertThrowsError(try PhonePairing.pagesPairURL("https://other-example.tail0000.ts.net/pair/\(code)", pairedBase: base))
-        XCTAssertThrowsError(try PhonePairing.pagesPairURL("https://attacker.example.com/pair/\(code)", pairedBase: base))
-    }
-
     // MARK: midstory:// links
 
     func testAppLinks() {

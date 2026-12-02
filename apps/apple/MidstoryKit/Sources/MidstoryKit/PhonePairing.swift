@@ -60,14 +60,4 @@ public enum PhonePairing {
         try store.saveToken(paired.token, forAccount: account(for: prompt.base))
         return PairedPhone(base: prompt.base, deviceId: paired.deviceId, kernel: paired.kernel)
     }
-
-    /// The page that pairs the phone's own web view (the "pages" step). The Lookout's pages know browsers by a cookie only the
-    /// server can set; this link, made with `midstory lookout pair`, is the one way to get one. It must be on the host already paired.
-    public static func pagesPairURL(_ text: String, pairedBase: URL) throws -> URL {
-        let link = try PairingLink.parse(text)
-        guard link.isTailscaleHost, link.base == pairedBase else {
-            throw PairingLinkError.otherHost(link.host)
-        }
-        return pairedBase.appendingPathComponent("pair").appendingPathComponent(link.code)
-    }
 }

@@ -101,7 +101,7 @@ def _run(h) -> tuple[int, dict]:
 
 def _match(rest: str) -> tuple[str, tuple]:
     parts = rest.split("/")
-    if len(parts) == 1 and parts[0] in ("pair", "proof", "hello", "summary", "asks", "changes", "note", "targets"):
+    if len(parts) == 1 and parts[0] in ("pair", "proof", "hello", "summary", "asks", "changes", "note", "targets", "page-code"):
         return parts[0], ()
     if len(parts) == 3 and parts[0] == "asks" and parts[2] in ("answer", "dismiss"):
         return f"asks/{parts[2]}", (parts[1],)
@@ -237,6 +237,20 @@ def _hello(h, device, _body):
         "schema": _schema("hello"), "kernel": getattr(midstory, "__version__", ""), "api": API_VERSION,
         "device_id": device["id"], "name": device["name"], "local": h._is_local(),
     }
+
+
+def _page_code(h, device, _body):
+    """A one-time code (60 seconds, once) the paired app takes to `/pair/<code>` in its own web view, which then gets a session
+    cookie as a child of this app device. The bearer check already says `device` is an `app` device (a cookie never gets here)."""
+    try:
+        made = pairing.new_page_code(h.server.home, device["id"], h.server.ctx.now())
+    except OSError:
+        log.exception("A page code could not be saved")
+        raise ApiError(500, "The page code could not be saved; check the Midstory log.") from None
+    if made is None:
+        raise ApiError(401, "This app isn't paired with this Midstory. Pair it again with a new code.")
+    code, ends = made
+    return 200, {"schema": _schema("page-code"), "code": code, "expires": ends.strftime("%Y-%m-%dT%H:%M:%SZ")}
 
 
 def _iso(when: datetime) -> str:
@@ -420,6 +434,7 @@ ROUTES: dict[str, tuple[Callable[..., Any], str, bool]] = {
     "changes/undo": (_undo, "POST", True),
     "note": (_note, "POST", True),
     "targets": (_targets, "GET", True),
+    "page-code": (_page_code, "POST", True),
 }
 
 

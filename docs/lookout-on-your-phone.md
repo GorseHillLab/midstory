@@ -89,9 +89,11 @@ record a note about a line or a question), and **Today**, **Changes** and **Stat
   `midstory lookout pair` and send the link to your phone. In the app choose "Pair with your Mac", then scan the code or paste the
   link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
   Before it keeps anything, the phone checks that the server can prove it is your Lookout.
-- **Pair the pages.** Today, Changes and Status are web pages, and a page view is paired as its own browser device: the phone's
-  token never goes into it. Run `midstory lookout pair` once more, paste that link into any of the three tabs, open the page
-  and press "Pair this device". (A Mac can't hand a browser token to a phone over the API, by design.)
+- **The pages sign in by themselves.** Today, Changes and Status are web pages, and their view is a browser of its own: the
+  phone's token never goes into it. Each time the app starts it checks the server, asks the Mac for a short code (it works once,
+  for 60 seconds) and the page view uses it. There is nothing to paste or press. The page view's sign-in is a child of the phone:
+  `midstory lookout devices` lists it under the phone, and forgetting the phone forgets it. It lasts only as long as the app is
+  running.
 - **Answer.** Tap a question. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
   becomes a draft on the question: nothing is answered until you press Send.
 - **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes) waits in the phone's outbox and uploads in the
@@ -113,10 +115,15 @@ field, and every error is one plain sentence in `{"error": ...}`.
 - **Pairing an app.** `midstory lookout pair --json --kind app --ttl 120` prints a one-use code (at most 600 seconds; the QR
   view uses 120). The app sends it to `POST /api/v1/pair` and gets a token to keep in its own secure storage. A code is
   cancelled with `midstory lookout pair --revoke <code>`. A `browser` token (for the Mac app's web view) is only given to a
-  request from this computer.
+  request from this computer, or as a page code (below) to a paired app for its own pages.
 - **Tokens.** An app sends `Authorization: Bearer <token>`. Only `app` devices are accepted, and only under `/api/`; a browser's
   cookie opens pages and nothing else. `midstory lookout devices` lists and forgets devices. Device names are letters, digits,
   spaces and `-`, at most 40 characters.
+- **Page codes.** `POST /api/v1/page-code` (an app's token only) answers `{"schema": "midstory.api.page-code/1", "code",
+  "expires"}`. The code lasts 60 seconds, works once and belongs to the app that asked (a new one replaces its last). The app's
+  page view posts it, with no body, to `/pair/<code>` and gets a session cookie for a `browser` device that is the app's child:
+  one per app, forgotten with it, not counted toward the 50-device limit. It is the only way a browser sign-in is issued to a
+  phone; an ordinary pairing link still needs its button.
 - **Routes.** `GET proof` (an HMAC that shows the server holds the paired secret, no token needed), `GET hello`, `GET summary`,
   `GET asks`, `POST asks/<id>/answer` (needs the ask's `nonce`), `POST asks/<id>/dismiss`, `GET changes`,
   `POST changes/<run_id>/undo`, `GET targets` and `POST note` (see [notes on items](notes-on-items.md)), and the

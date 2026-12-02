@@ -20,11 +20,6 @@ enum Prefs {
         get { d.string(forKey: "base").flatMap(URL.init(string:)) }
         set { d.set(newValue?.absoluteString, forKey: "base") }
     }
-    /// True once the person has paired the phone's web view (the pages). It holds no token: the cookie is the web view's own.
-    static var pagesPaired: Bool {
-        get { d.bool(forKey: "pagesPaired") }
-        set { d.set(newValue, forKey: "pagesPaired") }
-    }
     /// When the phone was last paired (saved in `confirm()`): a watch note made earlier was not made for this Mac.
     static var pairedAt: Date? {
         get { d.object(forKey: "pairedAt") as? Date }

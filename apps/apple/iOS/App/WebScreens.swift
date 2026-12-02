@@ -3,21 +3,94 @@ import WebKit
 import UIKit
 import MidstoryKit
 
+/// The phone's page sign-in, once per launch. The pages know a browser by a cookie only the Lookout can set, so the app asks the Mac
+/// for a one-time page code (with its bearer token, after the server's proof), and a web view of its own posts that code to the
+/// Mac's `/pair/<code>` route. The Mac answers with a session cookie for a child of this app's device. The cookie lives in a
+/// non-persistent data store shared by the three page tabs: it ends with the app's process, nothing is written to disk, and the
+/// app never reads it. The bearer token is never in a web view.
+@MainActor
+final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
+    static let shared = PagesSession()
+
+    enum State: Equatable { case idle, signingIn, ready, failed(String) }
+
+    /// One non-persistent store for every page tab, so one sign-in serves all three.
+    private(set) var store = WKWebsiteDataStore.nonPersistent()
+    @Published private(set) var state: State = .idle
+    private var signer: WKWebView?
+    private var allowed: Origin?
+
+    /// Signs in unless a sign-in is under way or done. Pass `force` to sign in again (the Mac forgot this session).
+    func signIn(model: AppModel, force: Bool = false) async {
+        if state == .signingIn || (state == .ready && !force) { return }
+        state = .signingIn
+        do {
+            let request = try await model.pagesSignInRequest()
+            guard let url = request.url, let origin = Origin(url) else { throw PagesSignInError.notThePairedMac }
+            allowed = origin
+            let config = WKWebViewConfiguration()
+            config.websiteDataStore = store
+            let view = WKWebView(frame: .zero, configuration: config)
+            view.navigationDelegate = self
+            signer = view
+            var timed = request
+            timed.timeoutInterval = 20
+            view.load(timed)
+        } catch {
+            state = .failed(error.localizedDescription)
+        }
+    }
+
+    /// Forget the session: the pairing changed or was removed. The cookie goes with the store.
+    func reset() async {
+        signer?.stopLoading()
+        signer = nil
+        state = .idle
+        await store.removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        let url = navigationAction.request.url
+        if let allowed = allowed, NavigationPolicy.decide(url, allowed: allowed) == .allow { decisionHandler(.allow) } else { decisionHandler(.cancel) }
+    }
+
+    /// The Mac answers a good code with a redirect to `/`; any other page (its "already used or expired" page) is a failure.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard webView === signer else { return }
+        let path = webView.url?.path ?? ""
+        finish(path == "/" || path.isEmpty ? .ready : .failed("The Mac didn't accept the sign-in code. Try again."))
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        if webView === signer { finish(.failed("The Mac couldn't be reached to show this page.")) }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        if webView === signer { finish(.failed("The Mac couldn't be reached to show this page.")) }
+    }
+
+    private func finish(_ result: State) {
+        signer = nil
+        state = result
+    }
+}
+
 /// A `WKWebView` limited to the exact origin of the paired Lookout (`NavigationPolicy`): another host, another port or a user name in a
 /// link goes to Safari instead, and `file:`, `javascript:` and the like go nowhere. The app's bearer token is never in it. The pages know
-/// a browser by a cookie of its own (a `browser`-kind device, paired from a second link), which only the Lookout can set and which the app
-/// never reads. In demo mode the view loads local pages made from invented data and can go nowhere else.
+/// a browser by a session cookie of its own (a `browser`-kind child of this app's device, signed in by `PagesSession`), which only the
+/// Lookout can set and which the app never reads. In demo mode the view loads local pages made from invented data and can go
+/// nowhere else.
 @MainActor
 final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
     private var allowed: Origin?
     private var demo = false
-    private var pairing = false
-    var onPaired: (() -> Void)?
 
     override init() {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = AppModel.shared.isDemo ? .nonPersistent() : .default()
+        // Never the persistent store: the demo's pages get their own throwaway store, the real pages the session's shared one.
+        config.websiteDataStore = AppModel.shared.isDemo ? .nonPersistent() : PagesSession.shared.store
         webView = WKWebView(frame: .zero, configuration: config)
         super.init()
         webView.navigationDelegate = self
@@ -31,13 +104,11 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
         webView.loadHTMLString(html, baseURL: nil)
     }
 
-    /// Loads a page of the Lookout. `isPairing` is true for the `/pair/<code>` page: after its button is pressed the Lookout
-    /// sends the web view to `/`, which tells the app the pages are paired.
-    func load(_ url: URL, isPairing: Bool = false) {
+    /// Loads a page of the Lookout.
+    func load(_ url: URL) {
         demo = false
         guard let origin = Origin(url), NavigationPolicy.decide(url, allowed: origin) == .allow else { return }
         allowed = origin
-        pairing = isPairing
         webView.load(URLRequest(url: url))
     }
 
@@ -58,13 +129,6 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
         decisionHandler(route(navigationAction.request.url) ? .allow : .cancel)
     }
 
-    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if pairing, let url = webView.url, url.path == "/" || url.path.isEmpty {
-            pairing = false
-            onPaired?()
-        }
-    }
-
     /// A link that wants a new window: never a new web view; an https address goes to Safari.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
                  for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
@@ -81,11 +145,9 @@ struct WebHost: UIViewRepresentable {
 
 struct WebScreen: View {
     @ObservedObject var model: AppModel
+    @ObservedObject private var session = PagesSession.shared
     let screen: DemoPages.Screen
     @StateObject private var controller = WebController()
-    @State private var pasted = ""
-    @State private var problem: String?
-    @State private var showingPairPage = false
 
     private var title: String { screen.rawValue.capitalized }
 
@@ -95,12 +157,12 @@ struct WebScreen: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    if !model.isDemo && model.pagesPaired {
-                        ToolbarItem(placement: .topBarTrailing) { Button { reload() } label: { Image(systemName: "arrow.clockwise") } }
+                    if !model.isDemo && session.state == .ready {
+                        ToolbarItem(placement: .topBarTrailing) { Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") } }
                     }
                 }
         }
-        .task { controller.onPaired = { model.pagesPaired(true); reload() } }
+        .task { if !model.isDemo { await session.signIn(model: model) } }
     }
 
     @ViewBuilder private var content: some View {
@@ -109,44 +171,27 @@ struct WebScreen: View {
                 .task(id: model.changes.map(\.runId).joined() + model.changes.map { "\($0.canUndo)" }.joined()) {
                     controller.loadDemo(html: DemoPages.html(screen, changes: model.changes, status: model.demo?.summaryStatus ?? ""))
                 }
-        } else if model.pagesPaired {
-            WebHost(controller: controller).task { reload() }
-        } else if showingPairPage {
-            WebHost(controller: controller)
-        } else {
+        } else if session.state == .ready {
+            WebHost(controller: controller).task { await reload(signIn: false) }
+        } else if case .failed(let why) = session.state {
             Form {
                 Section {
-                    Text("Today, Changes and Status are pages from your Mac. To show them here, this phone's page view needs its own pairing, one more link, made on your Mac with:")
-                        .font(.callout)
-                    Text("midstory lookout pair").font(.system(.callout, design: .monospaced))
-                    Text("The link opens your Mac's pairing page here. Press its “Pair this device” button.").font(.callout)
+                    Text("Today, Changes and Status are pages from your Mac. They couldn't be opened just now.").font(.callout)
+                    Text(why).font(.callout).foregroundStyle(.red)
+                    Button("Try again") { Task { await session.signIn(model: model, force: true) } }
                 }
-                Section("Paste the link") {
-                    TextField("https://…/pair/…", text: $pasted, axis: .vertical)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...4)
-                    Button("Paste from the clipboard") { pasted = UIPasteboard.general.string ?? pasted }
-                    Button("Open the pairing page") { openPairPage() }.disabled(pasted.isEmpty)
-                }
-                if let problem = problem { Section { Text(problem).foregroundStyle(.red) } }
                 if model.offline != nil { Section { Text(model.offline ?? "").font(.caption) } }
             }
+        } else {
+            ProgressView("Opening the pages from your Mac…")
         }
     }
 
-    private func openPairPage() {
+    /// Loads the page. The refresh button signs in again first, so a session the Mac has forgotten is replaced.
+    private func reload(signIn: Bool = true) async {
         guard let base = model.base else { return }
-        do {
-            let url = try PhonePairing.pagesPairURL(pasted, pairedBase: base)
-            problem = nil
-            showingPairPage = true
-            controller.load(url, isPairing: true)
-        } catch {
-            problem = "That link isn't for the Mac this phone is paired with."
-        }
-    }
-
-    private func reload() {
-        guard let base = model.base else { return }
+        if signIn { await session.signIn(model: model, force: true) }
+        guard session.state == .ready else { return }
         controller.load(base.appendingPathComponent(screen.rawValue))
     }
 }

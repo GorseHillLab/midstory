@@ -73,6 +73,12 @@ public actor APIClient {
         serverProven = true
     }
 
+    /// Asks the Mac for a page code (60 seconds, once, tied to this app's token) to sign the app's web view in. Carries the bearer
+    /// token, so it follows the proof check like every other token request.
+    public func pageCode() async throws -> PageCodeResponse {
+        try await call(PageCodeResponse.self, "POST", "page-code", json: [String: String]())
+    }
+
     public func hello() async throws -> HelloResponse { try await call(HelloResponse.self, "GET", "hello") }
     public func summary() async throws -> SummaryResponse { try await call(SummaryResponse.self, "GET", "summary") }
     public func asks() async throws -> AsksResponse { try await call(AsksResponse.self, "GET", "asks") }

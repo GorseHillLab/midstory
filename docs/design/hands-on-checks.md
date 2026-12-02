@@ -279,11 +279,18 @@ question left unanswered brings a notice after some hours.
 Write down: badge delay ___; when the notice came ___
 
 ### 2.8 Today, Changes and Status
-Today the pages are paired with a second, browser-kind pairing: run `"$MS" lookout pair --home <home>`, paste that link into
-any of the three tabs, open the page and press **Pair this device**. A decision on replacing this is pending, so the step may
-change.
-Should happen: all three pages show content and stay signed in after you close and reopen the app.
-Write down: ___
+Nothing to paste or press. Open the app: each of the three tabs shows "Opening the pages from your Mac…" for a moment, then the
+page. The app asked the Mac for a one-time page code (60 seconds, once) and its web view redeemed it.
+1. Should happen: all three pages show content with no pairing step.
+2. Run `"$MS" lookout devices --home <home>`. Should happen: the phone is listed, with one line under it ("signed in …", named
+   after the phone) for its pages. Force-quit and reopen the app: still one line under it (the new one replaced the old), and the
+   pages show again. (The page cookie is a session cookie: it is gone when the app's process ends, so the app signs in again.)
+3. Press the refresh button on a page. Should happen: the page loads again, still one line under the phone.
+4. Run `"$MS" lookout forget <the phone's id> --home <home>`. Should happen: the line under it goes too, and the pages stop
+   showing content (the app is no longer paired as far as the Mac is concerned).
+5. This step tests the web view's own POST of the code (the design's choice): if the pages never open on a real phone while
+   `lookout devices` shows no child, the web view dropped the POST and the code was never spent; write that down.
+Write down: pages opened with no step (yes/no) ___; one child line (yes/no) ___; child gone with the phone (yes/no) ___; the POST worked (yes/no) ___
 
 ### 2.9 Pairing a second Mac [SAFETY]
 1. Leave notes waiting for Mac A (turn its Lookout off first). Pair the phone with Mac B.
@@ -294,7 +301,7 @@ Write down: the wording of the offer ___; nothing reached Mac B before you chose
 
 ### 2.10 Forget this Mac [SAFETY]
 Choose **Forget this Mac** while a note is waiting to upload.
-Should happen: the pages' sign-in is cleared (the pages ask to be paired again), the pending upload is cancelled, and the web
+Should happen: the pages' sign-in is cleared (the app has no pages to show until it is paired again), the pending upload is cancelled, and the web
 view's website data is gone.
 Write down: pages signed out (yes/no) ___; upload cancelled (yes/no) ___
 

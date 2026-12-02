@@ -279,7 +279,10 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
   only as a hash). An app gets a device token. The Lookout keeps only its hash; the app keeps the token in its own keychain on the
   device, never synced, and kept out of backups where the system allows. It sends the token as a bearer token to the versioned
   JSON API only. A browser's token is accepted only as its cookie on the pages, and an app's token only as a bearer token on the
-  API. The API ignores cookies, refuses any request carrying an `Origin` header and grants no cross-origin access. Every form a
+  API. A browser sign-in is issued over the API only to a request from this computer, or as a **page code** to a paired app device
+  for its own pages: a code the app asks for with its bearer token, good for 60 seconds and one use, redeemed by the app's own web
+  view for a session cookie. The browser device that makes is the app's child: one per app device, forgotten when its parent is, not
+  counted toward the device cap, and never longer-lived than its parent and its session. (The maintainer's decision of 12-02.) The API ignores cookies, refuses any request carrying an `Origin` header and grants no cross-origin access. Every form a
   page posts has its origin and a form token checked. Any paired browser or app can be unpaired immediately. Every request has its
   `Host` checked. `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists.
   No API route changes setup: setup is changed only from the computer itself, meaning a loopback client, a loopback `Host` with

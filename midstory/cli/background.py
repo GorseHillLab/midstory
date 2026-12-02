@@ -747,8 +747,10 @@ def _lookout_devices(args: argparse.Namespace) -> int:
     if not devices:
         print("No device is paired. Run: midstory lookout pair")
         return 0
-    for d in devices:
+    for d in (d for d in devices if not d.get("parent")):
         print(f"{d['id']}  {d['label']}  paired {d['paired']}  last seen {d['last_seen']}")
+        for c in (c for c in devices if c.get("parent") == d["id"]):  # a page child sits under its app
+            print(f"    {c['id']}  {c['label']}  signed in {c['paired']}  last seen {c['last_seen']}")
     return 0
 
 

@@ -4,6 +4,10 @@ A person opens a one-time link printed by `midstory lookout` or `midstory lookou
 for 10 minutes and for one use. Opening it hands that device a random token in a cookie. Neither the code nor the token is
 ever stored in plain text: `state/pairing-codes.json` and `state/lookout-devices.json` (both mode 600) hold SHA-256 hashes.
 
+A paired app device may also ask for a **page code** (60 seconds, once, tied to that app) and redeem it in its own web view. That
+makes a `browser` device that is the app's child: one per app, removed when the app is forgotten, outside the device cap, and
+with a session cookie only. A page code is never an ordinary code: `use_code` and `code_is_open` do not see it.
+
 The server and the command-line tools are separate processes, so both files are re-read on every use and every change happens
 under an advisory lock (`state/lookout-pairing.lock`).
 """
@@ -25,6 +29,7 @@ from midstory.errors import MidstoryError
 from midstory.storage.fsio import write_atomic
 
 CODE_TTL = timedelta(minutes=10)
+PAGE_CODE_TTL = timedelta(seconds=60)
 COOKIE = "midstory_device"
 COOKIE_MAX_AGE = 10 * 365 * 24 * 3600
 _TOUCH_EVERY = timedelta(minutes=1)
@@ -33,6 +38,7 @@ _MAX_CODES = 20
 _ID_MIN = 4
 _NAME_MAX = 40
 KINDS = ("browser", "app")
+PAGE_KIND = "page"  # a code's kind (never a device's): a page code, minted for one app device's own pages
 PLATFORMS = ("mac", "iphone", "linux", "other")
 
 
@@ -139,8 +145,79 @@ def code_is_open(home: Path, code: str, now: datetime | None = None) -> bool:
         for c in _read(_codes_file(home), "codes"):
             expires = _parse(c.get("expires"))
             if hmac.compare_digest(str(c.get("sha256", "")), given) and expires is not None and expires > now:
-                return True
+                return c.get("kind") != PAGE_KIND  # a page code is redeemed by the app's own request, never shown as a button
     return False
+
+
+def new_page_code(home: Path, device_id: str, now: datetime | None = None) -> tuple[str, datetime] | None:
+    """A page code for the paired `app` device `device_id`: lives 60 seconds, works once, and is tied to that device. An earlier
+    live page code of the same device is replaced. Returns the code and when it ends, or None when no such app device is paired
+    (it was forgotten). Only the hash is saved."""
+    now = _now(now)
+    code = secrets.token_urlsafe(24)
+    ends = now + PAGE_CODE_TTL
+    with _locked(home):
+        parent = _app_by_id(_read(_devices_file(home), "devices"), device_id)
+        if parent is None:
+            return None
+        parent_hash = str(parent["sha256"])
+        live = [
+            c for c in _read(_codes_file(home), "codes")
+            if (_parse(c.get("expires")) or now) > now and not (c.get("kind") == PAGE_KIND and c.get("parent") == parent_hash)
+        ]
+        live.append({"sha256": _hash(code), "expires": _iso(ends), "kind": PAGE_KIND, "parent": parent_hash})
+        _write(_codes_file(home), "codes", live[-_MAX_CODES:])
+    return code, ends.replace(microsecond=0)
+
+
+def use_page_code(home: Path, code: str, now: datetime | None = None, *, platform: str | None = None) -> str | None:
+    """Spend a page code and make a `browser` device that is a child of the app device that asked for it. Returns the child's
+    token (for its session cookie), or None when the code is wrong, used, expired, not a page code, or its parent was forgotten.
+    One child per parent: an earlier child of that parent is removed. A child is not counted toward the device cap, and is named
+    after its parent ("<name> pages")."""
+    if platform is not None and platform not in PLATFORMS:
+        raise PairingError("A device's platform is mac, iphone, linux or other.")
+    now = _now(now)
+    given = _hash(code)
+    with _locked(home):
+        codes = _read(_codes_file(home), "codes")
+        match = None
+        kept = []
+        for c in codes:
+            if hmac.compare_digest(str(c.get("sha256", "")), given):
+                match = c
+            elif (_parse(c.get("expires")) or now) > now:
+                kept.append(c)
+        if match is None or match.get("kind") != PAGE_KIND:  # an ordinary code is not a page code, and is not spent here
+            return None
+        _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
+        expires = _parse(match.get("expires"))
+        if expires is None or expires <= now:
+            return None
+        devices = _read(_devices_file(home), "devices")
+        wanted = str(match.get("parent", ""))
+        parent = next((d for d in devices if _kind_of(d) == "app" and hmac.compare_digest(str(d.get("sha256", "")), wanted)), None)
+        if parent is None:
+            return None
+        token = secrets.token_urlsafe(32)
+        name = clean_name(f"{parent.get('name') or parent.get('label') or 'App'} pages")
+        devices = [d for d in devices if d.get("parent") != wanted]  # the earlier child goes
+        devices.append({
+            "sha256": _hash(token), "label": name, "name": name, "kind": "browser", "platform": platform or "other",
+            "paired": _iso(now), "last_seen": _iso(now), "parent": wanted,
+        })
+        _write(_devices_file(home), "devices", devices)
+        return token
+
+
+def _app_by_id(devices: list[dict], short_id: str) -> dict | None:
+    short_id = str(short_id).strip().lower()
+    if len(short_id) != 8 or not re.fullmatch(r"[0-9a-f]+", short_id):
+        return None
+    for d in devices:
+        if _kind_of(d) == "app" and str(d.get("sha256", "")).startswith(short_id):
+            return d
+    return None
 
 
 def clean_name(text: object) -> str:
@@ -191,9 +268,10 @@ def use_code(
             return None
         expires = _parse(match.get("expires"))
         devices = _read(_devices_file(home), "devices")
-        if expires is not None and expires > now and len(devices) >= _MAX_DEVICES:
+        counted = len([d for d in devices if not d.get("parent")])  # a page child is not counted toward the cap
+        if expires is not None and expires > now and counted >= _MAX_DEVICES:
             raise PairingError(
-                f"Midstory already has {len(devices)} device{'' if len(devices) == 1 else 's'} paired. "
+                f"Midstory already has {counted} device{'' if counted == 1 else 's'} paired. "
                 "Forget a device first (`midstory lookout devices`)."
             )
         _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
@@ -288,11 +366,14 @@ def list_devices(home: Path) -> list[dict]:
 def _listed(d: dict) -> dict:
     label = str(d.get("label", ""))
     platform = d.get("platform")
-    return {
+    listed = {
         "id": device_id(d), "label": label, "name": clean_name(d.get("name", label)),
         "kind": _kind_of(d), "platform": platform if platform in PLATFORMS else "other",
         "paired": str(d.get("paired", "")), "last_seen": str(d.get("last_seen", "")),
     }
+    if d.get("parent"):  # a page child: the id of the app device it belongs to
+        listed["parent"] = str(d["parent"])[:8]
+    return listed
 
 
 def forget(home: Path, short_id: str) -> str:
@@ -307,7 +388,9 @@ def forget(home: Path, short_id: str) -> str:
             raise PairingError("No paired device has that id; run `midstory lookout devices` to see them.")
         if len(hits) > 1:
             raise PairingError("More than one device starts with that; give more of the id.")
-        _write(_devices_file(home), "devices", [d for d in devices if d is not hits[0]])
+        gone = str(hits[0].get("sha256", ""))
+        # a page child goes with its parent
+        _write(_devices_file(home), "devices", [d for d in devices if d is not hits[0] and d.get("parent") != gone])
         return str(hits[0].get("label", ""))
 
 
