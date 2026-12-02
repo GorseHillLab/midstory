@@ -22,7 +22,7 @@ class FileStorage(Storage):
     def check(self, proposal: Any, policy: Any) -> Any:
         raise NotImplementedError
 
-    def apply(self, plan: Any, run_id: str) -> Any:
+    def apply(self, plan: Any) -> Any:
         raise NotImplementedError
 
     def undo(self, run_id: str, force: bool = False) -> Any:
