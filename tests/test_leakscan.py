@@ -52,6 +52,13 @@ def rules(out):
 PLANTS = {
     "home-mac": ("see " + "/Us" + "ers/" + "pat" + "/notes", "home-path"),
     "home-linux": ("see " + "/ho" + "me/" + "pat" + "/notes", "home-path"),
+    "home-wsl": ("see " + "/mnt/c/" + "Us" + "ers/" + "pat" + "/x", "home-path"),
+    "home-ostree": ("see " + "/var/" + "ho" + "me/" + "pat" + "/x", "home-path"),
+    "home-windows": ("see " + "C:" + "\\Us" + "ers\\" + "pat" + "\\x", "home-path"),
+    "home-windows-json": ("see " + "C:" + "\\\\Us" + "ers\\\\" + "pat", "home-path"),
+    "home-windows-slash": ("see " + "d:/Us" + "ers/" + "pat" + "/x", "home-path"),
+    "home-volume": ("see " + "/Vol" + "umes/" + "PatsDisk" + "/x", "home-path"),
+    "home-tilde-user": ("see " + "~" + "pat" + "/notes", "home-path"),
     "ts-name": ("host box." + "tail1234" + ".ts" + ".net", "tailnet"),
     "cgnat-ip": ("ssh " + ".".join(["100", "101", "5", "9"]), "tailnet"),
     "ip-192": ("at " + ".".join(["192", "168", "1", "20"]), "tailnet"),
@@ -118,7 +125,8 @@ PLACEHOLDER_OK = "\n".join([
     "released 2026-12-01 at 10:30:45, v1.2.3, 2026-12-01T10:00:00+01:00",
     "100 Main St", "7 Example Way", "3 Elm Street", "5 Maple Ave", "1 Oak Rd", "2 Sample Dr",
     "Step 3 then 4 days", "call 555-" + "0142 or " + "(212) " + "555-" + "0100",
-    "ssh user@host", "scp a.txt you@server:/tmp/x", "ssh -p 22 user@example.com", "see notes.local.md and CLAUDE.local",
+    "~/notes and ~5 min and ~weekly", "C:" + "\\Us" + "ers\\you\\x", "/Vol" + "umes/Example/x", "~user/x",
+    "docs/ho" + "me/page and var/ho" + "me/x", "ssh user@host", "scp a.txt you@server:/tmp/x", "ssh -p 22 user@example.com", "see notes.local.md and CLAUDE.local",
     "threading.local()", "Apple's iPhone and your-MacBook-Pro", "foo@bar baz without a command",
     "",
 ])

@@ -212,8 +212,18 @@ def load_names(path):
 
 # --------------------------------------------------------------------------- generic rules
 
-HOME_RE = re.compile(r"(?<![\w.\-])/(?:Users|home)/([^/\s\"'`<>:;,)\]}]*)")
-HOME_OK = {"you", "user", "me", "example", "name", "username", "yourname", "your-name"}
+_WHO = r"([^/\\\s\"'`<>:;,)\]}]*)"
+HOME_RE = re.compile(r"(?<![\w.\-])/(?:Users|home)/" + _WHO)
+# the same folders reached other ways: WSL drives, ostree systems, Windows drive letters, mounted disks, ~name
+HOME_RES = [
+    HOME_RE,
+    re.compile(r"(?<![\w.\-])/(?:mnt/[A-Za-z]|c|d|var)/(?:Users|home)/" + _WHO, re.IGNORECASE),
+    re.compile(r"(?<![\w])[A-Za-z]:(?:\\+|/+)Users(?:\\+|/+)" + _WHO, re.IGNORECASE),
+    re.compile(r"(?<![\w.\-])/Volumes/" + _WHO),
+    re.compile(r"(?<![\w~$/.\-])~([A-Za-z][\w.\-]*)(?=/)"),
+]
+HOME_OK = {"you", "user", "me", "example", "name", "username", "yourname", "your-name",
+           "public", "default", "shared"}
 
 DOTTED_RE = re.compile(r"(?<![\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w]|\.\d)")
 TSNET_RE = re.compile(r"(?<![\w.\-])(?:[A-Za-z0-9\-]+\.)+ts\.net(?![\w\-])", re.IGNORECASE)
@@ -306,13 +316,14 @@ def classify_ip(text):
 def scan_line(line, basename):
     """Return a list of (rule, detail) for one line of text."""
     out = []
-    if "/" in line:
-        for m in HOME_RE.finditer(line):
-            who = m.group(1)
-            low = who.lower()
-            if not who or low in HOME_OK or who[0] in "<$.{%~" or who.startswith("..."):
-                continue
-            out.append(("home-path", "home folder path %s" % m.group(0)))
+    if "/" in line or "\\" in line:
+        for rx in HOME_RES:
+            for m in rx.finditer(line):
+                who = m.group(1)
+                low = who.lower()
+                if not who or low in HOME_OK or who[0] in "<$.{%~" or who.startswith("..."):
+                    continue
+                out.append(("home-path", "home folder path %s" % m.group(0)))
     if "." in line:
         for m in TSNET_RE.finditer(line):
             out.append(("tailnet", "tailnet name %s" % m.group(0)))
