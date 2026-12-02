@@ -17,6 +17,7 @@ from midstory.cli.common import Home
 from midstory.lookout import pairing
 from midstory.lookout import server as lookout_server
 
+NOW_T = datetime(2026, 12, 2, 12, 5, tzinfo=timezone.utc)
 JOB = "meeting-notes.daily"
 LINK = "https://calendar.example.com/private/abc123secret/basic.ics"
 TOPIC = "https://ntfy.example.com/pat-example-topic"
@@ -378,3 +379,74 @@ def test_lookout_open_handles_a_missing_opener(env, monkeypatch, capsys):
     monkeypatch.setattr(background, "_lookout_is_up", lambda host, port: True)
     assert main(["lookout", "open"]) == 1
     assert "/pair/" in capsys.readouterr().out
+
+
+# ------------------------------------------------------------------ recovery card and heartbeat
+
+
+RUN = "20261202T121503Z-3f9a0c1e"
+
+
+def crashed_write(env):
+    """A journal left `applying` by a crash, with one note the person edited on top of the change's text."""
+    import base64
+    import hashlib
+
+    notes = env.notes / "Daily"
+    notes.mkdir(parents=True, exist_ok=True)
+    (notes / "a.md").write_text("alpha\nAGENT APPEND\nmy own line\n")
+    folder = env.home / "changes" / RUN
+    folder.mkdir(parents=True)
+    after = hashlib.sha256(b"alpha\nAGENT APPEND\n").hexdigest()
+    (folder / "journal.json").write_text(json.dumps({
+        "schema": "midstory.journal/1", "run_id": RUN, "state": "applying", "created_dirs": [], "files": [
+            {"path": "Daily/a.md", "prior": base64.b64encode(b"alpha\n").decode(), "after": after,
+             "tmp": ".midstory-tmp-00000000", "trash": False, "mode": None}],
+    }))
+
+
+def cards(env):
+    return [a for a in asks.list_open(env.home, datetime.now(timezone.utc)) if a.module == "midstory"]
+
+
+def test_recovery_that_leaves_notes_as_found_raises_one_card_by_title(env):
+    from midstory.cli import common
+    crashed_write(env)
+    background.tick_once(common.open_home(env.home), NOW_T)
+    found = cards(env)
+    assert len(found) == 1
+    assert "a" in found[0].body and "can still be undone" in found[0].body
+    assert "/" not in found[0].body and ".md" not in found[0].body and RUN not in found[0].body
+
+
+def test_a_second_tick_adds_no_second_card(env):
+    from midstory.cli import common
+    crashed_write(env)
+    background.tick_once(common.open_home(env.home), NOW_T)
+    background.tick_once(common.open_home(env.home), NOW_T)
+    assert len(cards(env)) == 1
+
+
+def test_recovery_that_left_nothing_raises_no_card(env, monkeypatch):
+    from midstory.cli import common
+    from midstory.writer import Writer
+
+    monkeypatch.setattr(Writer, "recover", lambda self: [RUN])  # a run id with no left-as-found journal
+    background.tick_once(common.open_home(env.home), NOW_T)
+    assert cards(env) == []
+
+
+def test_an_idle_tick_writes_the_heartbeat(env):
+    from midstory.cli import common
+    assert not (env.home / "state" / "tick.heartbeat").exists()
+    background.tick_once(common.open_home(env.home), NOW_T)  # nothing is due
+    beat = env.home / "state" / "tick.heartbeat"
+    assert beat.read_text().strip() == NOW_T.isoformat()
+    assert stat.S_IMODE(beat.stat().st_mode) == 0o600
+
+
+def test_a_tick_with_stop_still_writes_the_heartbeat(env):
+    from midstory.cli import common
+    (env.home / "STOP").write_text("")
+    background.tick_once(common.open_home(env.home), NOW_T)
+    assert (env.home / "state" / "tick.heartbeat").exists()

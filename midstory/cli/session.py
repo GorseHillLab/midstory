@@ -11,13 +11,12 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import asks, data, scheduler, status
-from midstory.cli import common, home_parent
+from midstory import asks, data, status
+from midstory.cli import background, common, home_parent
 from midstory.cli.jobs import job_states
 from midstory.errors import Refused
 from midstory.ids import new_run_id
@@ -128,17 +127,16 @@ def _plugin_path(args: argparse.Namespace) -> int:
     return 0
 
 
-def _run_quick(argv, **kw):
-    """A subprocess with a short timeout; a command that hangs counts as no news, never as a problem."""
+HEARTBEAT_STALE = timedelta(minutes=10)
+
+
+def _timers_quiet(home: Path, now: datetime) -> bool:
+    """True when the tick wrote its heartbeat in the last ten minutes. No launchctl or systemctl: only a file's age."""
     try:
-        return subprocess.run(argv, timeout=1.0, **kw)
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(argv, 0, "", "")
-
-
-def _timer_problems(home: Path) -> list[str]:
-    backend = scheduler.resolve_backend("auto", _run_quick)
-    return scheduler.check(backend, **common.scheduler_args(home, backend), run=_run_quick)
+        age = now.timestamp() - background.heartbeat_path(home).stat().st_mtime
+    except OSError:
+        return False
+    return age <= HEARTBEAT_STALE.total_seconds()
 
 
 def session_lines(home_path: Path, now: datetime | None = None) -> list[str]:
@@ -164,7 +162,7 @@ def session_lines(home_path: Path, now: datetime | None = None) -> list[str]:
     except Exception:  # noqa: BLE001
         pass
     try:
-        if _timer_problems(home.path):
+        if not _timers_quiet(home.path, now):
             lines.append("Midstory: the timers are not running, so jobs will not start (midstory doctor will explain).")
     except Exception:  # noqa: BLE001
         pass

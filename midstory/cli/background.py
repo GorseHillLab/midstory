@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import approvals, asks, notify, offers, scheduler, setup_actions, status
+from midstory import actions, approvals, asks, notify, offers, scheduler, setup_actions, status
 from midstory.cli import common, home_parent
 from midstory.cli.common import Home
 from midstory.cli.jobs import job_states
@@ -70,8 +70,50 @@ def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object]) -> No
         _log(home, now, step, exc)
 
 
+HEARTBEAT = "tick.heartbeat"
+
+
+def heartbeat_path(home: Path) -> Path:
+    return Path(home) / "state" / HEARTBEAT
+
+
+def _heartbeat(home: Path, now: datetime) -> None:
+    """Say the timer is alive: the UTC time in `state/tick.heartbeat`. Its age is what readers look at."""
+    path = heartbeat_path(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, (now.astimezone(timezone.utc).isoformat() + "\n").encode(), 0o600)
+
+
 def tick_once(home: Home, now: datetime) -> None:
-    """Everything the minute timer does. Never raises."""
+    """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises."""
+    try:
+        _tick_steps(home, now)
+    finally:
+        _guard(home.path, now, "heartbeat", lambda: _heartbeat(home.path, now))
+
+
+def _recover(home: Home, now: datetime) -> None:
+    """Roll back any crashed write, and raise one card per run that left notes as the person had them."""
+    for run_id in home.writer().recover():
+        titles = actions._left_as_found(home.path, run_id)
+        if not titles:
+            continue
+        asks.add_card(
+            home.path,
+            module="midstory",
+            title="Some notes were left as you edited them"[:79],
+            body=(
+                "Midstory stopped part-way through a change (the computer may have shut down) and put it back, "
+                "except for notes you had edited meanwhile. Those still hold Midstory's text next to yours: "
+                + ", ".join(titles)
+                + ". The change can still be undone from the history; it will ask you to confirm because of your edits."
+            ),
+            dedupe_key=f"recovered:{run_id}",
+            now=now,
+        )
+
+
+def _tick_steps(home: Home, now: datetime) -> None:
     path = home.path
     handlers: dict = {}
 
@@ -80,7 +122,7 @@ def tick_once(home: Home, now: datetime) -> None:
         handlers = home.handlers()
         return handlers
 
-    _guard(path, now, "recover", lambda: home.writer().recover())
+    _guard(path, now, "recover", lambda: _recover(home, now))
     _guard(path, now, "handlers", get_handlers)
     _guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
     if (path / "STOP").exists():
