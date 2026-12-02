@@ -31,6 +31,14 @@ class Home:
     def adapter(self) -> ClaudeAdapter:
         return ClaudeAdapter(notes_root=self.config.notes_root, home=self.path)
 
+    def feed_adapter(self):
+        """The runner of the Wispr Flow fetcher (a `claude -p` run per call). Tests replace this."""
+        import shutil
+
+        from midstory.feeds.wispr import ClaudeFeedAdapter
+
+        return ClaudeFeedAdapter(shutil.which("claude") or "claude")
+
     def handlers(self) -> dict:
         return actions.handlers(self.path, self.modules)
 

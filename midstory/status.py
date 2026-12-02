@@ -280,6 +280,7 @@ def summary(home: Path, jobs: dict[str, str], now: datetime) -> Summary:
     open_asks = _asks.list_open(home, now)
     blockers = sum(1 for a in open_asks if a.blocks)
     all_well = not any(h.failing for h in health) and blockers == 0 and not critical
+    problems = problems + wispr_lines(home, now)
     return Summary(
         now=now, jobs=tuple(health), open_asks=len(open_asks), blockers=blockers,
         critical=tuple(sorted(critical, key=lambda c: c.when, reverse=True)),
@@ -454,3 +455,74 @@ def due_alerts(home: Path, alerts: list[Alert], now: datetime, repeat_hours: flo
     if new != sent:
         _save_sent(home, new)
     return due
+
+
+# ------------------------------------------------------------------------------------------------ Wispr Flow
+
+
+def _day(when: datetime, zone: str) -> str:
+    from zoneinfo import ZoneInfo
+
+    try:
+        local = when.astimezone(ZoneInfo(zone))
+    except Exception:  # noqa: BLE001 - a bad zone name must not hide the status page
+        local = when
+    return f"{local.strftime('%a')} {local.day} {local.strftime('%b')}"
+
+
+def wispr_lines(home: Path, now: datetime) -> list[str]:
+    """Quiet status lines for the Wispr Flow source: nothing while all is well, and nothing if it isn't set up.
+
+    Reads `state/wispr.json` and config.toml only. Titles never appear (the state holds none, and none is read). Never raises.
+    """
+    from midstory import config as _config
+    from midstory import privacy as _privacy
+    from midstory.feeds import wispr as _wispr
+    from midstory.feeds.files import FeedError
+
+    now = _aware(now)
+    if not _privacy.wispr_set_up(home):
+        return []
+    zone, max_usd = "UTC", 1.0
+    try:
+        cfg = _config.load(home)
+        zone = cfg.zone
+        max_usd = float(_config.wispr_settings(cfg)["max_usd_per_day"])
+    except MidstoryError:
+        pass
+    try:
+        state = _wispr.load_state(home)
+    except FeedError as e:
+        return [f"Wispr Flow: {str(e).rstrip('.')}."]
+    out: list[str] = []
+
+    def when(key: str, table: dict | None = None) -> datetime | None:
+        try:
+            return _parse_time((table if table is not None else state).get(key))
+        except (ValueError, TypeError):
+            return None
+
+    signin = state.get("signin") if isinstance(state.get("signin"), dict) else {}
+    if signin.get("status") == "needs_signin":
+        since = when("signed_out_since") or when("checked", signin)
+        shown = f" since {_day(since, zone)}" if since else ""
+        out.append(f"Wispr Flow: signed out{shown}; meetings wait in Wispr until you sign in again (midstory transcripts wispr login).")
+    elif int(state.get("failures") or 0) > 0:
+        last = when("last_ok") or when("first_sync")
+        if last is not None and now - last >= timedelta(hours=24):
+            said = state.get("last_problem")
+            tail = f"; the last try said: {said.strip()}" if isinstance(said, str) and said.strip() else ""
+            out.append(f"Wispr Flow: nothing fetched since {_day(last, zone)}{tail}")
+    today = now.astimezone(timezone.utc).date().isoformat()
+    try:
+        spent = float(state["cost_by_day"].get(today, 0.0))
+    except (TypeError, ValueError):
+        spent = 0.0
+    if spent >= max_usd:
+        out.append("Wispr Flow: today's cost limit is reached; fetching resumes tomorrow.")
+    if any(
+        isinstance(e, dict) and e.get("status") == "too_long" and (t := when("at", e)) is not None and now - t <= timedelta(days=3)
+        for e in state["meetings"].values()
+    ):
+        out.append("Wispr Flow: a meeting transcript was over the size limit and was left out.")
+    return out

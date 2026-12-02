@@ -61,6 +61,22 @@ Meetings, transcripts and calendar invitations contain other people's words. A j
 - has its output checked: no path outside the module's folders, no file names that steer other AI tools (such as `CLAUDE.md`), no
   scripts, embedded pages or remote images in the notes.
 
+## The Wispr Flow fetcher can only read
+
+Wispr Flow's connection offers tools that change your meeting notes and folders, and the sign-in you give Claude Code allows
+them. Midstory's fetcher is built so it cannot use them:
+
+- each fetch holds one read tool and nothing else: no shell, no files, no web. The write tools are named and refused;
+- it fetches one meeting per run, so words in one meeting cannot steer the fetching of another;
+- Midstory takes the transcript only from what the Wispr Flow tool returned, never from Claude's own words, and removes
+  invisible and control characters before saving it;
+- if a fetch tries to call any tool outside its list, nothing from it is stored. You get one card with the meeting's date and
+  time, never its title or its text, saying it was left out;
+- it never signs in by itself: only `midstory transcripts wispr login` does, and a lapse shows as one status line and one card.
+
+What is left: anyone who steals your Claude Code sign-in could change your Wispr Flow notes, because Wispr Flow does not offer a
+read-only sign-in. `midstory transcripts wispr off --sign-out` removes it.
+
 ## What a module may write is declared, and widening it is your decision
 
 Every module declares which folders it may change, and with which operations (`create`, `append`). The writer refuses

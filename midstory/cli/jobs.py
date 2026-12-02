@@ -96,7 +96,7 @@ def _status(args: argparse.Namespace) -> int:
 
 def _privacy(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    print(privacy.report(home.modules, home.config), end="")
+    print(privacy.report(home.modules, home.config, wispr=privacy.wispr_set_up(home.path)), end="")
     return 0
 
 

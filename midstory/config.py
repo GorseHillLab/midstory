@@ -254,3 +254,33 @@ def load(home: Path) -> Config:
         lookout_port=lookout_port,
         lookout_allowed_hosts=lookout_allowed,
     )
+
+
+# ------------------------------------------------------------------ the [wispr] table (checked like [audio], when the Wispr step runs)
+
+WISPR_KEYS = ("every_minutes", "lookback_days", "max_meetings_per_sync", "max_usd_per_day")
+WISPR_MIN_EVERY_MINUTES = 30
+
+
+def _wispr_number(table: dict[str, Any], key: str, default: float, low: float, high: float, whole: bool) -> float:
+    v = table.get(key, default)
+    if isinstance(v, bool) or not isinstance(v, int if whole else (int, float)):
+        word = "a whole number" if whole else "a number"
+        raise ConfigError(f"In config.toml, {key} in [wispr] must be {word}; fix it and try again.")
+    if not low <= v <= high:
+        raise ConfigError(f"In config.toml, {key} in [wispr] must be between {low:g} and {high:g}; fix it and try again.")
+    return v
+
+
+def wispr_settings(cfg: Config) -> dict[str, Any]:
+    """The `[wispr]` limits with defaults filled in. Read lazily, so a typo stops the Wispr step and not opening the home."""
+    table = cfg.extra.get("wispr", {})
+    if not isinstance(table, dict):
+        raise ConfigError("In config.toml, [wispr] must be a table; fix it and try again.")
+    _no_unknown(table, set(WISPR_KEYS), "wispr")
+    return {
+        "every_minutes": _wispr_number(table, "every_minutes", 120, WISPR_MIN_EVERY_MINUTES, 10080, True),
+        "lookback_days": _wispr_number(table, "lookback_days", 3, 1, 30, False),
+        "max_meetings_per_sync": _wispr_number(table, "max_meetings_per_sync", 5, 1, 50, True),
+        "max_usd_per_day": _wispr_number(table, "max_usd_per_day", 1.0, 0.01, 100, False),
+    }

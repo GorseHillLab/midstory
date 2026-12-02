@@ -91,8 +91,9 @@ def cmd_init(args: argparse.Namespace) -> int:
     print("What may leave this computer:")
     for line in privacy.report(opened.modules, opened.config).splitlines()[2:]:
         print(("  " + line) if line else "")
+    print("Use Wispr Flow's notetaker? Later, run: midstory transcripts wispr setup")
     print("Next steps:")
-    print("  1. midstory doctor   (checks that everything is in place)")
+    print("  1. midstory doctor  (checks that everything is in place)")
     print("  2. midstory demo     (tries Midstory on invented notes; nothing of yours is touched)")
     print("  3. midstory ask      (allow the built-in modules; their jobs start in shadow, so they change nothing yet)")
     print("  4. midstory schedule install   (starts the timers)")
@@ -268,6 +269,9 @@ def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) ->
 
         if background.transcripts_app(home.path) == lokalbot_feed.APP:
             results.append(lokalbot_feed.doctor_line(background.transcripts_folder(home.path), transcripts_feed.walk_files))
+        from midstory.cli import wispr as wispr_cli
+
+        results.extend(wispr_cli.doctor_results(home, live, cached))
 
     results.extend(_check_claude(live, cached))
     return [(ok, text, fixes.get(text)) for ok, text in results]

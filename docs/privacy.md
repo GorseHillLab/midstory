@@ -26,6 +26,15 @@ For each job it says what the job reads, what kinds of data that carries, where 
 `allowed to run with Claude` or `blocked`, with a sentence saying why. Notes carry the kinds of the folder they are in:
 text that came from a transcript and was written into your notes still counts as a transcript when a later job reads it.
 
+## Sources
+
+If you set up a source that fetches your meetings (Wispr Flow, through `midstory transcripts wispr setup`), the report ends with a
+"Sources" part. It says that the source fetches your meeting transcripts through Claude, where meeting transcripts may go, and
+whether that is allowed. The source uses the same `transcripts` line in `[privacy]` as the jobs: there is no separate switch.
+
+With Wispr Flow, Claude reads each transcript twice: once while Midstory fetches it, and once when a job writes notes from it.
+If `transcripts` may not go to Claude, nothing is fetched and you get one question. Wispr Flow's own summary is never kept.
+
 ## Change what is allowed
 
 Open `config.toml` in your home and edit the `[privacy]` lines:
