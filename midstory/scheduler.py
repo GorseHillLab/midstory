@@ -503,6 +503,22 @@ def _later(spawn, backend: str, commands: list[list[str]]) -> None:
     spawn(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def prove_command(command: list[str], run=subprocess.run, timeout: float = 30) -> None:
+    """Run the exact command the units will run, with `--version`, before anything is written. Services run Python in isolated
+    mode (`-I`), which can't see a `pip install --user` install; better to say so now than to install a timer that never works."""
+    try:
+        res = run([*command, "--version"], capture_output=True, text=True, check=False, timeout=timeout)
+        ok = res.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    if not ok:
+        raise SchedulerError(
+            "Nothing was installed: the timers and the Lookout service run Python in isolated mode, which can't see a "
+            "`pip install --user` install, and Midstory did not start that way; install it with `uv tool install midstory` "
+            "or into a virtual environment, then run this again."
+        )
+
+
 def install(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
     lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
@@ -682,7 +698,7 @@ def check(
         elif p.read_text(encoding="utf-8") != content:
             changed.append((name, p, who))
     if changed and "-I" in command:
-        older = [a for a in command if a != "-I"]
+        older = [a for a in command if a not in ("-I", "-B")]
         before = render(backend, home=home_s, command=older, path_env=path_env, lookout=lookout)
         if all((Path(unit_dir) / n).read_text(encoding="utf-8") == before.get(n) for n, _, _ in changed):
             problems.append(
@@ -776,14 +792,20 @@ def write_runtime_stamp(home: Union[str, Path], interpreter: Optional[str] = Non
     _write_private(stamp_path(home), runtime_stamp(interpreter))
 
 
-def runtime_is_stale(home: Union[str, Path]) -> bool:
-    """True when `state/runtime-version` names a different version or interpreter than this process: it should finish what it
-    is doing and exit, so the service manager starts the new one. No stamp, or an unreadable one, is never stale."""
+def read_stamp(home: Union[str, Path]) -> str:
+    """The text of `state/runtime-version`, or "" when it is missing, empty or unreadable. A process reads it once, when it starts."""
     try:
-        written = stamp_path(home).read_text(encoding="utf-8")
-    except OSError:
-        return False
-    return bool(written.strip()) and written != runtime_stamp()
+        return stamp_path(home).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def runtime_is_stale(home: Union[str, Path], started: str) -> bool:
+    """True when the stamp on disk is readable, non-empty and different from `started`, what this process read when it began
+    (a stamp that was missing then and has appeared since counts). Then it should finish what it is doing and exit, so the next
+    process is a fresh one. A command-line upgrade that left the stamp alone changes nothing."""
+    now = read_stamp(home)
+    return bool(now.strip()) and now != started
 
 
 def write_service(home: Union[str, Path], command: list[str], path_env: str, now: Optional[datetime] = None) -> dict:

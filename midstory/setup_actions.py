@@ -338,13 +338,16 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
 # ------------------------------------------------------------------ the timers and the Lookout service
 
 
-def schedule_install(home: Home, with_lookout: bool = True, defer_lookout: bool = False, take_over: bool = False) -> tuple[str, list]:
+def schedule_install(
+    home: Home, with_lookout: bool = True, defer_lookout: bool = False, take_over: bool = False, run=None
+) -> tuple[str, list]:
     """Install the one-minute timer (and the Lookout service), then record what was installed (`state/service.json`) and stamp the
     version. Refuses when another owner (the app, or the command line) installed it, unless `take_over`. Returns the backend and
     what was written."""
     backend = scheduler.resolve_backend("auto")
     args = common.scheduler_args(home.path, backend)
     scheduler.refuse_other_owner(home.path, args["command"], take_over)
+    scheduler.prove_command(args["command"], **({"run": run} if run else {}))  # before anything is written
     written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **args)
     scheduler.write_service(home.path, args["command"], args["path_env"])
     return backend, list(written)
@@ -358,19 +361,8 @@ def schedule_uninstall(home: Home, defer_lookout: bool = False) -> tuple[str, li
 
 
 def schedule_restart(home: Home) -> tuple[str, list]:
-    """Restart the timer and the Lookout service (after an update). The version stamp is refreshed first, so the new processes
-    do not take themselves for stale. Only the interpreter that installed the services may do that: from another one the
-    stamp would name a Python the services do not run."""
+    """Restart the timer and the Lookout service (after an update). The new processes read the version stamp as it is."""
     backend = scheduler.resolve_backend("auto")
-    record = scheduler.read_service(home.path)
-    if record is not None:
-        installed_with = record["command"][0]
-        if installed_with != sys.executable and os.path.exists(installed_with):
-            raise scheduler.SchedulerError(
-                f"The services for this home run with {installed_with}, not with the Python running this command; restart "
-                f"them with that one, or run `midstory schedule install --take-over` from here."
-            )
-        scheduler.write_runtime_stamp(home.path, installed_with)
     done = scheduler.restart("auto", lookout=True, **common.scheduler_args(home.path, backend, installed=True))
     return backend, list(done)
 

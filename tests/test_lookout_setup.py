@@ -51,11 +51,13 @@ def lk(tmp_path, monkeypatch):
     monkeypatch.setattr(scheduler, "install", lambda backend, **kw: e.calls.append(("install", backend, kw)) or ["a-unit-file"])
     monkeypatch.setattr(scheduler, "uninstall", lambda backend, **kw: e.calls.append(("uninstall", backend, kw)) or ["a-unit-file"])
     monkeypatch.setattr(scheduler, "check", lambda *a, **k: [])
+    monkeypatch.setattr(scheduler, "prove_command", lambda *a, **k: None)  # no real subprocess inside a request
     monkeypatch.setattr(calendar_feed, "refresh", lambda home, now=None, **k: e.calls.append(("refresh", now)) or [])
     opened = common.open_home(e.home)
     ctx = LookoutContext(
         handlers=opened.handlers, jobs=lambda: {JOB: jobstate.get_state(e.home, JOB)}, writer=lambda: Writer(e.home), now=lambda: NOW
     )
+    scheduler.write_runtime_stamp(e.home)  # already stamped when the server starts, so installing from a page does not stop it
     e.server = make_server(e.home, ctx, port=0, allowed_hosts=(TAILNET,))
     e.port = e.server.server_port
     token = pairing.use_code(e.home, pairing.new_code(e.home, NOW), "Test browser", NOW)

@@ -73,6 +73,8 @@ def scheduler_args(home_path: Path, backend: str, installed: bool = False) -> di
     a terminal does not report drift on a home the Mac app installed. Without a record they use this caller's, as install does. `-I` (isolated mode) keeps a stray `json.py` or `calendar.py` in the person's folders from
     shadowing a standard module in a service that runs on its own."""
     command, path_env = [sys.executable, "-I", "-m", "midstory"], os.environ.get("PATH", "")
+    if sys.flags.dont_write_bytecode:  # carry the installer's `-B` into the services, so they don't write .pyc files either
+        command.insert(2, "-B")
     record = scheduler.read_service(home_path) if installed else None
     if record is not None:
         command, path_env = list(record["command"]), record["path"]

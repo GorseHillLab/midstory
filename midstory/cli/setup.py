@@ -262,6 +262,11 @@ def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) ->
                 f"The home's .gitignore doesn't list {' and '.join(missing)}, so files kept there could end up in git. "
                 f"Fix it with one line, run inside the home: printf '{lines}' >> .gitignore"
             )
+        if not _has_notify_private(home.path):
+            note(
+                "Notifications on your phone may show what a card says. To make them say only that something is waiting, "
+                "add these two lines to config.toml in the home: [notify] and private = true"
+            )
         if home.config.overridden:
             add((True, "Settings changed by your answers are in force: " + ", ".join(home.config.overridden) + "."))
         if home.config.privacy_dropped:
@@ -298,6 +303,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print()
     print("Everything is in place." if not bad else f"{bad} thing(s) need attention; the lines marked PROBLEM say what to do.")
     return 0 if not bad else 1
+
+
+def _has_notify_private(home: Path) -> bool:
+    """True when config.toml sets [notify] private (either way); an unreadable file counts as set, so no note is made."""
+    try:
+        data = config_mod.tomllib.loads((home / "config.toml").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return True
+    notify = data.get("notify")
+    return isinstance(notify, dict) and "private" in notify
 
 
 def _gitignore_missing(home: Path) -> list[str]:

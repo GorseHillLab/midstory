@@ -68,8 +68,8 @@ class _Updated(MidstoryError):
     """The installed version changed while this run was going (`state/runtime-version`)."""
 
 
-def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object]) -> None:
-    if step != "heartbeat" and scheduler.runtime_is_stale(home):  # checked between steps; the step in hand has finished
+def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object], started: str = "") -> None:
+    if step != "heartbeat" and scheduler.runtime_is_stale(home, started):  # checked between steps; the step in hand has finished
         raise _Updated("Midstory was updated; this run stops here and the next one uses the new version")
     try:
         fn()
@@ -93,8 +93,9 @@ def _heartbeat(home: Path, now: datetime) -> None:
 
 def tick_once(home: Home, now: datetime) -> None:
     """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises."""
+    started = scheduler.read_stamp(home.path)  # what the stamp said when this run began; a different one later means an update
     try:
-        _tick_steps(home, now)
+        _tick_steps(home, now, started)
     except _Updated as exc:
         try:
             (home.path / "logs").mkdir(parents=True, exist_ok=True)
@@ -127,8 +128,11 @@ def _recover(home: Home, now: datetime) -> None:
         )
 
 
-def _tick_steps(home: Home, now: datetime) -> None:
+def _tick_steps(home: Home, now: datetime, started: str = "") -> None:
     path = home.path
+
+    def guard(p: Path, n: datetime, step: str, fn: Callable[[], object]) -> None:
+        _guard(p, n, step, fn, started)
     handlers: dict = {}
 
     def get_handlers() -> dict:
@@ -136,21 +140,21 @@ def _tick_steps(home: Home, now: datetime) -> None:
         handlers = home.handlers()
         return handlers
 
-    _guard(path, now, "recover", lambda: _recover(home, now))
-    _guard(path, now, "handlers", get_handlers)
-    _guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
-    _guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
+    guard(path, now, "recover", lambda: _recover(home, now))
+    guard(path, now, "handlers", get_handlers)
+    guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
+    guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
     if (path / "STOP").exists():
         return
-    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
-    _guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
-    _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
-    _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
-    _guard(path, now, "jobs", lambda: _tick_jobs(home, now))
-    _guard(path, now, "audio", lambda: _tick_audio(home, now))
-    _guard(path, now, "prune", lambda: _tick_prune(home, now))
-    _guard(path, now, "alerts", lambda: _tick_alerts(home, now))
-    _guard(path, now, "wispr", lambda: _tick_wispr(home, now))
+    guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
+    guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
+    guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
+    guard(path, now, "calendar", lambda: _tick_calendar(home, now))
+    guard(path, now, "jobs", lambda: _tick_jobs(home, now))
+    guard(path, now, "audio", lambda: _tick_audio(home, now))
+    guard(path, now, "prune", lambda: _tick_prune(home, now))
+    guard(path, now, "alerts", lambda: _tick_alerts(home, now))
+    guard(path, now, "wispr", lambda: _tick_wispr(home, now))
 
 
 def _tick_wispr(home: Home, now: datetime) -> None:
@@ -578,16 +582,21 @@ def _lookout_open(args: argparse.Namespace) -> int:
     return 0 if opened else 1
 
 
-def _first_run(home_path: Path, port: int = 0) -> int:
-    """Set Midstory up from the browser: a setup-only server on 127.0.0.1 and a one-time link, then the normal Lookout."""
+def _first_run(home_path: Path, port: int = 0, app: bool = False) -> int:
+    """Set Midstory up from the browser: a setup-only server on 127.0.0.1 and a one-time link, then the normal Lookout.
+    With `app` (the Mac app shows the page itself) no browser is opened and stdout holds one JSON line, the link and the port;
+    everything else goes to stderr."""
     server = firstrun.make_setup_server(home_path, port)
     url = f"http://127.0.0.1:{server.server_address[1]}/setup/{server.new_code()}"
+    out = sys.stderr if app else sys.stdout
     try:
-        if _open_in_browser(url):
+        if app:
+            print(json.dumps({"link": url, "port": server.server_address[1]}), flush=True)
+        elif _open_in_browser(url):
             print("Opened the setup page in your browser. Press Start setting up there; the link works once, for 10 minutes.", flush=True)
         else:
             print(f"Couldn't open a browser. Open this link yourself within 10 minutes (it works once):\n  {url}", flush=True)
-        print("Setup runs only on this computer. Press Ctrl-C to stop.", flush=True)
+        print("Setup runs only on this computer. Press Ctrl-C to stop.", file=out, flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
@@ -602,9 +611,9 @@ def _first_run(home_path: Path, port: int = 0) -> int:
         raise
     finally:
         _forget_launch_pages()
-    print(f"Your Midstory home is ready: {made}", flush=True)
-    print(f"The Lookout is running at http://127.0.0.1:{real.server_address[1]}/ (stop it with Ctrl-C). This browser is paired.", flush=True)
-    print("On the Setup page, install the timers so Midstory keeps running without a terminal.", flush=True)
+    print(f"Your Midstory home is ready: {made}", file=out, flush=True)
+    print(f"The Lookout is running at http://127.0.0.1:{real.server_address[1]}/ (stop it with Ctrl-C). This browser is paired.", file=out, flush=True)
+    print("On the Setup page, install the timers so Midstory keeps running without a terminal.", file=out, flush=True)
     try:
         real.serve_forever()
     except KeyboardInterrupt:
@@ -617,8 +626,13 @@ def _first_run(home_path: Path, port: int = 0) -> int:
 def _setup(args: argparse.Namespace) -> int:
     home_path = Path(args.home).expanduser()
     if (home_path / "config.toml").is_file():
+        if args.app:
+            print("There is already a Midstory home here, so there is no first-run setup to show.", file=sys.stderr)
+            return 1
         print(f"There is already a Midstory home at {home_path}; opening the Lookout instead.")
         return _lookout_open(args)
+    if args.app:
+        return _first_run(home_path, args.port or 0, app=True)
     return _first_run(home_path, args.port or 0)
 
 
@@ -709,6 +723,7 @@ def register(subparsers) -> None:
     )
     p.add_argument("--port", type=int, default=None, help="port for the setup page on this computer (default: any free one)")
     p.add_argument("--host", default=None, help=argparse.SUPPRESS)
+    p.add_argument("--app", action="store_true", help="for the Mac app: open no browser; print one JSON line with the setup link and port")
     p.set_defaults(func=_setup)
 
     p = subparsers.add_parser("lookout", help="start the Lookout, the phone app", parents=[hp()])

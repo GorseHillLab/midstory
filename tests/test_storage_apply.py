@@ -133,42 +133,62 @@ def test_failure_after_first_file_written_restores_it(tmp_path, monkeypatch):
     assert snapshot(notes) == before
 
 
-def test_crash_recovery_by_recover_and_by_next_apply(tmp_path, monkeypatch):
-    for how in ("recover", "apply"):
-        sub = tmp_path / how
-        sub.mkdir()
-        notes, home, st = make_env(sub)
-        put(notes, "Daily/a.md", "alpha\n")
-        put(notes, "Daily/b.md", "beta\n")
-        before = snapshot(notes)
-        real = FileStorage._write_target
-        n = []
+def _lock_is_held(home):
+    """True when another open file description can't take the writer lock right now."""
+    fd = os.open(str(home / "writer.lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return True
+    finally:
+        os.close(fd)  # closing also drops a lock it did take
+    return False
 
-        def crash(self, run_id, t, entry):
-            n.append(1)
-            if len(n) == 2:
-                raise KeyboardInterrupt  # the process "dies" half way
-            real(self, run_id, t, entry)
 
-        with monkeypatch.context() as m:
-            m.setattr(FileStorage, "_write_target", crash)
-            m.setattr(FileStorage, "_rollback", lambda self, journal, folder, live=False: None)  # no rollback: a real crash
-            plan = st.check(proposal(op("append", "Daily/a.md", "one"), op("append", "Daily/b.md", "two"), op("create", "Meetings/N/x.md", "y")), POLICY)
-            with pytest.raises(KeyboardInterrupt):
-                st.apply(plan)
-        assert snapshot(notes) != before
-        assert json.loads((home / "changes" / RUN / "journal.json").read_text())["state"] == "applying"
-        if how == "recover":
-            assert st.recover() == [RUN]
-        else:
-            other = proposal(op("create", "Meetings/Other.md", "o\n"), run_id="20261202T121504Z-aaaaaaaa")
-            st.apply(st.check(other, POLICY))
-            expect = dict(before, **{"Meetings": None, "Meetings/Other.md": b"o\n"})
-            assert snapshot(notes) == expect
-            continue
+@pytest.mark.parametrize("crash_at", [2, 3], ids=["halfway", "before-the-last-file"])
+@pytest.mark.parametrize("how", ["recover", "apply"])
+def test_crash_recovery_by_recover_and_by_next_apply(tmp_path, monkeypatch, how, crash_at):
+    notes, home, st = make_env(tmp_path)
+    put(notes, "Daily/a.md", "alpha\n")
+    put(notes, "Daily/b.md", "beta\n")
+    before = snapshot(notes)
+    real = FileStorage._write_target
+    n = []
+
+    def crash(self, run_id, t, entry):
+        n.append(1)
+        if len(n) == crash_at:
+            raise KeyboardInterrupt  # the process "dies" here: the journal and earlier files are on disk, the rest is not
+        real(self, run_id, t, entry)
+
+    with monkeypatch.context() as m:
+        m.setattr(FileStorage, "_write_target", crash)
+        m.setattr(FileStorage, "_rollback", lambda self, journal, folder, live=False: None)  # no rollback: a real crash
+        plan = st.check(proposal(op("append", "Daily/a.md", "one"), op("append", "Daily/b.md", "two"), op("create", "Meetings/N/x.md", "y")), POLICY)
+        with pytest.raises(KeyboardInterrupt):
+            st.apply(plan)
+    assert snapshot(notes) != before
+    assert json.loads((home / "changes" / RUN / "journal.json").read_text())["state"] == "applying"
+    held = []
+    real_recover = FileStorage._recover_locked
+
+    def watching(self):
+        held.append(_lock_is_held(home))
+        return real_recover(self)
+
+    monkeypatch.setattr(FileStorage, "_recover_locked", watching)
+    if how == "recover":
+        assert st.recover() == [RUN]
+    else:
+        other = proposal(op("create", "Meetings/Other.md", "o\n"), run_id="20261202T121504Z-aaaaaaaa")
+        st.apply(st.check(other, POLICY))
+        expect = dict(before, **{"Meetings": None, "Meetings/Other.md": b"o\n"})
+        assert snapshot(notes) == expect  # the half-written change is undone before the next one goes in
+    assert held and all(held)  # recovery always ran under the writer lock
+    if how == "recover":
         assert snapshot(notes) == before
-        assert json.loads((home / "changes" / RUN / "journal.json").read_text())["state"] == "rolled_back"
         assert st.recover() == []
+    assert json.loads((home / "changes" / RUN / "journal.json").read_text())["state"] == "rolled_back"
 
 
 def test_recovery_keeps_bytes_it_did_not_write(tmp_path):
