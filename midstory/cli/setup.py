@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -375,13 +376,28 @@ def cmd_demo(args: argparse.Namespace) -> int:
         raise Refused("The demo files are missing from this install; reinstall Midstory.")
     tmp = Path(tempfile.mkdtemp(prefix="midstory-demo-")).resolve()
     try:
-        return _demo(tmp, src, assume_yes=args.yes, keep=args.keep)
+        return _demo(tmp, src, assume_yes=args.yes, keep=args.keep, next_step=_demo_next_step(Path(args.home)))
     finally:
         if not args.keep:
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colour: bool | None = None) -> int:
+def _demo_next_step(home: Path) -> str:
+    """The step that fits after the demo: make a home if there is none at `home`, else allow the modules and try a job."""
+    home = Path(home).expanduser()
+    if not (home / "config.toml").is_file():
+        return "Next: midstory init <your home> --vault <your notes folder>"
+    where = "" if home.resolve() == default_home_path() else f" --home {shlex.quote(str(home))}"
+    return (f"Next: your home at {home} is already set up. Allow the built-in modules with: midstory ask{where}\n"
+            f"Then see what a job would do, changing nothing: midstory run meeting-notes.daily --dry-run{where}")
+
+
+_LOOKOUT_NEXT = ("Next: your home is already set up. Allow the built-in modules under Waiting, then see what a job would do "
+                 "with: midstory run meeting-notes.daily --dry-run")
+
+
+def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colour: bool | None = None,
+          next_step: str | None = None) -> int:
     notes, home_dir, cache = tmp / "notes", tmp / "home", tmp / "cache"
     now = datetime.now(timezone.utc)
     shutil.copytree(src / "notes", notes)
@@ -446,7 +462,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colo
 
     if not applied:
         say("Nothing was applied. The demo notes are as they were.")
-        _finish(tmp, keep, say)
+        _finish(tmp, keep, say, next_step)
         return 0
 
     writer = home.writer()
@@ -465,17 +481,17 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colo
     if _snapshot(notes) != before:
         raise Refused("After the undo the demo notes differ from the start; this is a bug, please report it.")
     say("The demo notes are back exactly as they were.")
-    _finish(tmp, keep, say)
+    _finish(tmp, keep, say, next_step)
     return 0
 
 
-def _finish(tmp: Path, keep: bool, say=print) -> None:
+def _finish(tmp: Path, keep: bool, say=print, next_step: str | None = None) -> None:
     say()
     if keep:
         say(f"The demo folder is kept at {tmp}. Delete it when you are done.")
     else:
         say("The demo folder is removed.")
-    say("Next: midstory init <your home> --vault <your notes folder>")
+    say(next_step or "Next: midstory init <your home> --vault <your notes folder>")
 
 
 def run_demo_text() -> str:
@@ -487,7 +503,8 @@ def run_demo_text() -> str:
     tmp = Path(tempfile.mkdtemp(prefix="midstory-demo-")).resolve()
     lines: list[str] = []
     try:
-        _demo(tmp, src, assume_yes=True, keep=False, say=lambda text="": lines.append(text), colour=False)
+        _demo(tmp, src, assume_yes=True, keep=False, say=lambda text="": lines.append(text), colour=False,
+              next_step=_LOOKOUT_NEXT)
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     return "\n".join(lines)

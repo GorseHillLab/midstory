@@ -422,6 +422,32 @@ def test_demo_yes_applies_undoes_and_touches_nothing_else(env, capsys):
 
 
 @needs_git
+def test_demo_without_a_home_says_to_make_one(env, capsys):
+    code, out, err = run(capsys, "demo", "--yes")
+    assert code == 0 and "Next: midstory init <your home> --vault <your notes folder>" in out
+
+
+@needs_git
+def test_demo_with_a_home_names_the_step_that_fits(env, capsys):
+    home = make_home(env, capsys)
+    code, out, err = run(capsys, "demo", "--yes", "--home", str(home))
+    assert code == 0, out + err
+    last = out[out.index("Next:"):]
+    assert "midstory init" not in last and "already set up" in last and "midstory ask" in last
+    assert "midstory run meeting-notes.daily --dry-run" in last
+    assert f"midstory ask --home {home}" in last  # not the default home, so the commands carry --home
+
+
+@needs_git
+def test_demo_with_the_default_home_leaves_out_the_home_option(env, capsys):
+    default = Path(os.environ["MIDSTORY_HOME"])
+    assert run(capsys, "init", str(default), "--managed", "--zone", "UTC")[0] == 0
+    code, out, err = run(capsys, "demo", "--yes")
+    last = out[out.index("Next:"):]
+    assert code == 0 and "already set up" in last and "--home" not in last
+
+
+@needs_git
 def test_demo_keep_leaves_notes_as_they_were(env, capsys):
     code, out, err = run(capsys, "demo", "--yes", "--keep")
     assert code == 0, out + err
