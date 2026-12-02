@@ -165,8 +165,40 @@ def fake_runtime(tmp_path: Path, dirty: bool) -> Path:
     return rt
 
 
-def check(rt: Path):
-    return subprocess.run(["bash", str(SCRIPTS / "check-bundle.sh"), str(rt)], capture_output=True, text=True, timeout=180)
+def check(rt: Path, wait: str = "10"):
+    env = dict(os.environ, MIDSTORY_CHECK_WAIT=wait)
+    return subprocess.run(["bash", str(SCRIPTS / "check-bundle.sh"), str(rt)], capture_output=True, text=True, timeout=180, env=env)
+
+
+def rt_processes(rt: Path) -> list:
+    """Processes still running with the runtime's path on their command line."""
+    res = subprocess.run(["pgrep", "-f", str(rt)], capture_output=True, text=True)
+    return res.stdout.split()
+
+
+def test_check_bundle_runs_the_lookout_for_real(tmp_path):
+    rt = fake_runtime(tmp_path, dirty=False)
+    res = check(rt)
+    assert res.returncode == 0, res.stdout + res.stderr
+    for line in ("the Lookout answered", "/api/v1/hello answered 200", "/api/v1/summary answered 200", "/api/v1/proof matched",
+                 "Origin header was refused (403)", "SIGTERM stopped the Lookout with exit status 0"):
+        assert line in res.stdout
+    assert rt_processes(rt) == []
+
+
+@pytest.mark.skipif(shutil.which("pgrep") is None, reason="needs pgrep")
+@pytest.mark.parametrize("how, why", [
+    ("os._exit(3)", "stopped before it answered"),  # the Lookout exits at once
+    ("__import__('time').sleep(600)", "did not answer within"),  # it never listens
+])
+def test_check_bundle_fails_when_the_lookout_never_answers_and_leaves_nothing_running(tmp_path, how, why):
+    rt = fake_runtime(tmp_path, dirty=False)
+    site = next(rt.glob("lib/python*/site-packages"))
+    (site / "badlookout.pth").write_text(f"import sys, os; 'lookout' in sys.orig_argv and '--service' in sys.orig_argv and '--help' not in sys.orig_argv and {how}\n")
+    res = check(rt, wait="3")
+    assert res.returncode != 0
+    assert "lookout start" in res.stderr and why in res.stderr
+    assert rt_processes(rt) == []
 
 
 def test_check_bundle_passes_on_a_clean_runtime(tmp_path):
