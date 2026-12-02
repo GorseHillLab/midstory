@@ -690,7 +690,12 @@ def check(
     home_s = str(home)
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
-    fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
+    fix = (
+        "open the Setup tab in the Midstory app and press Install to fix it (the app owns these, so `midstory schedule install` "
+        "from a terminal would refuse)"
+        if held_by_app(home_s)
+        else f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
+    )
     problems = []
     gone = command[0] if verify_interpreter and command and os.path.isabs(command[0]) and not os.path.exists(command[0]) else None
     if gone:
@@ -849,6 +854,16 @@ def forget_service(home: Union[str, Path]) -> None:
             p.unlink()
         except FileNotFoundError:
             pass
+
+
+def held_by_app(home: Union[str, Path]) -> bool:
+    """True when the Mac app installed this home's services (its Python still exists) and the caller is not the app, so
+    `schedule install` from here would refuse. What to tell the person then is: use the app's Setup tab."""
+    record = read_service(home)
+    if record is None or owner_of(sys.executable) == "app" or not os.path.exists(record["command"][0]):
+        return False
+    theirs = record.get("owner") if record.get("owner") in ("app", "cli") else owner_of(record["command"][0])
+    return theirs == "app"
 
 
 def refuse_other_owner(home: Union[str, Path], command: list[str], take_over: bool = False) -> None:

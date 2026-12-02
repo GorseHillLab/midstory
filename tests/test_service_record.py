@@ -279,3 +279,42 @@ def test_units_written_before_the_marker_are_told_to_reinstall_once(env, capsys)
     assert main(["schedule", "check"]) == 1
     out = capsys.readouterr().out
     assert "older Midstory" in out and "--service" in out and "isolated mode" in out and "is different from" not in out
+
+
+# ------------------------------------------------------------------ an app-owned home: the fix is the app's Setup tab
+
+
+def _app_installed_then_terminal(env, monkeypatch, tmp_path):
+    real = sys.executable
+    as_app(monkeypatch, tmp_path)
+    assert main(["schedule", "install"]) == 0
+    monkeypatch.setattr(sys, "executable", real)  # now we are a terminal
+    for p in common.unit_dir("launchd").glob("*.plist"):
+        p.unlink()
+
+
+def test_check_from_a_terminal_points_to_the_apps_setup_tab_on_an_app_owned_home(env, monkeypatch, tmp_path, capsys):
+    _app_installed_then_terminal(env, monkeypatch, tmp_path)
+    capsys.readouterr()
+    assert main(["schedule", "check"]) == 1
+    out = capsys.readouterr().out
+    assert "Setup tab in the Midstory app" in out and "run `midstory schedule install" not in out
+
+
+def test_doctor_from_a_terminal_points_to_the_apps_setup_tab_on_an_app_owned_home(env, monkeypatch, tmp_path):
+    from midstory.cli import setup as setup_cmd
+
+    _app_installed_then_terminal(env, monkeypatch, tmp_path)
+    results, notes = [], []
+    setup_cmd._check_scheduler(env.home, results.append, lambda text, fix=None: notes.append(text))
+    text = " ".join(str(r) for r in results) + " ".join(notes)
+    assert "Setup tab in the Midstory app" in text and "`midstory schedule install" not in text
+
+
+def test_a_cli_owned_home_still_says_to_run_the_command(env, monkeypatch, capsys):
+    assert main(["schedule", "install"]) == 0
+    for p in common.unit_dir("launchd").glob("*.plist"):
+        p.unlink()
+    capsys.readouterr()
+    assert main(["schedule", "check"]) == 1
+    assert "run `midstory schedule install" in capsys.readouterr().out
