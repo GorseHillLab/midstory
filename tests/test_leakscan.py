@@ -370,3 +370,18 @@ def test_real_repo_is_clean():
     assert code == 0, out + err
     code, out, err = run(["--worktree", "--generic-only"], ROOT)
     assert code == 0, out + err
+
+
+def test_pre_push_allowed_identity_name_is_not_a_names_finding(tmp_path, names_file):
+    # The owner's name may be in the names file (to catch it in content) and is also the commit author:
+    # an author whose email is allowed is checked by email only.
+    repo = make_repo(tmp_path / "r")
+    git(repo, "config", "user.name", TERM_PERSON)
+    sha = commit(repo, {"a.md": "Pat Example likes Example Corp\n"}, "first note")
+    code, out, err = run(["--pre-push"], repo, names=names_file, stdin=push_line(sha))
+    assert code == 0, out + err
+    # the same name from an email that isn't allowed is still caught, and never printed
+    sha2 = commit(repo, {"b.md": "fine\n"}, "second", author_email="other" + "@" + "example.org")
+    code, out, err = run(["--pre-push"], repo, names=names_file, stdin=push_line(sha2))
+    assert code == 1 and "names" in rules(out) and "identity" in rules(out), out
+    assert_no_term(out, err)

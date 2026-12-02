@@ -563,7 +563,10 @@ def run_pre_push(scanner, check_identity):
                 tag = "commit-" + sha[:12]
                 scanner.scan_message(tag + "/message", msg)
                 for who, nm, em in (("author", an, ae), ("committer", cn, ce)):
-                    if scanner.names is not None:
+                    # The maintainer's own name is necessarily on every commit: an allowed identity is checked by email
+                    # only, so a names file may list the owner (to catch the name in content) without blocking every push.
+                    known = bool(allowed) and em.strip().lower() in allowed
+                    if scanner.names is not None and not known:
                         for _l, c, nl in scanner.names.scan("%s <%s>" % (nm, em)):
                             scanner.add("%s/%s" % (tag, who), 0, "names",
                                         "category '%s' (names file line %d)" % (c, nl))
