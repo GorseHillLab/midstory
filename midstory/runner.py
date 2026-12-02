@@ -397,11 +397,12 @@ def run_job(
 
 
 def state_for_run(state: str, reword_shown: bool) -> str:
-    """The state a run acts under. THE reword rule (CONTRACTS.md section 2): a run that was shown a reword request, typed or
-    spoken, never applies anything without an ask, whatever its state. So `live` and `shadow` both become `ask` for that run;
-    the job's own state is unchanged. Every decision after staging (the requests closed, the cards raised, the apply or the ask)
-    uses this value, so there is no path past it."""
-    return "ask" if reword_shown and state in ("live", "shadow") else state
+    """The state a run acts under. The reword rule (CONTRACTS.md section 2): a `live` run shown a reword request, typed or
+    spoken, never applies anything without an ask, so it becomes `ask`. A `shadow` run stays `shadow` (section 3: a shadow run
+    never raises an apply ask or card); it proposes nothing the person sees and leaves the request open, so the rewording is
+    proposed once the job is live (the person is told so in status and on the Voice notes page). The job's own state is
+    unchanged. Every decision after staging uses this value, so there is no path past it."""
+    return "ask" if reword_shown and state == "live" else state
 
 
 def _by_state(home: Path, rec: RunRecord, module: Module, proposal: Proposal, plan: Plan, writer: Writer, state: str, now: datetime) -> None:

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from midstory import asks
+from midstory import asks, jobstate
 from midstory.errors import MidstoryError, Refused
 from midstory.ids import is_id, new_id, new_run_id
 from midstory.policy import WritePolicy
@@ -36,6 +36,7 @@ MODULE = "you"  # the module name on a change the person made (the same as `toda
 REQUEST_SCHEMA = "midstory.request/1"
 REWORD_PATH = "Commitments/Open.md"  # v0.1: the only note whose lines can be reworded
 REWORD_MODULE = "commitments"  # the module that owns it, and the only job that is shown the requests
+REWORD_JOB = "commitments.daily"  # the job that reads `requests`
 REQUEST_LIFETIME = timedelta(days=7)
 MAX_OPEN_REQUESTS = 20
 STALE = "That line is no longer in the note (it changed or moved), so nothing was changed. Open the list again and pick it again."
@@ -338,6 +339,15 @@ def request_reword(
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     write_atomic(folder / f"{rid}.json", (json.dumps(body, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)
     return rid
+
+
+def shadow_wait_line(home: Path) -> str | None:
+    """One plain line when a reword request is open and the job that would propose it is still in its trial stage (`shadow`):
+    a shadow run neither applies nor asks, so the rewording waits for the job to be live. None otherwise."""
+    if open_requests(home) and jobstate.get_state(home, REWORD_JOB) == "shadow":
+        return ("A rewording you asked for is waiting: the Commitments job is still in its trial stage, so the rewording will be "
+                "proposed once the job is live.")
+    return None
 
 
 def stage_requests(home: Path, storage, module: str) -> tuple[str, list[str], list[str]]:

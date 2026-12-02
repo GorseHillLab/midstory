@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from midstory import asks as asks_mod
+from midstory import itemnotes
 from midstory import voice
 from midstory.errors import MidstoryError
 from midstory.lookout.render import _token, esc, flash_html, layout
@@ -26,6 +27,9 @@ def _form(note_id: str, action: str, token: str, label: str, extra: str = "", re
 
 def page(home, now: datetime, token: str, flash: tuple[str, str] | None) -> str:
     parts = [flash_html(flash)]
+    wait = itemnotes.shadow_wait_line(home)
+    if wait:
+        parts.append(f'<p class="muted">{esc(wait)}</p>')
     shown = 0
     for note in voice.list_notes(home):
         state = note.get("state")
