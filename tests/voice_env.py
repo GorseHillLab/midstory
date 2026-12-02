@@ -130,7 +130,7 @@ def vo(app, tmp_path, monkeypatch):  # noqa: F811
     app.engine = Engine(tmp_path / "bin")
     monkeypatch.setenv("PATH", str(app.engine.folder))
     app.spawned = []
-    monkeypatch.setattr(voice, "_spawn", lambda argv, log_path: app.spawned.append(list(argv)))
+    monkeypatch.setattr(voice, "_spawn", lambda argv, log_path, cwd=None: app.spawned.append(list(argv)))
     return app
 
 

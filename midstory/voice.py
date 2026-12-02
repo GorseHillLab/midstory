@@ -366,22 +366,28 @@ def intake(
 
 
 def process_argv(home: Path) -> list[str]:
-    return [sys.executable, "-B", "-m", "midstory", "voice", "process", "--home", str(home)]
+    """`-I` (isolated mode) keeps a stray `json.py` in the folder the Lookout was started from out of the child, as for the
+    background services; `-B` is carried over only when this process was started with it."""
+    command = [sys.executable, "-I"]
+    if sys.flags.dont_write_bytecode:
+        command.append("-B")
+    return command + ["-m", "midstory", "voice", "process", "--home", str(home)]
 
 
-def _spawn(argv: list[str], log_path: Path) -> None:
-    """Start a separate process: an argument list, no shell, its own session, output to the log, not waited for."""
+def _spawn(argv: list[str], log_path: Path, cwd: Path | None = None) -> None:
+    """Start a separate process: an argument list, no shell, its own session, output to the log, not waited for. `cwd` is the
+    working folder (the Midstory home), never the Lookout's own."""
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with open(log_path, "ab") as out:
         subprocess.Popen(  # noqa: S603 - a fixed argument list; nothing from a request is in it except the home folder
-            argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, close_fds=True,
+            argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True, close_fds=True, cwd=cwd,
         )
 
 
 def start_process(home: Path) -> bool:
     """Start `midstory voice process` for this home. True if it was started; the tick is the backstop when it was not."""
     try:
-        _spawn(process_argv(home), Path(home) / "logs" / "voice.log")
+        _spawn(process_argv(home), Path(home) / "logs" / "voice.log", Path(home))
         return True
     except OSError:
         return False

@@ -436,7 +436,7 @@ def test_two_starts_at_once_the_second_finds_the_lock_taken(vo):
 def test_the_ticks_voice_step_picks_up_a_note_the_lookouts_start_missed(vo, monkeypatch):
     from midstory.cli import background
 
-    monkeypatch.setattr(voice, "_spawn", lambda argv, log: (_ for _ in ()).throw(OSError("no process")))
+    monkeypatch.setattr(voice, "_spawn", lambda argv, log, cwd=None: (_ for _ in ()).throw(OSError("no process")))
     nid = new_id()
     assert put_note(vo, nid, line_target(OPEN, PAT))[0] == 201  # the start failed; the upload still succeeded
     assert voice.load_note(vo.home, nid)["state"] == "received"
@@ -842,13 +842,38 @@ def test_the_real_voice_process_command_transcribes_and_applies_in_its_own_proce
 
     nid = spool(vo.home, line_target(OPEN, PAT))
     argv = voice.process_argv(vo.home)
-    assert argv[:4] == [sys.executable, "-B", "-m", "midstory"] and argv[4:6] == ["voice", "process"]
+    assert argv[:2] == [sys.executable, "-I"]
+    assert ("-B" in argv) == bool(sys.flags.dont_write_bytecode)
+    assert argv[argv.index("-m"):argv.index("-m") + 4] == ["-m", "midstory", "voice", "process"]
     done = subprocess.run(
         argv, cwd=tmp_path, env={"PATH": str(vo.engine.folder), "HOME": str(tmp_path)}, capture_output=True, text=True, timeout=120,
     )
     assert done.returncode == 0, done.stderr
     assert voice.load_note(vo.home, nid)["state"] == "added" and "(voice) Pat says" in read(vo, OPEN)
     assert vo.engine.calls == 1 and "Pat says" not in done.stdout + done.stderr  # what it prints is ids and states
+
+
+def test_the_voice_process_starts_isolated_in_the_home_folder_and_ignores_a_stray_json_py(vo, tmp_path, monkeypatch):
+    import subprocess
+
+    argv = voice.process_argv(vo.home)
+    assert argv[1] == "-I"
+    seen = {}
+    monkeypatch.undo()  # the real _spawn, with Popen recorded
+    import types
+
+    monkeypatch.setattr(voice, "subprocess", types.SimpleNamespace(Popen=lambda a, **kw: seen.update(argv=a, **kw), DEVNULL=-3))
+    voice._spawn(argv, vo.home / "logs" / "voice.log", vo.home)
+    assert seen["cwd"] == vo.home
+    stray = tmp_path / "stray"
+    stray.mkdir()
+    (stray / "json.py").write_text("raise SystemExit('the stray json.py was loaded')\n")
+    mark = tmp_path / "mark.txt"
+    (stray / "json.py").write_text(f"open({str(mark)!r}, 'w').write('loaded')\n")
+    done = subprocess.run([sys.executable, "-I", "-c", "import json"], cwd=stray, capture_output=True, text=True)
+    assert done.returncode == 0 and not mark.exists()
+    plain = subprocess.run([sys.executable, "-c", "import json"], cwd=stray, capture_output=True, text=True)
+    assert mark.exists(), plain.stderr  # without -I the stray file runs, so the flag is what protects
 
 
 def test_the_voice_commands_list_show_retry_to_today_and_discard(vo, capsys):
