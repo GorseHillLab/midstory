@@ -17,6 +17,13 @@ def fresh_link(env):
     return f"/pair/{pairing.new_code(env.home, NOON)}"
 
 
+def pair(env, link, headers=None):
+    """Open the link (which only shows the button), then press "Pair this device"."""
+    status, _, body = req(env, "GET", link, paired=False, headers=headers)
+    assert status == 200 and "Pair this device" in body and f'action="{link}"' in body
+    return req(env, "POST", link, paired=False, body="", headers={**origin(env), **(headers or {})})
+
+
 @pytest.mark.parametrize("path", PAGES)
 def test_unpaired_get_is_401_with_plain_words(env, path):
     status, headers, body = req(env, "GET", path, paired=False)
@@ -41,7 +48,7 @@ def test_unpaired_other_methods_are_401(env, method):
 def test_the_link_pairs_once_and_sets_a_safe_cookie(env):
     link = fresh_link(env)
     agent = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/605.1"}
-    status, headers, _ = req(env, "GET", link, paired=False, headers=agent)
+    status, headers, _ = pair(env, link, headers=agent)
     assert status == 303 and headers["Location"] == "/"
     cookie = headers["Set-Cookie"]
     for part in ("HttpOnly", "SameSite=Strict", "Path=/", "Max-Age="):
@@ -50,9 +57,11 @@ def test_the_link_pairs_once_and_sets_a_safe_cookie(env):
     # the new cookie works on every page
     for path in ("/", "/today", "/status", "/changes", "/static/lookout.css", "/manifest.webmanifest", "/icon-180.png"):
         assert req(env, "GET", path, paired=False, headers={"Cookie": name_value})[0] == 200
-    # a second use of the same link is refused and gives no cookie
+    # a second use of the same link is refused and gives no cookie, whether opened or pressed
     status, headers, body = req(env, "GET", link, paired=False)
     assert status == 401 and "Set-Cookie" not in headers and "already used or has expired" in body
+    status, headers, body = req(env, "POST", link, paired=False, body="", headers=origin(env))
+    assert status == 401 and "Set-Cookie" not in headers
     assert pairing.list_devices(env.home)[-1]["label"] == "Safari on iPhone"
 
 
@@ -82,7 +91,7 @@ def test_forged_cookies_are_refused(env, cookie):
 
 
 def test_a_forgotten_device_is_refused_at_once(env):
-    cookie = req(env, "GET", fresh_link(env), paired=False)[1]["Set-Cookie"].split(";")[0]
+    cookie = pair(env, fresh_link(env))[1]["Set-Cookie"].split(";")[0]
     assert req(env, "GET", "/", paired=False, headers={"Cookie": cookie})[0] == 200
     pairing.forget(env.home, pairing.list_devices(env.home)[-1]["id"])
     assert req(env, "GET", "/", paired=False, headers={"Cookie": cookie})[0] == 401
@@ -91,7 +100,7 @@ def test_a_forgotten_device_is_refused_at_once(env):
 
 def test_the_code_and_token_are_never_stored_in_plain_text(env, caplog):
     code = pairing.new_code(env.home, NOON)
-    resp = req(env, "GET", f"/pair/{code}", paired=False)
+    resp = pair(env, f"/pair/{code}")
     tok = resp[1]["Set-Cookie"].split(";")[0].split("=", 1)[1]
     req(env, "GET", "/", paired=False, headers={"Cookie": f"{pairing.COOKIE}={tok}"})
     seen = 0
@@ -184,3 +193,19 @@ def test_pair_devices_and_forget_share_the_same_files(home_env, capsys):
 def test_pair_shows_the_tailscale_address_when_one_is_allowed(home_env, capsys):
     assert main(["lookout", "pair", "--allow-host", "laptop.example.com"]) == 0
     assert "https://laptop.example.com/pair/" in capsys.readouterr().out
+
+
+def test_opening_the_link_spends_nothing_so_a_preview_cannot_use_it_up(env):
+    link = fresh_link(env)
+    for _ in range(3):  # a chat app's link preview, then the person opening it
+        status, headers, body = req(env, "GET", link, paired=False)
+        assert status == 200 and "Set-Cookie" not in headers and "Pair this device" in body
+    before = len(pairing.list_devices(env.home))
+    assert pair(env, link)[0] == 303 and len(pairing.list_devices(env.home)) == before + 1
+
+
+def test_pressing_the_button_from_another_site_is_refused(env):
+    link = fresh_link(env)
+    status, headers, _ = req(env, "POST", link, paired=False, body="", headers={"Origin": "http://elsewhere.example.com"})
+    assert status == 403 and "Set-Cookie" not in headers
+    assert pair(env, link)[0] == 303  # the code was not spent by the refused attempt

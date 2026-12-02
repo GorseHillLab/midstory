@@ -185,8 +185,26 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             return False
 
+    def _pair_page(self, code: str) -> None:
+        """GET of a pairing link: show the "Pair this device" button if the code is open. Spends nothing."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
+            return self._unpaired("That pairing link isn't valid.")
+        try:
+            is_open = pairing.code_is_open(self.server.home, code, self.server.ctx.now())
+        except OSError:
+            is_open = False
+        if not is_open:
+            return self._unpaired("That pairing link was already used or has expired.")
+        self._send(200, render.pair_page(code).encode("utf-8"), "text/html; charset=utf-8")
+
     def _pair(self, code: str) -> None:
-        """Open a pairing link: spend the code, give this device its cookie."""
+        """POST from the pairing page's button: spend the code, give this device its cookie."""
+        length_text = self.headers.get("Content-Length") or "0"
+        if not length_text.isdigit() or int(length_text) > MAX_BODY:
+            return self._fail(413, "That request is too large.")
+        self.rfile.read(int(length_text))
+        if not self._origin_ok():
+            return self._fail(403, "That request did not come from the pairing page, so nothing was changed.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
             return self._unpaired("That pairing link isn't valid.")
         try:
@@ -209,6 +227,8 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._fail(421, "This address is not one the Lookout answers to.")
             path = urlsplit(self.path).path
             if self.command == "GET" and path.startswith("/pair/"):
+                return self._pair_page(path[len("/pair/"):])
+            if self.command == "POST" and path.startswith("/pair/"):
                 return self._pair(path[len("/pair/"):])
             if not self._paired():
                 return self._unpaired()

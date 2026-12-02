@@ -141,7 +141,8 @@ midstory lookout
 ```
 
 It prints a one-time pairing link (`http://127.0.0.1:8765/pair/...`). Open that link in a browser on this computer: the first
-time, a device has to be paired, and the link does that (it works once, for 10 minutes; `midstory lookout pair` prints a new one).
+time, a device has to be paired: the link shows a **Pair this device** button, and pressing it pairs that browser (one press,
+within 10 minutes; `midstory lookout pair` prints a new link).
 Then it has four tabs: Waiting (your
 decisions), Today, Status and Changes. To answer from your phone, follow [the Lookout on your phone](lookout-on-your-phone.md).
 

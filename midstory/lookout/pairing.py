@@ -107,6 +107,19 @@ def new_code(home: Path, now: datetime | None = None) -> str:
     return code
 
 
+def code_is_open(home: Path, code: str, now: datetime | None = None) -> bool:
+    """True when `code` is a pairing code that is unused and unexpired. Spends nothing: opening the link only shows the
+    "Pair this device" button, so a link preview can't use the code up."""
+    now = _now(now)
+    given = _hash(code)
+    with _locked(home):
+        for c in _read(_codes_file(home), "codes"):
+            expires = _parse(c.get("expires"))
+            if hmac.compare_digest(str(c.get("sha256", "")), given) and expires is not None and expires > now:
+                return True
+    return False
+
+
 def use_code(home: Path, code: str, label: str, now: datetime | None = None) -> str | None:
     """Spend a code and pair a device. Returns the device's new token (for its cookie), or None when the code is wrong,
     already used or expired."""

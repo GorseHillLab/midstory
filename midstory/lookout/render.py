@@ -48,6 +48,20 @@ def unpaired_page(sentence: str) -> str:
     )
 
 
+def pair_page(code: str) -> str:
+    """The page a pairing link opens: one button that pairs this device. Opening the link spends nothing; pressing the button
+    does, so a chat app that previews the link can't use it up."""
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Pair this device - Midstory</title></head><body><main>"
+        "<h1>Pair this device with your Lookout?</h1>"
+        "<p>After this, this device can see what is waiting for you and answer it. Only pair a device you use.</p>"
+        f'<form method="post" action="/pair/{esc(code)}"><button type="submit">Pair this device</button></form>'
+        "</main></body></html>"
+    )
+
+
 def flash_html(flash: tuple[str, str] | None) -> str:
     if not flash:
         return ""

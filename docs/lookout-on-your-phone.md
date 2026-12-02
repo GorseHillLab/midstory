@@ -25,8 +25,10 @@ To pair a device, open a one-time pairing link on it:
 - `midstory lookout` prints one when it starts.
 - `midstory lookout pair` prints a fresh one while it runs, for a second phone or a new browser.
 
-A link works once and only for 10 minutes. Opening it gives that device a private cookie, so you pair each phone once and it
-stays paired. Treat the link like a password until you have used it: anyone who opens it first is the one who gets paired.
+Opening the link shows one button, **Pair this device**. Pressing it gives that device a private cookie, so you pair each
+phone once and it stays paired. A link works for one press and only for 10 minutes; opening it without pressing uses nothing up,
+so a chat app's link preview can't spend it. Treat the link like a password until you have used it: whoever presses the button
+first is the one who gets paired.
 
 - `midstory lookout devices` lists paired devices (name, when paired, last seen and a short id).
 - `midstory lookout forget ID` unpairs one at once, for example a lost phone. It works while the Lookout runs.
