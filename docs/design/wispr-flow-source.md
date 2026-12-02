@@ -1,6 +1,6 @@
 # Design: Wispr Flow as a transcript source
 
-Status: proposal, 2026-12-02. A design call; no code yet. It needs the maintainer's sign-in test (section 4) before the build
+Status: proposal, 2026-12-02. A design call; no code yet. It needs the sign-in test in section 4, run by a tester, before the build
 starts, and a safety review of the contract text (section 6) before it is merged.
 
 The product decision is already made. Midstory v0.1 offers Wispr Flow as a transcript source for people who use its notetaker.
@@ -63,7 +63,7 @@ Midstory read-only. The design treats the server as able to write.
 - `--restricted` ignores the user, project and local settings files (managed settings and `--settings` still apply). With
   `--strict-mcp-config`, no other MCP servers load. `--include-hook-events` puts any hook that runs into the stream.
 
-**Not yet known.** The maintainer's test in section 4 settles items 1 to 8, and the build waits for it:
+**Not yet known.** The sign-in test in section 4 settles items 1 to 8, and the build waits for it:
 1. The exact shape of the two tool results, including the continuation marker.
 2. Whether the stream-json `tool_result` blocks carry the full result text.
 3. Whether a timer-started run can use the sign-in, and refresh it after it expires.
@@ -418,10 +418,10 @@ All cards are information cards with kernel-written text, and each has a `dedupe
 `wispr:failing`, `wispr:shape`). The Wispr source sends no push alerts in v0.1. The status lines come from
 `feeds/wispr.status_lines(home, now)`, added to `status.summary`'s `problems`. They are quiet while all is well.
 
-## 4. The scheduled sign-in test (for the maintainer)
+## 4. The scheduled sign-in test (for a tester)
 
 This proves that a timer-started `claude -p` can use the Wispr sign-in, including after the access token has expired. It also
-captures the result shapes the build needs, with every value hidden. Run it once on the Mac and once on the Linux machine. It
+captures the result shapes the build needs, with every value hidden. Run it once on a Mac and once on a Linux computer. It
 uses a scratch folder, not the Midstory home and not the repo. **The raw stream files hold real meeting text.** They stay in
 the scratch folder (mode 700) and are deleted at the end. Only the printed summaries are passed on, and only after you have
 read them.
@@ -747,7 +747,7 @@ run `claude mcp logout midstory-wispr` too.
 | **Invisible or reordered text** (bidirectional controls, tag characters, zero-width characters) | Instructions a person can't see but a model reads; a misleading display | Removed on the way in (section 2, check 9) | None known. Homoglyphs stay, as in any transcript. |
 | **Compromised or changed Wispr server** | Instructions in tool descriptions or server instructions; new tools, including writes; huge or deeply nested results; results claiming to be another meeting; asking to sign in again to phish | Only the two named tools are allowed, and new tools are refused by default. Unknown write tools never run, and an attempt to call them is caught. Results are size-capped before parsing and must match the recorded shape and the requested id. The URL is a kernel constant over HTTPS, so editing Claude Code's config can't point the fetcher elsewhere. A new sign-in happens only when the person runs `login`, never in a timer run. | A compromised server can feed false transcripts. Midstory can't detect that; the text is untrusted anyway. If an MCP elicitation request reached `-p` mode, it would be refused, because nobody answers prompts. |
 | **Stolen sign-in** (malware or another user reading Claude Code's stored sign-in) | Read all of the person's Wispr meetings; write to their notes and folders | Midstory never reads, copies or stores the token, so it adds no copy. Local scope keeps the server out of other Claude Code sessions, where untrusted text could reach Wispr's write tools. `off --sign-out` removes it. | The token can write, and Wispr appears to offer no read-only scope. It sits in Claude Code's store (keychain on a Mac, a mode-600 file on Linux) like the Claude sign-in. |
-| **Claude Code update changes behaviour** | A flag stops doing what this design relies on (the isolation switches, permissions, the stream format) | `doctor` checks the flags. The parser fails closed (no `init` or `result` means nothing stored). The live test (Brief C) runs on each Claude Code update the maintainer installs. The probe's canary and counts can be run again. | Undocumented switches (`CLAUDE_CODE_DISABLE_*`) may change without notice. |
+| **Claude Code update changes behaviour** | A flag stops doing what this design relies on (the isolation switches, permissions, the stream format) | `doctor` checks the flags. The parser fails closed (no `init` or `result` means nothing stored). The live test (Brief C) runs on each Claude Code update a tester installs. The probe's canary and counts can be run again. | Undocumented switches (`CLAUDE_CODE_DISABLE_*`) may change without notice. |
 | **Local tampering** (`.mcp.json` or CLAUDE.md planted near the run folder) | Load extra servers or instructions | `--strict-mcp-config`, a fresh private empty run folder, the CLAUDE.md switch, `--restricted` | Managed (admin) settings and hooks still apply, as for all Claude Code use. |
 | **Privacy** | Transcripts going to Claude when the person said no | The `transcripts` privacy gate runs before any Wispr run | Wispr's summary reaches the model inside each `get_meeting` result. It is thrown away, but it was seen. |
 
@@ -808,7 +808,7 @@ than one server.
 
 ## 7. Build plan
 
-**Before any brief:** the maintainer runs section 4, and an Opus run reviews this design and the contract text. Brief A's
+**Before any brief:** a tester runs section 4, and an Opus run reviews this design and the contract text. Brief A's
 parser and fixtures follow the shapes the test captured. Briefs A and B are Sonnet work, run one at a time. Brief C's contract
 edit comes after the review. Before merging, Opus does a safety review of A, B and C together.
 
@@ -934,7 +934,7 @@ Files: `CONTRACTS.md`, `CLAUDE.md` (the approved text of section 6), `tests/test
    the size limit. Small pages and the fail-closed parser limit the damage.
 9. **Transcripts edited in Wispr after import** are not fetched again.
 10. **CI covers stdio, not HTTP:** the live test uses a stdio fake server, so HTTP and OAuth behaviour is covered only by the
-    maintainer's probe.
+    tester's probe.
 11. **Wispr's terms** for scheduled, automatic reads through their MCP server haven't been checked.
 12. **The probe procedure is untried.** The summary script was tested only on an invented stream, and the Linux timer
     commands were never run. Expect to fix small things on the first try.

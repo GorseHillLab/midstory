@@ -207,7 +207,7 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
   "id": "q7k2m9x4c8vb3n6t1p5r0w2y8z",
   "nonce": "f3a9c1d7e2b8",
   "dedupe_key": "apply:20261202T121503Z-3f9a0c1e",
-  "created": "2026-12-02T07:16:40-05:00",
+  "created": "2026-12-02T12:16:40+00:00",
   "module": "meeting-notes",
   "title": "File yesterday's 2 meeting notes?",
   "body": "Budget review with Pat Example, and the weekly planning call. Each note lists decisions and follow-ups.",
@@ -217,7 +217,7 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
   ],
   "blocks": false,
   "action": {"on": "yes", "do": "apply_proposal", "run_id": "20261202T121503Z-3f9a0c1e", "plan_sha256": "4be1..."},
-  "expires": "2026-12-09T07:16:40-05:00",
+  "expires": "2026-12-09T12:16:40+00:00",
   "answer": null
 }
 ```
