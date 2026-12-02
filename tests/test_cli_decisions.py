@@ -119,3 +119,14 @@ def test_ask_shadow_and_an_unknown_job(env, capsys):
     assert main(["ask", "live", "nope.nothing"]) == 1
     assert "no job called" in capsys.readouterr().err
     assert jobstate.get_state(env.home, JOB) == "live"  # nothing moved until the ask is answered
+
+
+@pytest.mark.parametrize("where", ["before", "after"])
+def test_home_given_before_or_after_the_nested_command_is_kept(env, capsys, monkeypatch, tmp_path, where):
+    monkeypatch.setenv("MIDSTORY_HOME", str(tmp_path / "no-such-home"))
+    (ask, _) = raise_two(env)
+    argv = ["ask", "--home", str(env.home), "dismiss", ask.id] if where == "before" else ["ask", "dismiss", ask.id, "--home", str(env.home)]
+    code = main(argv)
+    out = capsys.readouterr()
+    assert "no-such-home" not in out.out + out.err
+    assert asks.get(env.home, ask.id) is not None and code in (0, 1)

@@ -48,7 +48,8 @@ def default_home() -> Path:
 def home_parent() -> argparse.ArgumentParser:
     """A parent parser that gives a subcommand the `--home` option."""
     parent = argparse.ArgumentParser(add_help=False)
-    parent.add_argument("--home", type=Path, default=None, help="the home folder (default: $MIDSTORY_HOME or ~/midstory-home)")
+    # SUPPRESS: a nested subcommand's own --home must not reset one given earlier on the line (`ask --home X answer ...`).
+    parent.add_argument("--home", type=Path, default=argparse.SUPPRESS, help="the home folder (default: $MIDSTORY_HOME or ~/midstory-home)")
     return parent
 
 
