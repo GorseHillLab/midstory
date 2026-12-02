@@ -93,19 +93,4 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         Task { @MainActor in AppModel.shared.pushToWatch() }
     }
 }
-
-/// Which notes came from the watch (a small list of ids, no text), so the phone knows whose status to send back.
-struct WatchNoteIDs {
-    let url: URL
-
-    func load() -> Set<String> {
-        guard let data = try? Data(contentsOf: url), let ids = try? JSONDecoder().decode([String].self, from: data) else { return [] }
-        return Set(ids)
-    }
-
-    func save(_ ids: Set<String>) {
-        if let data = try? JSONEncoder().encode(ids.sorted()) {
-            try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        }
-    }
-}
+// `WatchNoteIDs` (the ids of notes that came from the watch) lives in MidstoryKit.
