@@ -21,6 +21,7 @@ from midstory.asks import Ask
 from midstory.config import Config
 from midstory.errors import MidstoryError
 from midstory.manifest import Job, Module
+from midstory.names import fold
 from midstory.storage import Storage
 
 EXTENSIONS = (".md", ".txt", ".vtt", ".srt")
@@ -60,8 +61,11 @@ def max_input_bytes(config: Config) -> int:
     return int(value * 1024 * 1024)
 
 
+REFUSED_NAMES = frozenset(fold(n) for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", "SKILL.md"))
+
+
 def _allowed_name(name: str) -> bool:
-    return not name.startswith(".") and name.lower().endswith(EXTENSIONS)
+    return not name.startswith(".") and name.lower().endswith(EXTENSIONS) and fold(name) not in REFUSED_NAMES
 
 
 def _read_regular(path: Path) -> bytes | None:
@@ -175,7 +179,12 @@ def _stage_calendar(st: _Stager, home: Path) -> None:
 
 def _stage_notes(st: _Stager, storage: Storage, folder: str) -> None:
     for path in storage.list(folder, "**/*.md"):
-        note = storage.read(path)
+        if not _allowed_name(path.rsplit("/", 1)[-1]):
+            continue
+        try:
+            note = storage.read(path)
+        except MidstoryError:
+            continue  # a note the storage layer refuses to read (bad encoding, odd name) is left out
         if note is None or len(note.data) > MAX_FILE_BYTES:
             continue
         st.s.bases[note.path] = note.sha256

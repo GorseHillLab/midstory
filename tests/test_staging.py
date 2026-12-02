@@ -126,3 +126,38 @@ def test_run_folder_must_be_outside_home_and_notes(tmp_path):
     env.cache = env.home / "cache"
     with pytest.raises(StagingError):
         do_stage(env, "meeting-notes.daily")
+
+
+def test_refused_names_are_never_staged(tmp_path):
+    env = Env(tmp_path)
+    for name in ("CLAUDE.md", "claude.local.md", "Agents.md", "GEMINI.md", "SKILL.md"):
+        (env.home / "feeds" / "calendar" / name).write_text("rules")
+        (env.notes / "People" / name).write_text("rules")
+    names = [f.rsplit("/", 1)[-1] for kind in ("calendar", "notes") for f in do_stage_all(env)[kind]]
+    assert not [n for n in names if n.lower() in ("claude.md", "claude.local.md", "agents.md", "gemini.md", "skill.md")]
+    assert "2026-12-02.md" in names and "Pat Example.md" in names
+
+
+def do_stage_all(env):
+    # a job that reads both: the meeting-notes job reads notes; the morning brief reads the calendar
+    a, b = do_stage(env, "meeting-notes.daily").files, do_stage(env, "morning-brief.daily").files
+    return {"calendar": b["calendar"], "notes": a["notes"]}
+
+
+def test_a_note_that_cannot_be_read_is_left_out_and_the_run_still_returns_a_record(tmp_path):
+    from midstory.agents import AgentResult
+    from midstory.runner import run_job
+
+    env = Env(tmp_path)
+    (env.notes / "People" / "Broken.md").write_bytes(b"\xff\xfe not utf-8 \x80")
+    s = do_stage(env, "meeting-notes.daily")
+    assert "inputs/notes/People/Broken.md" not in s.files["notes"] and "inputs/notes/People/Pat Example.md" in s.files["notes"]
+
+    class Boom:
+        name = "boom"
+
+        def run(self, *a):
+            return AgentResult({"summary": "s", "ops": [], "notes_for_user": [], "sources": []}, 0.0, [], "", "ok")
+
+    rec = run_job(env.home, "meeting-notes.daily", modules=env.modules, adapter=Boom(), now=NOW, cache_dir=env.cache)
+    assert rec.status == "ok"

@@ -23,7 +23,7 @@ from midstory.errors import MidstoryError, PlanStale
 from midstory.ids import new_run_id
 from midstory.manifest import Job, Module, job_kinds
 from midstory.proposal import Proposal, agent_schema
-from midstory.staging import StagingError, _read_regular, stage
+from midstory.staging import _read_regular, stage
 from midstory.storage import Plan
 from midstory.storage.fsio import write_atomic
 from midstory.writer import Writer
@@ -314,7 +314,7 @@ def run_job(
 
         try:
             staged = stage(home, job, modules, cfg, writer.storage, run_id, cache_dir, now)
-        except StagingError as e:
+        except MidstoryError as e:  # StagingError, or a storage refusal while listing notes
             rec.status, rec.reason = "failed", str(e)
             return rec
         run_dir = staged.run_dir
