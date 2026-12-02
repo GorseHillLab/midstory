@@ -338,7 +338,6 @@ def run_job(
                 jobstate.set_state(home, full_id, "ask", keep_hash=True)
 
         if not dry_run:
-            rewordask.settle(home, now)  # a request whose question was answered no is closed before anything is staged
             itemnotes.expire_requests(home, now)
         try:
             staged = stage(home, job, modules, cfg, writer.storage, run_id, cache_dir, now)

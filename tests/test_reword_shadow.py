@@ -71,8 +71,6 @@ def test_no_closes_the_request_without_a_change(env):
     before = env.snapshot()
     run(env, Fake(reword_op), "shadow")
     answer(env, apply_asks(env)[0], "no")
-    assert len(itemnotes.open_requests(env.home)) == 1  # closed when the kernel next settles answers
-    rewordask.settle(env.home, NOW)
     assert itemnotes.open_requests(env.home) == [] and env.snapshot() == before and env.writer.history(3) == []
     assert json.loads(done_files(env)[0].read_text())["outcome"] == "declined"
 
@@ -92,7 +90,7 @@ def test_expiry_leaves_the_request_open_until_its_own_time_runs_out(env):
     assert json.loads(done_files(env)[0].read_text())["outcome"] == "expired"
 
 
-def test_a_no_is_noticed_at_the_next_run_before_the_request_is_shown_again(env):
+def test_the_next_run_is_not_shown_a_request_the_person_declined(env):
     itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
     run(env, Fake(reword_op), "shadow")
     answer(env, apply_asks(env)[0], "no")
@@ -213,6 +211,41 @@ def test_a_stale_question_is_withdrawn_and_asked_again_on_the_new_note(env):
 
 def test_the_change_check_is_exact_about_one_line():
     f = rewordask.changes_only_this_line
-    assert f("a\nb\nc\n", "a\nB\nc\n", 1) and f("a\nb\nc", "a\nB\nc\n", 1) and f("a\r\nb\r\n", "a\nB\n", 1)
+    assert f("a\nb\nc\n", "a\nB\nc\n", 1) and f("a\r\nb\r\n", "a\nB\n", 1)
+    assert not f("a\nb\nc", "a\nB\nc\n", 1)  # a change to the final newline is a change outside the line
     assert not f("a\nb\nc\n", "A\nB\nc\n", 1) and not f("a\nb\nc\n", "a\nb\nc\n", 1)
     assert not f("a\nb\nc\n", "a\nB\nx\nc\n", 1) and not f("a\nb\nc\n", "a\nc\n", 1) and not f("a\nb\n", "a\nb\n", 5)
+
+
+def test_a_no_to_an_ordinary_apply_ask_closes_no_request(env):
+    itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
+    run(env, Fake(append_op), "live")  # a live run shown a request: its own ask, and the request is used by that run
+    (ask,) = apply_asks(env)
+    answer(env, ask, "no")
+    assert done_files(env) and json.loads(done_files(env)[0].read_text())["outcome"] == "used"
+
+
+def test_two_requests_answered_yes_then_yes_the_second_is_refused_as_stale_and_stays_open(env):
+    import pytest as _pytest
+
+    itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
+    itemnotes.request_reword(env.writer, itemnotes.item_id(OPEN, OTHER), "say confirm", env.allowed, NOW)
+
+    def two(seen):
+        text = seen[STAGED]
+        return [
+            {"op": "replace", "path": OPEN, "content": text.replace(OLD, NEW), "why": "x"},
+            {"op": "replace", "path": OPEN, "content": text.replace(OTHER, OTHER_NEW), "why": "x"},
+        ]
+
+    run(env, Fake(two), "shadow")
+    def diff(a):
+        return (env.home / "runs" / a["action"]["run_id"] / "plan.json").read_text()
+
+    first, second = sorted(apply_asks(env), key=lambda a: NEW not in diff(a))  # the Pat line first, whatever the ask ids are
+    answer(env, first, "yes")
+    with _pytest.raises(Exception):
+        answer(env, second, "yes")
+    text = (env.notes / OPEN).read_text()
+    assert NEW in text and OTHER in text and OTHER_NEW not in text
+    assert len(itemnotes.open_requests(env.home)) == 1

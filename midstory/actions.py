@@ -130,6 +130,16 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
         except (OSError, ValueError):
             return  # the record is already gone; there is nothing left to discard
 
+    def decline_proposal(ask: asks.Ask, action: asks.Action) -> None:
+        """A no to an apply ask: if it was the question about one reworded line, the person declined that wording, so the
+        request closes. Nothing for an ordinary run. Never raises."""
+        try:
+            run_id = action.params.get("run_id")
+            if is_run_id(run_id) and (rid := runner.read_record(home, run_id).get("reword_request")):
+                itemnotes.close_request(home, rid, "declined", clock())
+        except (OSError, ValueError, AttributeError):
+            pass
+
     def set_job_state(ask: asks.Ask, action: asks.Action) -> None:
         full_id, state = action.params.get("job"), action.params.get("state")
         by_option = action.params.get("states")  # an ask whose options choose the state: {"ask": "ask", "live": "live"}
@@ -183,6 +193,7 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
     return {
         "apply_proposal": apply_proposal,
         "discard_proposal": discard_proposal,
+        "decline_proposal": decline_proposal,
         "set_job_state": set_job_state,
         "set_setting": set_setting,
         "approve_module_change": approve_module_change,

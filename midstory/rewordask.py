@@ -28,8 +28,7 @@ KERNEL_WHY = "The wording you asked for, for one line."
 
 
 def _lines(text: str) -> list[str]:
-    lines = text.replace("\r\n", "\n").replace("\r", "\n").split("\n")
-    return lines[:-1] if lines and lines[-1] == "" else lines
+    return text.replace("\r\n", "\n").replace("\r", "\n").split("\n")  # the last element is what follows the final newline
 
 
 def changes_only_this_line(old_text: str, new_text: str, line_no: int) -> bool:
@@ -141,21 +140,7 @@ def raise_for_run(
             runner.write_json(base / "proposal.json", derived.to_dict())
             runner.write_json(base / "plan.json", runner.plan_to_dict(derived_plan))
             runner.write_json(base / "record.json", rec)
-            itemnotes.note_ask(home, rid, ask.id)
             raised.append(ask.id)
     except (MidstoryError, OSError, ValueError):
         pass
     return raised
-
-
-def settle(home: Path, now: datetime) -> None:
-    """Close, as declined, each open request whose reword ask the person answered no. Never raises."""
-    try:
-        for req in itemnotes.open_requests(home):
-            for ask_id in itemnotes.asked_ids(home, req.id):
-                a = asks.get(home, ask_id)
-                if a is not None and a.answer is not None and a.answer.option == "no" and not a.answer.dismissed:
-                    itemnotes.close_request(home, req.id, "declined", now)
-                    break
-    except (MidstoryError, OSError, ValueError):
-        pass

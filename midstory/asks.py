@@ -563,6 +563,13 @@ def answer(
             except Exception as e:
                 _record_error(home, ask, _failure_reason(e))
                 raise
+        elif option is not None and ask.action is not None and ask.action.do == "apply_proposal":
+            decline = handlers.get("decline_proposal") if handlers else None  # a no: tell whoever asked, apply nothing
+            if decline is not None:
+                try:
+                    decline(ask, Action(on=option, do="decline_proposal", params={"run_id": ask.action.params.get("run_id")}))
+                except Exception as e:  # noqa: BLE001 - an answer of no is never held up by housekeeping
+                    log.warning("Noting a declined proposal failed: %s", _failure_reason(e))
 
         done = Ask(**{**_fields(ask), "answer": Answer(option=option, text=text, at=_iso(when), via=via), "last_error": None})
         _close(home, done)

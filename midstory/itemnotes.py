@@ -341,30 +341,6 @@ def request_reword(
     return rid
 
 
-def _request_file(home: Path, request_id: str) -> Path | None:
-    return requests_dir(home) / f"{request_id}.json" if is_id(request_id) else None
-
-
-def note_ask(home: Path, request_id: str, ask_id: str) -> None:
-    """Remember, in the open request's file, an apply ask raised about it (so a no can close it later). Never raises."""
-    path = _request_file(home, request_id)
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-        data["asks"] = [*[a for a in data.get("asks", []) if isinstance(a, str)], ask_id][-10:]
-        write_atomic(path, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)
-    except (OSError, ValueError, AttributeError, TypeError):
-        pass
-
-
-def asked_ids(home: Path, request_id: str) -> list[str]:
-    path = _request_file(home, request_id)
-    try:
-        found = json.loads(path.read_text(encoding="utf-8")).get("asks", [])
-    except (OSError, ValueError, AttributeError):
-        return []
-    return [a for a in found if is_id(a)] if isinstance(found, list) else []
-
-
 def close_request(home: Path, request_id: str, outcome: str, now: datetime) -> None:
     """Close one open request with how it ended (used, declined). Does nothing if it is not open. Never raises."""
     for r in open_requests(home):
