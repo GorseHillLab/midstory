@@ -55,6 +55,47 @@ If your home is not `~/midstory-home`, add `--home <that folder>` to each comman
 
 `init` also asks you to allow each built-in module. Nothing runs until you answer. See [your first hour](first-hour.md).
 
+## Wispr Flow (optional)
+
+If you record meetings with Wispr Flow's notetaker, Midstory can fetch the transcripts for the meeting-notes job. Set it up once:
+
+```
+midstory transcripts wispr setup
+```
+
+What you need, and what happens:
+
+- **Your Wispr Flow plan must include Notetaker and MCP access.** Without them Wispr Flow refuses and nothing is fetched.
+- **Your privacy settings must let meeting transcripts go to Claude.** Claude reads each transcript once while Midstory
+  fetches it. If they don't, setup says so, stops, and puts one question in your Lookout.
+- **Setup adds Wispr Flow's connection to your Claude Code**, for the Midstory home folder only, then opens your browser so you
+  can sign in to Wispr Flow. Over SSH, or on a computer with no screen, it prints a link instead.
+- **The sign-in can also change your Wispr Flow notes and folders.** Wispr Flow gives Claude Code one sign-in for reading and
+  writing, and Midstory can't make it read-only. Midstory only ever lets its fetcher read: it holds no tool that writes, and it
+  never sees or stores the sign-in. Claude Code keeps it.
+
+After that the timer fetches your new meetings about every two hours. Other commands:
+
+```
+midstory transcripts wispr sync
+midstory transcripts wispr status
+midstory transcripts wispr login
+midstory transcripts wispr off
+```
+
+`sync` fetches now (`--since 2026-11-20` goes back for older meetings, up to 30 days). `status` shows when it last worked.
+`login` signs in again if Wispr Flow asks you to; Midstory then raises one card and shows one line on the status page, and
+sends no phone alert. `off` stops fetching and keeps what was already fetched. To also sign out and remove the connection from
+Claude Code:
+
+```
+midstory transcripts wispr off --sign-out
+```
+
+`midstory doctor` checks the Wispr Flow set-up once it is on, and `midstory doctor --live` tests the connection. You can tune
+the limits in a `[wispr]` table in `config.toml`: `every_minutes` (at least 30), `lookback_days`, `max_meetings_per_sync` and
+`max_usd_per_day`.
+
 ## What the home holds, and why it is separate
 
 The home holds Midstory's own working files: `config.toml` (your settings), the questions waiting for you and the ones you
