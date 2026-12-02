@@ -193,7 +193,7 @@ def test_pair_devices_and_forget_share_the_same_files(home_env, capsys):
 def test_pair_and_devices_json(home_env, capsys):
     assert main(["lookout", "pair", "--json", "--port", "8123"]) == 0
     out = json.loads(capsys.readouterr().out)
-    assert set(out) == {"link", "expires_at"} and out["link"].startswith("http://127.0.0.1:8123/pair/")
+    assert set(out) == {"link", "expires_at", "code", "base_url", "kind"} and out["link"].startswith("http://127.0.0.1:8123/pair/")
     assert out["expires_at"].endswith("Z")
     code = out["link"].rsplit("/", 1)[1]
     tok = pairing.use_code(home_env.home, code, "Example app", datetime.now(timezone.utc), kind="app", platform="mac")
@@ -272,7 +272,7 @@ def test_pairing_at_the_cap_is_refused_and_the_code_is_kept(tmp_path, monkeypatc
         pairing.use_code(tmp_path, pairing.new_code(tmp_path, NOON), f"device {i}", NOON)
     ids = [d["id"] for d in pairing.list_devices(tmp_path)]
     code = pairing.new_code(tmp_path, NOON)
-    with pytest.raises(pairing.PairingError, match=r"already has 2 devices paired; forget one first \(`midstory lookout devices`\)"):
+    with pytest.raises(pairing.PairingError, match=r"already has 2 devices paired\. Forget a device first \(`midstory lookout devices`\)"):
         pairing.use_code(tmp_path, code, "third", NOON)
     assert [d["id"] for d in pairing.list_devices(tmp_path)] == ids  # nobody was dropped
     pairing.forget(tmp_path, ids[0])
@@ -282,4 +282,4 @@ def test_pairing_at_the_cap_is_refused_and_the_code_is_kept(tmp_path, monkeypatc
 def test_the_pair_button_says_why_at_the_cap(env, monkeypatch):
     monkeypatch.setattr(pairing, "_MAX_DEVICES", 1)  # the test home already has one device
     status, _, body = pair(env, fresh_link(env))
-    assert status == 401 and "already has 1 device paired; forget one first" in body
+    assert status == 401 and "already has 1 device paired. Forget a device first" in body
