@@ -39,11 +39,14 @@ enabled = false
 kinds = ["transcripts"]
 [privacy]
 transcripts = ["claude"]
+[mystery]
+x = 1
 """
     cfg = config.load(write(tmp_path, body))
     assert not cfg.writer_enabled and cfg.keep_days == 7 and cfg.zone == "Europe/London"
     assert cfg.folder_kinds == {"Meetings": ("transcripts",)}
-    assert cfg.extra == {"privacy": {"transcripts": ["claude"]}}
+    assert cfg.allowed_destinations("transcripts") == ("claude",)
+    assert cfg.extra == {"mystery": {"x": 1}}
 
 
 @pytest.mark.parametrize("schema", ['schema = "midstory.config/2"\n', "schema = 1\n", ""])
@@ -115,3 +118,45 @@ def test_quiet_hours_same_day_and_none(tmp_path):
 def test_module_enabled(tmp_path):
     cfg = config.load(write(tmp_path, BASE + "[modules.a]\nenabled = false\n[modules.b]\nenabled = true\n"))
     assert not cfg.module_enabled("a") and cfg.module_enabled("b") and cfg.module_enabled("unlisted")
+
+
+def test_models_default_and_override(tmp_path):
+    cfg = config.load(write(tmp_path, BASE))
+    assert [cfg.model_for(t) for t in ("small", "medium", "large")] == ["haiku", "sonnet", "opus"]
+    cfg = config.load(write(tmp_path, BASE + '[models]\nmedium = "sonnet-x"\n'))
+    assert cfg.model_for("medium") == "sonnet-x" and cfg.model_for("small") == "haiku"
+    with pytest.raises(ConfigError):
+        cfg.model_for("huge")
+
+
+@pytest.mark.parametrize("body", ['[models]\nhuge = "x"\n', "[models]\nsmall = 3\n", '[models]\nsmall = " "\n'])
+def test_models_refused(tmp_path, body):
+    with pytest.raises(ConfigError):
+        config.load(write(tmp_path, BASE + body))
+
+
+def test_privacy_parsing_and_fail_closed(tmp_path):
+    cfg = config.load(write(tmp_path, BASE + '[privacy]\ntranscripts = ["claude", "local", "claude"]\nhealth = []\n'))
+    assert cfg.allowed_destinations("transcripts") == ("claude", "local")
+    assert cfg.allowed_destinations("health") == ()
+    assert cfg.allowed_destinations("calendar") == ()
+
+
+@pytest.mark.parametrize(
+    "body",
+    ['[privacy]\nx = ["cloud"]\n', '[privacy]\nx = "claude"\n', '[privacy]\n"Bad Kind" = []\n', "[privacy]\nx = [1]\n"],
+)
+def test_privacy_refused(tmp_path, body):
+    with pytest.raises(ConfigError):
+        config.load(write(tmp_path, BASE + body))
+
+
+def test_module_settings_parsing(tmp_path):
+    body = BASE + '[modules.meeting-notes]\nenabled = true\n[modules.meeting-notes.settings]\npeople_folder = "People"\nn = 3\n'
+    cfg = config.load(write(tmp_path, body))
+    assert cfg.module_settings("meeting-notes") == {"people_folder": "People", "n": 3}
+    assert cfg.module_settings("other") == {}
+    with pytest.raises(ConfigError):
+        config.load(write(tmp_path, BASE + "[modules.a]\nsettings = 3\n"))
+    with pytest.raises(ConfigError):
+        config.load(write(tmp_path, BASE + "[modules.a]\nbogus = 3\n"))
