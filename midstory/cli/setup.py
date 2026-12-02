@@ -444,10 +444,10 @@ class DemoEnv:
 
     JOBS = [("meeting-notes.daily", "meeting-notes"), ("morning-brief.daily", "morning-brief")]
 
-    def __init__(self, tmp: Path, src: Path, say=print) -> None:
+    def __init__(self, tmp: Path, src: Path, say=print, now: datetime | None = None) -> None:
         self.src = src
         self.notes, self.home_dir, self.cache = tmp / "notes", tmp / "home", tmp / "cache"
-        self.now = datetime.now(timezone.utc)
+        self.now = now or datetime.now(timezone.utc)  # a caller may fix the clock (the demo video does)
         shutil.copytree(src / "notes", self.notes)
         self.home_dir.mkdir(mode=0o700)
         (self.home_dir / "config.toml").write_text(
