@@ -1,3 +1,5 @@
 # path rule-id  # reason (names and identity findings can never be allowed)
 midstory/lookout/server.py tailnet  # Tailscale's published address ranges, used to refuse any other bind address
 tests/test_lookout.py tailnet  # invented tailnet name and addresses inside Tailscale's ranges, for the bind and host tests
+midstory/hub/server.py tailnet  # history only: the Lookout's earlier name; the same published Tailscale ranges
+tests/test_hub.py tailnet  # history only: the Lookout tests' earlier name; the same invented tailnet values

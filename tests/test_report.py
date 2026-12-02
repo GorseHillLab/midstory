@@ -216,7 +216,7 @@ def test_a_missing_home_still_gives_a_report(env):
     ("file /var/lib/thing/x.db gone", "/var/lib"),
     ("file ~/Notes/x.md gone", "Notes"),
     ("open Notes/Private Thing.md failed", "Private Thing"),
-    ("server box.internal timed out", "box.internal"),
+    ("server nas-example.internal timed out", "nas-example.internal"),
     ('said "Pat Example" twice', "Pat Example"),
 ])
 def test_patterns(raw, gone):
