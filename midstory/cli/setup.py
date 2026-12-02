@@ -414,7 +414,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colo
 
     home = open_home(home_dir)
     handlers = home.handlers()
-    approvals.review(home_dir, home.modules, now=now)
+    approvals.review(home_dir, home.modules, now=now, models=home.config.models)
     for ask in asks.list_open(home_dir, now):
         if ask.action is not None and ask.action.do == "approve_module_change":
             _answer(home_dir, ask, "allow", handlers)  # as if you had pressed Allow on the module question

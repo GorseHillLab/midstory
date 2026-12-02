@@ -128,7 +128,7 @@ def _tick_steps(home: Home, now: datetime) -> None:
     _guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
     if (path / "STOP").exists():
         return
-    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))
+    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
     _guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
     _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
     _guard(path, now, "calendar", lambda: _tick_calendar(home, now))

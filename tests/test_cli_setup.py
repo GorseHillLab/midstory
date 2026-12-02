@@ -451,6 +451,13 @@ def test_demo_yes_applies_undoes_and_touches_nothing_else(env, capsys):
 
 
 @needs_git
+def test_the_module_questions_after_init_name_the_models(env, capsys):
+    home = make_home(env, capsys)
+    bodies = " ".join(a.body for a in asks.list_open(home))
+    assert "uses Claude Sonnet and" in bodies and "the medium model" not in bodies and "the small model" not in bodies
+
+
+@needs_git
 def test_demo_without_a_home_says_to_make_one(env, capsys):
     code, out, err = run(capsys, "demo", "--yes")
     assert code == 0 and "Next: midstory init <your home> --vault <your notes folder>" in out

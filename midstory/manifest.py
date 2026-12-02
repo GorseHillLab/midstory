@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 import midstory
-from midstory.config import Config
+from midstory.config import DEFAULT_MODELS, Config
 from midstory.errors import ConfigError
 from midstory.names import fold
 from midstory.policy import OPS, WritePolicy
@@ -415,7 +415,13 @@ _INPUT_WORDS = {
     "own_answers": "your answers to its own questions",
     "requests": "your requests to reword one line",
 }
-_TIER_WORDS = {"small": "the small model", "medium": "the medium model", "large": "the large model"}
+def model_words(tier: str, models: dict[str, str] | None = None) -> str:
+    """The model behind a tier as the person's config maps it, by its name: "Claude Haiku", not "the small model"."""
+    name = (models or {}).get(tier) or DEFAULT_MODELS[tier]
+    for family in ("haiku", "sonnet", "opus"):
+        if family in name.lower():
+            return f"Claude {family.capitalize()}"
+    return f"the model {name}"
 
 
 def shown_folder(folder: str) -> str:
@@ -442,14 +448,14 @@ def _folder_ops(m: Module) -> dict[tuple[str, ...], tuple[str, frozenset[str]]]:
     return {key: (folder, ops) for key, folder, ops in m.writes.folders}
 
 
-def _job_summary(j: Job) -> str:
+def _job_summary(j: Job, models: dict[str, str] | None = None) -> str:
     return (
         f'the "{j.id}" job, which runs {j.schedule}, reads {_list_text([input_words(i) for i in j.inputs])}, '
-        f"uses {_TIER_WORDS[j.model]} and may spend up to {j.max_minutes} minutes and ${j.max_usd:g} per run"
+        f"uses {model_words(j.model, models)} and may spend up to {j.max_minutes} minutes and ${j.max_usd:g} per run"
     )
 
 
-def widening(old: Module | None, new: Module) -> list[str]:
+def widening(old: Module | None, new: Module, models: dict[str, str] | None = None) -> list[str]:
     """One plain sentence per change that widens what the module can do. Narrowing changes are not listed."""
     out: list[str] = []
     name = new.name
@@ -458,7 +464,7 @@ def widening(old: Module | None, new: Module) -> list[str]:
         for _key, (folder, ops) in new_folders.items():
             out.append(f'{name} may {_ops_text(ops)} in {shown_folder(folder)}.')
         for j in new.jobs:
-            out.append(f"{name} has {_job_summary(j)}.")
+            out.append(f"{name} has {_job_summary(j, models)}.")
         if not out:
             out.append(f"{name} asks for no write access and has no jobs.")
         return out
@@ -479,7 +485,7 @@ def widening(old: Module | None, new: Module) -> list[str]:
     for j in new.jobs:
         before_job = old_jobs.get(j.id)
         if before_job is None:
-            out.append(f"{name} now has {_job_summary(j)}.")
+            out.append(f"{name} now has {_job_summary(j, models)}.")
             continue
         for inp in j.inputs:
             if inp.startswith("notes:"):
@@ -491,7 +497,7 @@ def widening(old: Module | None, new: Module) -> list[str]:
             if not seen_before:
                 out.append(f'The "{j.id}" job of {name} may now read {input_words(inp)}.')
         if TIER_ORDER.index(j.model) > TIER_ORDER.index(before_job.model):
-            out.append(f'The "{j.id}" job of {name} now uses {_TIER_WORDS[j.model]}, which costs more.')
+            out.append(f'The "{j.id}" job of {name} now uses {model_words(j.model, models)}, which costs more.')
         if j.max_usd > before_job.max_usd:
             out.append(f'The "{j.id}" job of {name} may now spend up to ${j.max_usd:g} per run, up from ${before_job.max_usd:g}.')
         if j.max_minutes > before_job.max_minutes:

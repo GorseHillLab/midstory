@@ -308,9 +308,9 @@ def run_job(
         # widen anything is recorded and runs. Not even a dry run of a waiting module, which would still send its inputs
         # to the model; a dry run changes nothing here.
         if dry_run:
-            waiting = bool(approvals.pending_widening(home, module))
+            waiting = bool(approvals.pending_widening(home, module, cfg.models))
         else:
-            approvals.review(home, {module.id: module}, now=now)
+            approvals.review(home, {module.id: module}, now=now, models=cfg.models)
             waiting = not approvals.is_approved(home, module)
         if waiting:
             return _stopped(rec, f"{module.name} is waiting for you to allow it, so its jobs don't run yet.")
