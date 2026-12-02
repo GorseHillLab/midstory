@@ -14,6 +14,8 @@ Modes (exactly one):
 Flags:
   --generic-only    skip the private names file (for CI)
   --no-identity     skip the commit author/committer email check (for CI)
+  --dates           with --pre-push: author and committer dates must carry the offset +0000 (off by default;
+                    turn it on in the hook by adding --dates, once history has been rewritten to match)
 
 Exit codes: 0 clean, 1 findings, 2 error.
 
@@ -518,7 +520,7 @@ def parse_allow(text, source):
         if len(parts) != 2:
             problems.append((source, n, "allow-file", "expected `path rule-id  # reason`; entry ignored"))
             continue
-        if parts[1] in ("names", "identity"):
+        if parts[1] in ("names", "identity", "commit-date"):
             problems.append((source, n, "allow-file", "%s findings cannot be allowed; entry ignored" % parts[1]))
             continue
         entries.append((parts[0], parts[1]))
@@ -531,7 +533,7 @@ def apply_allow(findings, entries):
     keep = []
     for f in findings:
         path, _l, rule, _d = f
-        if rule in ("names", "identity", "allow-file"):
+        if rule in ("names", "identity", "commit-date", "allow-file"):
             keep.append(f)
             continue
         if any(r == rule and (p == path or fnmatch.fnmatchcase(path, p)) for p, r in entries):
@@ -627,7 +629,7 @@ def remote_ref_shas(remote):
     return shas
 
 
-def run_pre_push(scanner, check_identity, hook_args=()):
+def run_pre_push(scanner, check_identity, hook_args=(), check_dates=False):
     """hook_args are git's own pre-push arguments: the remote's name and URL. Only that remote's refs count as
     already published; a remote with no refs gets every commit's files, message and identities scanned."""
     remote = hook_args[0] if hook_args else None
@@ -657,24 +659,29 @@ def run_pre_push(scanner, check_identity, hook_args=()):
             excl = list(known)
             if rsha != ZERO_SHA and git(["cat-file", "-e", rsha + "^{commit}"], check=False).returncode == 0:
                 excl.append(rsha)
-            fmt = "%H%n%an%n%ae%n%cn%n%ce%n%B"
+            fmt = "%H%n%an%n%ae%n%cn%n%ce%n%ad%n%cd%n%B"
             revs = (lsha + "\n" + "".join("^%s\n" % x for x in excl)).encode()
-            log = git(["log", "-z", "--format=" + fmt, "--stdin"], input_bytes=revs).stdout
+            log = git(["log", "-z", "--date=raw", "--format=" + fmt, "--stdin"], input_bytes=revs).stdout
             for rec in log.split(b"\x00"):
                 rec = rec.lstrip(b"\n")
                 if not rec.strip():
                     continue
-                f = dec(rec).split("\n", 5)
-                while len(f) < 6:
+                f = dec(rec).split("\n", 7)
+                while len(f) < 8:
                     f.append("")
-                sha, an, ae, cn, ce, msg = f
+                sha, an, ae, cn, ce, ad, cd, msg = f
                 if sha in seen_commits:
                     continue
                 seen_commits.add(sha)
                 scan_tree(scanner, sha, cat, seen)   # every published commit's files, not only the tip's
                 tag = "commit-" + sha[:12]
                 scanner.scan_message(tag + "/message", msg)
-                for who, nm, em in (("author", an, ae), ("committer", cn, ce)):
+                for who, nm, em, when in (("author", an, ae, ad), ("committer", cn, ce, cd)):
+                    if check_dates:
+                        off = when.split()[-1] if when.split() else ""
+                        if off != "+0000":
+                            scanner.add("%s/%s" % (tag, who), 0, "commit-date",
+                                        "%s date has the time-zone offset %s (must be +0000)" % (who, off or "?"))
                     # The maintainer's own name is necessarily on every commit: an allowed identity is checked by email
                     # only, so a names file may list the owner (to catch the name in content) without blocking every push.
                     is_known = bool(allowed) and em.strip().lower() in allowed
@@ -768,6 +775,8 @@ def build_parser():
     g.add_argument("--paths", nargs="+", metavar="FILE", help="scan these files")
     ap.add_argument("--generic-only", action="store_true", help="skip the private names file")
     ap.add_argument("--no-identity", action="store_true", help="skip the commit email check")
+    ap.add_argument("--dates", action="store_true",
+                    help="with --pre-push: also require author and committer time-zone offsets of +0000 (off by default)")
     ap.add_argument("hook_args", nargs="*", help=argparse.SUPPRESS)
     return ap
 
@@ -779,7 +788,7 @@ def main(argv=None):
         names = load_names(os.environ.get("MIDSTORY_NAMES_FILE") or DEFAULT_NAMES)
     scanner = Scanner(names)
     if args.pre_push:
-        allow, problems = run_pre_push(scanner, not args.no_identity, args.hook_args)
+        allow, problems = run_pre_push(scanner, not args.no_identity, args.hook_args, args.dates)
     elif args.tree is not None:
         allow, problems = run_tree(scanner, args.tree)
     elif args.worktree:

@@ -394,6 +394,26 @@ def test_hook_passes_remote_arguments(tmp_path):
     assert p.returncode != 0 and "session-link" in p.stdout + p.stderr, p.stdout + p.stderr
 
 
+def test_pre_push_dates_flag_checks_offsets(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    utc = {"GIT_AUTHOR_DATE": "2026-12-01T10:00:00+0000", "GIT_COMMITTER_DATE": "2026-12-01T10:00:00+0000"}
+    local = {"GIT_AUTHOR_DATE": "2026-12-01T10:00:00+0100", "GIT_COMMITTER_DATE": "2026-12-01T10:00:00+0000"}
+    (repo / "a.md").write_text("fine\n")
+    git(repo, "add", "a.md")
+    git(repo, "commit", "-q", "-m", "one", env=utc)
+    good = git(repo, "rev-parse", "HEAD")
+    (repo / "b.md").write_text("fine\n")
+    git(repo, "add", "b.md")
+    git(repo, "commit", "-q", "-m", "two", env=local)
+    bad = git(repo, "rev-parse", "HEAD")
+    code, out, _ = run(["--pre-push", "--generic-only", "--dates"], repo, stdin=push_line(good))
+    assert code == 0, out
+    code, out, _ = run(["--pre-push", "--generic-only", "--dates"], repo, stdin=push_line(bad, good))
+    assert code == 1 and "/author:0: commit-date" in out and "/committer" not in out, out
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(bad, good))   # off by default
+    assert code == 0, out
+
+
 def test_worktree_sees_untracked_but_not_ignored(tmp_path):
     repo = make_repo(tmp_path / "r")
     commit(repo, {".gitignore": "secret.txt\n", "a.md": "fine\n"}, "note")
