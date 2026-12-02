@@ -3,9 +3,11 @@
 import io
 import json
 import os
+import re
 import stat
 import sys
 from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
 from runner_env import DEMO, Env
@@ -339,8 +341,10 @@ def test_lookout_open_opens_one_fresh_link_in_the_browser(env, monkeypatch, caps
     assert main(["lookout", "open", "--port", "8123"]) == 0
     (args,) = calls
     assert args[0] == "open" and len(args) == 2
-    assert args[1].startswith("http://127.0.0.1:8123/pair/")
-    code = args[1].rsplit("/", 1)[1]
+    assert "/pair/" not in args[1]  # the opener gets a private forwarding file, never the link itself
+    link = re.search(r'url=(http://[^"]+)"', Path(args[1]).read_text(encoding="utf-8")).group(1)
+    assert link.startswith("http://127.0.0.1:8123/pair/")
+    code = link.rsplit("/", 1)[1]
     assert pairing.code_is_open(env.home, code, datetime.now(timezone.utc))
     assert len(list((env.home / "state").rglob("*"))) >= 1
     out = capsys.readouterr().out

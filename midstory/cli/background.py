@@ -435,12 +435,54 @@ def _lookout_is_up(host: str, port: int) -> bool:
         return False
 
 
+_LAUNCH_PAGES: list[Path] = []
+
+
+def _forget_launch_pages() -> None:
+    """Remove the forwarding pages `_open_in_browser` wrote (and their private folders)."""
+    while _LAUNCH_PAGES:
+        page = _LAUNCH_PAGES.pop()
+        try:
+            page.unlink(missing_ok=True)
+            page.parent.rmdir()
+        except OSError:
+            pass
+
+
 def _open_in_browser(url: str) -> bool:
+    """Open a link without putting it on a command line, where other users of this computer could read it (`ps`).
+
+    The browser is given a mode-600 file, in a private (700) temporary folder, that forwards to the link.
+    """
+    import html
+    import tempfile
+
+    folder = Path(tempfile.mkdtemp(prefix="midstory-open-"))  # mkdtemp makes it 700
+    page = folder / "open.html"
+    safe = html.escape(url, quote=True)
+    body = ('<!doctype html><meta charset="utf-8">'
+            f'<meta http-equiv="refresh" content="0;url={safe}"><title>Opening Midstory</title>'
+            f'<p>Opening Midstory. If nothing happens, <a href="{safe}">press here</a>.</p>\n')
+    try:
+        fd = os.open(page, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(body)
+    except OSError:
+        try:
+            page.unlink(missing_ok=True)
+            folder.rmdir()
+        except OSError:
+            pass
+        return False
+    _LAUNCH_PAGES.append(page)
     opener = "open" if sys.platform == "darwin" else "xdg-open"
     try:
-        return subprocess.run([opener, url], check=False, capture_output=True).returncode == 0
+        ok = subprocess.run([opener, str(page)], check=False, capture_output=True).returncode == 0
     except OSError:
-        return False
+        ok = False
+    if not ok:
+        _forget_launch_pages()
+    return ok
 
 
 def _lookout_open(args: argparse.Namespace) -> int:
@@ -488,6 +530,8 @@ def _first_run(home_path: Path, port: int = 0) -> int:
     except BaseException:
         server.server_close()
         raise
+    finally:
+        _forget_launch_pages()
     print(f"Your Midstory home is ready: {made}", flush=True)
     print(f"The Lookout is running at http://127.0.0.1:{real.server_address[1]}/ (stop it with Ctrl-C). This browser is paired.", flush=True)
     print("On the Setup page, install the timers so Midstory keeps running without a terminal.", flush=True)
