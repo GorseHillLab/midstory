@@ -335,3 +335,41 @@ def test_markdown_unit():
     out = render.markdown("# T\n* a\n* b\n\n**bold** and *it* [[Note|alias]] [x](http://example.com) <i>x</i>")
     assert "<ul><li>a</li><li>b</li></ul>" in out and "<strong>bold</strong>" in out and "alias" in out
     assert "<i>" not in out and "http://example.com" in out and 'href="http://' not in out
+
+
+# ----------------------------------------------------------------------------------------------- apply asks show their diff
+
+
+def raise_apply(e, sha, run_id=RUN):
+    act = asks.Action(on="yes", do="apply_proposal", params={"run_id": run_id, "plan_sha256": sha})
+    return asks.raise_ask(e.home, module="demo", title="File 1 change?", body="One change.", options=list(OPTS), action=act,
+                          dedupe_key="apply-1", now=NOON)
+
+
+def write_plan(e, sha, diff, run_id=RUN):
+    d = e.home / "runs" / run_id
+    d.mkdir(parents=True, exist_ok=True)
+    ops = [{"index": 0, "op": "append", "path": "Daily/a.md", "diff": diff}]
+    (d / "plan.json").write_text(json.dumps({"plan_sha256": sha, "ops": ops, "refusals": []}))
+
+
+def test_apply_ask_page_shows_its_escaped_diff(env):
+    sha = "a" * 64
+    raise_apply(env, sha)
+    write_plan(env, sha, f"--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -1 +1,2 @@\n alpha\n+{XSS}\n-old\n")
+    page = req(env, "GET", "/")[2]
+    assert XSS not in page and f"+{render.esc(XSS)}" in page
+    assert 'class="add"' in page and 'class="del"' in page and "<details" in page and "Daily/a.md" in page
+    assert "disabled" not in page
+
+
+@pytest.mark.parametrize("how", ["missing", "other_hash"])
+def test_apply_ask_without_matching_plan_shows_a_sentence_and_disables_yes(env, how):
+    sha = "a" * 64
+    raise_apply(env, sha)
+    if how == "other_hash":
+        write_plan(env, "b" * 64, "+sneaky\n")
+    page = req(env, "GET", "/")[2]
+    assert "could not be shown" in page and "sneaky" not in page
+    assert '<button type="button" disabled>Do it</button>' in page
+    assert 'value="yes"' not in page and 'value="no"' in page

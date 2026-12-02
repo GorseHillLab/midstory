@@ -197,9 +197,9 @@ class _Handler(BaseHTTPRequestHandler):
         query = parse_qs(parts.query, max_num_fields=5)
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
         if path == "/":
-            return self._page(
-                200, render.asks_page(asks_mod.list_open(self.server.home, self.server.ctx.now()), self.server.token, flash)
-            )
+            open_asks = list(asks_mod.list_open(self.server.home, self.server.ctx.now()))
+            plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}
+            return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans))
         if path == "/today":
             return self._today()
         if path == "/status":
@@ -346,6 +346,29 @@ class _Handler(BaseHTTPRequestHandler):
             changes = []
             flash = flash or ("error", str(exc))
         self._page(200, render.changes_page(changes, _shadow_runs(home), self.server.token, flash))
+
+
+def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:
+    """For an apply ask: ("ok", [(path, diff)]) when the run's plan.json matches the ask's plan hash, else ("bad", []). None for other asks."""
+    action = getattr(ask, "action", None)
+    if action is None or action.do != "apply_proposal":
+        return None
+    run_id, sha = action.params.get("run_id"), action.params.get("plan_sha256")
+    if not is_run_id(run_id):
+        return ("bad", [])
+    try:
+        plan = json.loads((home / "runs" / run_id / "plan.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return ("bad", [])
+    if not isinstance(plan, dict) or plan.get("plan_sha256") != sha or not isinstance(plan.get("ops"), list):
+        return ("bad", [])
+    diffs = []
+    for op in plan["ops"]:
+        if not isinstance(op, dict) or not isinstance(op.get("diff"), str):
+            return ("bad", [])
+        name = op.get("path")
+        diffs.append((name if isinstance(name, str) else "", op["diff"]))
+    return ("ok", diffs)
 
 
 def _shadow_runs(home: Path, limit: int = 20) -> list[tuple[str, str, list[tuple[str, str]]]]:
