@@ -1,0 +1,178 @@
+# Your first hour
+
+This is the path to follow the first time. Each step says what it does, and what it does not do. Where something is not built
+yet, it says "coming".
+
+## 1. Install and make your home
+
+Follow [install](install.md), then:
+
+```
+midstory init ~/midstory-home --vault ~/Notes
+```
+
+Nothing in `~/Notes` changes. The output ends with the same next steps as this page, and a table of what may leave your
+computer (see [privacy](privacy.md)).
+
+## 2. Run `doctor`
+
+```
+midstory doctor
+```
+
+One line per check. A line starts with one of three words:
+
+- `ok:` this is in place.
+- `note:` something is waiting for you, and nothing is broken. For example, a module waiting for you to allow it, or the timers
+  not installed yet.
+- `PROBLEM:` something is wrong, and the line says what to do. `doctor` exits with an error if there is any.
+
+It checks Python and git, that the home opens, that your notes folder exists, can be written and names this home as its
+writer, that files in `secrets/` are private, the time zone, the timers, and Claude Code. To also prove your Claude sign-in
+works with one tiny real call, add `--live`:
+
+```
+midstory doctor --live
+```
+
+## 3. Run the demo
+
+```
+midstory demo
+```
+
+The demo copies invented notes (Pat Example, Example Corp and so on) into a temporary folder and runs both built-in jobs on
+them. The model's answers are recorded in advance, so there is no model call and no network. For each job it shows what it
+proposes as a diff, asks "Apply these changes to the demo notes?", applies them if you say yes, and then undoes everything and
+checks the notes are back exactly as they were. Nothing of yours is touched. Add `--yes` to skip the questions, or `--keep` to
+keep the demo folder to look at.
+
+## 4. Allow the modules
+
+A **module** is a feature: a set of jobs, with a list of the folders it may change and what it reads. Midstory comes with two,
+`meeting-notes` and `morning-brief`. Nothing runs until you allow each one.
+
+```
+midstory ask
+```
+
+lists what is waiting for you. Each question shows an id (the first six characters) and the options. Answer one with:
+
+```
+midstory ask answer q7k2m9 allow
+```
+
+(use your own id, and one of the options the question lists). You can answer the same questions in the Hub, see step 8.
+
+Allowing a module does not let it write. Its jobs start in **shadow**: they run, and Midstory keeps what they would have done,
+but changes nothing. See [safety](safety.md).
+
+## 5. Connect a calendar
+
+Midstory reads your calendar from a private link ("secret address in iCal format"; most calendar apps have one). The link is
+a password for your calendar, so Midstory reads it from standard input, not from the command line. That keeps it out of your
+shell history:
+
+```
+midstory calendar add
+```
+
+The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable only by you. To
+fetch the calendar now:
+
+```
+midstory calendar refresh
+```
+
+After this, the timers refresh it every half hour.
+
+## 6. Choose where meeting transcripts come from
+
+Midstory does not record meetings. It reads transcript files your transcription app already saves: a folder of `.md`, `.txt`,
+`.vtt` or `.srt` files. Point it at that folder:
+
+```
+midstory transcripts folder ~/Transcripts
+midstory transcripts sync
+```
+
+`sync` copies new and changed transcripts into the home now. The timers do it every minute after that. Your original files
+are only read.
+
+## 7. Start the timers
+
+```
+midstory schedule install
+```
+
+This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. See what
+runs when:
+
+```
+midstory schedule show
+```
+
+Check on things any time:
+
+```
+midstory status
+```
+
+Jobs are in shadow, so the timers change none of your notes yet.
+
+Coming: the built-in jobs' prompts are still being written. Until then, a real run gives only a placeholder result, so use
+the demo to see what the jobs will do.
+
+## 8. Open the Hub
+
+```
+midstory hub
+```
+
+Open the address it prints (`http://127.0.0.1:8765/`) in a browser on this computer. It has four tabs: Waiting (your
+decisions), Today, Status and Changes. To answer from your phone, follow [the Hub on your phone](hub-on-your-phone.md).
+
+## 9. Your first decision
+
+When a job in shadow proposes something, you can see it in the Hub as "what it would have done". To let a job act, ask to
+move it on:
+
+```
+midstory ask live meeting-notes.daily
+```
+
+That raises one question. Answering it yes moves the job. Until then its changes are only shown. With a job set to ask, each
+proposal becomes a question like "File 2 changes from Meeting notes?", with a count of what changes and where, and the diff
+to read. Nothing is applied until you say yes.
+
+## 10. Undo
+
+Every change made is recorded first. To put back the newest one:
+
+```
+midstory undo
+```
+
+Or name a run (the id is in the Changes tab, or printed when the change was made):
+
+```
+midstory undo 20261202T121503Z-3f9a0c1e
+```
+
+If you edited a note after the change, undo refuses rather than overwrite your edit. `--force` undoes it anyway, saving your
+version first.
+
+## 11. After a clean week in shadow
+
+Watch a job in shadow for a week. If what it proposes is what you would have wanted, you can let it file changes. Until the
+offer arrives, you can always ask for it yourself:
+
+```
+midstory ask live meeting-notes.daily
+```
+
+Coming: Midstory raising that offer on its own after a clean week. To go back at any time:
+
+```
+midstory ask shadow meeting-notes.daily
+```
