@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from midstory import asks, jobstate, privacy
 from midstory import config as config_mod
+from midstory import approvals
 from midstory.agents import READ_ONLY_TOOLS, Adapter, AgentResult
 from midstory.errors import MidstoryError, PlanStale
 from midstory.ids import new_run_id
@@ -289,6 +290,17 @@ def run_job(
         return _stopped(rec, "The STOP file is in the Midstory home folder, so no job runs.")
     if not cfg.module_enabled(module.id):
         return _stopped(rec, f"The {module.name} module is switched off, so its jobs don't run.")
+    if not approvals.is_approved(home, module):
+        # CONTRACTS section 4: nothing runs until the install (or a widening update) is answered; a change that doesn't
+        # widen anything is recorded and runs. Not even a dry run of a waiting module, which would still send its inputs
+        # to the model; a dry run changes nothing here.
+        if dry_run:
+            waiting = bool(approvals.pending_widening(home, module))
+        else:
+            approvals.review(home, {module.id: module}, now=now)
+            waiting = not approvals.is_approved(home, module)
+        if waiting:
+            return _stopped(rec, f"{module.name} is waiting for you to allow it, so its jobs don't run yet.")
 
     state = jobstate.get_state(home, full_id)
     rec.state = state

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from midstory import jobstate
 from midstory.feeds.transcripts import sync_folder
+from midstory import approvals
 from midstory.home import claim_notes_root
 from midstory.manifest import load_modules
 
@@ -33,6 +34,8 @@ class Env:
         shutil.copytree(DEMO / "feeds" / "calendar", self.home / "feeds" / "calendar")
         sync_folder(DEMO / "feeds" / "transcripts", self.home, now=NOW - timedelta(hours=1))
         self.modules = load_modules([ROOT / "modules" / "meeting-notes", ROOT / "modules" / "morning-brief"])
+        for m in self.modules.values():  # as if the person had allowed both modules
+            approvals._store(self.home, m, None)
 
     def recorded(self, name):
         return DEMO / "recorded" / f"{name}.json"

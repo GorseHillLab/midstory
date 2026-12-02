@@ -130,6 +130,9 @@ def test_live_replace_in_an_allowed_folder_asks(tmp_path):
 
     mod = env.modules["meeting-notes"]
     env.modules["meeting-notes"] = replace(mod, writes=WritePolicy.from_writes("meeting-notes", {"People": ["append", "replace"], "Meetings": ["create"]}))
+    from midstory import approvals
+
+    approvals._store(env.home, env.modules["meeting-notes"], None)  # the person allowed the wider module
     env.set_state(MN, "live")
     text = (env.notes / "People/Sam Sample.md").read_text()
     out = {"summary": "x", "ops": [{"op": "replace", "path": "People/Sam Sample.md", "content": text + "- more\n", "why": "w"}],

@@ -113,3 +113,34 @@ def test_dry_run_does_not_move_the_state(tmp_path):
     env.modules = changed_prompt_modules(env)
     assert go(env, dry_run=True).state == "ask"
     assert jobstate.get_state(env.home, MN) == "live"
+
+
+def test_unapproved_module_does_not_run_and_raises_one_approval_ask(tmp_path):
+    env = Env(tmp_path)
+    (env.home / "state" / "modules.json").unlink()  # as if the person had never allowed the modules
+    ad = Counting()
+    first, second = go(env, adapter=ad), go(env, adapter=ad)
+    assert first.status == second.status == "stopped" and ad.calls == 0
+    (ask,) = env.open_asks()
+    assert ask["action"]["do"] == "approve_module_change" and ask["action"]["module"] == "meeting-notes"
+
+
+def test_answering_the_privacy_ask_lets_the_job_run(tmp_path):
+    from midstory import actions, asks
+
+    env = Env(tmp_path, privacy="[privacy]\ncalendar = ['claude']\nnotes = ['claude']\nown_answers = ['claude']\n")
+    assert go(env).status == "blocked_privacy"
+    (ask,) = asks.list_open(env.home)
+    asks.answer(env.home, ask.id, option="allow", nonce=ask.nonce, via="test", handlers=actions.handlers(env.home, env.modules))
+    assert go(env).status == "ok"
+
+
+def test_answering_the_approval_ask_lets_the_module_run(tmp_path):
+    from midstory import actions, asks
+
+    env = Env(tmp_path)
+    (env.home / "state" / "modules.json").unlink()
+    assert go(env).status == "stopped"
+    (ask,) = asks.list_open(env.home)
+    asks.answer(env.home, ask.id, option="allow", nonce=ask.nonce, via="test", handlers=actions.handlers(env.home, env.modules))
+    assert go(env).status == "ok"

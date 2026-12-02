@@ -129,14 +129,14 @@ def test_set_job_state_validates_and_writes(tmp_path):
 
 
 @pytest.mark.parametrize("do", ["set_setting", "approve_module_change"])
-def test_not_built_yet_leaves_the_ask_open_with_a_plain_reason(tmp_path, do):
+def test_a_malformed_action_leaves_the_ask_open_with_a_plain_reason(tmp_path, do):
     env = Env(tmp_path)
     ask = asks.raise_ask(
         env.home, module="meeting-notes", title="Allow this?", body="b",
         options=[asks.Option("yes", "Allow it"), asks.Option("no", "Keep it blocked", True)],
         action=asks.Action("yes", do, {"setting": "privacy"}), dedupe_key="s1", now=NOW,
     )
-    with pytest.raises(Refused, match="can't be applied yet"):
+    with pytest.raises(Refused):
         asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, env.modules), now=NOW)
     (still,) = env.open_asks()
-    assert still["id"] == ask.id and "can't be applied yet" in still["last_error"]
+    assert still["id"] == ask.id and still["last_error"]

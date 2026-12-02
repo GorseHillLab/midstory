@@ -11,7 +11,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import asks, jobstate, runner
+from midstory import approvals, asks, jobstate, overrides, runner
+from midstory import config as config_mod
 from midstory.errors import PlanStale, ProposalError, Refused
 from midstory.ids import is_run_id
 from midstory.manifest import Module
@@ -89,13 +90,29 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
             raise Refused("This ask names a state a job can't be in, so nothing was changed.")
         jobstate.set_state(home, full_id, state, prompt_sha256=found[1].prompt_sha256)
 
-    def not_yet(ask: asks.Ask, action: asks.Action) -> None:
-        raise Refused("This answer can't be applied yet: that part of Midstory isn't built, so nothing was changed and the ask stays open.")
+    def set_setting(ask: asks.Ask, action: asks.Action) -> None:
+        params = action.params
+        if params.get("setting") == "privacy":
+            # The runner's privacy ask: let each named kind also go to the named destination.
+            kinds, dest = params.get("kinds"), params.get("destination")
+            if not isinstance(kinds, list) or not kinds or dest not in ("claude", "local"):
+                raise Refused("This ask doesn't say which data may go where, so nothing was changed.")
+            cfg = config_mod.load(home)
+            for kind in kinds:
+                if not isinstance(kind, str):
+                    raise Refused("This ask names data in a form Midstory doesn't know, so nothing was changed.")
+                allowed = sorted(set(cfg.allowed_destinations(kind)) | {dest})
+                overrides.set_override(home, f"privacy.{kind}", allowed, now=clock())
+            return
+        overrides.set_setting(home, {k: params.get(k) for k in ("key", "value")})
+
+    def approve_module_change(ask: asks.Ask, action: asks.Action) -> None:
+        approvals.approve_module_change(home, modules, dict(action.params))
 
     return {
         "apply_proposal": apply_proposal,
         "discard_proposal": discard_proposal,
         "set_job_state": set_job_state,
-        "set_setting": not_yet,
-        "approve_module_change": not_yet,
+        "set_setting": set_setting,
+        "approve_module_change": approve_module_change,
     }

@@ -182,6 +182,19 @@ def review(
     return waiting
 
 
+def pending_widening(home: Path, module: Module) -> list[str]:
+    """What the person still has to allow before this module may run: the widening sentences, or [] if it is approved or
+    changed only in ways that don't widen what it can do. Changes nothing (a dry run uses it)."""
+    entry = _read(home).get(module.id)
+    if entry is not None and entry["fingerprint"] == manifest.fingerprint(module):
+        return []
+    try:
+        old = manifest.from_snapshot(entry["snapshot"]) if entry is not None else None
+    except (KeyError, TypeError, ValueError, ConfigError):
+        old = None
+    return manifest.widening(old, module)
+
+
 def approve_module_change(home: Path, modules: Mapping[str, Module] | list[Module], params: dict[str, Any]) -> str:
     """The handler body for `approve_module_change`: store the snapshot if the module is still as it was when asked."""
     if not isinstance(params, dict) or not isinstance(params.get("module"), str) or not isinstance(params.get("fingerprint"), str):
