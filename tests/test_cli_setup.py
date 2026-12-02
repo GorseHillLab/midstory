@@ -380,6 +380,24 @@ def test_doctor_notes_an_older_home_whose_gitignore_lacks_inbox_and_requests(env
     assert "gitignore" not in out
 
 
+def test_doctor_suggests_private_notifications_until_the_key_is_set(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    cfg = home / "config.toml"
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0 and "[notify] and private = true" not in out  # a new home sets it
+    before = cfg.read_text().replace("[notify]\nprivate = true\n", "")  # an older home has no such key
+    assert "[notify]" not in before
+    cfg.write_text(before)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0 and "note: " in out and "[notify] and private = true" in out
+    assert cfg.read_text() == before  # nothing is changed for the person
+    cfg.write_text(before + "\n[notify]\nprivate = false\n")
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0 and "private = true" not in out
+
+
 def test_doctor_secrets_file_with_loose_mode(env, capsys):
     home = make_home(env, capsys)
     approve_all(home)
