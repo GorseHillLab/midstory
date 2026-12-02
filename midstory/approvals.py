@@ -112,12 +112,35 @@ def _shown_name(name: str, fallback: str) -> str:
     return name
 
 
-def _raise(home: Path, module: Module, fp: str, old: Module | None, first_party: bool, now: datetime | None) -> None:
+def _declined(home: Path, dedupe_key: str) -> bool:
+    """True if the person already answered "Not now" to this exact question (same module, same fingerprint).
+
+    The scheduler calls `review` every minute; without this, a "Not now" would be asked again at the next tick. A changed
+    module has a new fingerprint and so a new question. An ask that expired unanswered is asked again.
+    """
+    done = home / "asks" / "done"
+    if not done.is_dir():
+        return False
+    for path in done.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        answer = data.get("answer") if isinstance(data, dict) else None
+        if data.get("dedupe_key") == dedupe_key and isinstance(answer, dict) and answer.get("option") == "not-now":
+            return True
+    return False
+
+
+def _raise(home: Path, module: Module, fp: str, old: Module | None, first_party: bool, now: datetime | None) -> bool:
     name = _shown_name(module.name, module.id)
     sentences = manifest.widening(old, module)
     if asks.text_problem(" ".join(sentences).replace(" > ", " - ")):
         sentences = [f"{name} asks for more than it was allowed before."]
     title = f"Allow {name} to start?" if old is None else f"Allow the update to {name}?"
+    key = f"module:{module.id}:{fp[:16]}"
+    if _declined(home, key):
+        return False
     asks.raise_ask(
         home,
         module=ASK_MODULE,
@@ -125,9 +148,10 @@ def _raise(home: Path, module: Module, fp: str, old: Module | None, first_party:
         body=_body(sentences),
         options=[asks.Option("allow", "Allow", first_party), asks.Option("not-now", "Not now", not first_party)],
         action=asks.Action("allow", "approve_module_change", {"module": module.id, "fingerprint": fp}),
-        dedupe_key=f"module:{module.id}:{fp[:16]}",
+        dedupe_key=key,
         now=now,
     )
+    return True
 
 
 def review(
@@ -154,7 +178,7 @@ def review(
             _store(home, m, now)
             continue
         _raise(home, m, fp, old, _first_party(m, root), now)
-        waiting.append(m.id)
+        waiting.append(m.id)  # still waiting even when declined: it doesn't run until allowed
     return waiting
 
 

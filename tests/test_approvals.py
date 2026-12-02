@@ -148,3 +148,17 @@ def test_damaged_state_file(home, tmp_path):
     (home / "state" / "modules.json").write_text("nope")
     with pytest.raises(Exception, match="modules.json"):
         approvals.is_approved(home, load(tmp_path / "a"))
+
+
+def test_not_now_is_not_asked_again_until_the_module_changes(home, tmp_path):
+    m = load(tmp_path / "a")
+    approvals.review(home, mods(m), first_party_root=tmp_path / "pkg")
+    [ask] = open_asks(home)
+    asks.answer(home, ask.id, option="not-now", nonce=ask.nonce, via="test", handlers={})
+    assert approvals.review(home, mods(m), first_party_root=tmp_path / "pkg") == [m.id]
+    assert open_asks(home) == []
+    assert not approvals.is_approved(home, m)
+    wider = load(tmp_path / "b", writes={"Meetings": ["create"], "Daily": ["create", "append"], "People": ["append"],
+                                          "Projects": ["append"]})
+    approvals.review(home, mods(wider), first_party_root=tmp_path / "pkg")
+    assert len(open_asks(home)) == 1
