@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import actions, approvals, asks, itemnotes, notify, offers, scheduler, setup_actions, status
+from midstory import actions, approvals, asks, itemnotes, notify, offers, scheduler, setup_actions, status, voice
 from midstory.cli import common, home_parent
 from midstory.cli import wispr as wispr_cli
 from midstory.cli.common import Home
@@ -146,6 +146,7 @@ def _tick_steps(home: Home, now: datetime, started: str = "") -> None:
     guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
     if (path / "STOP").exists():
         return
+    guard(path, now, "voice", lambda: _tick_voice(home, now))
     guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
     guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
     guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
@@ -155,6 +156,12 @@ def _tick_steps(home: Home, now: datetime, started: str = "") -> None:
     guard(path, now, "prune", lambda: _tick_prune(home, now))
     guard(path, now, "alerts", lambda: _tick_alerts(home, now))
     guard(path, now, "wispr", lambda: _tick_wispr(home, now))
+
+
+def _tick_voice(home: Home, now: datetime) -> None:
+    """The voice step, for any note the Lookout's own start of it missed (it was restarting, or the process failed). Under STOP the
+    tick never gets here; the step checks STOP itself as well."""
+    voice.process(home.path, home.writer(), now, stop_early=voice.stamp_guard(home.path))
 
 
 def _tick_wispr(home: Home, now: datetime) -> None:
@@ -222,6 +229,75 @@ def _tick_alerts(home: Home, now: datetime) -> None:
     front = f"https://{cfg.lookout_allowed_hosts[0]}/" if cfg.lookout_allowed_hosts else f"http://{shown}:{cfg.lookout_port}/"
     for problem in notify.send_alerts(home.path, due, private=cfg.notify_private, click=front if cfg.notify_private else None):
         _log(home.path, now, "alerts", MidstoryError(problem))
+
+
+# ------------------------------------------------------------------ voice notes
+
+
+def _voice_process(args: argparse.Namespace) -> int:
+    """Transcribe and apply the waiting voice notes now (what the Lookout starts after an upload, and what the tick backs up)."""
+    home = common.open_home(args.home)
+    now = datetime.now(timezone.utc)
+    for line in voice.process(home.path, home.writer(), now, stop_early=voice.stamp_guard(home.path)):
+        print(line)
+    return 0
+
+
+def _voice_list(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    notes = voice.list_notes(home.path)
+    if not notes:
+        print("No voice notes.")
+    for n in notes:
+        print(f"{n['id']}  {n.get('state', '?'):<12} {n['target']['kind']:<9} {n['intent']:<7} {n.get('received', '')}")
+    return 0
+
+
+def _voice_show(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    note = voice.load_note(home.path, args.id) if _is_voice_id(args.id) else None
+    if note is None:
+        print("There is no voice note with that id; list them with: midstory voice list", file=sys.stderr)
+        return 1
+    shown = voice.public(note)
+    target = note["target"]
+    shown["target"] = f"{target['kind']} {target.get('item') or target.get('id')}"
+    for key, value in shown.items():
+        print(f"{key}: {value}")
+    return 0
+
+
+def _is_voice_id(value: str) -> bool:
+    from midstory.ids import is_id
+
+    return is_id(value)
+
+
+def _voice_act(action: str):
+    def run(args: argparse.Namespace) -> int:
+        from midstory.errors import Refused
+
+        home = common.open_home(args.home)
+        now = datetime.now(timezone.utc)
+        try:
+            if not _is_voice_id(args.id):
+                raise Refused("That is not a voice note id; list them with: midstory voice list")
+            if action == "retry":
+                voice.retry(home.path, args.id, now)
+                print("Put back to be transcribed; run: midstory voice process")
+            elif action == "discard":
+                voice.discard(home.path, args.id, now)
+                print("Discarded.")
+            else:
+                run_id = voice.to_today(home.path, home.writer(), args.id, now)
+                print(f"Added to today's note. Run {run_id}.")
+                print(f"Undo it with: midstory undo {run_id}")
+        except (Refused, voice.VoiceError) as exc:
+            print(f"midstory voice {action}: {exc}", file=sys.stderr)
+            return 1
+        return 0
+
+    return run
 
 
 def _tick(args: argparse.Namespace) -> int:
@@ -719,6 +795,27 @@ def register(subparsers) -> None:
     s.set_defaults(func=_transcripts_audio)
     s = sub.add_parser("audio-run", help="transcribe the recordings in the audio folder now", parents=[hp()])
     s.set_defaults(func=_transcripts_audio_run)
+
+    p = subparsers.add_parser(
+        "voice", help="voice notes tied to an item: process, list, show, retry, to-today, discard", parents=[hp()],
+        description="Voice notes from a paired app. Each is transcribed on this computer; a detail is added at once (and can be undone).",
+    )
+    sub = p.add_subparsers(dest="voice_command", metavar="action", required=True)
+    for name, fn, text in (
+        ("process", _voice_process, "transcribe and apply the waiting voice notes now"),
+        ("list", _voice_list, "list the voice notes and their states"),
+    ):
+        s = sub.add_parser(name, help=text, parents=[hp()])
+        s.set_defaults(func=fn)
+    for name, fn, text in (
+        ("show", _voice_show, "show one voice note's state and transcript"),
+        ("retry", _voice_act("retry"), "try a failed voice note again"),
+        ("to-today", _voice_act("to-today"), "add a held voice note to today's daily note instead"),
+        ("discard", _voice_act("discard"), "drop a held voice note"),
+    ):
+        s = sub.add_parser(name, help=text, parents=[hp()])
+        s.add_argument("id", metavar="ID")
+        s.set_defaults(func=fn)
 
     p = subparsers.add_parser("notify", help="set the phone notification topic", parents=[hp()])
     sub = p.add_subparsers(dest="notify_command", metavar="action", required=False)

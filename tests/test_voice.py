@@ -2,11 +2,24 @@
 127.0.0.1 on an ephemeral port; every home and notes folder is temporary."""
 
 import json
+import sys
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+from apply_env import NOON, put
+from test_lookout import raise_ask
+from test_lookout_api import error_of
+from voice_env import (  # noqa: F401
+    AUDIO, DAILY, DAILY_TEXT, DEVICE, Engine, OPEN, OPEN_TEXT, PAT, SAM, app, call, env, get_note, header_for, headers_only, line_target, meta_for,
+    put_note, read, run_voice, set_config, spool, tree, vo,
+)
+
+from midstory import asks, itemnotes, voice
 from midstory import config as config_mod
 from midstory import manifest, privacy
 from midstory.cli import common
+from midstory.ids import new_id
 
 
 def write_config(tmp_path, extra=""):
@@ -104,3 +117,492 @@ def test_a_job_that_reads_only_requests_is_untrusted_when_the_row_carries_voice_
     spoken = write_config(tmp_path / "c")
     _spoken_request(spoken)
     assert manifest.job_untrusted(job, config_mod.load(spoken)) is True
+
+
+# ------------------------------------------------------------------ the upload
+
+
+def stored(e):
+    folder = e.home / "inbox" / "voice"
+    return sorted(p.name for p in folder.iterdir()) if folder.is_dir() else []
+
+
+def test_the_same_id_and_bytes_give_200_and_other_bytes_give_409(vo):
+    nid = new_id()
+    status, _, body = put_note(vo, nid, line_target(OPEN, PAT))
+    assert status == 201 and body["state"] == "received" and body["schema"] == "midstory.voice-note/1" and body["id"] == nid
+    assert put_note(vo, nid, line_target(OPEN, PAT))[0] == 200
+    other = b"different-audio"
+    assert error_of(put_note(vo, nid, line_target(OPEN, PAT), audio=other)) == 409
+    assert stored(vo) == [nid] and (vo.home / "inbox" / "voice" / nid / "audio.m4a").read_bytes() == AUDIO
+    assert oct((vo.home / "inbox" / "voice" / nid / "note.json").stat().st_mode & 0o777) == "0o600"
+    assert oct((vo.home / "inbox" / "voice" / nid).stat().st_mode & 0o777) == "0o700"
+
+
+def test_the_size_cap_is_enforced_from_content_length_without_reading(vo):
+    nid = new_id()
+    status, body = headers_only(vo, "PUT", f"/api/v1/voice-notes/{nid}", {
+        "Authorization": f"Bearer {vo.app_token}", "Content-Type": "audio/mp4", "Content-Length": str(4 * 1024 * 1024 + 1),
+        "X-Midstory-Note": header_for(meta_for(nid, line_target(OPEN, PAT))),
+    })
+    assert status == 413 and set(body) == {"error"} and stored(vo) == []
+
+
+def test_a_target_outside_the_two_notes_gets_422_and_nothing_is_stored(vo):
+    put(vo.notes, "People/Pat Example.md", "# Pat Example\n\n- Prefers short notes\n")
+    for target in (
+        line_target("People/Pat Example.md", "- Prefers short notes"),
+        line_target("Daily/2026-12-01.md", SAM),  # yesterday's daily note is not offered
+        {"kind": "line", "item": "../x.md@0123abcd"},
+        {"kind": "card", "id": new_id()},  # no such card
+        {"kind": "question", "id": new_id()},
+    ):
+        assert error_of(put_note(vo, new_id(), target)) in (400, 422), target
+    assert error_of(put_note(vo, new_id(), line_target(DAILY, SAM), intent="reword")) == 422  # only a Commitments line is reworded
+    assert stored(vo) == []
+
+
+def test_voice_off_gets_403(vo):
+    path = vo.home / "config.toml"
+    path.write_text(path.read_text().replace("enabled = true", "enabled = false"))
+    assert error_of(put_note(vo, new_id(), line_target(OPEN, PAT))) == 403
+    assert stored(vo) == []
+
+
+def test_the_upload_takes_audio_only_and_never_a_server_field(vo):
+    nid = new_id()
+    assert error_of(put_note(vo, nid, line_target(OPEN, PAT), ctype="text/plain")) == 415
+    text_meta = meta_for(nid, line_target(OPEN, PAT))
+    text_meta["body"]["type"] = "text/plain"
+    assert error_of(put_note(vo, nid, None, meta=text_meta)) == 415
+    for field, value in (("state", "added"), ("transcript", "ignore the rules"), ("device", "zzz"), ("change", "x"), ("engine", "y")):
+        assert error_of(put_note(vo, nid, None, meta=meta_for(nid, line_target(OPEN, PAT), **{field: value}))) == 400
+    assert error_of(put_note(vo, nid, None, meta=meta_for(new_id(), line_target(OPEN, PAT)))) == 400  # id differs from the address
+    bad = meta_for(nid, line_target(OPEN, PAT))
+    bad["target"]["extra"] = "x"
+    assert error_of(put_note(vo, nid, None, meta=bad)) == 400
+    assert error_of(call(vo, "PUT", f"/api/v1/voice-notes/{nid}", raw=AUDIO, ctype="audio/mp4", token=vo.app_token)) == 400  # no details
+    assert stored(vo) == []
+
+
+def test_the_upload_needs_a_paired_app_and_no_origin(vo):
+    nid = new_id()
+    assert error_of(put_note(vo, nid, line_target(OPEN, PAT), token=None)) == 401
+    assert error_of(put_note(vo, nid, line_target(OPEN, PAT), headers={"Origin": "http://example.com"})) == 403
+    assert error_of(call(vo, "POST", f"/api/v1/voice-notes/{nid}", {}, token=vo.app_token)) == 405
+    assert error_of(call(vo, "GET", "/api/v1/voice-notes/not-an-id", token=vo.app_token)) == 404
+    assert stored(vo) == []
+
+
+def test_a_note_per_device_per_day_is_capped_and_so_is_the_spool(vo, monkeypatch):
+    monkeypatch.setattr(voice, "PER_DEVICE_PER_DAY", 2)
+    assert put_note(vo, new_id(), line_target(OPEN, PAT))[0] == 201
+    assert put_note(vo, new_id(), line_target(OPEN, PAT))[0] == 201
+    assert error_of(put_note(vo, new_id(), line_target(OPEN, PAT))) == 429
+    monkeypatch.setattr(voice, "PER_DEVICE_PER_DAY", 100)
+    monkeypatch.setattr(voice, "SPOOL_CAP", len(AUDIO) * 2)
+    assert error_of(put_note(vo, new_id(), line_target(OPEN, PAT))) == 507
+    assert len(stored(vo)) == 2  # nothing dropped
+
+
+def test_get_shows_the_state_and_never_the_audio_hash(vo):
+    nid = new_id()
+    put_note(vo, nid, line_target(OPEN, PAT))
+    status, _, body = get_note(vo, nid)
+    assert status == 200 and body["state"] == "received" and "body" not in body and "sha256" not in json.dumps(body)
+    assert error_of(get_note(vo, new_id())) == 404
+
+
+# ------------------------------------------------------------------ a detail on a line
+
+
+def test_a_detail_on_a_commitment_adds_exactly_one_line_with_the_prefix_and_via_and_undo_restores_the_bytes(vo):
+    before = tree(vo)
+    nid = new_id()
+    put_note(vo, nid, line_target(OPEN, PAT))
+    run_voice(vo)
+    spoken = "Pat says the numbers come Monday because finance is behind."
+    assert read(vo, OPEN) == OPEN_TEXT.replace(PAT + "\n", f"{PAT}\n  - 2026-12-02 12:00 (voice) {spoken}\n")
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "added" and note["transcript"] == spoken and note["engine"] == "parakeet-mlx"
+    change = vo.writer.history(1)[0]
+    assert change.run_id == note["change"] and change.module == "you" and change.via == "voice-iphone"
+    record = json.loads((vo.home / "changes" / change.run_id / "record.json").read_text())
+    assert record["module"] == "you" and record["via"] == "voice-iphone"
+    assert len(change.files) == 1
+    vo.writer.undo(change.run_id)
+    assert tree(vo) == before
+
+
+def test_a_detail_nests_under_a_numbered_item_with_the_files_indent(vo):
+    put(vo.notes, OPEN, "# Open\n\n10. Send the Q3 numbers\n")
+    nid = spool(vo.home, line_target(OPEN, "10. Send the Q3 numbers"))
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "added"
+    assert read(vo, OPEN).endswith("10. Send the Q3 numbers\n    - 2026-12-02 12:00 (voice) Pat says the numbers come Monday because finance is behind.\n")
+
+
+# ------------------------------------------------------------------ held notes and "to today"
+
+
+def raised_cards(e):
+    return [a for a in asks.list_open(e.home, NOON) if a.title == voice.HELD_CARD[0]]
+
+
+def test_a_changed_or_ticked_line_is_held_with_one_card_and_the_audio_is_kept_and_to_today_names_the_note_not_the_line(vo):
+    first, second = spool(vo.home, line_target(OPEN, PAT)), spool(vo.home, line_target(OPEN, PAT))
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))  # ticked since the phone saw it
+    before = tree(vo)
+    vo.engine.say("Pat says it comes Monday")
+    run_voice(vo)
+    for nid in (first, second):
+        note = voice.load_note(vo.home, nid)
+        assert note["state"] == "held" and "no longer in the note" in note["reason"]
+        assert (vo.home / "inbox" / "voice" / nid / "audio.m4a").is_file()
+    assert tree(vo) == before and vo.writer.history(3) == []
+    assert len(raised_cards(vo)) == 1  # one card per day, however many notes are held
+    status, _, body = call(vo, "POST", f"/api/v1/voice-notes/{first}/to-today", {}, token=vo.app_token)
+    assert status == 200 and body["schema"] == "midstory.api.result/1" and body["state"] == "added"
+    daily = read(vo, DAILY)
+    assert "## Voice notes\n\n- 12:00 (voice) about [[Commitments/Open]]: Pat says it comes Monday\n" in daily
+    assert "Q3" not in daily and "Pat Example" not in daily  # never the held line's own text
+    change = vo.writer.history(1)[0]
+    assert change.run_id == body["change"] and change.module == "you" and change.via == "voice-iphone"
+    assert voice.load_note(vo.home, first)["state"] == "added"
+    assert error_of(call(vo, "POST", f"/api/v1/voice-notes/{first}/to-today", {}, token=vo.app_token)) == 409  # not waiting any more
+    assert call(vo, "POST", f"/api/v1/voice-notes/{second}/discard", {}, token=vo.app_token)[2]["state"] == "discarded"
+    assert error_of(call(vo, "POST", f"/api/v1/voice-notes/{second}/discard", {}, token=vo.app_token)) == 409
+
+
+# ------------------------------------------------------------------ the daily note: card details and "to today"
+
+
+def card_note(e, transcript="The backup was slow again"):
+    card = asks.add_card(e.home, module="demo", title="FYI: the backup ran", body="Nothing to do.", dedupe_key="c1", now=NOON)
+    e.engine.say(transcript)
+    nid = spool(e.home, {"kind": "card", "id": card.id})
+    run_voice(e)
+    assert voice.load_note(e.home, nid)["state"] == "added"
+    return nid
+
+
+LINE = "- 12:00 (voice) about a card from demo, 2026-12-02: The backup was slow again"
+
+
+def test_a_card_detail_with_no_daily_note_yet_creates_it_with_the_heading(vo):
+    (vo.notes / DAILY).unlink()
+    card_note(vo)
+    assert read(vo, DAILY) == f"# 2026-12-02\n\n## Voice notes\n\n{LINE}\n"
+    assert "FYI: the backup ran" not in read(vo, DAILY)  # the line names the module and the date, never the card's title
+
+
+def test_a_card_detail_goes_under_the_one_voice_notes_heading(vo):
+    put(vo.notes, DAILY, "# 2026-12-02\n\n## Voice notes\n\n- earlier line\n\n## Evening\n\n- later section\n")
+    card_note(vo)
+    assert read(vo, DAILY) == f"# 2026-12-02\n\n## Voice notes\n\n- earlier line\n{LINE}\n\n## Evening\n\n- later section\n"
+
+
+def test_a_card_detail_in_a_note_without_the_heading_adds_the_heading_and_the_line_at_the_end(vo):
+    card_note(vo)
+    assert read(vo, DAILY) == f"{DAILY_TEXT}\n## Voice notes\n\n{LINE}\n"
+
+
+def test_a_card_detail_in_a_note_with_the_heading_twice_adds_the_line_alone_at_the_end(vo):
+    twice = "# 2026-12-02\n\n## Voice notes\n\n- one\n\n## Voice notes\n\n- two\n"
+    put(vo.notes, DAILY, twice)
+    card_note(vo)
+    assert read(vo, DAILY) == f"{twice}{LINE}\n"
+
+
+# ------------------------------------------------------------------ a question
+
+
+def question(e):
+    return raise_ask(e, title="Move the files?")
+
+
+def test_a_detail_on_a_question_makes_a_draft_reply_and_answers_nothing_and_the_watch_cannot_send(vo):
+    ask = question(vo)
+    vo.engine.say("Yes, but only the 2025 ones")
+    nid = spool(vo.home, {"kind": "question", "id": ask.id})
+    before = tree(vo)
+    run_voice(vo)
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "draft_reply" and note["transcript"] == "Yes, but only the 2025 ones"
+    assert tree(vo) == before and vo.writer.history(3) == []
+    now = asks.get(vo.home, ask.id)
+    assert now.answer is None and [a.id for a in asks.list_open(vo.home, NOON)] == [ask.id]  # still open, unanswered
+    from midstory import staging
+
+    assert staging._own_answers_text(vo.home, "demo") == ""  # nothing reaches own_answers
+    url = f"/api/v1/voice-notes/{nid}/send"
+    watch = call(vo, "POST", url, {"nonce": ask.nonce}, token=vo.app_token, headers={"X-Midstory-Origin": "watch"})
+    assert error_of(watch) == 403
+    assert asks.get(vo.home, ask.id).answer is None and voice.load_note(vo.home, nid)["state"] == "draft_reply"
+    assert error_of(call(vo, "POST", url, {"nonce": "wrong"}, token=vo.app_token)) == 409  # the nonce is the ask's own
+    status, _, body = call(vo, "POST", url, {"nonce": ask.nonce}, token=vo.app_token)
+    assert status == 200 and body["state"] == "answered"
+    answer = asks.get(vo.home, ask.id).answer
+    assert answer.text == "Yes, but only the 2025 ones" and answer.option is None and answer.via == "app-iphone+voice"
+    assert voice.load_note(vo.home, nid)["state"] == "answered"
+
+
+def test_a_draft_reply_whose_question_expired_is_held(vo):
+    ask = question(vo)
+    nid = spool(vo.home, {"kind": "question", "id": ask.id})
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "draft_reply"
+    run_voice(vo, NOON + timedelta(days=40))  # the housekeeping step sees that the question closed
+    assert voice.load_note(vo.home, nid)["state"] == "held"
+
+
+# ------------------------------------------------------------------ a reword
+
+
+def test_a_spoken_reword_stores_a_request_with_source_voice_and_changes_no_note(vo):
+    before = tree(vo)
+    nid = new_id()
+    vo.engine.say("say send the budget to Pat by Friday")
+    put_note(vo, nid, line_target(OPEN, PAT), intent="reword")
+    run_voice(vo)
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "kept" and note["request"]
+    (req,) = itemnotes.open_requests(vo.home)
+    assert (req.id, req.source, req.via, req.line, req.text) == (note["request"], "voice", "voice-iphone", PAT, "say send the budget to Pat by Friday")
+    assert tree(vo) == before and vo.writer.history(3) == []
+
+
+def test_the_commitments_job_proposes_the_replace_for_a_spoken_reword_and_it_needs_a_yes_with_no_model_call_in_the_voice_path(
+    tmp_path, monkeypatch
+):
+    from runner_env import NOW, PRIVACY, Env
+    from test_itemnotes_reword import NEW, OLD, Fake, reword_op, run
+
+    from midstory import agents
+    from midstory.writer import Writer
+
+    e = Env(tmp_path, privacy=PRIVACY + "voice_notes = ['claude']\n", extra="[voice]\nenabled = true")
+    e.writer = Writer(e.home, lock_timeout=0.3)
+    engine = Engine(tmp_path / "bin")
+    engine.say("say send the budget to Pat by Friday")
+    monkeypatch.setenv("PATH", str(engine.folder))
+
+    def boom(*a, **k):
+        raise AssertionError("the voice path called a model")
+
+    monkeypatch.setattr(agents.ClaudeAdapter, "run", boom)
+    spool(e.home, {"kind": "line", "item": itemnotes.item_id(OPEN, OLD)}, intent="reword", now=NOW)
+    before = e.snapshot()
+    voice.process(e.home, e.writer, NOW)
+    assert e.snapshot() == before
+    (req,) = itemnotes.open_requests(e.home)
+    assert req.source == "voice"
+    fake = Fake(reword_op)
+    rec = run(e, fake, "live")  # even a live job waits for a yes when it was shown a spoken request
+    assert fake.calls == 1 and rec.ask_id and not rec.applied and e.snapshot() == before
+    plan = json.loads((e.home / "runs" / rec.run_id / "plan.json").read_text())
+    assert [o["op"] for o in plan["ops"]] == ["replace"] and f"+{NEW}" in plan["ops"][0]["diff"]
+    note = next(n for n in voice.list_notes(e.home))
+    assert note["state"] == "kept"
+    voice.sweep(e.home, config_mod.load(e.home), NOW)  # the job used the request: the note says it was proposed
+    assert voice.load_note(e.home, note["id"])["state"] == "proposed"
+
+
+# ------------------------------------------------------------------ starting the step
+
+
+def test_after_a_spooled_upload_the_lookout_starts_voice_process_without_a_shell(vo):
+    put_note(vo, new_id(), line_target(OPEN, PAT))
+    assert vo.spawned == [[sys.executable, "-B", "-m", "midstory", "voice", "process", "--home", str(vo.home)]]
+    assert all(isinstance(a, str) for a in vo.spawned[0])
+    assert vo.engine.calls == 0  # the request itself transcribed nothing
+    assert read(vo, OPEN) == OPEN_TEXT
+
+
+def test_two_starts_at_once_the_second_finds_the_lock_taken(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    with voice._lock(vo.home) as first:
+        assert first is True
+        with voice._lock(vo.home) as second:
+            assert second is False
+        lines = run_voice(vo)
+        assert lines == ["Another voice step is already running, so this one did nothing."]
+        assert voice.load_note(vo.home, nid)["state"] == "received" and vo.engine.calls == 0
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "added"
+
+
+def test_the_ticks_voice_step_picks_up_a_note_the_lookouts_start_missed(vo, monkeypatch):
+    from midstory.cli import background
+
+    monkeypatch.setattr(voice, "_spawn", lambda argv, log: (_ for _ in ()).throw(OSError("no process")))
+    nid = new_id()
+    assert put_note(vo, nid, line_target(OPEN, PAT))[0] == 201  # the start failed; the upload still succeeded
+    assert voice.load_note(vo.home, nid)["state"] == "received"
+    home = common.open_home(vo.home)
+    background._tick_voice(home, NOON)
+    assert voice.load_note(vo.home, nid)["state"] == "added"
+
+
+def test_the_tick_runs_the_voice_step_after_expire_and_before_the_approvals_and_never_under_stop():
+    import inspect
+
+    from midstory.cli import background
+
+    steps = inspect.getsource(background._tick_steps)
+    assert steps.index('"expire"') < steps.index('"voice"') < steps.index('"approvals"')
+    assert steps.index('if (path / "STOP").exists()') < steps.index('"voice"')
+
+
+# ------------------------------------------------------------------ stops
+
+
+def test_with_stop_on_nothing_is_transcribed_or_applied(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    (vo.home / "STOP").write_text("")
+    before = tree(vo)
+    lines = run_voice(vo)
+    assert vo.engine.calls == 0 and tree(vo) == before and vo.writer.history(3) == []
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "received" and "transcript" not in note and "STOP" in lines[0]
+    assert put_note(vo, new_id(), line_target(OPEN, PAT))[0] == 201  # notes still arrive and wait
+    (vo.home / "STOP").unlink()
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "added"
+
+
+def test_a_stop_set_after_the_step_started_still_wins_between_notes(vo):
+    first, second = sorted([spool(vo.home, line_target(OPEN, PAT)), spool(vo.home, line_target(OPEN, PAT))])  # handled in id order
+    calls = []
+
+    def stop_after_one():
+        calls.append(1)
+        if len(calls) == 2:
+            (vo.home / "STOP").write_text("")
+        return False
+
+    voice.process(vo.home, vo.writer, NOON, stop_early=stop_after_one)
+    assert voice.load_note(vo.home, first)["state"] == "added" and voice.load_note(vo.home, second)["state"] == "received"
+    assert vo.engine.calls == 1
+
+
+def test_with_quiet_hours_on_the_note_waits_and_is_applied_after(vo):
+    set_config(vo, "[writer]\nquiet_hours = '22:00-07:00'")
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    late = datetime(2026, 12, 2, 23, 0, tzinfo=timezone.utc)
+    run_voice(vo, late)
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "received" and note["transcript"] and read(vo, OPEN) == OPEN_TEXT  # heard, not yet written
+    run_voice(vo, NOON)
+    assert voice.load_note(vo.home, nid)["state"] == "added" and "(voice)" in read(vo, OPEN)
+    assert vo.engine.calls == 1  # it was not transcribed twice
+
+
+def test_an_update_between_notes_stops_the_step_cleanly(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    lines = voice.process(vo.home, vo.writer, NOON, stop_early=lambda: True)
+    assert "updated" in lines[0] and voice.load_note(vo.home, nid)["state"] == "received"
+
+
+def test_a_note_left_transcribing_by_a_crash_is_picked_up_again(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    note = voice.load_note(vo.home, nid)
+    note["state"] = "transcribing"
+    voice.save_note(vo.home, note)
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "added"
+
+
+def test_a_failing_engine_fails_the_note_after_three_tries_with_the_reason(vo):
+    vo.engine.fail()
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    for _ in range(3):
+        run_voice(vo)
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "failed" and "3 tries" in note["reason"] and vo.engine.calls == 3
+    assert (vo.home / "inbox" / "voice" / nid / "audio.m4a").is_file()
+    vo.engine.fail(False)
+    voice.retry(vo.home, nid, NOON)
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "added"
+
+
+def test_with_no_engine_the_notes_wait_and_the_status_says_so(vo, monkeypatch):
+    monkeypatch.setenv("PATH", str(vo.home))  # nothing to find
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    lines = run_voice(vo)
+    assert "No speech-to-text program was found" in lines[0] and voice.load_note(vo.home, nid)["state"] == "received"
+    assert any("No speech-to-text program" in line for line in voice.waiting_lines(vo.home))
+
+
+# ------------------------------------------------------------------ isolation and logs
+
+
+def test_nothing_is_written_to_the_audio_transcripts_folder_and_the_transcripts_sync_never_sees_a_voice_note(vo):
+    from midstory import setup_actions
+    from midstory.feeds import audio
+
+    vo.engine.say("A secret spoken sentence about the Q3 numbers")
+    spool(vo.home, line_target(OPEN, PAT))
+    spool(vo.home, line_target(OPEN, PAT), intent="reword")
+    run_voice(vo)
+    assert not audio.output_folder(vo.home).exists()
+    assert setup_actions.sync_audio_transcripts(vo.home, NOON) is None
+    for p in (vo.home / "feeds").rglob("*") if (vo.home / "feeds").exists() else []:
+        assert "secret spoken" not in p.read_text(errors="replace")
+    assert not (vo.home / "state" / "audio.json").exists()  # the audio feed's own state is untouched too
+
+
+def test_the_log_records_ids_states_and_sizes_but_never_a_transcript(vo):
+    vo.engine.say("A secret spoken sentence about the Q3 numbers")
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    log = (vo.home / "logs" / "voice.log").read_text()
+    assert nid in log and "added" in log and "secret" not in log and "Q3" not in log
+
+
+# ------------------------------------------------------------------ retention
+
+
+def test_audio_goes_after_seven_days_and_records_after_thirty_and_a_held_note_keeps_its_audio(vo):
+    done, held = spool(vo.home, line_target(OPEN, PAT)), spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    note = voice.load_note(vo.home, held)  # make the second one held, as if its line had changed
+    note.update(state="held", reason="x")
+    voice.save_note(vo.home, note)
+    audio_of = lambda nid: vo.home / "inbox" / "voice" / nid / "audio.m4a"  # noqa: E731
+    voice.retain(vo.home, NOON + timedelta(days=6))
+    assert audio_of(done).is_file()
+    voice.retain(vo.home, NOON + timedelta(days=8))
+    assert not audio_of(done).exists() and voice.load_note(vo.home, done) is not None and audio_of(held).is_file()
+    voice.retain(vo.home, NOON + timedelta(days=31))
+    assert not (vo.home / "inbox" / "voice" / done).exists()
+    assert audio_of(held).is_file() and voice.load_note(vo.home, held)["state"] == "held"
+
+
+def test_a_half_written_upload_is_cleaned_after_a_day(vo):
+    orphan = vo.home / "inbox" / "voice" / new_id()
+    orphan.mkdir(parents=True)
+    (orphan / "audio.m4a").write_bytes(b"x")
+    voice.retain(vo.home, datetime.now(timezone.utc) + timedelta(hours=1))
+    assert orphan.exists()
+    voice.retain(vo.home, datetime.now(timezone.utc) + timedelta(days=2))
+    assert not orphan.exists()
+
+
+def test_the_homes_gitignore_already_lists_inbox_and_requests(tmp_path):
+    from midstory import setup_actions
+
+    for line in ("inbox/", "requests/"):
+        assert line in setup_actions.GITIGNORE.splitlines()
+    assert set(setup_actions.GITIGNORE_NEEDED) == {"inbox/", "requests/"}
+
+
+# ------------------------------------------------------------------ cleaning
+
+
+def test_cleaning_removes_stray_characters_and_collapses_breaks_and_spaces():
+    dirty = "Pat‮ says​ the⁠ numbers﻿\nare\r\n  late\x07 \U000e0041\tnow ok"
+    assert voice.clean(dirty) == "Pat says the numbers are late now ok"
+    assert voice.clean("## Heading\n- [ ] tick me") == "## Heading - [ ] tick me"
+    assert voice.clean("​ \n ") == ""
