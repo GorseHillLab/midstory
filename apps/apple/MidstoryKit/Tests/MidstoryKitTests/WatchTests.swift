@@ -509,6 +509,18 @@ final class WatchInboxTests: XCTestCase {
         XCTAssertEqual(inbox.drain(into: sink).queued, [m.id])
     }
 
+    func testAnUnpairedPhoneSendsTheWatchAnEmptyList() throws {
+        let json = "{\"schema\":\"midstory.api.targets/1\",\"asks\":[],\"lines\":[{\"item\":\"Notes/a.md@00ff00ff\",\"path\":\"Notes/a.md\",\"text\":\"Call Pat\",\"can_reword\":false}]}"
+        let targets = try APICodec.decode(TargetsResponse.self, from: Data(json.utf8))
+        let paired = try XCTUnwrap(WatchContext.forPhone(paired: true, targets: targets))
+        XCTAssertFalse(paired.items.isEmpty)
+        let empty = try XCTUnwrap(WatchContext.forPhone(paired: false, targets: targets), "after Forget this Mac")
+        XCTAssertTrue(empty.items.isEmpty)
+        XCTAssertEqual(WatchContext(dictionary: empty.dictionary), empty, "it travels as an ordinary context")
+        XCTAssertNotNil(WatchContext.forPhone(paired: false, targets: nil), "even before any list was loaded")
+        XCTAssertNil(WatchContext.forPhone(paired: true, targets: nil), "paired, nothing loaded yet: nothing to send")
+    }
+
     func testAWatchOutboxThatCantBeReadSaysSoAndNeverWritesOverTheFile() {
         final class Unreadable: WatchOutboxStorage, @unchecked Sendable {
             var writes = 0

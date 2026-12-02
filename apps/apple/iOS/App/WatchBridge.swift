@@ -40,8 +40,7 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
     // MARK: to the watch
 
     /// The item list, whenever the phone refreshes it. A repeat of the same list is not sent again.
-    func push(targets: TargetsResponse) {
-        let context = WatchContext(targets: targets)
+    func push(context: WatchContext) {
         lock.lock()
         let same = lastContext == context
         lock.unlock()

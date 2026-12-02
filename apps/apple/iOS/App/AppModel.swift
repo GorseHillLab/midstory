@@ -197,6 +197,7 @@ final class AppModel: ObservableObject {
         client = nil
         asks = []; summary = nil; changes = []; targets = nil; statuses = [:]
         mode = .unpaired
+        pushToWatch() // the watch drops the item labels it holds
         try? await UNUserNotificationCenter.current().setBadgeCount(0)
     }
 
@@ -509,7 +510,8 @@ final class AppModel: ObservableObject {
     /// The item list and each watch note's status, for the watch. Nothing is sent in demo mode.
     func pushToWatch() {
         guard !isDemo else { return }
-        if let t = targets { WatchBridge.shared.push(targets: t) }
+        // Unpaired means an empty list, as a state: a push the session refused is sent again on the next try.
+        if let context = WatchContext.forPhone(paired: pairedBase != nil, targets: targets) { WatchBridge.shared.push(context: context) }
         var out: [String: WatchNoteStatus] = [:]
         for id in watchNotes { out[id] = WatchNoteStatus.from(outbox: outboxItem(id)?.state, server: statuses[id]?.state) }
         WatchBridge.shared.push(statuses: out)

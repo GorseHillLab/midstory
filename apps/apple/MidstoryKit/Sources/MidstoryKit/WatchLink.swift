@@ -108,6 +108,13 @@ public struct WatchContext: Equatable, Sendable {
         self.init(items: items)
     }
 
+    /// The list to send the watch now. A phone that isn't paired (after "Forget this Mac") sends an empty list, so the watch doesn't
+    /// keep offering labels from a Mac that is forgotten; a paired phone with no targets yet sends nothing.
+    public static func forPhone(paired: Bool, targets: TargetsResponse?) -> WatchContext? {
+        guard paired else { return WatchContext(items: []) }
+        return targets.map { WatchContext(targets: $0) }
+    }
+
     static func shorten(_ text: String) -> String {
         let one = text.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
         guard one.count > maxLabel else { return one }
