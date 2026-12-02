@@ -261,6 +261,33 @@ def test_stops_refuse_apply_and_change_nothing(tmp_path, case):
     assert snapshot(notes) == before and not (home / "changes").exists()
 
 
+def test_stop_set_while_apply_waits_for_the_lock_still_wins(tmp_path):
+    import threading
+
+    from midstory.lock import writer_lock
+
+    notes, home, st = make_env(tmp_path, timeout=5)
+    before = snapshot(notes)
+    plan = st.check(proposal(op("create", "Meetings/A.md", "a\n")), POLICY)
+    outcome = {}
+
+    def other():
+        try:
+            st.apply(plan)
+            outcome["applied"] = True
+        except Refused as err:
+            outcome["refused"] = str(err)
+
+    with writer_lock(home):
+        t = threading.Thread(target=other)
+        t.start()
+        t.join(0.3)  # the apply is now waiting for the lock
+        (home / "STOP").write_text("")
+    t.join(10)
+    assert "refused" in outcome
+    assert snapshot(notes) == before and not (home / "changes").exists()
+
+
 def test_quiet_hours_allow_apply_outside_the_window(tmp_path):
     notes, home, st = make_env(tmp_path, config_extra='[writer]\nquiet_hours = "22:00-07:00"\n')
     st.apply(st.check(proposal(op("create", "Meetings/A.md", "a\n")), POLICY))

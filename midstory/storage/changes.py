@@ -403,6 +403,7 @@ class ChangesMixin:
         self._stops(plan)
         with writer_lock(self.home, self.lock_timeout):
             self._recover_locked()
+            self._stops(plan)  # again under the lock: a STOP or kill switch set while this apply waited still wins
             check_claim(self.notes_root, self.home)
             if (self._changes / run_id).exists():
                 raise Refused(f"Run {run_id} already has a change record, so it is never applied twice.")
