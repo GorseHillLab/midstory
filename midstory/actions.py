@@ -39,17 +39,19 @@ def _load_proposal(home: Path, run_id: object) -> Proposal:
         raise Refused("The saved proposal for this run is missing or unreadable, so nothing was applied.") from None
 
 
-def _left_as_found(home: Path, run_id: str) -> list[str]:
-    """Notes a rolled-back write left as the person had them (named in the run's journal)."""
+def _left_as_found(home: Path, run_id: str) -> str:
+    """The notes a rolled-back write left as the person had them, as one short phrase ("" when none).
+
+    Cards never show paths and must pass the card rules, so the names are cleaned, cut short and capped at three."""
+    from midstory import status
+
     try:
         data = json.loads((home / "changes" / run_id / "journal.json").read_text(encoding="utf-8"))
-        left = data.get("left_as_found", [])
+        phrase = status._left_titles(data)
     except (OSError, ValueError, AttributeError):
-        return []
-    if not isinstance(left, list):
-        return []
-    # Cards never show paths, so each note is named by its title.
-    return [Path(p).stem for p in left if isinstance(p, str)]
+        return ""
+    # A title can still read as a file name or an id (such as "index.md"); then say it plainly rather than lose the card.
+    return "some notes" if phrase and asks.text_problem(phrase) else phrase
 
 
 def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime] | None = None) -> dict[str, Handler]:
@@ -83,7 +85,7 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
                     body = (
                         "A note changed while Midstory was filing these changes, so the filing was stopped and put back, "
                         "except for notes you had edited meanwhile. Those still hold Midstory's text next to yours: "
-                        + ", ".join(left)
+                        + left
                         + ". The change can still be undone from the history; it will ask you to confirm because of your edits. "
                         "This proposal was dropped; run the job again if you still want it."
                     )

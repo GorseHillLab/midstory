@@ -440,6 +440,28 @@ def test_recovery_that_left_nothing_raises_no_card(env, monkeypatch):
     assert cards(env) == []
 
 
+def test_recovery_card_is_raised_for_many_long_note_names(env, monkeypatch):
+    from midstory.cli import common
+    from midstory.writer import Writer
+
+    folder = env.home / "changes" / RUN
+    folder.mkdir(parents=True)
+    names = [f"Daily/Note number {i} {'long title ' * 8}.md" for i in range(12)] + ["index.md.md"]
+    (folder / "journal.json").write_text(json.dumps({"state": "rolled_back", "left_as_found": names}))
+    monkeypatch.setattr(Writer, "recover", lambda self: [RUN])
+    background.tick_once(common.open_home(env.home), NOW_T)
+    found = cards(env)
+    assert len(found) == 1 and "and 10 more" in found[0].body and len(found[0].body) < 600
+    # A title that reads as a file name (shown first) still gets its card, worded plainly.
+    other = "20261202T121503Z-3f9a0c1f"
+    folder2 = env.home / "changes" / other
+    folder2.mkdir(parents=True)
+    (folder2 / "journal.json").write_text(json.dumps({"state": "rolled_back", "left_as_found": ["index.md.md"]}))
+    monkeypatch.setattr(Writer, "recover", lambda self: [other])
+    background.tick_once(common.open_home(env.home), NOW_T)
+    assert any("some notes" in c.body for c in cards(env))
+
+
 def test_an_idle_tick_writes_the_heartbeat(env):
     from midstory.cli import common
     assert not (env.home / "state" / "tick.heartbeat").exists()

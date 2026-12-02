@@ -77,6 +77,20 @@ def test_a_note_changed_during_the_write_discards_the_run_instead_of_asking_agai
     assert any("run" in c["body"].lower() and "again" in c["body"].lower() for c in cards)
 
 
+def test_left_as_found_names_are_cleaned_and_capped_so_the_card_can_be_raised(tmp_path):
+    import json
+
+    from midstory import actions
+
+    env = Env(tmp_path)
+    folder = env.home / "changes" / "20261201-000000-aaaaaa"
+    folder.mkdir(parents=True)
+    names = [f"Daily/Title {i} {'long title ' * 8}.md" for i in range(12)] + ["index.md.md"]
+    (folder / "journal.json").write_text(json.dumps({"left_as_found": names}))
+    phrase = actions._left_as_found(env.home, "20261201-000000-aaaaaa")
+    assert phrase.count(",") == 2 and "and 10 more" in phrase and len(phrase) < 250
+
+
 def test_plan_that_can_no_longer_be_made_leaves_the_ask_open_with_a_reason(tmp_path):
     env = Env(tmp_path)
     propose(env)

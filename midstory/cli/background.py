@@ -105,7 +105,7 @@ def _recover(home: Home, now: datetime) -> None:
             body=(
                 "Midstory stopped part-way through a change (the computer may have shut down) and put it back, "
                 "except for notes you had edited meanwhile. Those still hold Midstory's text next to yours: "
-                + ", ".join(titles)
+                + titles
                 + ". The change can still be undone from the history; it will ask you to confirm because of your edits."
             ),
             dedupe_key=f"recovered:{run_id}",
