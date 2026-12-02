@@ -55,6 +55,16 @@ echo "$TMP"
 
 Keep this terminal open: every step uses `$TMP`. If you open a new one, set `TMP` again to the same folder.
 
+`mktemp -d` gives a folder under `/var/folders/...`, and macOS reaches `/tmp` and `/var` through a symlink. That is fine now:
+the app and the services compare the real path, so a home reached through a symlink no longer causes a false "unit file is
+different" banner (this showed up in the 12-02 check).
+
+Opened with `--home`, the app never offers to move itself to Applications, and never moves a copy that sits in a `build` or
+`DerivedData` folder. The move question belongs to step 11 only.
+
+The maintainer's view after the first check: the window needs a design pass (layout, wording, the first-run look). That is
+separate work, so note what looks wrong, but don't count it as a failed check.
+
 ### 1. Build
 
 The runtime (the bundled Python) is built already. Build it again only when `apps/apple/scripts/runtime.pin` has a new pin

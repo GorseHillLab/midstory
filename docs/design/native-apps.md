@@ -321,6 +321,33 @@ marker for doctor, and signed builds before anything could be tested. The benefi
    adds no new power. It then asks for a second code, of the browser kind, for its web view (section 2), and keeps both tokens
    in the keychain.
 
+### Results of the first hands-on check (12-02)
+
+The Mac app was built unsigned from `main` and opened with `open -n apps/apple/build/Midstory.app --args --home <temp>/home`,
+with a fresh home and no other Midstory on that computer. This is what was seen, and what was changed because of it.
+
+- **Build:** 18 s, one warning (a `try` with nothing that throws in `VoiceNote.swift`; fixed). The bundle check passed.
+- **First run:** the setup page appeared and finished. Services installed; the Lookout window and the menu bar icon came up.
+  Whether a keychain prompt appeared was not recorded. Two items were in the login keychain (the app's and the window's).
+- **Devices:** `devices` listed the app's two devices plus the setup page's, three rows for one Mac. The app's rows have no
+  Forget button (correct). *Change:* the setup page now names its browser "Midstory setup page - Mac" (or the browser's own
+  label), so it reads as what it is. The app does not forget it: the app can't tell which browser pairing is its own web
+  view's, and forgetting by name could drop a real browser the person paired on purpose.
+- **The app ended up in Applications**, though it was opened with `--home` from the build folder, and the build folder's copy
+  was gone. How is unknown (whether the move question appeared and was answered was not recorded). *Change:* no move offer on
+  a launch with `--home`, and none for a copy inside a `build` or `DerivedData` folder.
+- **Menu bar:** the waiting count rose with a question waiting, but the "1 waiting" item was disabled. *Change:* it is a
+  button that opens the window on the Waiting page. Whether a banner appeared was not reported; notifications post only
+  when the number of questions that hold a job up rises (section 4), so a question that doesn't block raises the count and
+  posts nothing. A denied notification permission is now logged and nothing is posted.
+- **Remove background services:** removed only this home's services and left another LaunchAgent alone. Two pop-ups appeared.
+  What they said was not recorded. From the code, the first is the confirmation and the second was the success alert. *Change:* the result shows in the window instead.
+- **A symlinked home path** (`/tmp`) caused a false "unit file is different" banner (fixed separately).
+- **Not done:** pairing a phone, installing the command, the home questions (steps 11 to 13).
+- **Caveat:** that app ran the runtime's 04:42 copy of the Python code (fixed by dev mode's item 0), so the Python-side results
+  are re-checked on the next run.
+- **Design:** the window needs a design pass (the maintainer's view); it is separate work.
+
 ### Updates, signing and entitlements
 
 - **Signing.** Developer ID Application certificate, hardened runtime, secure timestamp. Every executable file in the bundle
