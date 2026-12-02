@@ -26,6 +26,25 @@ How to use this guide:
 - Build in the main checkout, because its `apps/apple/build/runtime` already exists.
 - Clean up at the end (step 15). The keychain items and the background services are outside the temporary folder.
 
+### Dev mode: the build reads what you see
+
+A build from this checkout is unsigned (ad hoc), so the Mac app starts in **dev mode** (also on with `MIDSTORY_DEV=1`, or
+`defaults write org.midstory.Midstory devMode -bool YES`; a signed release build has it off unless turned on). In dev mode:
+- the app writes every alert, sheet and confirmation (its title, text and the button you chose), every banner or problem bar
+  the window shows, the menu bar's count and which items are enabled, each notification it posts and whether macOS allowed
+  it, the move-to-Applications decision, keychain results (success or the OSStatus code) and the steps of installing and
+  removing the services to `<home>/logs/app.log` (and, always, to the system log under the subsystem
+  `org.midstory.Midstory`);
+- the pages write each problem banner and each action with its result to `<home>/logs/ui.log`;
+- the services the app installs carry `MIDSTORY_DEV=1`, so they log the same way.
+
+**So you need not write down prompts and banners: the build reads `midstory dev log`**, which prints `app.log`, `ui.log`,
+`lookout.log` and `tick.log` together in time order, each line marked with its source (`--since 10m` for the last ten
+minutes, `--follow` to watch). `midstory dev status` says whether dev mode is on and why. Keep the **Write down** lines only for
+what a log can't know: did a click open the window, did a prompt look right, how a screen looked, how long you waited.
+Nothing secret is in these logs: tokens, pairing links and codes, keychain secrets, and note, transcript and spoken text
+are never written. Tell the build when you start a step ("step 5 now") so it can find the lines.
+
 ### Setup
 
 ```
@@ -38,18 +57,25 @@ Keep this terminal open: every step uses `$TMP`. If you open a new one, set `TMP
 
 ### 1. Build
 
-The runtime is built already. Build it again only when `apps/apple/scripts/runtime.pin` has a new pin (a new Python), or when
-`apps/apple/build/runtime` is gone. It downloads one pinned archive; add `--from FILE` to work offline, and delete the old
-`apps/apple/build/runtime` folder first (the script wants an empty or missing folder).
+The runtime (the bundled Python) is built already. Build it again only when `apps/apple/scripts/runtime.pin` has a new pin
+(a new Python), or when `apps/apple/build/runtime` is gone. It downloads one pinned archive; add `--from FILE` to work offline,
+and delete the old `apps/apple/build/runtime` folder first (the script wants an empty or missing folder). The Midstory code in
+it does not matter: every app build replaces it (below).
 
 ```
 apps/apple/scripts/build-runtime.sh
 apps/apple/scripts/build-mac.sh
 ```
 
-`build-mac.sh` builds the app, copies the runtime in, signs it ad hoc and checks the runtime inside.
+`build-mac.sh` builds the app, copies the runtime in, **builds this checkout's own `midstory` wheel (`uv build --wheel`) and
+installs it into the app's copy of the runtime** (only the `midstory` package and its dist-info are replaced; `apps/apple/build/runtime`
+itself is never touched), signs the app ad hoc and checks the runtime inside. It writes the commit (with `-dirty` if anything is
+uncommitted) and a hash of the installed package to `Contents/Resources/midstory-build.json`, and it fails if the installed
+package does not match this tree. So the app you test always runs the Python of the commit you built from, however old the shared
+runtime is. (In 12-02's check an app ran Python five hours older than main.)
 
-Should happen: both finish with no error, and `apps/apple/build/Midstory.app` exists.
+Should happen: both finish with no error, the build prints "The installed package matches this tree (<commit>)", and
+`apps/apple/build/Midstory.app` exists.
 Write down: any warning ___
 
 ### 2. A command that uses the app's own runtime
@@ -71,7 +97,7 @@ open -n apps/apple/build/Midstory.app --args --home "$TMP/home"
 Open the app by this path: LaunchServices may also know a stale copy elsewhere.
 
 Should happen: the window shows the Midstory setup page. Pick a new notes folder inside `$TMP` and finish setup.
-Write down: each macOS prompt that appeared (which, and when) ___
+Write down: each macOS prompt that appeared (which, and when) ___ (dev mode: the build reads the app's own alerts from the log; write down only macOS's own prompts)
 
 ### 4. A busy port
 
@@ -90,7 +116,7 @@ On the Setup tab press **Install the timers and the Lookout service**.
 
 Should happen, within a few seconds: the window switches to the Lookout and the menu bar icon appears. A keychain prompt
 appears: answer **Allow**. This check also answers which keychain works for the token on an unsigned build.
-Write down: each prompt that appeared, in its own words ___; did the keychain prompt come once, or again on a later launch? ___
+Write down: each macOS prompt that appeared, in its own words ___; did the keychain prompt come once, or again on a later launch? ___ (dev mode: the keychain result and the app's own alerts are in `midstory dev log`)
 
 Then:
 
@@ -113,7 +139,7 @@ Make a question wait in the new home:
 
 Should happen: within a minute the menu bar number rises and a banner appears: "N questions are waiting for you." Clicking
 the banner opens the window.
-Write down: seconds until the number rose ___; banner appeared (yes/no) ___; the click opened the window (yes/no) ___
+Write down: the click opened the window (yes/no) ___ (dev mode: the build reads the count, the banner and whether macOS allowed it from `midstory dev log`)
 
 ### 7. Pair a phone with no Tailscale name
 
