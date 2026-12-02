@@ -31,16 +31,16 @@ Midstory is pre-release and is not published to a package index. What exists tod
 - **The Lookout.** A small local web app for answering asks from a desktop or a phone: see
   [on your desktop](docs/lookout-on-your-desktop.md) and [on your phone](docs/lookout-on-your-phone.md).
 - **A JSON API for native apps.** `/api/v1/` carries pairing (app and browser kinds, with a proof that the server is your
-  Lookout), asks, answers, changes, undo, notes and voice notes. Device records have a limit and can be revoked.
+  Lookout), asks, answers, changes, undo, notes and voice notes. There is a limit on paired devices, a pairing code can be revoked, and a device can be forgotten.
 - **Services.** The timers and the Lookout service run isolated (`python -I`) and carry an owner record, so the command line and
   the Mac app never fight over them. `midstory schedule restart` picks up an update.
 - **Retention.** Spoken words are removed after 30 days: closed reword requests, run logs, proposals and plans go too, and
   undo does not need them.
 - **Tester report.** `midstory report` writes a problem report with names, paths and links scrubbed out, safe to send. See
   [testing Midstory](docs/testing-midstory.md).
-- **Apps, not released yet.** A Mac app, an iPhone app and an Apple Watch app are built and tested in the simulator. They are
-  not signed or released: you build the Mac app yourself, and the iPhone and watch apps need an Apple developer account and
-  real devices for the last checks. See [install](docs/install.md).
+- **Apps, not released yet.** A Mac app builds and runs unsigned; an iPhone app and an Apple Watch app are built and tested in
+  the simulator. None is signed or released: you build the Mac app yourself, and the iPhone and watch apps need an Apple
+  developer account and real devices for the last checks. See [install](docs/install.md).
 - **Demo.** Invented demo notes, and a `demo` command that runs the whole loop (proposal, diff, approval, change, undo) in a
   temporary folder without touching your notes.
 - **A Claude Code plugin.** Skills to see what is waiting, ask questions of your notes, and add a line to today's note, all
