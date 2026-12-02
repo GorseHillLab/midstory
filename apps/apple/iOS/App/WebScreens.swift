@@ -78,7 +78,8 @@ final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
 
 
 /// A `WKWebView` limited to the exact origin of the paired Lookout (`ConsoleNavigation`): another origin, `file:`, `javascript:` and
-/// the like are refused (an `https` link the person taps opens in Safari instead), and `/app/record` and `/app/settings` are
+/// the like are refused (an `https` link WebKit reports as tapped opens outside the app instead, in Safari or an app that claims that site; the real guards
+/// against a page sending the person away are the Lookout's CSP and that its redirects are always local paths), and `/app/record` and `/app/settings` are
 /// cancelled and handed to the app's own sheets. The app's bearer token is never in it. The pages know a browser by a session cookie of its own (a `browser`-kind child of this app's device,
 /// signed in by `PagesSession`), which only the Lookout can set and which the app never reads. In demo mode the view loads local pages
 /// made from invented data and can go nowhere else.

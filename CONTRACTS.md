@@ -293,7 +293,7 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
   Any paired browser or app can be unpaired immediately. Every request has its
   `Host` checked. `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists.
   No API route changes setup: setup is changed only from the computer itself, meaning a loopback client, a loopback `Host` with
-  the Lookout's own port, and no forwarding headers. A paired device may also change the colours of its pages (`POST /colors`, with
+  the Lookout's own port, and no forwarding headers. A paired device may also change the colours of the pages (one setting shared by every paired device; `POST /colors`, with
   the same origin and form-token checks): a display preference that changes no note and no setup, so it is allowed from a paired phone,
   like answering. An apply ask's yes option is refused by the server when its plan can't be
   shown.

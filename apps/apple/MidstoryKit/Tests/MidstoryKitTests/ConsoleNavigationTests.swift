@@ -40,7 +40,8 @@ final class ConsoleNavigationTests: XCTestCase {
     func testTappedHttpsLinkToAnotherOriginOpensInSafari() {
         XCTAssertEqual(tapped("https://example.com/page?x=1"), .openInSafari)
         XCTAssertEqual(tapped("https://mac-example.tail0000.ts.net:8443/"), .openInSafari)
-        // The same URLs not tapped (a redirect, a script, a form post, a subframe) are refused.
+        // The same URLs not reported as a link activation are refused. (WebKit reports a script's click and a redirected tap as
+        // activations too; the Lookout's CSP and its local-only redirects are what stop those.)
         XCTAssertEqual(decide("https://example.com/page?x=1"), .refuse)
         XCTAssertEqual(ConsoleNavigation.decide(URL(string: "https://example.com/"), allowed: origin, tappedLink: false), .refuse)
     }

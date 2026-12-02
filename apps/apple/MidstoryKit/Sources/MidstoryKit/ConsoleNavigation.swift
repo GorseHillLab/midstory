@@ -20,9 +20,11 @@ public enum ConsoleNavigation {
     public static let recordPath = "/app/record"
     public static let settingsPath = "/app/settings"
 
-    /// `tappedLink` is true only for a main-frame navigation the person started by tapping a link. Only then may an `https` link
-    /// to another origin go to Safari; redirects, form posts, scripts, subframes, other schemes and a URL with a user name or
-    /// password are refused.
+    /// `tappedLink` is true for a main-frame navigation WebKit reports as a link activation. Only then may an `https` link to
+    /// another origin open outside the app (iOS gives it to Safari or to an app that claims that site); other navigations to
+    /// another origin, other schemes and a URL with a user name or password are refused. This flag is a convenience, not a
+    /// guard: WebKit also reports a script's `a.click()` as a link activation and keeps a tap's type through a redirect. The
+    /// real guards are the Lookout's CSP (`script-src 'self'`) and that every `Location` it sends is a local path.
     public static func decide(_ url: URL?, allowed: Origin, tappedLink: Bool = false) -> Decision {
         guard let url = url else { return .refuse }
         if url.absoluteString.lowercased() == "about:blank" { return .load }
