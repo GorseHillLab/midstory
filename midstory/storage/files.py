@@ -23,7 +23,7 @@ from pathlib import Path
 from midstory.errors import ProposalError, Refused
 from midstory.names import fold, match_name
 from midstory.policy import WritePolicy
-from midstory.proposal import HEADING, Proposal, adds_remote_image_half, ends_in_unsafe_fence, executable_grew, executable_problem, path_problem, validate
+from midstory.proposal import HEADING, Proposal, ends_in_unsafe_fence, executable_grew, executable_problem, path_problem, validate
 from midstory.storage.changes import ChangesMixin
 from midstory.storage import (
     Note,
@@ -334,9 +334,10 @@ class FileStorage(ChangesMixin, Storage):
                 before = state.text
                 after = self._apply_op(op, state)
                 problem = executable_problem(after)
-                if problem and (
-                    not executable_problem(before) or adds_remote_image_half(op.content) or executable_grew(before, after)
-                ):
+                # On a clean note, anything the whole-note check finds is new. On a note that already holds something (a
+                # ```dataview block, say), refuse only what this change adds, per pattern: a remote image split across two ops
+                # counts as one more image, while a plain link no longer refuses the whole append.
+                if problem and (not executable_problem(before) or executable_grew(before, after)):
                     raise Refused(f"With this change {op.path} would hold code or a risky link; {problem}")
             except Refused as err:
                 refusals.append(Refusal(i, op.path, str(err)))

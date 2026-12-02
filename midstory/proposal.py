@@ -326,11 +326,6 @@ def _executable_problem_once(text: str) -> str | None:
     return _html_problem(text)
 
 
-def adds_remote_image_half(text: str) -> bool:
-    """True if `text` has an image start or a remote target: either half of a remote image split across ops."""
-    return any(_IMG_START.search(t) or _REMOTE_ANY.search(t) for t in (text, html.unescape(text)))
-
-
 def executable_problem(text: str) -> str | None:
     """Return a plain sentence if `text` has executable or self-loading parts (CONTRACTS.md section 1), else None.
 

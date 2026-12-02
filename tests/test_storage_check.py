@@ -526,3 +526,25 @@ def test_an_append_after_a_closed_fence_or_inside_a_safe_one_is_allowed(env):
     put(notes, "Daily/b.md", "# B\n\n```text\nhello\n")
     assert fs.check(proposal(op("append", "Daily/a.md", "- more")), POLICY).ok
     assert fs.check(proposal(op("append", "Daily/b.md", "- more")), POLICY).ok
+
+
+def test_a_plain_link_can_be_appended_to_a_note_with_a_dataview_block(env):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE)
+    plan = fs.check(proposal(op("append", "Daily/2026-12-02.md", "- Agenda: https://example.com/agenda")), POLICY)
+    assert plan.ok, reasons(plan)
+
+
+@pytest.mark.parametrize(
+    "first, second",
+    [
+        ("![a](", "https://attacker.example/p.png)"),
+        ("![a][r]", "\n[r]: https://attacker.example/p.png"),
+        ("Pat Example ![a][r]", "\n[r]: &#104;ttps://attacker.example/p.png"),
+    ],
+)
+def test_a_remote_image_split_across_two_ops_is_refused_on_a_note_with_a_dataview_block(env, first, second):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE + "![photo](photo.png)\nSee [docs](https://example.com/docs)\n")
+    plan = fs.check(proposal(op("append", "Daily/2026-12-02.md", first), op("append", "Daily/2026-12-02.md", second)), POLICY)
+    assert not plan.ok and plan.refusals
