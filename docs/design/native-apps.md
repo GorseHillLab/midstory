@@ -26,24 +26,30 @@ one item. Linux keeps the browser Lookout.
 | Contract | Person changes (section 2), the `voice_notes` kind (section 3), native pairing and the spoken-text rule (section 5). Exact text in section 8. There is no "kernel runs" paragraph: the voice path calls no Claude model. |
 | Build | Twelve briefs, 0 to 11 (section 9), each one helper run. Briefs 1 to 8 need no Apple account. |
 
-**Defaults the maintainer may change.** Each is written into the design as the review's recommended option:
-1. Spoken rewords wait for the next Commitments run, with no new kind of model call (default; the maintainer may change this).
-   A fast, separate small-model call would be a new path with its own review.
-2. Voice notes write only where typed notes do today: the Commitments list and today's daily note (default; the maintainer may
-   change this). Any note in chosen folders would widen what a stolen token reaches.
+**Decisions the maintainer made (12-02).** The review recommended a default for each; the maintainer chose:
+1. Spoken rewords wait for the next Commitments run, with no new kind of model call. A fast, separate small-model call would
+   be a new path with its own review.
+2. Voice notes write only where typed notes do: the Commitments list and today's daily note. Any note in chosen folders would
+   widen what a stolen token reaches.
 3. Speech-to-text from the Mac app uses a second signed Python inside the app that may load native libraries not signed by the
-   maintainer (default; the maintainer may change this). The kernel's own interpreter keeps library validation.
+   maintainer. The kernel's own interpreter keeps library validation.
 4. Existing homes keep their current notification setting; new homes start private. Doctor and the Setup tab suggest private
-   mode to existing homes (default; the maintainer may change this).
-5. A spoken detail is added to the note unread, and Undo is the guard (default; the maintainer may change this). The
-   alternative is "show the words first, then add": the phone and the Lookout would show the transcript with Add and Discard,
-   and nothing would be written until the person presses Add. That would change brief 5 (a `shown` state before `added`, and
-   a button) and add a tap to every spoken detail; the contract text would then need no exception to "decisions are asks".
-6. Still open: somewhere to host the downloads and the update feed. Brief 9 cannot finish without it.
-7. A background upload on the phone gives up after 15 minutes (default; the maintainer may change this). The app checks the
-   server's proof only before it hands a note to the system, and the system keeps the token in a header while it retries, so a
-   short limit sends a stuck note back to the outbox, whose next run checks the proof first. The alternative is no limit, with notes
-   sent by the system for up to 7 days without a fresh check.
+   mode to existing homes.
+5. A spoken detail is added to the note unread, marked `(voice)`, and Undo is the guard. (The alternative, "show the words
+   first, then add", was declined.)
+6. The downloads and the update feed live on GitHub Releases, once the repository is public (brief 9).
+7. A background upload on the phone gives up after 15 minutes (set during the build; the maintainer may change this). The app
+   checks the server's proof only before it hands a note to the system, and the system keeps the token in a header while it
+   retries, so a short limit sends a stuck note back to the outbox, whose next run checks the proof first. The alternative is no
+   limit, with notes sent by the system for up to 7 days without a fresh check.
+8. A sent spoken reply keeps its spoken label: while one is kept, `own_answers` also carries `voice_notes`, so a job not
+   allowed voice notes doesn't read it.
+9. A job in `shadow` that was shown a reword request asks about that one line only: the change to the requested line becomes
+   an apply ask with its diff, and the rest of the run stays shadow.
+10. The iPhone app signs in to its pages (Today, Changes, Status) with a short one-time code it asks the Mac for, instead of a
+    second pairing link pasted once (section 2).
+11. A throwaway debug build of the watch app tests whether the watch reaches the Mac over Tailscale on its own (the direct-path
+    experiment of section 3), for when the developer account is ready. Release builds of the watch app keep no network code.
 
 ## 0. What was checked while designing
 
@@ -228,7 +234,7 @@ terminal).
   that holds the writer, so it is not done. Instead:
   - the bundle holds **a second copy of the same CPython build** (for example `runtime/engines-python/`), signed with
     `disable-library-validation` and used only to make the engines venv and run the engine. The kernel's interpreter keeps
-    library validation. (Default; the maintainer may change this.) The second copy adds to the size (brief 6 measures it);
+    library validation. (The maintainer chose this.) The second copy adds to the size (brief 6 measures it);
   - the venv is in `~/Library/Application Support/Midstory/engines/`, built from that interpreter and a hash-pinned
     requirements file shipped in the app. It records the runtime's version in `engines/runtime.json` and is **rebuilt when the
     version changes**: a venv from one CPython minor version breaks on the next (3.12 to 3.13), and the Setup tab shows
@@ -568,7 +574,7 @@ depends on it; it only decides whether a direct path is worth adding later. The 
   home. It sends only "Midstory: N questions waiting", with no titles or bodies. It **also covers status alerts**, which today
   send their title and body (`notify.py`). In private mode the click link carries **no ask id**: it opens the app on the
   waiting list. Existing homes keep their setting; doctor and the Setup tab suggest private mode to them, especially on the
-  public ntfy.sh server (default; the maintainer may change this).
+  public ntfy.sh server (the maintainer chose this).
 - **The Mac:** the Mac app checks `/api/v1/summary` every minute while it runs and on wake. It posts a local notification for a
   new blocking ask or a status alert. Local notifications need no Apple push. A banner opens the app on the ask, but nothing is
   answered from a banner in v0.x, because an apply ask needs its diff seen first.
@@ -593,7 +599,7 @@ goes through `POST /api/v1/note` (section 2), not the voice upload, so the voice
 ### Targets and intents
 
 The two notes a line can be in are the ones typed notes allow today: `Commitments/Open.md` and today's daily note. A voice note
-reaches no more than a typed one (default; the maintainer may change this: widening it to any note in chosen folders would
+reaches no more than a typed one (the maintainer chose this over the alternative: widening it to any note in chosen folders would
 widen what a stolen token reaches).
 
 | Target | `detail` | `reword` |
@@ -722,7 +728,7 @@ the device.
      happens in the voice path. The request is stored in `requests/commitments/` with the same limits as a typed one (at most
      20 open, 7 days). The Commitments job, which already reads hostile meeting transcripts and holds no write tools, proposes
      the `replace` on its next run; it always needs a yes with the diff shown. Spoken text gives an attacker nothing a planted
-     transcript doesn't already give. Fast rewords cost latency this way (default; the maintainer may change this).
+     transcript doesn't already give. Fast rewords cost latency this way (the maintainer chose this).
 5. **Held notes** raise one information card per day at most ("A voice note is waiting: the line it was for has changed"). The
    apps and the Lookout show each held note with "Add to today's note" and "Discard".
 
@@ -760,7 +766,8 @@ So:
    embed tags, remote images, `file:`, `obsidian:` or `javascript:` links) on its own, even in a note that already holds such
    things. A transcript that fails is held, not changed. **The yes is the tap on the line, not the words:** the person never
    read the transcript, so it counts as untrusted text, at most one new line under the line they picked, undone like any
-   change. This is an exception to "decisions are asks" and "shadow first" (see the defaults the maintainer may change).
+   change. This is an exception to "decisions are asks" and "shadow first" (the maintainer chose it; see "Decisions the
+   maintainer made").
 3. **A reword is the existing request.** It is read by the Commitments job as data, which holds no write tools. The runner
    adds a rule (brief 4): a run that was shown a reword request never applies anything without an ask, whatever its state. So a
    `live` run can't apply a create or append on the strength of spoken text, and the job's `replace` needs the person's yes with
@@ -844,8 +851,7 @@ with:
 >
 > For a voice note, the yes is the tap on the line, not the words: the transcript goes in unread, so it is treated as untrusted
 > text, at most one new line, under the line the person picked, and undone like any change. This is a deliberate exception to
-> "decisions are asks" and "shadow first", and it is the maintainer's to keep or change (see "Defaults the maintainer may
-> change").
+> "decisions are asks" and "shadow first", and the maintainer chose it (see "Decisions the maintainer made").
 >
 > A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
 > propose a change. A run that was shown a reword request never applies anything without an ask, whatever its state (the runner
@@ -1311,9 +1317,8 @@ experiment of section 3, with its result noted. **Needs a real watch.** **Then O
    testing needs a beta review too.
 8. **ntfy click links** into the app are unconfirmed. Without private mode, the public ntfy.sh server sees titles.
 9. **A detail is added before the person reads the transcript.** Speech-to-text mistakes, and other voices in the room, land
-   in the note, visibly marked `(voice)` and undoable (default; the maintainer may change this: the alternative is "show the
-   words first, then add"). A spoken reword waits for the next Commitments run, which costs latency (default; the maintainer
-   may change this).
+   in the note, visibly marked `(voice)` and undoable (the maintainer chose this over "show the words first, then add"). A
+   spoken reword waits for the next Commitments run, which costs latency (the maintainer chose this).
 10. **Python security fixes now ship with app releases**, so a CPython security release means an app release.
 11. **Key custody.** The Developer ID certificate, the notarization credentials and the Sparkle key sign every user's updates.
     Losing them or having them stolen is serious.
@@ -1321,6 +1326,6 @@ experiment of section 3, with its result noted. **Needs a real watch.** **Then O
     so each Swift brief ends with a short checklist for the maintainer.
 14. **No host for downloads or the update feed.** Brief 9 can't finish for real without one; its test feed is served locally.
 15. **Existing homes' notification privacy.** New homes start private; existing homes keep their setting until the person
-    changes it, so some will keep sending titles to ntfy.sh (default; the maintainer may change this).
+    changes it, so some will keep sending titles to ntfy.sh (the maintainer chose this).
 13. **Sources still unchecked.** Some of section 0 rests on developer-forum reports, not documentation, and the design is
     built so none of those reports matter to correctness.

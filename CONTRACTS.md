@@ -112,8 +112,8 @@ applied to another line.
 
 For a voice note, the yes is the tap on the line, not the words: the transcript goes in unread, so it is treated as untrusted
 text, at most one new line, under the line the person picked, and undone like any change. This is a deliberate exception to
-"decisions are asks" and "shadow first", and it is the maintainer's to keep or change (see "Defaults the maintainer may
-change" in `docs/design/native-apps.md`).
+"decisions are asks" and "shadow first", and the maintainer chose it (see "Decisions the maintainer made" in
+`docs/design/native-apps.md`).
 
 A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
 propose a change. A run that was shown a reword request never applies anything without an ask: the runner turns a `live` run
