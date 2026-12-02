@@ -221,6 +221,7 @@ class Rig:
         self.asks: dict[str, str] = {}
         self.server = None
         self.env = None
+        self._storage_init = None
 
     def __enter__(self) -> "Rig":
         from midstory import data
@@ -228,6 +229,17 @@ class Rig:
         from midstory.cli.setup import DemoEnv
         from midstory.lookout.server import make_server
 
+        # The Lookout's answer path makes its writer with the real clock, so the Changes page would say "Changed 22:19" under a
+        # title bar that says 08:40. For the video only, every storage made while the rig is up stamps the demo's clock instead.
+        # Only this process, and the original is put back on exit.
+        from midstory.storage import files as storage_files
+        self._storage_init = orig = storage_files.FileStorage.__init__
+        rig = self
+
+        def storage_init(fs, *args, clock=None, **kwargs):
+            orig(fs, *args, clock=clock or (lambda: rig.clock), **kwargs)
+
+        storage_files.FileStorage.__init__ = storage_init
         self.env = DemoEnv(self.tmp, data.demo_dir(), say=lambda *a, **k: None, now=self.clock)
         ctx = dataclasses.replace(background._lookout_context(self.env.home), now=lambda: self.clock)
         self.server = make_server(self.env.home_dir, ctx, port=0)
@@ -238,6 +250,10 @@ class Rig:
         if self.server is not None:
             self.server.shutdown()
             self.server.server_close()
+        if getattr(self, "_storage_init", None) is not None:
+            from midstory.storage import files as storage_files
+            storage_files.FileStorage.__init__ = self._storage_init
+            self._storage_init = None
         if self._own:
             shutil.rmtree(self.tmp, ignore_errors=True)
 

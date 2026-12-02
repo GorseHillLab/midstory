@@ -6,6 +6,7 @@ Headless and fast. The only sockets are the test Lookout's own 127.0.0.1 port. T
 
 import importlib.util
 import os
+import re
 import socket
 import stat
 import struct
@@ -86,6 +87,12 @@ def test_storyboard_walks_through_the_pages_forms(tmp_path, monkeypatch):
         assert seen["undo-pressed"][1] == before
         assert seen["note-back"][1] == before
         assert "Undone." in seen["undo-pressed"][0]
+        # every change is stamped with the demo's clock (08:30 onwards), so the Changes page agrees with its own title bar
+        changed = re.findall(r"Changed (\d{4}-\d{2}-\d{2} \d{2}:\d{2})", seen["changes"][0])
+        assert changed and all(c.startswith("2026-12-02 08:") for c in changed), changed
+    # and the real clock is back once the rig is gone
+    from midstory.storage import files as storage_files
+    assert storage_files.FileStorage.__init__.__qualname__ == "FileStorage.__init__"
     # the module approvals at setup are the demo's own (as `midstory demo` does them); both cards were answered through the
     # Lookout's form post, none behind its back
     assert [v for v in vias if v != "demo"] == ["lookout", "lookout"]
