@@ -176,6 +176,23 @@ def test_plain_code_blocks_allowed(lang):
     validate(prop(create(content=f"- Steps:\n  ```{lang}\n  x = 1\n  ```\n\n```{lang}\nx\n```\n")))
 
 
+ESC = "\x1b]52;c;c2VjcmV0\x07\x1b[2J"
+
+
+def test_control_characters_are_refused():
+    bad(prop(create(content=f"Hi {ESC}\n")))
+    bad(prop(create(content="Hi \x9b2J\n")))
+    bad(prop(create(content="Hi \x7f\n")))
+    bad(prop(create(why=f"because {ESC}")))
+    bad(prop({"op": "append", "path": "Daily/a.md", "content": "x", "why": "y", "under": "## Log\x9b"}))
+    bad(prop(create(), summary=f"File {ESC}"))
+    bad(prop(create(), summary="File\na note"))
+    bad(prop(create(path="Meetings/a\x9b.md")))
+    bad(prop(create(path="Meetings/a\x1b.md")))
+    bad(prop(create(content=f"Hi {ESC}\n")), untrusted=False)
+    validate(prop(create(content="Tab\there\r\nand\nnewlines\n")))
+
+
 def test_limits():
     validate(prop(*[create(path=f"a/{i}.md") for i in range(MAX_OPS)]))
     bad(prop(*[create(path=f"a/{i}.md") for i in range(MAX_OPS + 1)]))
