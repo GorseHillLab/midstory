@@ -72,6 +72,8 @@ final class WatchBridge: NSObject, WCSessionDelegate, @unchecked Sendable {
         case .staged:
             Task { @MainActor in await AppModel.shared.drainWatchInbox() }
         case .refused, .failed:
+            // The file and its metadata are already in `refused/` (the inbox moved them before returning): the phone shows them.
+            Task { @MainActor in AppModel.shared.refreshRefused() }
             if let id = file.metadata?["id"] as? String, VoiceNoteID.isValid(id) {
                 session.transferUserInfo(WatchStatusUpdate(id: id, status: .failed).dictionary)
             }

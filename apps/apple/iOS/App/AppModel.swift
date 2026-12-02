@@ -41,6 +41,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var offline: String?
     /// Set when the list of waiting notes can't be read: one sentence, shown, and no new note is recorded until it is fixed.
     @Published private(set) var outboxProblem: String?
+    /// Recordings from the watch that the phone kept but won't send (a note it couldn't understand or store): one name each.
+    @Published private(set) var refusedFromWatch: [String] = []
     @Published var busy = false
     @Published var pendingLink: AppLink?
     @Published var pagesPaired = Prefs.pagesPaired
@@ -68,7 +70,7 @@ final class AppModel: ObservableObject {
         stampLegacy() // before any new pairing changes what "paired" means
         loadRecords() // notes the watch hands over before pairing are kept beside these
         watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
-        if !LaunchOptions.demo { WatchBridge.shared.start() }
+        if !LaunchOptions.demo { refreshRefused(); WatchBridge.shared.start() }
         if LaunchOptions.demo {
             enterDemo()
         } else if let base = Prefs.baseURL, let token = try? store.token(forAccount: PhonePairing.account(for: base)) {
@@ -440,6 +442,13 @@ final class AppModel: ObservableObject {
         await syncOutbox()
     }
 
+    func refreshRefused() { refusedFromWatch = isDemo ? [] : WatchBridge.shared.inbox.refusedNotes() }
+
+    func deleteRefused(_ name: String) {
+        WatchBridge.shared.inbox.deleteRefused(name)
+        refreshRefused()
+    }
+
     func removeFromOutbox(_ id: String) {
         try? box.remove(id: id)
         records[id] = nil
@@ -491,6 +500,7 @@ final class AppModel: ObservableObject {
     func drainWatchInbox() async {
         guard !isDemo else { return }
         let report = WatchBridge.shared.inbox.drain(into: self)
+        refreshRefused()
         if !report.queued.isEmpty || !report.refused.isEmpty { pushToWatch() }
         outbox = box.items
         if !report.queued.isEmpty { await syncOutbox() }

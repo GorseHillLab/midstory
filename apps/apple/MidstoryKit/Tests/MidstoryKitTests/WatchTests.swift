@@ -263,6 +263,30 @@ final class LoggingOps: InboxFileOps, @unchecked Sendable {
     func read(_ url: URL) throws -> Data { try real.read(url) }
     func remove(_ url: URL) { note("remove"); real.remove(url) }
     func exists(_ url: URL) -> Bool { real.exists(url) }
+    func size(_ url: URL) -> Int? { real.size(url) }
+    func list(_ folder: URL) -> [URL] { real.list(folder) }
+}
+
+/// Counts what was read, and can be told to fail a kind of write.
+final class ReadSpyOps: InboxFileOps, @unchecked Sendable {
+    let real = LocalInboxFileOps()
+    private let lock = NSLock()
+    private(set) var reads: [String] = []
+    var failWrites = false
+    var failFirstMove = false
+    func createFolder(_ url: URL) throws { try real.createFolder(url) }
+    func move(_ from: URL, to: URL) throws {
+        if failFirstMove && !to.path.contains("refused") { failFirstMove = false; throw CocoaError(.fileWriteOutOfSpace) }
+        try real.move(from, to: to)
+    }
+    func write(_ data: Data, to url: URL) throws {
+        if failWrites && !url.path.contains("refused") { throw CocoaError(.fileWriteOutOfSpace) }
+        try real.write(data, to: url)
+    }
+    func read(_ url: URL) throws -> Data { lock.lock(); reads.append(url.lastPathComponent); lock.unlock(); return try real.read(url) }
+    func remove(_ url: URL) { real.remove(url) }
+    func exists(_ url: URL) -> Bool { real.exists(url) }
+    func size(_ url: URL) -> Int? { real.size(url) }
     func list(_ folder: URL) -> [URL] { real.list(folder) }
 }
 
@@ -397,6 +421,82 @@ final class WatchInboxTests: XCTestCase {
         d["intent"] = "draft_reply"
         if case .refused = inbox.stage(file: try delivered(Data("x".utf8)), metadata: d) {} else { XCTFail("should refuse") }
         XCTAssertTrue(inbox.stagedIDs().isEmpty)
+    }
+
+    // MARK: a refused or unmovable file is kept, with its raw metadata
+
+    func refusedFiles() -> [String] {
+        ((try? FileManager.default.contentsOfDirectory(atPath: inbox.folder.appendingPathComponent("refused").path)) ?? []).sorted()
+    }
+
+    func testARefusedNoteIsMovedToRefusedWithItsRawMetadataBeforeReturning() throws {
+        // A newer watch build adds a key the phone doesn't know: refused as "unknown field".
+        let data = Data(repeating: 6, count: 300)
+        let m = try meta(data: data)
+        var d = try m.watchDictionary()
+        d["newer_key"] = "from a newer watch build"
+        let file = try delivered(data, as: "../../not-the-id.m4a".replacingOccurrences(of: "/", with: "_"))
+        guard case .refused = inbox.stage(file: file, metadata: d) else { return XCTFail("should refuse") }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "moved, not left for the system to delete")
+        XCTAssertEqual(refusedFiles(), ["\(m.id).json", "\(m.id).m4a"], "named from the checked id, never the watch's file name")
+        XCTAssertEqual(try Data(contentsOf: inbox.folder.appendingPathComponent("refused/\(m.id).m4a")), data)
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: inbox.folder.appendingPathComponent("refused/\(m.id).json"))) as? [String: Any]
+        XCTAssertEqual(raw?["newer_key"] as? String, "from a newer watch build")
+        XCTAssertEqual(inbox.refusedNotes(), [m.id])
+        XCTAssertTrue(inbox.stagedIDs().isEmpty)
+        inbox.deleteRefused(m.id)
+        XCTAssertTrue(inbox.refusedNotes().isEmpty)
+    }
+
+    func testMetadataWithNoUsableIdStillKeepsTheFileUnderAFreshName() throws {
+        let data = Data(repeating: 2, count: 50)
+        let file = try delivered(data, as: "weird name.m4a")
+        guard case .refused = inbox.stage(file: file, metadata: ["id": "../../etc/passwd", "when": Date()]) else { return XCTFail() }
+        let names = inbox.refusedNotes()
+        XCTAssertEqual(names.count, 1)
+        XCTAssertTrue(VoiceNoteID.isValid(names[0]), "a fresh id, never the watch's text")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+    }
+
+    func testANoteThatCantBeStagedIsKeptInRefusedToo() throws {
+        let spy = ReadSpyOps()
+        let inbox = WatchInbox(folder: root.appendingPathComponent("inbox2"), files: spy)
+        let data = Data(repeating: 4, count: 120)
+        let m = try meta(data: data)
+        spy.failFirstMove = true // the move into the inbox fails (out of space, say)
+        let file = try delivered(data)
+        guard case .failed = inbox.stage(file: file, metadata: m.watchDictionary()) else { return XCTFail("should fail") }
+        XCTAssertEqual(inbox.refusedNotes(), [m.id])
+        // And when the move works but writing the metadata beside it fails after the audio has moved:
+        spy.failWrites = true
+        let other = try meta(data: data)
+        guard case .failed = inbox.stage(file: try delivered(data), metadata: other.watchDictionary()) else { return XCTFail("should fail") }
+        XCTAssertEqual(inbox.refusedNotes(), [m.id, other.id].sorted())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: inbox.folder.appendingPathComponent(other.id + ".m4a").path))
+    }
+
+    // MARK: size before reading
+
+    func testAFileBiggerThanItsMetadataSaysIsRefusedWithoutReadingIt() throws {
+        let spy = ReadSpyOps()
+        let inbox = WatchInbox(folder: root.appendingPathComponent("inbox3"), files: spy)
+        let small = Data(repeating: 1, count: 1000)
+        let m = try meta(data: small) // the metadata says 1,000 bytes
+        let big = Data(count: VoiceNoteBody.maxBytes + 1024) // the file is over the 4 MB limit
+        inbox.stage(file: try delivered(big), metadata: m.watchDictionary())
+        let report = inbox.drain(into: sink)
+        XCTAssertEqual(report.refused, [m.id])
+        XCTAssertFalse(spy.reads.contains(m.id + ".m4a"), "the audio was never read")
+        XCTAssertTrue(sink.outbox.items.isEmpty)
+    }
+
+    func testANoteThatMatchesItsMetadataIsStillReadAndQueued() throws {
+        let spy = ReadSpyOps()
+        let inbox = WatchInbox(folder: root.appendingPathComponent("inbox4"), files: spy)
+        let data = Data(repeating: 3, count: 700)
+        let m = try meta(data: data)
+        inbox.stage(file: try delivered(data), metadata: m.watchDictionary())
+        XCTAssertEqual(inbox.drain(into: sink).queued, [m.id])
     }
 
     func testANoteStaysStagedIfTheOutboxCantTakeItYet() throws {

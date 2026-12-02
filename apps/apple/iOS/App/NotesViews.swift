@@ -90,6 +90,7 @@ struct NotesView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                refusedSection
                 heldSection
                 outboxSection
                 recentSection
@@ -110,6 +111,23 @@ struct NotesView: View {
         guard case .line(let l)? = current else { return }
         let body = text
         Task { if await model.sendTyped(item: l.item, intent: intent.rawValue, text: body) { text = "" } }
+    }
+
+    /// Recordings from the watch that the phone kept but won't send, so the watch's "see your phone" points at something real.
+    @ViewBuilder private var refusedSection: some View {
+        if !model.refusedFromWatch.isEmpty {
+            Section {
+                ForEach(model.refusedFromWatch, id: \.self) { name in
+                    HStack {
+                        Text("A recording from your watch")
+                        Spacer()
+                        Button("Delete", role: .destructive) { model.deleteRefused(name) }.buttonStyle(.bordered)
+                    }
+                }
+            } header: { Text("From your watch, not sent") } footer: {
+                Text("The phone couldn't send these (a newer watch app, or a recording that didn't arrive whole). They are kept here until you delete them.")
+            }
+        }
     }
 
     /// Notes made for a Mac other than the one this phone is paired with. Never sent on their own.
