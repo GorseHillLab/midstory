@@ -1,14 +1,43 @@
 # Midstory
 
-A local-first chief of staff for people who keep their notes in Markdown: scheduled AI jobs propose, you decide, one writer applies, everything can be undone.
+A local-first chief of staff for a folder of Markdown notes. Scheduled jobs look at your calendar and meeting transcripts and
+**propose** changes to your notes. You decide, from your phone or the terminal. One guarded writer applies only what you
+approved, and every change can be undone.
 
-- Agents propose, one writer disposes.
-- Shadow before live: new jobs only show what they would have done until you move them on.
-- Decisions are cards on your phone.
-- You choose what leaves your computer.
+- **Local.** Midstory runs on your computer. There is no Midstory cloud service and no account.
+- **You decide.** New jobs only show what they would have done ("shadow") until you move them on.
+- **Reversible.** Each change is recorded before it is made. `midstory undo` puts your notes back.
+- **You choose what leaves your computer.** Only what each job declares, only to Claude through your own Claude Code, and only
+  kinds of data you allowed.
 
-**Status:** early development, not usable yet.
+It does **not** send mail or messages, delete or move your notes, or buy anything. It has no way to.
+
+**Status:** pre-release, for macOS and Linux. It is not published to a package index yet; install it from a clone (see
+[install](docs/install.md)). The built-in jobs' prompts are still being written, so try the demo first.
+
+## Try it
+
+```
+midstory init ~/midstory-home --vault ~/Notes
+midstory doctor
+midstory demo
+midstory ask
+```
+
+1. `init` makes Midstory's own home folder and connects it to your notes. It changes nothing in your notes.
+2. `doctor` checks that everything is in place.
+3. `demo` runs the whole loop on invented notes in a temporary folder: a proposal, the diff, the approval, the change, the undo.
+   Nothing of yours is touched and nothing is sent anywhere.
+4. `ask` lists what is waiting for you, starting with the question of whether to allow each built-in module.
+
+## Read next
+
+- [Install](docs/install.md)
+- [Your first hour](docs/first-hour.md)
+- [What keeps your notes safe](docs/safety.md)
+- [Privacy: what may leave your computer](docs/privacy.md)
+- [The Hub on your phone](docs/hub-on-your-phone.md)
+- [Writing a module](docs/writing-a-module.md)
+- [The design](CONTRACTS.md) and [the plan](ROADMAP.md)
 
 **Licence:** MIT. See [LICENSE](LICENSE).
-
-The design is in [CONTRACTS.md](CONTRACTS.md), and the plan is in [ROADMAP.md](ROADMAP.md).
