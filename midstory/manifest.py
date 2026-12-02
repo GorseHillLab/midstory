@@ -34,6 +34,7 @@ TIER_ORDER = ("small", "medium", "large")
 SETTING_TYPES = ("string", "int", "float", "bool", "list")
 UNTRUSTED_INPUTS = ("calendar", "transcripts")
 
+RESERVED_IDS = ("you", "kernel", "person")  # never a module's id: person changes are recorded as "you"
 _ID = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
 _JOB_ID = re.compile(r"^[a-z0-9-]{1,40}$")
 _SETTING_NAME = re.compile(r"^[a-z0-9_]+$")
@@ -226,6 +227,11 @@ def load_module(folder: Path, kernel_version: str = midstory.__version__) -> Mod
     mid = head["id"]
     if not isinstance(mid, str) or not _ID.match(mid):
         raise ConfigError(f'{who}: id in [module] must be 1-40 characters of a-z, 0-9 and -, starting with a letter.')
+    if mid in RESERVED_IDS:
+        raise ConfigError(
+            f'{who}: "{mid}" is a name Midstory keeps for itself (it is used for changes you make by hand, and for the kernel); '
+            "give the module another id."
+        )
     who = f'Module "{mid}"'
     name = _str(head, "name", who, "[module]")
     summary = _str(head, "summary", who, "[module]")
