@@ -7,6 +7,8 @@ and the user's values for each module's settings.
 
 from __future__ import annotations
 
+import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -52,6 +54,9 @@ class Config:
     lookout_port: int = 8765
     lookout_allowed_hosts: tuple[str, ...] = ()
     notify_private: bool = False  # [notify] private: pushes say only that something waits (off when the key is absent)
+    voice_enabled: bool = False  # [voice] enabled: voice notes are accepted (off until the person turns it on)
+    voice_tagged: bool = False  # voice is on, or was on once (state/voice-notes-tag): the folders voice writes to carry `voice_notes`
+    voice_request_open: bool = False  # an open reword request came from a voice note (requests last 7 days)
 
     def model_for(self, tier: str) -> str:
         """The model name (for Claude Code's `--model`) behind a tier: small, medium or large."""
@@ -82,6 +87,29 @@ class Config:
     def module_enabled(self, module_id: str) -> bool:
         """The module's own on/off switch; a module not mentioned in config is on."""
         return self.modules.get(module_id, True)
+
+
+VOICE_TAG_FILE = "state/voice-notes-tag"  # made the first time voice notes are used; turning voice off leaves it (the text is in the notes)
+VOICE_FOLDERS = ("Commitments", "Daily")  # the two folders voice notes can write to, as the typed notes allow today
+VOICE_KIND = "voice_notes"
+
+
+def _voice_request_open(home: Path) -> bool:
+    """True if any open reword request was spoken. A small read of the request files; never raises."""
+    folder = home / "requests" / "commitments"
+    try:
+        names = sorted(n for n in os.listdir(folder) if n.endswith(".json") and not n.startswith("."))[:200]
+    except OSError:
+        return False
+    for name in names:
+        try:
+            with open(folder / name, "rb") as fh:
+                raw = json.loads(fh.read(64 * 1024).decode("utf-8"))
+            if isinstance(raw, dict) and raw.get("source") == "voice":
+                return True
+        except (OSError, ValueError):
+            continue
+    return False
 
 
 def _table(value: Any, name: str) -> dict[str, Any]:
@@ -215,6 +243,10 @@ def load(home: Path) -> Config:
     _no_unknown(notify, {"private"}, "notify")
     notify_private = _typed(notify, "private", bool, "notify", False)
 
+    voice = _table(data.get("voice", {}), "voice")
+    _no_unknown(voice, {"enabled"}, "voice")
+    voice_enabled = _typed(voice, "enabled", bool, "voice", False)
+
     privacy_file = dict(privacy)
     overridden = []
     dropped = []
@@ -239,7 +271,7 @@ def load(home: Path) -> Config:
     if dropped:
         overrides_mod.drop_stale_privacy(Path(home), privacy_file)
 
-    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy", "lookout", "notify"}
+    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy", "lookout", "notify", "voice"}
     return Config(
         notes_root=root,
         writer_enabled=enabled,
@@ -259,6 +291,9 @@ def load(home: Path) -> Config:
         lookout_port=lookout_port,
         lookout_allowed_hosts=lookout_allowed,
         notify_private=notify_private,
+        voice_enabled=voice_enabled,
+        voice_tagged=voice_enabled or (Path(home) / VOICE_TAG_FILE).is_file(),
+        voice_request_open=_voice_request_open(Path(home)),
     )
 
 

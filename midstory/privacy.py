@@ -19,6 +19,7 @@ KIND_NAMES = {
     "transcripts": "meeting transcripts",
     "notes": "your notes",
     "own_answers": "your own answers",
+    "voice_notes": "voice notes (what you say, as text; speech-to-text also hears other voices)",
 }
 DESTINATION_NAMES = {"claude": "Claude", "local": "a model on your own computer"}
 

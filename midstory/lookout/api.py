@@ -27,6 +27,7 @@ from typing import Any, Callable
 from midstory import asks as asks_mod
 from midstory import itemnotes
 from midstory import status as status_mod
+from midstory import voice
 from midstory.errors import MidstoryError, Refused
 from midstory.ids import is_id, is_run_id
 from midstory.lookout import pairing
@@ -83,6 +84,8 @@ def _run(h) -> tuple[int, dict]:
     path = h.path.split("?", 1)[0]
     if not path.startswith(PREFIX):
         raise ApiError(404, "There is nothing at that address.")
+    if path[len(PREFIX):].startswith("voice-notes/"):
+        return _voice_route(h, path[len(PREFIX):])
     route, args = _match(path[len(PREFIX):])
     handler, method, needs_token = ROUTES[route]
     if h.command != method:
@@ -402,3 +405,98 @@ ROUTES: dict[str, tuple[Callable[..., Any], str, bool]] = {
     "note": (_note, "POST", True),
     "targets": (_targets, "GET", True),
 }
+
+
+# ------------------------------------------------------------------------------------------------ voice notes
+#
+# `PUT/GET /api/v1/voice-notes/<id>` and `POST .../to-today`, `.../discard`, `.../send`. They take the same checks as every route
+# (Origin and Host before this point, a bearer token of a paired app device here). The upload has its own body rules (audio only,
+# 4 MB from Content-Length before a byte is read, the details in the X-Midstory-Note header), so it does not use `_read_json`.
+# The work is in `midstory.voice`; nothing here transcribes, writes a note or answers an ask on its own.
+
+_VOICE_METHODS = {"": ("PUT", "GET"), "to-today": ("POST",), "discard": ("POST",), "send": ("POST",)}
+VOICE_HEADER = "X-Midstory-Note"
+ORIGIN_HEADER = "X-Midstory-Origin"  # an app may say the recording came from the watch; the watch itself holds no token
+
+
+def _voice_route(h, rest: str) -> tuple[int, dict]:
+    parts = rest.split("/")
+    if len(parts) not in (2, 3) or not is_id(parts[1]) or (len(parts) == 3 and parts[2] not in ("to-today", "discard", "send")):
+        raise ApiError(404, "There is nothing at that address.")
+    note_id, action = parts[1], (parts[2] if len(parts) == 3 else "")
+    allowed = _VOICE_METHODS[action]
+    if h.command not in allowed:
+        raise ApiError(405, f"That address only answers {' and '.join(allowed)}.")
+    device = _bearer_device(h)
+    try:
+        if action == "":
+            return _voice_put(h, device, note_id) if h.command == "PUT" else _voice_get(h, note_id)
+        body = _read_json(h)
+        if action == "send":
+            return _voice_send(h, device, body, note_id)
+        return _voice_resolve(h, note_id, action)
+    except ApiError:
+        raise
+    except voice.VoiceError as exc:
+        raise ApiError(exc.status, str(exc)) from None
+    except Exception as exc:
+        raise ApiError(*_sentence_status(exc)) from None
+
+
+def _voice_put(h, device: dict, note_id: str) -> tuple[int, dict]:
+    ctx = h.server.ctx
+    status, body = voice.intake(
+        h.server.home, device, note_id, header=h.headers.get(VOICE_HEADER), content_type=h.headers.get("Content-Type") or "",
+        length_text=h.headers.get("Content-Length"), chunked=h.headers.get("Transfer-Encoding") is not None, rfile=h.rfile, now=ctx.now(),
+    )
+    if status == 201 or body.get("state") == "received":  # the usual path: start the step now; the tick is the backstop
+        voice.start_process(h.server.home)
+    return status, body
+
+
+def _voice_get(h, note_id: str) -> tuple[int, dict]:
+    note = voice.load_note(h.server.home, note_id)
+    if note is None:
+        raise ApiError(404, "There is no voice note with that id.")
+    return 200, voice.public(note)
+
+
+def _voice_resolve(h, note_id: str, action: str) -> tuple[int, dict]:
+    home, ctx = h.server.home, h.server.ctx
+    if action == "to-today":
+        run_id = voice.to_today(home, ctx.writer(), note_id, ctx.now())
+        return 200, {"schema": _schema("result"), "ok": True, "message": "Added to today's note.", "state": "added", "change": run_id}
+    voice.discard(home, note_id, ctx.now())
+    return 200, {"schema": _schema("result"), "ok": True, "message": "Discarded.", "state": "discarded", "change": None}
+
+
+def _voice_send(h, device: dict, body: dict, note_id: str) -> tuple[int, dict]:
+    """Send a draft reply: an ordinary answer with the stored text, chosen and seen by the person (optionally with an option),
+    never from the watch. The nonce is the ask's own, as for any answer."""
+    from midstory.lookout.server import _apply_plan
+
+    home, ctx = h.server.home, h.server.ctx
+    if (h.headers.get(ORIGIN_HEADER) or "").strip().lower() == "watch" or device.get("platform") == "watch":
+        raise ApiError(403, "The watch can't send a reply. Open Midstory on your phone or your Mac and press Send there.")
+    option = _text(body, "option", 200)
+    nonce = _text(body, "nonce", 200, required=True)
+    note = voice.load_note(home, note_id)
+    if note is None:
+        raise ApiError(404, "There is no voice note with that id.")
+    if note.get("state") != "draft_reply" or note["target"]["kind"] != "question" or not note.get("transcript"):
+        raise ApiError(409, "That voice note is not a draft reply waiting to be sent.")
+    ask = asks_mod.get(home, note["target"]["id"])
+    if ask is None:
+        raise ApiError(404, "That question is no longer open.")
+    action = ask.action
+    if option and action is not None and action.do == "apply_proposal":
+        runs_it = option == action.on or option in action.params.get("also_on", [])
+        plan = _apply_plan(home, ask)
+        if runs_it and (plan is None or plan[0] != "ok"):
+            raise ApiError(409, "The planned changes for this question could not be shown, so it cannot be approved here.")
+    asks_mod.answer(
+        home, ask.id, option=option or None, text=note["transcript"], nonce=nonce, via=f"app-{device['platform']}+voice",
+        handlers=ctx.handlers(), now=ctx.now(),
+    )
+    voice.mark_answered(home, note, ctx.now())
+    return 200, {"schema": _schema("result"), "ok": True, "message": "Sent.", "state": "answered", "change": None}
