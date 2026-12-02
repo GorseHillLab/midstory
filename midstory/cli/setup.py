@@ -439,50 +439,61 @@ _LOOKOUT_NEXT = ("Next: your home is already set up. Allow the built-in modules 
                  "with: midstory run meeting-notes.daily --dry-run")
 
 
-def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colour: bool | None = None,
-          next_step: str | None = None) -> int:
-    notes, home_dir, cache = tmp / "notes", tmp / "home", tmp / "cache"
-    now = datetime.now(timezone.utc)
-    shutil.copytree(src / "notes", notes)
-    home_dir.mkdir(mode=0o700)
-    (home_dir / "config.toml").write_text(
-        CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=json.dumps(str(notes)), zone=json.dumps("UTC")), encoding="utf-8"
-    )
-    home_mod.ensure_home_id(home_dir)
-    home_mod.claim_notes_root(notes, home_dir)
-    shutil.copytree(src / "feeds" / "calendar", home_dir / "feeds" / "calendar")
-    sync_folder(src / "feeds" / "transcripts", home_dir, now=now - timedelta(hours=1))
-    say(f"Midstory demo: invented notes and a temporary home in {tmp}")
-    say("Nothing here is yours, and nothing is sent anywhere: the agent's answers are recorded in advance.")
+class DemoEnv:
+    """A demo home on the invented notes, with the modules allowed: what `_demo` builds before it runs any job."""
 
-    home = open_home(home_dir)
-    handlers = home.handlers()
-    approvals.review(home_dir, home.modules, now=now, models=home.config.models)
-    for ask in asks.list_open(home_dir, now):
-        if ask.action is not None and ask.action.do == "approve_module_change":
-            _answer(home_dir, ask, "allow", handlers)  # as if you had pressed Allow on the module question
-    if any(not approvals.is_approved(home_dir, m) for m in home.modules.values()):
-        raise Refused("The demo's modules could not be allowed; reinstall Midstory.")
-    say(f"The built-in modules ({', '.join(sorted(home.modules))}) are allowed here, as if you had said yes.")
+    JOBS = [("meeting-notes.daily", "meeting-notes"), ("morning-brief.daily", "morning-brief")]
 
-    jobs = [("meeting-notes.daily", "meeting-notes"), ("morning-brief.daily", "morning-brief")]
-    for full_id, mid in jobs:
-        job = next(j for j in home.modules[mid].jobs if j.full_id == full_id)
-        jobstate.set_state(home_dir, full_id, "ask", prompt_sha256=job.prompt_sha256)
-    before = _snapshot(notes)
+    def __init__(self, tmp: Path, src: Path, say=print) -> None:
+        self.src = src
+        self.notes, self.home_dir, self.cache = tmp / "notes", tmp / "home", tmp / "cache"
+        self.now = datetime.now(timezone.utc)
+        shutil.copytree(src / "notes", self.notes)
+        self.home_dir.mkdir(mode=0o700)
+        (self.home_dir / "config.toml").write_text(
+            CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=json.dumps(str(self.notes)), zone=json.dumps("UTC")),
+            encoding="utf-8",
+        )
+        home_mod.ensure_home_id(self.home_dir)
+        home_mod.claim_notes_root(self.notes, self.home_dir)
+        shutil.copytree(src / "feeds" / "calendar", self.home_dir / "feeds" / "calendar")
+        sync_folder(src / "feeds" / "transcripts", self.home_dir, now=self.now - timedelta(hours=1))
+        say(f"Midstory demo: invented notes and a temporary home in {tmp}")
+        say("Nothing here is yours, and nothing is sent anywhere: the agent's answers are recorded in advance.")
 
-    say()
-    def run(full_id: str) -> runner.RunRecord:
-        rec = runner.run_job(home_dir, full_id, modules=home.modules, adapter=RecordedAdapter(src / "recorded" / f"{full_id}.json"),
-                             now=now, cache_dir=cache)
+        self.home = open_home(self.home_dir)
+        self.handlers = self.home.handlers()
+        approvals.review(self.home_dir, self.home.modules, now=self.now, models=self.home.config.models)
+        for ask in asks.list_open(self.home_dir, self.now):
+            if ask.action is not None and ask.action.do == "approve_module_change":
+                _answer(self.home_dir, ask, "allow", self.handlers)  # as if you had pressed Allow on the module question
+        if any(not approvals.is_approved(self.home_dir, m) for m in self.home.modules.values()):
+            raise Refused("The demo's modules could not be allowed; reinstall Midstory.")
+        say(f"The built-in modules ({', '.join(sorted(self.home.modules))}) are allowed here, as if you had said yes.")
+        for full_id, mid in self.JOBS:
+            job = next(j for j in self.home.modules[mid].jobs if j.full_id == full_id)
+            jobstate.set_state(self.home_dir, full_id, "ask", prompt_sha256=job.prompt_sha256)
+
+    def run(self, full_id: str) -> runner.RunRecord:
+        """Run one demo job on the notes as they are now; it raises an ask and waits for the answer."""
+        rec = runner.run_job(self.home_dir, full_id, modules=self.home.modules,
+                             adapter=RecordedAdapter(self.src / "recorded" / f"{full_id}.json"), now=self.now, cache_dir=self.cache)
         if rec.status != "ok" or rec.plan is None or rec.ask_id is None:
             raise Refused(f"The demo job {full_id} did not finish: {rec.reason or rec.status}")
         return rec
 
+
+def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colour: bool | None = None,
+          next_step: str | None = None) -> int:
+    env = DemoEnv(tmp, src, say)
+    notes, home_dir, home, handlers, jobs = env.notes, env.home_dir, env.home, env.handlers, env.JOBS
+    before = _snapshot(notes)
+
+    say()
     say("Each job runs on the notes as they are now, shows what it proposes, and waits for your yes (both are set to ask).")
     applied = 0
     for n, (full_id, _) in enumerate(jobs, 1):
-        rec = run(full_id)
+        rec = env.run(full_id)
         say()
         say(_paint(f"Step {n}: {full_id} proposes {len(rec.plan.ops)} change(s)", "1", colour))
         for po in rec.plan.ops:
