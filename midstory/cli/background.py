@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import actions, approvals, asks, notify, offers, scheduler, setup_actions, status
+from midstory import actions, approvals, asks, itemnotes, notify, offers, scheduler, setup_actions, status
 from midstory.cli import common, home_parent
 from midstory.cli.common import Home
 from midstory.cli.jobs import job_states
@@ -125,6 +125,7 @@ def _tick_steps(home: Home, now: datetime) -> None:
     _guard(path, now, "recover", lambda: _recover(home, now))
     _guard(path, now, "handlers", get_handlers)
     _guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
+    _guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
     if (path / "STOP").exists():
         return
     _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))

@@ -172,7 +172,7 @@ def _read_prompt(folder: Path, rel: Any, who: str, where: str) -> bytes:
 
 
 def _check_input(inp: Any, who: str, where: str) -> str:
-    if inp in ("calendar", "transcripts", "own_answers"):
+    if inp in ("calendar", "transcripts", "own_answers", "requests"):
         return inp
     if isinstance(inp, str) and inp.startswith("notes:"):
         problem = folder_problem(inp[len("notes:"):])
@@ -180,7 +180,7 @@ def _check_input(inp: Any, who: str, where: str) -> str:
             return inp
         raise ConfigError(f'{who}: the input "{inp}" in {where} {problem}.')
     raise ConfigError(
-        f'{who}: inputs in {where} may only be calendar, transcripts, own_answers or notes:<folder>; "{inp}" is not one.'
+        f'{who}: inputs in {where} may only be calendar, transcripts, own_answers, requests or notes:<folder>; "{inp}" is not one.'
     )
 
 
@@ -353,16 +353,21 @@ def _job_kind_map(modules: dict[str, Module], config: Config) -> dict[str, froze
                         if _overlap(key, wkey):
                             acc |= kinds[wjob]
                 else:
-                    acc.add(inp)
+                    acc.add(_plain_kind(inp))
             if not acc <= kinds[j.full_id]:
                 kinds[j.full_id] |= acc
                 changed = True
     return {k: frozenset(v) for k, v in kinds.items()}
 
 
+def _plain_kind(inp: str) -> str:
+    """The data kind of an input that is not a notes folder. `requests` are the person's own words, so they are `own_answers`."""
+    return "own_answers" if inp == "requests" else inp
+
+
 def _input_kinds(inp: str, jobmap: dict[str, frozenset[str]], modules: dict[str, Module], config: Config) -> frozenset[str]:
-    if inp in ("calendar", "transcripts", "own_answers"):
-        return frozenset({inp})
+    if inp in ("calendar", "transcripts", "own_answers", "requests"):
+        return frozenset({_plain_kind(inp)})
     if not inp.startswith("notes:"):
         raise ConfigError(f'"{inp}" is not an input Midstory knows.')
     folder = inp[len("notes:"):]
@@ -408,6 +413,7 @@ _INPUT_WORDS = {
     "calendar": "your calendar",
     "transcripts": "your meeting transcripts",
     "own_answers": "your answers to its own questions",
+    "requests": "your requests to reword one line",
 }
 _TIER_WORDS = {"small": "the small model", "medium": "the medium model", "large": "the large model"}
 

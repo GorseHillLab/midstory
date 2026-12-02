@@ -8,6 +8,7 @@ import re
 import struct
 import zlib
 from collections.abc import Iterable
+from urllib.parse import quote
 
 TABS = (
     ("/", "Waiting"), ("/today", "Today"), ("/status", "Status"), ("/changes", "Changes"),
@@ -173,8 +174,9 @@ _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+(.*)$")
 
 
-def markdown(text: str) -> str:
-    """A tiny safe Markdown: headings, lists, bold, italics, [[wikilinks]] and https: links. Everything else is escaped text."""
+def markdown(text: str, links: dict[str, str] | None = None) -> str:
+    """A tiny safe Markdown: headings, lists, bold, italics, [[wikilinks]] and https: links. Everything else is escaped text.
+    `links` maps a whole list line to an item id: that line gets a small "Add a note" link."""
     out: list[str] = []
     para: list[str] = []
     in_list = False
@@ -202,7 +204,9 @@ def markdown(text: str) -> str:
             if not in_list:
                 out.append("<ul>")
                 in_list = True
-            out.append(f"<li>{inline_md(item.group(1))}</li>")
+            ident = links.get(line.rstrip("\r")) if links else None
+            more = f' <a class="add-note" href="/note?item={esc(quote(ident, safe=""))}">Add a note</a>' if ident else ""
+            out.append(f"<li>{inline_md(item.group(1))}{more}</li>")
         elif not line.strip():
             flush(), close_list()
         else:
@@ -212,15 +216,24 @@ def markdown(text: str) -> str:
     return "".join(out)
 
 
-def today_page(date_text: str, calendar: str | None, daily: str | None, problems: list[str]) -> str:
-    parts = [f'<p class="muted">{esc(date_text)}</p>']
+def today_page(
+    date_text: str, calendar: str | None, daily: str | None, problems: list[str],
+    commitments: str | None = None, commitment_links: dict[str, str] | None = None, daily_links: dict[str, str] | None = None,
+    flash: tuple[str, str] | None = None,
+) -> str:
+    parts = [flash_html(flash), f'<p class="muted">{esc(date_text)}</p>']
     parts += [f'<div class="notice error">{esc(p)}</div>' for p in problems]
     parts.append("<h2>Calendar</h2>")
     parts.append(
         f'<div class="card note-body">{markdown(calendar)}</div>' if calendar else '<p class="muted">No calendar for today.</p>'
     )
+    if commitments:
+        parts.append("<h2>Commitments</h2>")
+        parts.append(f'<div class="card note-body">{markdown(commitments, commitment_links)}</div>')
     parts.append("<h2>Daily note</h2>")
-    parts.append(f'<div class="card note-body">{markdown(daily)}</div>' if daily else '<p class="muted">No daily note for today.</p>')
+    parts.append(
+        f'<div class="card note-body">{markdown(daily, daily_links)}</div>' if daily else '<p class="muted">No daily note for today.</p>'
+    )
     return layout("Today", "/today", "".join(parts))
 
 

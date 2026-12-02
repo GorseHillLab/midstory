@@ -1,4 +1,4 @@
-"""Commands for working inside Claude Code: `today add`, `today where`, `plugin path` and `plugin session-start`.
+"""Commands for working inside Claude Code: `today add`, `today where`, `note`, `plugin path` and `plugin session-start`.
 
 `today add` is a person-made change, so it goes through the same guarded writer as any job's proposal: the same content checks,
 a record before it applies, a line in history, and `midstory undo` puts the bytes back.
@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import asks, data, status
+from midstory import asks, data, itemnotes, status
 from midstory.cli import background, common, home_parent
 from midstory.cli.jobs import job_states
 from midstory.errors import Refused
@@ -114,6 +114,45 @@ def _today_where(args: argparse.Namespace) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ note (a note on one item)
+
+
+def item_paths(home: common.Home, now: datetime | None = None) -> tuple[str, ...]:
+    """The notes whose lines can take a note today: the Commitments list and today's daily note."""
+    return (itemnotes.REWORD_PATH, _today(home, now)[1])
+
+
+def add_note(home_path: Path, kind: str, item: str, text: str, *, now: datetime | None = None, lock_timeout: float = 10.0) -> str:
+    """One path for both kinds. Returns the sentence to print; raises Refused with the plain reason."""
+    home = common.open_home(home_path)
+    writer = Writer(home.path, lock_timeout=lock_timeout)
+    allowed = item_paths(home, now)
+    if kind == "detail":
+        run_id = itemnotes.add_detail(writer, item, text, allowed)
+        return f"Added under that line. Run {run_id}.\nUndo it with: midstory undo {run_id}"
+    itemnotes.request_reword(writer, item, text, allowed, now)
+    return "Kept. The next Commitments run will propose the new wording, and you will see the change before it is made."
+
+
+def _note_items(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    writer = Writer(home.path)
+    items = itemnotes.items_today(writer, item_paths(home))
+    if not items:
+        print("No lines to add a note to today.")
+    for it in items:
+        print(f"{it.id}\t{it.text[:100]}")
+    return 0
+
+
+def _note_add(kind: str):
+    def run(args: argparse.Namespace) -> int:
+        print(add_note(args.home, kind, args.item, args.text))
+        return 0
+
+    return run
+
+
 # ------------------------------------------------------------------ plugin
 
 
@@ -195,6 +234,21 @@ def register(subparsers) -> None:
     add.set_defaults(func=_today_add)
     where = sub.add_parser("where", help="print the notes folder and today's note path", parents=[home_parent()])
     where.set_defaults(func=_today_where)
+
+    note = subparsers.add_parser(
+        "note", help="add a note to one line (a detail now, or a request to reword it)",
+        description="Add a note to one line of today's daily note or of your Commitments list. Find ids with: midstory note items",
+        parents=[home_parent()],
+    )
+    note.set_defaults(func=lambda a: note.print_help() or 2)
+    sub = note.add_subparsers(dest="note_command", metavar="action")
+    items = sub.add_parser("items", help="list today's lines and their ids", parents=[home_parent()])
+    items.set_defaults(func=_note_items)
+    for kind, text in (("detail", "add TEXT as a sub-line under the line now (undoable)"), ("reword", "ask for the line to be reworded; you approve the change first")):
+        p = sub.add_parser(kind, help=text, parents=[home_parent()], description=text[0].upper() + text[1:] + ". Use -- before text that starts with a dash.")
+        p.add_argument("item", metavar="ITEM")
+        p.add_argument("text", metavar="TEXT")
+        p.set_defaults(func=_note_add(kind))
 
     plugin = subparsers.add_parser(
         "plugin", help="the Claude Code plugin", description="Where the Claude Code plugin is, and its session hook.",

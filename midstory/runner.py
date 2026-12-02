@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import asks, jobstate, privacy
+from midstory import asks, itemnotes, jobstate, privacy
 from midstory import config as config_mod
 from midstory import approvals
 from midstory.agents import OUTPUT_TOOL, READ_ONLY_TOOLS, Adapter, AgentResult
@@ -332,6 +332,8 @@ def run_job(
             if not dry_run:
                 jobstate.set_state(home, full_id, "ask", keep_hash=True)
 
+        if not dry_run:
+            itemnotes.expire_requests(home, now)
         try:
             staged = stage(home, job, modules, cfg, writer.storage, run_id, cache_dir, now)
         except MidstoryError as e:  # StagingError, or a storage refusal while listing notes
@@ -361,6 +363,8 @@ def run_job(
             rec.status, rec.reason = "failed", f"The agent's output could not be used: {e}"
             return rec
         rec.plan_sha256, rec.ops, rec.refusals, rec.plan = plan.plan_sha256, len(plan.ops), len(plan.refusals), plan
+        if not dry_run:  # the agent answered: the requests it was shown are used once (a shadow run keeps them for a real one)
+            itemnotes.after_run(home, module.id, staged.requests, staged.stale_requests, state == "shadow", now)
         if plan.refusals:
             rec.status = "refused"
             rec.reason = f"The plan was refused, so nothing was applied: {plan.refusals[0].reason}"

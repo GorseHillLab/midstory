@@ -52,7 +52,7 @@ def test_manifests_load_with_the_declared_shape():
     assert {f: set(o) for _k, f, o in c.writes.folders} == {"Commitments": {"create", "append", "replace"}}
     jobs = {j.id: j for j in c.jobs}
     assert jobs["daily"].schedule == "07:45" and jobs["daily"].model == "small"
-    assert list(jobs["daily"].inputs) == ["notes:Meetings", "notes:Daily", "notes:Commitments"]
+    assert list(jobs["daily"].inputs) == ["notes:Meetings", "notes:Daily", "notes:Commitments", "requests"]
     assert jobs["weekly"].schedule == "weekly mon 08:00" and list(jobs["weekly"].inputs) == ["notes:Commitments"]
     assert "notes:Commitments" in next(j for j in mods["morning-brief"].jobs).inputs
     assert all(manifest.job_untrusted(j) for m in mods.values() for j in m.jobs)  # every job reads untrusted text
