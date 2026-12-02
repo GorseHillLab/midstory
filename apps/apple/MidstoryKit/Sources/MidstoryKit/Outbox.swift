@@ -134,7 +134,7 @@ public final class Outbox {
     /// refused. Nothing is ever dropped to make room: past 50 notes the outbox only warns (`isOverLimit`).
     @discardableResult
     public func enqueue(id: String, sha256: String, bytes: Int, seconds: Double? = nil, textCharacters: Int? = nil,
-                        mac: String? = nil) throws -> OutboxItem {
+                        mac: String? = nil, forActiveMac: Bool = true) throws -> OutboxItem {
         guard VoiceNoteID.isValid(id) else { throw OutboxError.badID }
         if let existing = items.first(where: { $0.id == id }) {
             guard existing.sha256 == sha256 else { throw OutboxError.conflict }
@@ -144,7 +144,7 @@ public final class Outbox {
         if let s = seconds, s > limits.maxSeconds { throw OutboxError.tooLong }
         if let t = textCharacters, t > limits.maxTextCharacters { throw OutboxError.tooLong }
         let item = OutboxItem(id: id, sha256: sha256, bytes: bytes, created: clock.now(), state: .queued, attempts: 0,
-                              nextAttempt: nil, lastError: nil, mac: mac ?? activeMac, stale: false)
+                              nextAttempt: nil, lastError: nil, mac: forActiveMac ? (mac ?? activeMac) : mac, stale: false)
         items.append(item)
         try persist()
         return item

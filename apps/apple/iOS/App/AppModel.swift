@@ -81,6 +81,8 @@ final class AppModel: ObservableObject {
     /// Notes and records written before the phone recorded a Mac belong to the Mac paired now (this runs at launch, before a new
     /// pairing can change it). With no Mac paired they stay unmarked, and are held.
     private func stampLegacy() {
+        guard NoteOwnership.shouldStampLegacy(alreadyDone: Prefs.legacyStamped) else { return } // once only: later notes without a Mac stay held
+        defer { Prefs.legacyStamped = true }
         let known = Prefs.baseURL.map { PhonePairing.account(for: $0) }
         try? box.stampLegacy(mac: known)
         let store = NoteRecordStore(files: files)
@@ -172,6 +174,7 @@ final class AppModel: ObservableObject {
             let paired = try await PhonePairing.pair(prompt, transport: URLSessionTransport(), store: keychain,
                                                      deviceName: UIDevice.current.name, appVersion: Self.version)
             Prefs.baseURL = paired.base
+            Prefs.pairedAt = Date()
             Prefs.pagesPaired = false
             pagesPaired = false
             // A different Mac replaces the old one: its uploads stop and its token leaves the keychain.
@@ -389,6 +392,8 @@ final class AppModel: ObservableObject {
         do {
             // The server proves it is the Lookout before any upload task carries the token; a background task can't do that itself.
             try await client.proveServer()
+            // Forget or a new pairing may have run during the wait: start nothing for a Mac that is no longer the paired one.
+            guard case .paired(let now) = mode, now == base else { return }
         } catch {
             for item in box.due() { try? box.record(id: item.id, outcome: .unreachable(error.localizedDescription)) }
             outbox = box.items
@@ -532,8 +537,11 @@ extension AppModel: @preconcurrency WatchNoteSink {
         try FileManager.default.createDirectory(at: files.audio, withIntermediateDirectories: true)
         let kept = files.audioFile(m.id)
         if !FileManager.default.fileExists(atPath: kept.path) { try FileManager.default.moveItem(at: stagedFile, to: kept) }
-        try box.enqueue(id: m.id, sha256: m.body.sha256, bytes: m.body.bytes, seconds: m.body.seconds)
-        records[m.id] = NoteRecord(id: m.id, target: m.target, intent: m.intent, made: m.made, seconds: m.body.seconds, mac: box.activeMac)
+        // A note made before the current pairing was not made for this Mac: it is kept without a Mac, so it is held, never stamped.
+        let forThisMac = NoteOwnership.madeForCurrentMac(made: m.made, pairedAt: Prefs.pairedAt)
+        try box.enqueue(id: m.id, sha256: m.body.sha256, bytes: m.body.bytes, seconds: m.body.seconds, forActiveMac: forThisMac)
+        records[m.id] = NoteRecord(id: m.id, target: m.target, intent: m.intent, made: m.made, seconds: m.body.seconds,
+                                   mac: forThisMac ? box.activeMac : nil)
         NoteRecordStore(files: files).save(records)
         watchNotes.insert(m.id)
         WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).save(watchNotes)

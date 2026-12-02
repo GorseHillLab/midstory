@@ -25,6 +25,16 @@ enum Prefs {
         get { d.bool(forKey: "pagesPaired") }
         set { d.set(newValue, forKey: "pagesPaired") }
     }
+    /// When the phone was last paired (saved in `confirm()`): a watch note made earlier was not made for this Mac.
+    static var pairedAt: Date? {
+        get { d.object(forKey: "pairedAt") as? Date }
+        set { d.set(newValue, forKey: "pairedAt") }
+    }
+    /// True once the one-time stamping of notes kept from before the phone recorded a Mac has run.
+    static var legacyStamped: Bool {
+        get { d.bool(forKey: "legacyStamped") }
+        set { d.set(newValue, forKey: "legacyStamped") }
+    }
     static var lastBlocking: Int {
         get { d.integer(forKey: "lastBlocking") }
         set { d.set(newValue, forKey: "lastBlocking") }
