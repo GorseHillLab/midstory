@@ -145,15 +145,59 @@ def check_text(text: str) -> str:
 # ------------------------------------------------------------------ detail
 
 
-def add_detail(writer: Writer, ident: str, text: str, allowed: tuple[str, ...]) -> str:
-    """Add `text` as an indented sub-line under the item, through the guarded writer. Returns the run id."""
+_VIA = re.compile(r"\A[a-z0-9][a-z0-9+_-]{0,39}\Z")
+_NESTED_ITEM = re.compile(r"^([ \t]+)(?:[-*+]|\d{1,3}[.)])[ \t]")
+_MARKER = re.compile(r"^(?:[-*+]|\d{1,3}[.)])[ \t]+")
+
+
+def check_via(via: str | None) -> str | None:
+    """`via` says where a person's request came from (cli, lookout, app-iphone, voice-watch): a short label the server picks."""
+    if via is None:
+        return None
+    if not isinstance(via, str) or not _VIA.match(via):
+        raise Refused("Midstory could not tell where that request came from, so nothing was changed.")
+    return via
+
+
+def detail_indent(lines: list[str], item: Item) -> str:
+    """The indent for a new sub-line under `item`, taken from the file.
+
+    In order: the indent of the item's own first sub-list line (so a second detail lines up with the first); a tab, if the
+    file indents any list line with a tab; for a numbered item, the width of its marker (`10. ` is four spaces, so the
+    detail nests under it); for a bullet, the smallest space step the file's nested list lines use, else two spaces.
+    """
+    after = lines[item.line_no + 1] if item.line_no + 1 < len(lines) else ""
+    own = _NESTED_ITEM.match(after.rstrip("\r"))
+    if own:
+        return own.group(1)
+    nested = [m.group(1) for m in (_NESTED_ITEM.match(ln.rstrip("\r")) for ln in lines) if m]
+    if any("\t" in ind for ind in nested):
+        return "\t"
+    marker = _MARKER.match(item.text)
+    if item.text[:1].isdigit() and marker:
+        return " " * marker.end()
+    steps = [len(ind) for ind in nested]
+    return " " * (min(steps) if steps else 2)
+
+
+def add_detail(
+    writer: Writer, ident: str, text: str, allowed: tuple[str, ...], *, prefix: str | None = None, via: str | None = None
+) -> str:
+    """Add `text` as an indented sub-line under the item, through the guarded writer. Returns the run id.
+
+    `prefix` (for example `2026-12-02 09:14 (voice)`) goes before the text, so a spoken "[ ] x" is never a checkbox; `via` is
+    recorded on the change. With neither, the line is `<indent>- <text>`.
+    """
     text = check_text(text)
-    sub = f"  - {text}"
-    problem = executable_problem(sub)
-    if problem:
-        raise Refused(f"That note can't be added. {problem}")
+    via = check_via(via)
+    if prefix is not None:
+        text = f"{check_text(prefix)} {text}"
     note, item = _find(writer, ident, allowed)
     lines = note.text.split("\n")
+    sub = f"{detail_indent(lines, item)}- {text}"
+    problem = executable_problem(sub)  # the new line on its own, whatever the note already holds
+    if problem:
+        raise Refused(f"That note can't be added. {problem}")
     at = item.line_no + 1
     while at < len(lines) and lines[at].strip() and lines[at][:1] in (" ", "\t"):  # after the item's earlier details
         at += 1
@@ -173,7 +217,7 @@ def add_detail(writer: Writer, ident: str, text: str, allowed: tuple[str, ...]) 
             "Midstory can't add to that note: it already holds code or a risky link that Midstory won't rewrite. "
             "Add the line by hand. (" + reason + ")"
         )
-    writer.apply_approved(proposal, policy, plan.plan_sha256)
+    writer.apply_approved(proposal, policy, plan.plan_sha256, via=via)
     return run_id
 
 
@@ -188,6 +232,11 @@ class Request:
     line: str
     text: str
     created: datetime
+    source: str | None = None  # "typed" or "voice"; None for a request kept before this was recorded
+    via: str | None = None
+
+
+SOURCES = ("typed", "voice")
 
 
 def requests_dir(home: Path, module: str = REWORD_MODULE) -> Path:
@@ -206,7 +255,8 @@ def _load(path: Path) -> Request | None:
         fields = {k: raw[k] for k in ("path", "digest", "line", "text")}
         if not all(isinstance(v, str) for v in fields.values()):
             return None
-        return Request(raw["id"], created=created, **fields)
+        extra = {k: raw[k] for k in ("source", "via") if isinstance(raw.get(k), str)}
+        return Request(raw["id"], created=created, **fields, **extra)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
 
@@ -236,10 +286,19 @@ def _close(home: Path, req: Request, outcome: str, now: datetime) -> None:
         pass
 
 
-def request_reword(writer: Writer, ident: str, text: str, allowed: tuple[str, ...], now: datetime | None = None) -> str:
-    """Keep a request to reword one line, for the job that owns it. Returns the request id. Changes no note."""
+def request_reword(
+    writer: Writer, ident: str, text: str, allowed: tuple[str, ...], now: datetime | None = None,
+    *, source: str = "typed", via: str | None = None,
+) -> str:
+    """Keep a request to reword one line, for the job that owns it. Returns the request id. Changes no note.
+
+    `source` says whether the words were typed or spoken, and `via` where the request came from; both are kept in the file.
+    """
     now = now or datetime.now(timezone.utc)
     text = check_text(text)
+    via = check_via(via)
+    if source not in SOURCES:
+        raise Refused("Midstory could not tell where those words came from, so nothing was kept.")
     path, _digest = parse_id(ident)
     if path != REWORD_PATH:
         raise Refused("Only lines in your Commitments note can be reworded for now. Add this one as a detail instead.")
@@ -255,7 +314,10 @@ def request_reword(writer: Writer, ident: str, text: str, allowed: tuple[str, ..
     body = {
         "schema": REQUEST_SCHEMA, "id": rid, "module": REWORD_MODULE, "path": item.path, "digest": line_hash(item.text),
         "line": item.text, "text": text, "created": now.isoformat(),
+        "source": source,
     }
+    if via:
+        body["via"] = via
     folder = requests_dir(home)
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     write_atomic(folder / f"{rid}.json", (json.dumps(body, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)

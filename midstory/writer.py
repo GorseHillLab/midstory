@@ -32,12 +32,12 @@ class Writer:
         """Check a proposal against the policy and the notes as they are now. Changes nothing."""
         return self.storage.check(proposal, policy)
 
-    def apply_approved(self, proposal: Proposal, policy: WritePolicy, plan_sha256: str) -> Change:
+    def apply_approved(self, proposal: Proposal, policy: WritePolicy, plan_sha256: str, via: str | None = None) -> Change:
         """Apply what the person approved: check again now, and refuse with PlanStale if the plan is no longer the approved one."""
         plan = self.storage.check(proposal, policy)
         if plan.plan_sha256 != plan_sha256:
             raise PlanStale("The notes or the rules changed since you approved this, so nothing was applied; it needs a new check.")
-        change = self.storage.apply(plan)
+        change = self.storage.apply(plan, via=via)
         self._record(change)
         return change
 

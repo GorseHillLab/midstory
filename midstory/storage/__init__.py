@@ -80,6 +80,7 @@ class Change:
     at: datetime  # carries a UTC offset
     files: tuple[FileChange, ...] = ()
     pruned: bool = False  # the prior copies were deleted after the retention time
+    via: str | None = None  # where a person's request came from (cli, lookout, app-iphone, ...); None for a job's change
 
 
 def compute_plan_sha256(proposal: Proposal, ops: tuple[PlannedOp, ...], refusals: tuple[Refusal, ...]) -> str:
@@ -127,7 +128,7 @@ class Storage(abc.ABC):
         raise NotImplementedError
 
     @abc.abstractmethod
-    def apply(self, plan: Plan) -> Change:
+    def apply(self, plan: Plan, via: str | None = None) -> Change:
         """Apply a checked plan, all ops or none: lock, writer claim, re-check, journal. Returns a Change."""
         raise NotImplementedError
 

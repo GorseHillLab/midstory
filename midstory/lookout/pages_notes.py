@@ -91,10 +91,10 @@ def post(writer, home, now: datetime, form: dict) -> tuple[str, str, str]:
     allowed = allowed_paths(today_day(home, now))
     try:
         if kind == "detail":
-            run_id = itemnotes.add_detail(writer, ident, text, allowed)
+            run_id = itemnotes.add_detail(writer, ident, text, allowed, via="lookout")
             return ident, "ok", f"Added under that line. You can undo it from Changes (run {run_id})."
         if kind == "reword":
-            itemnotes.request_reword(writer, ident, text, allowed, now)
+            itemnotes.request_reword(writer, ident, text, allowed, now, via="lookout")
             return ident, "ok", "Kept. The next Commitments run will propose the new wording, and you will see the change before it is made."
         return ident, "error", "Pick one of the two buttons."
     except Refused as exc:

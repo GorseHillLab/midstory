@@ -1,0 +1,6 @@
+{
+  "intent": "detail",
+  "kept": false,
+  "run_id": "<run>",
+  "schema": "midstory.api.note/1"
+}

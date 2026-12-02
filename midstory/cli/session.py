@@ -69,9 +69,12 @@ def _check_text(text: str) -> str:
     return text
 
 
-def add_to_today(home_path: Path, text: str, *, now: datetime | None = None, lock_timeout: float = 10.0) -> str:
+def add_to_today(
+    home_path: Path, text: str, *, now: datetime | None = None, lock_timeout: float = 10.0, via: str | None = None
+) -> str:
     """Add one line to today's daily note through the guarded writer. Returns the run id; raises Refused with the plain reason."""
     line = "- " + _check_text(text)
+    via = itemnotes.check_via(via)
     home = common.open_home(home_path)
     day, path = _today(home, now)
     folder = path.split("/")[0]
@@ -93,14 +96,14 @@ def add_to_today(home_path: Path, text: str, *, now: datetime | None = None, loc
     for op in candidates:
         plan = writer.check(proposal(op), policy)
         if plan.ok:
-            writer.apply_approved(proposal(op), policy, plan.plan_sha256)
+            writer.apply_approved(proposal(op), policy, plan.plan_sha256, via=via)
             return run_id
         first = first or plan
     raise Refused(first.refusals[0].reason)
 
 
 def _today_add(args: argparse.Namespace) -> int:
-    run_id = add_to_today(args.home, args.text)
+    run_id = add_to_today(args.home, args.text, via="cli")
     print(f"Added to today's note. Run {run_id}.")
     print(f"Undo it with: midstory undo {run_id}")
     return 0
@@ -122,15 +125,17 @@ def item_paths(home: common.Home, now: datetime | None = None) -> tuple[str, ...
     return (itemnotes.REWORD_PATH, _today(home, now)[1])
 
 
-def add_note(home_path: Path, kind: str, item: str, text: str, *, now: datetime | None = None, lock_timeout: float = 10.0) -> str:
+def add_note(
+    home_path: Path, kind: str, item: str, text: str, *, now: datetime | None = None, lock_timeout: float = 10.0, via: str | None = "cli"
+) -> str:
     """One path for both kinds. Returns the sentence to print; raises Refused with the plain reason."""
     home = common.open_home(home_path)
     writer = Writer(home.path, lock_timeout=lock_timeout)
     allowed = item_paths(home, now)
     if kind == "detail":
-        run_id = itemnotes.add_detail(writer, item, text, allowed)
+        run_id = itemnotes.add_detail(writer, item, text, allowed, via=via)
         return f"Added under that line. Run {run_id}.\nUndo it with: midstory undo {run_id}"
-    itemnotes.request_reword(writer, item, text, allowed, now)
+    itemnotes.request_reword(writer, item, text, allowed, now, via=via)
     return "Kept. The next Commitments run will propose the new wording, and you will see the change before it is made."
 
 

@@ -1,0 +1,30 @@
+{
+  "asks": [
+    {
+      "id": "<id>",
+      "kind": "card",
+      "title": "FYI: the backup ran"
+    }
+  ],
+  "lines": [
+    {
+      "can_reword": true,
+      "item": "Commitments/Open.md@603515eb",
+      "path": "Commitments/Open.md",
+      "text": "- [ ] [[Pat Example]]: send the Q3 numbers (due 2026-12-04)"
+    },
+    {
+      "can_reword": true,
+      "item": "Commitments/Open.md@3e647b3e",
+      "path": "Commitments/Open.md",
+      "text": "- [ ] [[Sam Sample]]: review the badge design (due 2026-12-05)"
+    },
+    {
+      "can_reword": false,
+      "item": "Daily/2026-12-02.md@1c908498",
+      "path": "Daily/2026-12-02.md",
+      "text": "- Send the agenda to Sam Sample"
+    }
+  ],
+  "schema": "midstory.api.targets/1"
+}
