@@ -1,4 +1,4 @@
-"""Keeping what privacy.md promises: the text of what was said is gone after `keep_days`, and logs never outlive it either.
+"""Keeping what privacy.md promises: the text of what was said is gone after 30 days (`voice.RECORD_KEEP`, whatever `keep_days` says), and logs never outlive it either.
 
 One daily step (run by the tick, next to the writer's prune). After the retention period it
 - deletes closed reword requests (`requests/*/done/`), which hold the words of the request;
@@ -15,7 +15,8 @@ import os
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from midstory import asks, itemnotes
+from midstory import asks, config as config_mod, itemnotes, voice
+from midstory.errors import MidstoryError
 from midstory.ids import is_run_id
 from midstory.storage.fsio import write_atomic
 
@@ -29,17 +30,32 @@ def _run_time(run_id: str) -> datetime | None:
         return None
 
 
-def prune_runs(home: Path, cutoff: datetime) -> int:
-    """Delete the log, proposal and plan of every run started before `cutoff`. Returns how many files went."""
+def _apply_run_ids(home: Path, now: datetime) -> set[str]:
+    """The runs whose apply ask is still open and not expired: their proposal and plan are what answering yes applies. (An
+    expired ask can no longer be answered, so it keeps nothing.)"""
+    try:
+        return {
+            a.action.params["run_id"]
+            for a in asks._load_open(Path(home))
+            if a.action is not None and "run_id" in a.action.params and not asks._expired(a, now)
+        }
+    except OSError:
+        return set()
+
+
+def prune_runs(home: Path, cutoff: datetime, now: datetime) -> int:
+    """Delete the log, proposal and plan of every run started before `cutoff`, except a run whose apply ask is still open.
+    Returns how many files went."""
     base = Path(home) / "runs"
     removed = 0
+    keep = _apply_run_ids(home, now)
     try:
         names = [n for n in os.listdir(base) if is_run_id(n)]
     except OSError:
         return 0
     for name in names:
         at = _run_time(name)
-        if at is None or at >= cutoff:
+        if at is None or at >= cutoff or name in keep:
             continue
         for fname in RUN_FILES:
             try:
@@ -114,9 +130,24 @@ def blank_voice_answers(home: Path, cutoff: datetime) -> int:
     return blanked
 
 
-def prune_text(home: Path, now: datetime, keep_days: int) -> None:
-    """The daily step: everything above, for anything older than `keep_days`."""
-    cutoff = now - timedelta(days=keep_days)
-    prune_runs(home, cutoff)
+def clear_voice_marker(home: Path) -> bool:
+    """Remove the marker that says a spoken reply's text is kept, once no closed ask holds one. Returns True if it was removed."""
+    from midstory.lock import writer_lock
+
+    try:
+        with writer_lock(home):  # an answer being stored holds the lock, so a new reply cannot slip in between the look and the delete
+            if config_mod._voice_answer_text_in_asks(Path(home)):
+                return False
+            (Path(home) / config_mod.VOICE_REPLY_FILE).unlink()
+            return True
+    except (OSError, MidstoryError):
+        return False
+
+
+def prune_text(home: Path, now: datetime) -> None:
+    """The daily step: everything above, for anything older than `voice.RECORD_KEEP` (30 days, whatever `keep_days` says)."""
+    cutoff = now - voice.RECORD_KEEP
+    prune_runs(home, cutoff, now)
     prune_done_requests(home, cutoff)
     blank_voice_answers(home, cutoff)
+    clear_voice_marker(home)

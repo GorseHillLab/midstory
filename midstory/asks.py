@@ -550,6 +550,8 @@ def answer(
         if option is not None and option not in {o.id for o in ask.options}:
             raise AskError("That is not one of this ask's options.")
         text = text if text and text.strip() else None
+        if text is not None and via.endswith("+voice"):
+            _mark_voice_reply(home)  # before anything is applied or stored: the status and privacy checks look for this file
 
         if option is not None and ask.action is not None and (option == ask.action.on or option in ask.action.params.get("also_on", [])):
             handler = handlers.get(ask.action.do) if handlers else None
@@ -565,6 +567,19 @@ def answer(
         done = Ask(**{**_fields(ask), "answer": Answer(option=option, text=text, at=_iso(when), via=via), "last_error": None})
         _close(home, done)
         return done
+
+
+def _mark_voice_reply(home: Path) -> None:
+    """Note that a spoken reply's text is about to be stored (one small file; the retention step removes it when none is left)."""
+    from midstory.storage.fsio import write_atomic
+
+    path = Path(home) / _config.VOICE_REPLY_FILE
+    try:
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            write_atomic(path, b"a spoken reply's text is kept\n", 0o600)
+    except OSError:
+        raise AskError("Midstory could not record that a spoken reply is kept, so nothing was changed.") from None
 
 
 def _fields(ask: Ask) -> dict:

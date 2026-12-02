@@ -51,6 +51,7 @@ MAX_UPLOAD = 4 * 1024 * 1024
 MAX_HEADER = 6000  # characters of base64url (4 KB of JSON)
 MAX_META = 4096
 MAX_SECONDS = 120.0
+RECORD_KEEP = timedelta(days=30)  # how long the words of what was said are kept (privacy.md): fixed, whatever [writer] keep_days says
 MAX_TRANSCRIPT = itemnotes.MAX_TEXT  # for a detail, a reply and a reword: held, never cut
 KEEP_TRANSCRIPT = 20000  # what the record keeps of a longer one (it is held, so nothing of it is ever added)
 PER_DEVICE_PER_DAY = 100

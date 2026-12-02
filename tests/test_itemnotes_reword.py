@@ -315,9 +315,9 @@ def test_spoken_words_are_gone_from_the_whole_home_after_thirty_one_days(env):
     assert any(f.startswith("asks/done/") for f in found)
 
     start = max(NOW, datetime.now(timezone.utc))  # the runner closes the request at the real time
-    retention.prune_text(env.home, start + timedelta(days=29), 30)
+    retention.prune_text(env.home, start + timedelta(days=29))
     assert _grep_home(env, phrase)  # not yet
-    retention.prune_text(env.home, start + timedelta(days=31), 30)
+    retention.prune_text(env.home, start + timedelta(days=31))
     assert _grep_home(env, phrase) == []
     assert (env.home / "runs" / rec.run_id / "record.json").is_file()  # status and history keep their small record
     assert asks.get(env.home, ask.id).answer.text is None and asks.get(env.home, ask.id).answer.via == "app-iphone+voice"

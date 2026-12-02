@@ -217,7 +217,7 @@ def _tick_prune(home: Home, now: datetime) -> None:
     if last is not None and now - last < timedelta(days=1):
         return
     home.writer().prune(now)
-    retention.prune_text(home.path, now, home.config.keep_days)
+    retention.prune_text(home.path, now)
     _set_feeds_time(home.path, "pruned", now)
 
 

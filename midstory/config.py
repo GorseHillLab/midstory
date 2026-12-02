@@ -90,6 +90,7 @@ class Config:
         return self.modules.get(module_id, True)
 
 
+VOICE_REPLY_FILE = "state/voice-reply-text"  # present while a closed ask may hold the text of a spoken reply; retention removes it when none is left
 VOICE_TAG_FILE = "state/voice-notes-tag"  # made the first time voice notes are used; turning voice off leaves it (the text is in the notes)
 VOICE_FOLDERS = ("Commitments", "Daily")  # the two folders voice notes can write to, as the typed notes allow today
 VOICE_KIND = "voice_notes"
@@ -113,8 +114,9 @@ def _voice_request_open(home: Path) -> bool:
     return False
 
 
-def _voice_answer_present(home: Path) -> bool:
-    """True if any closed ask holds the text of an answer that came by voice (`via` ends `+voice`). Never raises."""
+def _voice_answer_text_in_asks(home: Path) -> bool:
+    """True if any closed ask holds the text of an answer that came by voice (`via` ends `+voice`). Scans `asks/done/`, so only
+    the daily retention step calls it. Never raises."""
     folder = home / "asks" / "done"
     try:
         names = [n for n in os.listdir(folder) if n.endswith(".json") and not n.startswith(".")]
@@ -131,6 +133,15 @@ def _voice_answer_present(home: Path) -> bool:
         except (OSError, ValueError, AttributeError):
             continue
     return False
+
+
+def _voice_answer_present(home: Path) -> bool:
+    """True if a spoken reply's text may still be kept: the marker file written when one is stored (it is removed once none is
+    left). Checks one file, never the closed asks. Never raises."""
+    try:
+        return (home / VOICE_REPLY_FILE).is_file()
+    except OSError:
+        return False
 
 
 def _table(value: Any, name: str) -> dict[str, Any]:
