@@ -230,3 +230,14 @@ def test_cost_and_adapter_recorded(tmp_path, state):
     env.set_state(MB, state)
     rec = go(env, MB)
     assert rec.cost_usd == 0.0 and rec.adapter == "recorded"
+
+
+def test_the_structured_output_step_is_not_a_forbidden_tool(tmp_path):
+    """A real `claude --json-schema` run reports its answer as a StructuredOutput tool call; that alone must not fail the run."""
+    env = Env(tmp_path)
+    out = {"summary": "s", "ops": [], "notes_for_user": [], "sources": []}
+    rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["Read", "StructuredOutput"], "", "ok")))
+    assert rec.status == "ok" and rec.tool_calls == ["Read", "StructuredOutput"]
+    for other in ("structuredoutput", "StructuredOutput2", "Write"):
+        rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["StructuredOutput", other], "", "ok")))
+        assert rec.status == "failed" and other in rec.reason

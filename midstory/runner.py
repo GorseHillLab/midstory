@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 from midstory import asks, jobstate, privacy
 from midstory import config as config_mod
 from midstory import approvals
-from midstory.agents import READ_ONLY_TOOLS, Adapter, AgentResult
+from midstory.agents import OUTPUT_TOOL, READ_ONLY_TOOLS, Adapter, AgentResult
 from midstory.errors import MidstoryError, PlanStale
 from midstory.ids import new_run_id
 from midstory.manifest import Job, Module, job_kinds
@@ -341,7 +341,7 @@ def run_job(
         if result.status != "ok" or result.output is None:
             rec.status, rec.reason = "failed", "The agent run failed, so nothing was proposed."
             return rec
-        bad = sorted({t for t in result.tool_calls if t not in READ_ONLY_TOOLS})
+        bad = sorted({t for t in result.tool_calls if t not in READ_ONLY_TOOLS and t != OUTPUT_TOOL})
         if bad:
             rec.status, rec.reason = "failed", f"The agent tried to use a tool it is not allowed ({', '.join(bad)}), so nothing was proposed."
             return rec

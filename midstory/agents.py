@@ -18,6 +18,9 @@ from typing import Protocol
 from midstory.errors import MidstoryError
 
 READ_ONLY_TOOLS = ("Read", "Glob", "Grep")
+# How `--json-schema` hands back the answer: Claude Code shows it as a tool call, but it only carries the output, which the
+# kernel then validates like any other. It is never passed to --tools, and no other name is let through.
+OUTPUT_TOOL = "StructuredOutput"
 
 # Every flag the command uses, in one place so `doctor` can check them against `claude --help`. `--safe-mode` becomes
 # `--bare` when an API key is in the environment.
