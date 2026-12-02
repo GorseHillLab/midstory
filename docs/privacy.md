@@ -49,6 +49,7 @@ The words are still text a model may read later, so they get a data kind of thei
   Commitments job reads this folder, and voice notes there go to Claude when it runs.
 - A spoken request to reword a line is kept for the Commitments job as one of your requests, so the `requests` input carries
   `voice_notes` too, while voice notes are on and for as long as a spoken request is still open (up to 7 days).
+- A spoken reply to one of the questions is kept as one of your answers, so while any such reply is still kept (30 days) the `own_answers` input carries `voice_notes` too.
 - With voice notes off, no job's kinds change. Turning them off afterwards leaves the tag on the two folders, because the text
   is still in your notes.
 

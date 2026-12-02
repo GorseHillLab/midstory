@@ -382,6 +382,8 @@ def folder_tags(config: Config) -> dict[str, tuple[str, ...]]:
 def _plain_kinds(inp: str, config: Config | None = None) -> frozenset[str]:
     """The data kinds of an input that is not a notes folder. `requests` are the person's own words, so they are `own_answers`,
     and also `voice_notes` while voice notes are on or any open request was spoken (CONTRACTS.md section 3)."""
+    if inp == "own_answers" and config is not None and config.voice_answer_present:
+        return frozenset({"own_answers", VOICE_KIND})  # a sent spoken reply is among the answers
     if inp != "requests":
         return frozenset({inp})
     if config is not None and (config.voice_enabled or config.voice_request_open):

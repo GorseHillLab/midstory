@@ -57,6 +57,7 @@ class Config:
     voice_enabled: bool = False  # [voice] enabled: voice notes are accepted (off until the person turns it on)
     voice_tagged: bool = False  # voice is on, or was on once (state/voice-notes-tag): the folders voice writes to carry `voice_notes`
     voice_request_open: bool = False  # an open reword request came from a voice note (requests last 7 days)
+    voice_answer_present: bool = False  # a closed ask holds a spoken reply's text (it is staged as `own_answers` until blanked)
 
     def model_for(self, tier: str) -> str:
         """The model name (for Claude Code's `--model`) behind a tier: small, medium or large."""
@@ -108,6 +109,26 @@ def _voice_request_open(home: Path) -> bool:
             if isinstance(raw, dict) and raw.get("source") == "voice":
                 return True
         except (OSError, ValueError):
+            continue
+    return False
+
+
+def _voice_answer_present(home: Path) -> bool:
+    """True if any closed ask holds the text of an answer that came by voice (`via` ends `+voice`). Never raises."""
+    folder = home / "asks" / "done"
+    try:
+        names = [n for n in os.listdir(folder) if n.endswith(".json") and not n.startswith(".")]
+    except OSError:
+        return False
+    for name in names:
+        try:
+            raw = (folder / name).read_bytes()
+            if b"+voice" not in raw:
+                continue
+            answer = json.loads(raw.decode("utf-8")).get("answer")
+            if isinstance(answer, dict) and str(answer.get("via")).endswith("+voice") and answer.get("text"):
+                return True
+        except (OSError, ValueError, AttributeError):
             continue
     return False
 
@@ -296,6 +317,7 @@ def load(home: Path) -> Config:
         voice_enabled=voice_enabled,
         voice_tagged=voice_enabled or (Path(home) / VOICE_TAG_FILE).is_file(),
         voice_request_open=_voice_request_open(Path(home)),
+        voice_answer_present=_voice_answer_present(Path(home)),
     )
 
 

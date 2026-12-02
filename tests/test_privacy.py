@@ -162,3 +162,23 @@ def test_an_old_override_without_the_file_value_never_widens(tmp_path):
     _rewrite(home, tmp_path, "[privacy]\ntranscripts = []\n")
     c = config.load(home)
     assert privacy.check_job(job, mods, c) != [] and c.privacy_dropped == ("privacy.transcripts",)
+
+
+def test_a_sent_spoken_reply_makes_own_answers_carry_voice_notes(tmp_path):
+    from datetime import datetime, timezone
+
+    from midstory import asks
+
+    mods, job = one(tmp_path, ["own_answers"])
+    extra = '[privacy]\nown_answers = ["claude"]\n'
+    assert privacy.check_job(job, mods, cfg(tmp_path, extra)) == []
+    home = tmp_path / "home"
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+    ask = asks.raise_ask(
+        home, module="meeting-notes", title="Which day?", body="Body.",
+        options=[asks.Option("a", "A"), asks.Option("b", "B", True)], dedupe_key="k", now=now,
+    )
+    asks.answer(home, ask.id, text="Pat says Thursday", nonce=ask.nonce, via="app-iphone+voice", handlers={}, now=now)
+    out = privacy.check_job(job, mods, cfg(tmp_path, extra))
+    assert len(out) == 1 and "voice notes" in out[0]
+    assert privacy.check_job(job, mods, cfg(tmp_path, extra + 'voice_notes = ["claude"]\n')) == []
