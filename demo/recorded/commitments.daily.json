@@ -1,0 +1,17 @@
+{
+  "summary": "Add 1 commitment",
+  "ops": [
+    {
+      "op": "append",
+      "path": "Commitments/Open.md",
+      "under": "## Owed to me",
+      "content": "- [ ] Alex Placeholder: draft the launch timeline from [[2026-11-24 Kickoff]]",
+      "why": "follow-up in Meetings/2026-11-24 Kickoff.md that is not on the list yet"
+    }
+  ],
+  "notes_for_user": [],
+  "sources": [
+    {"kind": "notes", "ref": "Meetings/2026-11-24 Kickoff.md"},
+    {"kind": "notes", "ref": "Commitments/Open.md"}
+  ]
+}

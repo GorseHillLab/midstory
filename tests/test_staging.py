@@ -28,8 +28,10 @@ def test_stages_inputs_and_bases(tmp_path):
     assert sorted(s.files["transcripts"]) == ["inputs/transcripts/budget-review.vtt", "inputs/transcripts/weekly-planning.md"]
     assert "inputs/notes/People/Pat Example.md" in s.files["notes"]
     assert "inputs/notes/Meetings/2026-11-24 Kickoff.md" in s.files["notes"]
-    assert not any("Projects" in f or "Daily" in f for f in s.files["notes"])
-    assert set(s.bases) == {"People/Pat Example.md", "People/Sam Sample.md", "Meetings/2026-11-24 Kickoff.md"}
+    assert not any("Projects" in f for f in s.files["notes"])
+    assert "inputs/notes/Daily/2026-12-02.md" in s.files["notes"]  # the job checks today's daily note before linking to it
+    assert set(s.bases) == {"People/Pat Example.md", "People/Sam Sample.md", "Meetings/2026-11-24 Kickoff.md",
+                            "Daily/2026-12-01.md", "Daily/2026-12-02.md"}
     import hashlib
 
     data = (env.notes / "People/Pat Example.md").read_bytes()

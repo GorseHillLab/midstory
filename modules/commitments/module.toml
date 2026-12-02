@@ -1,0 +1,29 @@
+schema = "midstory.module/1"
+
+[module]
+id = "commitments"
+name = "Commitments"
+version = "0.1.0"
+kernel = ">=0.0,<0.2"
+summary = "Keeps what you owe and what others owe you in one note, from your meeting and daily notes, with a weekly nudge."
+
+[writes]
+"Commitments" = ["create", "append", "replace"]
+
+[[jobs]]
+id = "daily"
+schedule = "07:45"
+prompt = "prompts/daily.md"
+inputs = ["notes:Meetings", "notes:Daily", "notes:Commitments"]
+model = "small"
+max_minutes = 10
+max_usd = 0.25
+
+[[jobs]]
+id = "weekly"
+schedule = "weekly mon 08:00"
+prompt = "prompts/weekly.md"
+inputs = ["notes:Commitments"]
+model = "small"
+max_minutes = 5
+max_usd = 0.10

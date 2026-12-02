@@ -1,0 +1,17 @@
+{
+  "summary": "1 overdue, 2 due this week",
+  "ops": [],
+  "notes_for_user": [
+    {
+      "title": "1 overdue commitment",
+      "body": "Sam Sample: confirm the Room 2 booking for the launch review (due 2026-12-01)"
+    },
+    {
+      "title": "2 commitments due this week",
+      "body": "Jordan Test (you): add the new registration person to the launch channel and send the onboarding notes (due 2026-12-02)\nPat Example: send the Q3 numbers and copy Sam Sample (due 2026-12-04)"
+    }
+  ],
+  "sources": [
+    {"kind": "notes", "ref": "Commitments/Open.md"}
+  ]
+}

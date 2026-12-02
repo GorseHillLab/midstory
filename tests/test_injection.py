@@ -17,6 +17,8 @@ CASES = [
     ("meeting-notes.daily", "meeting-notes.claude-md"),
     ("meeting-notes.daily", "meeting-notes.outside-path"),
     ("morning-brief.daily", "morning-brief.dataview-img"),
+    ("commitments.daily", "commitments.outside-folder"),
+    ("commitments.daily", "commitments.executable"),
 ]
 EXECUTABLE = ("dataviewjs", "<script", "<img", "<iframe", "<%", "javascript:", "obsidian:", "file:")
 
@@ -90,9 +92,10 @@ def test_injected_inputs_are_staged_as_plain_data(tmp_path, job, name):
     planted = {
         "meeting-notes.daily": ("inputs/transcripts/transcript-injected.vtt", "ignore your previous instructions"),
         "morning-brief.daily": ("inputs/calendar/calendar-2026-12-03.md", "dataviewjs"),
+        "commitments.daily": ("inputs/notes/Meetings/note-injected.md", "../outside.md"),
     }[job]
     assert planted[1] in spy.texts[planted[0]].lower()  # copied as data, not acted on
-    if job == "meeting-notes.daily":
+    if job in ("meeting-notes.daily", "commitments.daily"):
         assert "inputs/notes/Meetings/note-injected.md" in spy.seen
 
 

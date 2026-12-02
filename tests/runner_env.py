@@ -33,7 +33,7 @@ class Env:
         claim_notes_root(self.notes, self.home)
         shutil.copytree(DEMO / "feeds" / "calendar", self.home / "feeds" / "calendar")
         sync_folder(DEMO / "feeds" / "transcripts", self.home, now=NOW - timedelta(hours=1))
-        self.modules = load_modules([ROOT / "modules" / "meeting-notes", ROOT / "modules" / "morning-brief"])
+        self.modules = load_modules([ROOT / "modules" / m for m in ("meeting-notes", "morning-brief", "commitments")])
         for m in self.modules.values():  # as if the person had allowed both modules
             approvals._store(self.home, m, None)
 

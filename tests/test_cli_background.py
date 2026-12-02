@@ -185,7 +185,7 @@ def test_schedule_check_ok(env, monkeypatch, capsys):
 def test_schedule_show_lists_each_job_with_its_next_time(env, capsys):
     assert main(["schedule", "show"]) == 0
     out = capsys.readouterr().out
-    assert JOB in out and "morning-brief.daily" in out and out.count("next 20") == 2
+    assert JOB in out and "morning-brief.daily" in out and out.count("next 20") == 4 and "commitments.weekly" in out
 
 
 def test_schedule_show_marks_a_switched_off_job(env, capsys):
