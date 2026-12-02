@@ -438,6 +438,13 @@ def _lookout(args: argparse.Namespace) -> int:
 def _lookout_pair(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     host, port, allowed = _lookout_address(args, home)
+    if args.json:
+        now = datetime.now(timezone.utc)
+        code = pairing.new_code(home.path, now)
+        shown = f"[{host}]" if ":" in host else host
+        link = f"https://{allowed[0]}/pair/{code}" if allowed else f"http://{shown}:{port}/pair/{code}"
+        print(json.dumps({"link": link, "expires_at": (now + pairing.CODE_TTL).strftime("%Y-%m-%dT%H:%M:%SZ")}))
+        return 0
     _print_pairing_links(home.path, host, port, allowed)
     return 0
 
@@ -577,6 +584,9 @@ def _setup(args: argparse.Namespace) -> int:
 def _lookout_devices(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     devices = pairing.list_devices(home.path)
+    if args.json:
+        print(json.dumps(devices, indent=2))
+        return 0
     if not devices:
         print("No device is paired. Run: midstory lookout pair")
         return 0
@@ -667,12 +677,14 @@ def register(subparsers) -> None:
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
     s.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="your Tailscale host name (repeatable)")
+    s.add_argument("--json", action="store_true", help='print {"link": ..., "expires_at": ...} instead of text (for apps)')
     s.set_defaults(func=_lookout_pair)
     s = sub.add_parser("open", help="open a fresh pairing link in your browser (to use the Lookout as a desktop app)", parents=[hp()])
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
     s.set_defaults(func=_lookout_open)
     s = sub.add_parser("devices", help="list paired devices", parents=[hp()])
+    s.add_argument("--json", action="store_true", help="print the records as JSON (never a token or hash)")
     s.set_defaults(func=_lookout_devices)
     s = sub.add_parser("forget", help="unpair a device", parents=[hp()])
     s.add_argument("id", help="the device id shown by `midstory lookout devices`")

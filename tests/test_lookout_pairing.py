@@ -190,6 +190,22 @@ def test_pair_devices_and_forget_share_the_same_files(home_env, capsys):
     assert main(["lookout", "forget", short]) == 1
 
 
+def test_pair_and_devices_json(home_env, capsys):
+    assert main(["lookout", "pair", "--json", "--port", "8123"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert set(out) == {"link", "expires_at"} and out["link"].startswith("http://127.0.0.1:8123/pair/")
+    assert out["expires_at"].endswith("Z")
+    code = out["link"].rsplit("/", 1)[1]
+    tok = pairing.use_code(home_env.home, code, "Example app", datetime.now(timezone.utc), kind="app", platform="mac")
+    assert main(["lookout", "devices", "--json"]) == 0
+    raw = capsys.readouterr().out
+    (rec,) = json.loads(raw)
+    assert (rec["kind"], rec["platform"], rec["name"]) == ("app", "mac", "Example app")
+    assert tok not in raw and "sha256" not in raw and len(rec["id"]) == 8
+    assert main(["lookout", "pair", "--json", "--allow-host", "laptop.example.com"]) == 0
+    assert json.loads(capsys.readouterr().out)["link"].startswith("https://laptop.example.com/pair/")
+
+
 def test_pair_shows_the_tailscale_address_when_one_is_allowed(home_env, capsys):
     assert main(["lookout", "pair", "--allow-host", "laptop.example.com"]) == 0
     assert "https://laptop.example.com/pair/" in capsys.readouterr().out
