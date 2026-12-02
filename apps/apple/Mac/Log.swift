@@ -5,11 +5,13 @@ import Security
 import MidstoryKit
 
 /// What the Mac app tells the system log (`log show --info --predicate 'subsystem == "org.midstory.Midstory"'`), always, at levels
-/// that keep a release's log quiet (`info` for what happened, `error` for what went wrong), and, in dev mode, also appends to
+/// that keep a release's log quiet (`info` for what happened, `error` for what went wrong). Outside dev mode the text is marked
+/// private, so another process or a shared log archive shows `<private>`; in dev mode it is public. In dev mode it also appends to
 /// `<home>/logs/app.log` so `midstory dev log` can read it with the pages' and the services' logs.
 ///
-/// Dev mode (`DevMode.decide`): on for a build with no Team ID in its code signature, with `MIDSTORY_DEV=1`, or with
-/// `defaults write org.midstory.Midstory devMode -bool YES`.
+/// Dev mode (`DevMode.decide`): on for a build with no Team ID in its code signature (a signature that cannot be read counts as
+/// signed, so off), with `MIDSTORY_DEV=1`, or with `defaults write org.midstory.Midstory devMode -bool YES` (read from the
+/// app's own defaults domain only, never the global one).
 ///
 /// Never logged: tokens, pairing links or codes, keychain secrets, note, transcript or spoken text, the body of an ask. Every
 /// line goes through `DevRedaction.redact` first, and callers log only what is safe by construction (a command's name, an exit
@@ -21,21 +23,30 @@ enum AppLog {
     private static let loggers: [Category: Logger] = Dictionary(uniqueKeysWithValues:
         [Category.ui, .services, .pairing, .keychain, .move].map { ($0, Logger(subsystem: subsystem, category: $0.rawValue)) })
 
-    /// The Team ID in this app's code signature, nil when it is unsigned or signed ad hoc.
-    static func teamID() -> String? {
+    /// The Team ID in this app's code signature: `readable` is false when the signature could not be read at all (then dev mode
+    /// stays off); `team` is nil when it was read and the build is unsigned or signed ad hoc.
+    static func signature() -> (readable: Bool, team: String?) {
         var me: SecCode?
-        guard SecCodeCopySelf([], &me) == errSecSuccess, let code = me else { return nil }
+        guard SecCodeCopySelf([], &me) == errSecSuccess, let code = me else { return (false, nil) }
         var staticCode: SecStaticCode?
-        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let sc = staticCode else { return nil }
+        guard SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let sc = staticCode else { return (false, nil) }
         var info: CFDictionary?
         guard SecCodeCopySigningInformation(sc, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-              let dict = info as? [String: Any] else { return nil }
-        return dict[kSecCodeInfoTeamIdentifier as String] as? String
+              let dict = info as? [String: Any] else { return (false, nil) }
+        return (true, dict[kSecCodeInfoTeamIdentifier as String] as? String)
     }
 
-    static let decision: DevMode.Decision = DevMode.decide(
-        teamID: teamID(), environment: ProcessInfo.processInfo.environment,
-        defaultsValue: UserDefaults.standard.object(forKey: DevMode.defaultsKey) as? Bool)
+    /// The `devMode` setting from this app's own defaults domain. `UserDefaults.standard.object(forKey:)` would also see the
+    /// global domain and any argument-domain override, so a signed release could be switched on without the person choosing it.
+    static func devModeSetting() -> Bool? {
+        DevMode.setting(domain: subsystem)
+    }
+
+    static let decision: DevMode.Decision = {
+        let sig = signature()
+        return DevMode.decide(teamID: sig.team, signatureReadable: sig.readable, environment: ProcessInfo.processInfo.environment,
+                              defaultsValue: devModeSetting())
+    }()
 
     static var devOn: Bool { decision.on }
 
@@ -57,7 +68,14 @@ enum AppLog {
 
     static func log(_ category: Category, _ message: String, error: Bool = false) {
         let text = DevRedaction.redact(message)
-        loggers[category]?.log(level: error ? .error : .info, "\(text, privacy: .public)")
+        if let logger = loggers[category] {
+            // Private outside dev mode: a release's messages are not readable by other processes or in a shared log archive.
+            if devOn {
+                logger.log(level: error ? .error : .info, "\(text, privacy: .public)")
+            } else {
+                logger.log(level: error ? .error : .info, "\(text, privacy: .private)")
+            }
+        }
         if devOn { file.append(category: category.rawValue, message: text) }
     }
 

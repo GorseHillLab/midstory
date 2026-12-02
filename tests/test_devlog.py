@@ -240,3 +240,15 @@ def test_short_secrets_are_redacted_too(text, secret):
 
 def test_words_that_only_contain_key_are_left_alone():
     assert devlog.redact("a monkey turkey: ready") == "a monkey turkey: ready"
+
+
+def test_dev_status_reads_only_the_apps_own_defaults_domain(monkeypatch):
+    monkeypatch.setattr(devlog.sys, "platform", "darwin")
+    seen = []
+
+    def fake(cmd, **kw):
+        seen.append(cmd)
+        return type("R", (), {"returncode": 0, "stdout": "1\n"})()
+
+    assert devlog.app_default_on(fake) is True
+    assert seen == [["defaults", "read", "org.midstory.Midstory", "devMode"]]  # one named domain, never the global one

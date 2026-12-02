@@ -215,6 +215,7 @@ struct MenuBarContent: View {
             Text(status.title)
         }
         if let note = model.servicesNote { Text(note) }
+        if AppLog.devOn { Text("Dev mode on") }  // what the app writes is readable by the build; a signed release says so too
         Divider()
         Button("Open Midstory") {
             AppLog.log(.ui, "menu: Open Midstory clicked")

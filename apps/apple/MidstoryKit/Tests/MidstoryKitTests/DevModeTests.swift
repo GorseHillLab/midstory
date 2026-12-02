@@ -28,6 +28,26 @@ final class DevModeDecisionTests: XCTestCase {
         XCTAssertTrue(d.reason.contains("devMode"))
     }
 
+    func testASignatureThatCannotBeReadMeansOff() {
+        let d = DevMode.decide(teamID: nil, signatureReadable: false, environment: [:], defaultsValue: nil)
+        XCTAssertFalse(d.on)
+        XCTAssertTrue(DevMode.decide(teamID: nil, signatureReadable: false, environment: ["MIDSTORY_DEV": "1"], defaultsValue: nil).on, "a person's own choice still counts")
+        XCTAssertTrue(DevMode.decide(teamID: nil, signatureReadable: false, environment: [:], defaultsValue: true).on)
+    }
+
+    func testTheSettingIsReadFromTheNamedDomainOnly() {
+        let mine = "org.midstory.test-\(UUID().uuidString)", other = "org.midstory.test-\(UUID().uuidString)"
+        let defaults = UserDefaults.standard
+        defer { defaults.removePersistentDomain(forName: mine); defaults.removePersistentDomain(forName: other) }
+        XCTAssertNil(DevMode.setting(domain: mine))
+        defaults.setPersistentDomain([DevMode.defaultsKey: true], forName: other)
+        XCTAssertNil(DevMode.setting(domain: mine), "another domain's value is not this app's")
+        defaults.setPersistentDomain([DevMode.defaultsKey: true], forName: mine)
+        XCTAssertEqual(DevMode.setting(domain: mine), true)
+        defaults.setPersistentDomain([DevMode.defaultsKey: "yes"], forName: mine)
+        XCTAssertNil(DevMode.setting(domain: mine), "not a Boolean")
+    }
+
     func testTheRuntimeCommandsPassTheVariableOnlyWhileItIsOn() {
         let on = RuntimeCommands(runtimeRoot: "/r", home: "/h", pathFolders: ["/usr/bin"], environment: ["MIDSTORY_DEV": "1"], dev: true)
         let off = RuntimeCommands(runtimeRoot: "/r", home: "/h", pathFolders: ["/usr/bin"], environment: ["MIDSTORY_DEV": "1"], dev: false)

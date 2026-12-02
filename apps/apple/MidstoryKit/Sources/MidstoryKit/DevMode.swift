@@ -15,18 +15,29 @@ public enum DevMode {
     public static let environmentKey = "MIDSTORY_DEV"
     public static let defaultsKey = "devMode"
 
+    /// The `devMode` setting as written into one defaults domain (the app's own), nil when it was never written there.
+    /// `UserDefaults.object(forKey:)` would also see the global domain and any argument-domain override (`-devMode YES`), so a
+    /// signed release could be switched on without the person choosing it.
+    public static func setting(in defaults: UserDefaults = .standard, domain: String) -> Bool? {
+        defaults.persistentDomain(forName: domain)?[defaultsKey] as? Bool
+    }
+
     /// On for an unsigned or ad-hoc-signed build (no Team ID in its code signature), with `MIDSTORY_DEV=1` in the environment, or
     /// with `defaults write org.midstory.Midstory devMode -bool YES`. A signed release build has it off unless one of the last two
-    /// turns it on.
+    /// turns it on, and so does a build whose signature could not be read: unknown is not "unsigned".
     /// - Parameters:
     ///   - teamID: the Team ID from the code signature; nil or empty when the build is unsigned or signed ad hoc.
-    ///   - defaultsValue: the `devMode` setting, nil when it was never written.
-    public static func decide(teamID: String?, environment: [String: String], defaultsValue: Bool?) -> Decision {
+    ///   - signatureReadable: false when the signature could not be read at all.
+    ///   - defaultsValue: the `devMode` setting from the app's own defaults domain, nil when it was never written.
+    public static func decide(teamID: String?, signatureReadable: Bool = true, environment: [String: String], defaultsValue: Bool?) -> Decision {
         if let v = environment[environmentKey]?.trimmingCharacters(in: .whitespaces).lowercased(), ["1", "true", "yes", "on"].contains(v) {
             return Decision(on: true, reason: "\(environmentKey)=1 is in the environment")
         }
         if defaultsValue == true {
             return Decision(on: true, reason: "the devMode setting is on")
+        }
+        if !signatureReadable {
+            return Decision(on: false, reason: "this build's code signature could not be read, so it is treated as a signed build")
         }
         if teamID == nil || teamID?.isEmpty == true {
             return Decision(on: true, reason: "this build has no Team ID in its code signature (unsigned or ad hoc)")
