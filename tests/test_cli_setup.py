@@ -1,6 +1,7 @@
 """`midstory init`, `doctor` and `demo`. Invented data only; temporary folders only; no network and never a real `claude`."""
 
 import io
+import json
 import os
 import stat
 import subprocess
