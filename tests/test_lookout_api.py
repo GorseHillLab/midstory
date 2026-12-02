@@ -377,7 +377,7 @@ def test_a_body_over_the_cap_gets_413_before_it_is_read(env):  # noqa: F811
     status, body = raw_request(env, {"Content-Type": "application/json", "Content-Length": str(api.MAX_BODY + 1)})
     assert status == 413 and body["error"].endswith(".")
     status, _ = raw_request(env, {"Content-Type": "application/json", "Content-Length": "99999999999"})
-    assert status == 413
+    assert status == 400  # eight or more digits is not a length the server reads at all
     assert pairing.code_is_open(env.home, code, NOON)
 
 

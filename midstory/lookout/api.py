@@ -128,8 +128,10 @@ def _read_json(h) -> dict:
     if h.headers.get("Transfer-Encoding") is not None:
         raise ApiError(411, "The request must say how long it is; chunked requests are not accepted.")
     length_text = h.headers.get("Content-Length")
-    if length_text is None or not length_text.isdigit():
+    if length_text is None:
         raise ApiError(411, "The request must say how long it is.")
+    if not re.fullmatch(r"[0-9]{1,7}", length_text):
+        raise ApiError(400, "That request says how long it is in a way that cannot be read.")
     length = int(length_text)
     if length > MAX_BODY:
         raise ApiError(413, "That request is too large.")

@@ -120,6 +120,7 @@ class _SetupHandler(BaseHTTPRequestHandler):
     server_version = "Midstory"
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 30  # a client that stops sending is dropped instead of holding a thread
 
     def log_message(self, format, *args):  # noqa: A002 - paths hold the one-time code, so no request line is ever logged
         return
@@ -184,7 +185,10 @@ class _SetupHandler(BaseHTTPRequestHandler):
 
     def _read_form(self) -> dict | None:
         length = self.headers.get("Content-Length") or ""
-        if not length.isdigit() or int(length) > MAX_BODY:
+        if not re.fullmatch(r"[0-9]{1,7}", length):
+            self._fail(400, "That request says how long it is in a way that cannot be read.")
+            return None
+        if int(length) > MAX_BODY:
             self._fail(413, "That request is too large.")
             return None
         raw = self.rfile.read(int(length))
