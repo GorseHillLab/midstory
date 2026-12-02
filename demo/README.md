@@ -1,1 +1,12 @@
-The demo notes folder (an invented person, Pat Example) arrives in phase 3.
+# Demo data
+
+Everything in this folder is invented. The people are Pat Example, Sam Sample, Alex Placeholder and Jordan Test; the
+organisation is Example Corp; rooms are "Room 2" and "Main Street Office"; links and emails use example.com or example.org.
+
+- `notes/` is a small Obsidian-style notes folder (front matter, `[[wikilinks]]`, `## Log` and `## Meetings` headings).
+- `feeds/transcripts/` holds two meeting transcripts from 2026-12-01 (WebVTT and speaker-labelled Markdown).
+- `feeds/calendar/` holds the 2026-12-02 calendar feed, one line per event.
+- `recorded/` holds agent output for the demo runs, in the agent fields only (`agent_schema()` in `midstory/proposal.py`).
+  `tests/test_demo_data.py` checks that each one matches that schema and passes the storage check with no refusals.
+
+The prompt-injection fixtures are in `tests/fixtures/injection/`, not here.

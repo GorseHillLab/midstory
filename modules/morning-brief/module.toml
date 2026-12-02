@@ -1,0 +1,20 @@
+schema = "midstory.module/1"
+
+[module]
+id = "morning-brief"
+name = "Morning brief"
+version = "0.1.0"
+kernel = ">=0.0,<0.2"
+summary = "A short morning brief from your calendar, notes and open commitments, written as a proposal for you to approve."
+
+[writes]
+"Daily" = ["create", "append"]
+
+[[jobs]]
+id = "daily"
+schedule = "06:30"
+prompt = "prompts/daily.md"
+inputs = ["calendar", "notes:Daily", "own_answers"]
+model = "small"
+max_minutes = 10
+max_usd = 0.25
