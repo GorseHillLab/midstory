@@ -385,24 +385,28 @@ def _names(home) -> tuple[str, str, str, str]:
     return f"midstory.tick.{h}.plist", f"midstory-tick-{h}.service", f"midstory-tick-{h}.timer", f"midstory-tick-{h}"
 
 
+DEV_ENV = "MIDSTORY_DEV"  # dev mode (midstory/devlog.py): a unit carries it only when it was installed while dev mode was on
 SERVICE_FLAG = "--service"  # on the rendered `tick` and `lookout` commands: only a process a service started watches the version stamp
 
 
-def _cron_line(home: str, command: list[str], marker: bool = True) -> str:
-    args = " ".join(shlex.quote(a) for a in [*command, "tick", "--home", home, *([SERVICE_FLAG] if marker else [])])
+def _cron_line(home: str, command: list[str], marker: bool = True, dev: bool = False) -> str:
+    args = " ".join(shlex.quote(a) for a in [*(["env", f"{DEV_ENV}=1"] if dev else []), *command, "tick", "--home", home, *([SERVICE_FLAG] if marker else [])])
     log = shlex.quote(str(Path(home) / "logs" / "tick.log"))
     body = f"* * * * * {args} >> {log} 2>&1".replace("%", "\\%")  # a bare % means a newline in crontab
     return f"{body} # {_names(home)[3]}"
 
 
 def render(
-    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, lookout: bool = False, marker: bool = True
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, lookout: bool = False, marker: bool = True,
+    dev: bool = False,
 ) -> dict[str, str]:
     """File name -> content. No file I/O (the home path is only resolved to name the unit). With `lookout`, also the unit
     that keeps the Lookout running (none for cron: a crontab cannot keep a server alive). `marker` adds `--service` to the
-    commands (only `check` turns it off, to recognise units an older Midstory wrote)."""
+    commands (only `check` turns it off, to recognise units an older Midstory wrote). With `dev`, every unit also carries
+    `MIDSTORY_DEV=1`; without it the output is exactly what it always was."""
     home = str(resolve_home(home))
     flag = [SERVICE_FLAG] if marker else []
+    dev_env = {DEV_ENV: "1"} if dev else {}
     plist_name, service, timer, _tag = _names(home)
     if backend == "launchd":
         log = str(Path(home) / "logs" / "tick.log")
@@ -411,7 +415,7 @@ def render(
             "ProgramArguments": [*command, "tick", "--home", home, *flag],
             "StartInterval": 60,
             "RunAtLoad": False,
-            "EnvironmentVariables": {"PATH": path_env},
+            "EnvironmentVariables": {"PATH": path_env, **dev_env},
             "StandardOutPath": log,
             "StandardErrorPath": log,
         }
@@ -423,7 +427,7 @@ def render(
                 "ProgramArguments": [*command, "lookout", "--home", home, *flag],
                 "RunAtLoad": True,
                 "KeepAlive": True,
-                "EnvironmentVariables": {"PATH": path_env},
+                "EnvironmentVariables": {"PATH": path_env, **dev_env},
                 "StandardOutPath": llog,
                 "StandardErrorPath": llog,
             }
@@ -433,6 +437,8 @@ def render(
         exec_start = " ".join(_systemd_quote(a) for a in [*command, "tick", "--home", home, *flag])
         env = "PATH=" + path_env
         env_line = f"Environment={_systemd_quote(env)}" if any(c in env for c in ' \t"\'\\%$') else f"Environment={env}"
+        if dev:
+            env_line += f"\nEnvironment={DEV_ENV}=1"
         svc = (
             "[Unit]\nDescription=Midstory tick (decides which scheduled jobs are due)\n\n"
             f"[Service]\nType=oneshot\nExecStart={exec_start}\n{env_line}\n"
@@ -452,7 +458,7 @@ def render(
             )
         return out
     if backend == "cron":
-        return {"crontab": _cron_line(home, command, marker) + "\n"}
+        return {"crontab": _cron_line(home, command, marker, dev) + "\n"}
     raise SchedulerError(f'Unknown scheduler backend "{backend}"; use one of: auto, launchd, systemd, cron.')
 
 
@@ -532,14 +538,14 @@ def prove_command(command: list[str], run=subprocess.run, timeout: float = 30) -
 
 def install(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
+    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen, dev: bool = False,
 ) -> list[str]:
     """Write the unit and load it. Safe to run twice. Returns the files written (none for cron). The Lookout service is
     (re)started last; with `defer_lookout` (called from the Lookout itself) that happens in a detached child after a short wait."""
     backend = resolve_backend(backend, run)
     home_s = str(resolve_home(home))
     (Path(home_s) / "logs").mkdir(parents=True, exist_ok=True)
-    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout, dev=dev)
     _, _, timer, tag = _names(home_s)
     if backend == "cron":
         lines = [ln for ln in _crontab_lines(run) if not ln.rstrip().endswith("# " + tag)]
@@ -600,13 +606,13 @@ def restart(
 
 def describe_install(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False,
+    lookout: bool = False, dev: bool = False,
 ) -> tuple[str, list[tuple[str, str]], list[list[str]]]:
     """What `install` would do, with nothing done: (backend, [(where, content)], the commands in the order they would run).
     Keep it in step with `install` (a test runs both and compares the commands)."""
     backend = resolve_backend(backend, run)
     home_s = str(resolve_home(home))
-    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout, dev=dev)
     _, _, timer, _tag = _names(home_s)
     if backend == "cron":
         return backend, [("your crontab (one line added; any older line of this home's is replaced)", files["crontab"])], \
@@ -627,14 +633,14 @@ def describe_install(
 
 def uninstall(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
+    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen, dev: bool = False,
 ) -> list[str]:
     """Unload and remove the unit. Returns the files removed. The files are removed first and the Lookout service is stopped
     last; with `defer_lookout` (called from the Lookout itself) that stop happens in a detached child after a short wait, so
     the request that asked for it is answered."""
     backend = resolve_backend(backend, run)
     home_s = str(resolve_home(home))
-    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout, dev=dev)
     _, _, timer, tag = _names(home_s)
     if backend == "cron":
         lines = _crontab_lines(run)
@@ -679,23 +685,23 @@ _OLDER_NOTICE = (
 )
 
 
-def _older_renders(backend: str, home: str, command: list[str], path_env: str, lookout: bool) -> list[dict[str, str]]:
+def _older_renders(backend: str, home: str, command: list[str], path_env: str, lookout: bool, dev: bool = False) -> list[dict[str, str]]:
     """What earlier versions wrote for the same install: without `--service`, and also without `-I` and `-B`."""
     older = [a for a in command if a not in ("-I", "-B")]
     variants = [command] + ([older] if older != command else [])
-    return [render(backend, home=home, command=c, path_env=path_env, lookout=lookout, marker=False) for c in variants]
+    return [render(backend, home=home, command=c, path_env=path_env, lookout=lookout, marker=False, dev=dev) for c in variants]
 
 
 def check(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False, verify_interpreter: bool = False, paths: bool = True,
+    lookout: bool = False, verify_interpreter: bool = False, paths: bool = True, dev: bool = False,
 ) -> list[str]:
     """Plain sentences, one per problem, each saying what to run. An empty list means all is well. With `verify_interpreter`,
     also say so when the Python the units run no longer exists. With `paths` off (the app's window and the Lookout), a sentence
     names no file or folder, only what is wrong."""
     backend = resolve_backend(backend, run)
     home_s = str(resolve_home(home))
-    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
+    files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout, dev=dev)
     _, _, timer, tag = _names(home_s)
     if held_by_app(home_s):
         fix = (
@@ -720,7 +726,7 @@ def check(
         if not mine:
             problems.append(f"The crontab has no line for this home; {fix}.")
         elif mine != [want]:
-            older = _older_renders(backend, home_s, command, path_env, lookout)
+            older = _older_renders(backend, home_s, command, path_env, lookout, dev)
             if any(mine == [b["crontab"].rstrip("\n")] for b in older):
                 problems.append(_OLDER_NOTICE.format(fix=fix))
             else:
@@ -739,7 +745,7 @@ def check(
         elif p.read_text(encoding="utf-8") != content:
             changed.append((name, p, who))
     if changed:
-        older = _older_renders(backend, home_s, command, path_env, lookout)
+        older = _older_renders(backend, home_s, command, path_env, lookout, dev)
         if any(all((Path(unit_dir) / n).read_text(encoding="utf-8") == before.get(n) for n, _, _ in changed) for before in older):
             problems.append(_OLDER_NOTICE.format(fix=fix))
             changed = []
@@ -847,7 +853,7 @@ def runtime_is_stale(home: Union[str, Path], started: str) -> bool:
     return bool(now.strip()) and now != started
 
 
-def write_service(home: Union[str, Path], command: list[str], path_env: str, now: Optional[datetime] = None) -> dict:
+def write_service(home: Union[str, Path], command: list[str], path_env: str, now: Optional[datetime] = None, dev: bool = False) -> dict:
     """Record what was installed, and stamp the version. Called by `schedule install` once the units are loaded."""
     record = {
         "schema": SERVICE_SCHEMA,
@@ -856,6 +862,7 @@ def write_service(home: Union[str, Path], command: list[str], path_env: str, now
         "command": list(command),
         "path": path_env,
         "claude": shutil.which("claude", path=path_env),
+        "dev": bool(dev),
         "installed": (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds"),
     }
     _write_private(service_path(home), json.dumps(record, indent=2) + "\n")

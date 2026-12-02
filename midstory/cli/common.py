@@ -8,7 +8,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-from midstory import actions, config as config_mod, data, scheduler
+from midstory import actions, config as config_mod, data, devlog, scheduler
 from midstory.agents import ClaudeAdapter
 from midstory.errors import MidstoryError
 from midstory.manifest import Module, load_modules
@@ -77,7 +77,8 @@ def scheduler_args(home_path: Path, backend: str, installed: bool = False) -> di
     if sys.flags.dont_write_bytecode:  # carry the installer's `-B` into the services, so they don't write .pyc files either
         command.insert(2, "-B")
     record = scheduler.read_service(home_path) if installed else None
+    dev = devlog.env_on()  # a unit carries MIDSTORY_DEV=1 only when dev mode was on when it was installed
     if record is not None:
-        command, path_env = list(record["command"]), record["path"]
+        command, path_env, dev = list(record["command"]), record["path"], bool(record.get("dev"))
     extra = dict(verify_interpreter=True) if installed else {}  # only `check` takes it; `installed` is for checking
-    return dict(home=home_path, command=command, path_env=path_env, unit_dir=unit_dir(backend), **extra)
+    return dict(home=home_path, command=command, path_env=path_env, unit_dir=unit_dir(backend), dev=dev, **extra)

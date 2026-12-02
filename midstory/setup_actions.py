@@ -353,7 +353,7 @@ def schedule_install(
     # The record and the stamp go first: a Lookout that starts as the units load must not read an old (or no) stamp and then
     # find a new one. If installing fails, put back what was there.
     before = {p: p.read_bytes() if p.exists() else None for p in (scheduler.service_path(home.path), scheduler.stamp_path(home.path))}
-    scheduler.write_service(home.path, args["command"], args["path_env"])
+    scheduler.write_service(home.path, args["command"], args["path_env"], dev=args["dev"])
     try:
         written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **args)
     except BaseException:
