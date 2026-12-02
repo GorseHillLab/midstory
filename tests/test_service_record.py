@@ -173,7 +173,9 @@ def test_doctor_reports_the_missing_python(env, monkeypatch, tmp_path):
 
 
 def with_bytecode_flag(monkeypatch, on):
-    monkeypatch.setattr(sys, "flags", SimpleNamespace(dont_write_bytecode=1 if on else 0))
+    # Keep every real flag and change only this one: Python itself reads others (sys.flags.verbose while importing, on 3.14).
+    real = {n: getattr(sys.flags, n) for n in dir(sys.flags) if not n.startswith("_") and not callable(getattr(sys.flags, n))}
+    monkeypatch.setattr(sys, "flags", SimpleNamespace(**{**real, "dont_write_bytecode": 1 if on else 0}))
 
 
 @pytest.mark.parametrize("backend", ["launchd", "systemd", "cron"])
