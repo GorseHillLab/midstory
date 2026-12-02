@@ -227,17 +227,16 @@ def path_problem(path: object) -> str | None:
 # ---------------------------------------------------------------- executable content
 
 _FENCE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t>]+)*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
-# Fence languages that Obsidian only shows. Anything else is refused: plugins run blocks named for them (dataviewjs, datacorejs,
-# meta-bind-js-view, templater, js-engine, run-*, button ...) and the list of such plugins keeps growing. JavaScript and
-# TypeScript are left off on purpose; a note written by a job can describe code in plain text instead.
-_SAFE_FENCES = frozenset(
-    "text txt plain plaintext markdown md python py bash sh shell zsh console json jsonc yaml yml toml ini csv tsv mermaid diff "
-    "sql css xml html latex tex c cpp java go rust ruby php swift kotlin dataview tasks".split()
-) | {""}
+# Fence languages that are only shown as plain text; the one place to widen later. Everything else is refused: plugins run blocks
+# named for them (dataviewjs, datacorejs, meta-bind-js-view, templater, js-engine, run-*, button ...), `mermaid` and `dataview`
+# are drawn or queried rather than shown, and programming and shell languages are left off on purpose. Jobs tag code `text`.
+SAFE_FENCE_LANGUAGES = frozenset("text txt plain plaintext markdown md json yaml yml toml csv tsv diff".split()) | {""}
 _BARE_CR = re.compile(r"\r(?!\n)")  # a lone carriage return can start a line in a renderer but not in our line split
 _INLINE_JS = re.compile(r"`\s*\$=")  # one backtick is enough; `+ was quadratic on a long run of backticks
-_IMG_START = re.compile(r"!\[(?!\[[^\]\n]*\]\])")  # an image, not a [[wiki]] embed
-_REMOTE_TARGET = re.compile(r"\]\(\s*<?\s*(?:https?:|//)", re.I)
+# Any `![` is an image unless it is exactly an Obsidian wiki embed `![[name]]` with no `(` or `[` straight after it. Labels and
+# definitions are not parsed: renderers differ on nesting, escapes, line breaks and list items.
+_IMG_START = re.compile(r"!\[(?!\[[^\[\]\n]*\]\](?![(\[]))")
+_REMOTE_ANY = re.compile(r"https?:|//", re.I)
 _REF_DEF = re.compile(r"^[ \t>]*\[[^\]\n]+\]:\s*<?\s*(\S*)", re.M)
 _BAD_LINK_INLINE = re.compile(r"\]\(\s*<?\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_AUTO = re.compile(r"<\s*(?:file|obsidian|javascript):", re.I)
@@ -306,19 +305,16 @@ def _executable_problem_once(text: str) -> str | None:
         m = _FENCE.match(line)
         if m:
             word = m.group(1).lower()
-            if word not in _SAFE_FENCES:
-                return f"The text has a code block tagged {word!r}, which a plugin may run; use a plain tag such as text or python."
+            if word not in SAFE_FENCE_LANGUAGES:
+                return f"The text has a code block tagged {word!r}, which a plugin may run; use the tag text."
     if _INLINE_JS.search(text):
         return "The text has inline Dataview JavaScript; notes written by jobs cannot hold code."
     for tag in _BAD_TAGS:
         if tag in low:
             return f"The text has {tag}, which can run or load code; remove it."
     defs = [m.group(1) for m in _REF_DEF.finditer(text)]
-    if _IMG_START.search(text):
-        # Alt text and labels are not parsed (nesting, escapes and spacing differ between renderers): any image in a text
-        # that also has a remote link target or a remote link definition is refused.
-        if _REMOTE_TARGET.search(text) or any(re.match(r"(?:https?:|//)", url, re.I) for url in defs):
-            return "The text embeds a remote image or file; only local notes can be embedded."
+    if _IMG_START.search(text) and _REMOTE_ANY.search(text):
+        return "The text embeds a remote image or file; only local notes can be embedded."
     for url in defs:
         if re.match(r"(?:file|obsidian|javascript):", url, re.I):
             return "The text has a file:, obsidian: or javascript: link; remove it."
@@ -327,6 +323,11 @@ def _executable_problem_once(text: str) -> str | None:
     if _BAD_SCHEME.search(text):
         return "The text has a file:, obsidian: or javascript: link; remove it."
     return _html_problem(text)
+
+
+def adds_remote_image_half(text: str) -> bool:
+    """True if `text` has an image start or a remote target: either half of a remote image split across ops."""
+    return any(_IMG_START.search(t) or _REMOTE_ANY.search(t) for t in (text, html.unescape(text)))
 
 
 def executable_problem(text: str) -> str | None:

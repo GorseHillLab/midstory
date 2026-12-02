@@ -166,12 +166,12 @@ def test_executable_content_refused(text):
 def test_plain_content_allowed():
     ok = (
         "A [link](https://example.com/page) and <https://example.com> and [[Pat Example]] and ![[local image.png]].\n"
-        "```python\nprint('hi')\n```\nInline `code` and `$5` and [ref][r].\n\n[r]: https://example.com\n"
+        "```text\nprint(1)\n```\nInline `code` and `$5` and [ref][r].\n\n[r]: https://example.com\n"
     )
     validate(prop(create(content=ok)))
 
 
-@pytest.mark.parametrize("lang", ["", "text", "markdown", "python", "bash", "json", "yaml", "mermaid", "Python", "diff", "dataview"])
+@pytest.mark.parametrize("lang", ["", "text", "markdown", "json", "yaml", "TEXT", "diff", "csv", "toml"])
 def test_plain_code_blocks_allowed(lang):
     validate(prop(create(content=f"- Steps:\n  ```{lang}\n  x = 1\n  ```\n\n```{lang}\nx\n```\n")))
 
@@ -298,3 +298,38 @@ def test_notes_for_user_get_the_control_character_check():
     bad(prop(create(), notes=[{**note, "title": "Two\nlines"}]))
     bad(prop(create(), notes=[{**note, "body": f"Hello {ESC}[2J"}]))
     bad(prop(create(), notes=[{**note, "body": "Hi \x9b2J"}]), untrusted=False)
+
+
+# ---------------------------------------------------------------- remote images by shape (review 2, findings 1 and 8)
+
+REMOTE_IMAGE_BYPASSES = [
+    "![a][r]\n\n- [r]: https://attacker.example/p.png\n",
+    "![a][r]\n\n1. [r]: https://attacker.example/p.png\n",
+    "![a][r\\]]\n\n[r\\]]: https://attacker.example/p.png\n",
+    "![a][r x]\n\n[r\nx]: https://attacker.example/p.png\n",
+    "![[x]](https://attacker.example/p.png)",
+    "![[x]][r]\n\n[r]: //attacker.example/p.png\n",
+]
+
+
+@pytest.mark.parametrize("text", REMOTE_IMAGE_BYPASSES)
+def test_remote_image_shapes_are_refused(text):
+    from midstory.proposal import executable_problem
+
+    assert executable_problem(text)
+    bad(prop(create(content=text)))
+
+
+def test_local_images_and_wiki_embeds_stay_allowed():
+    validate(prop(create(content="![photo](photo.png) and ![[note name]] and ![[a.png|200]]\n")))
+    validate(prop(create(content="See [docs](https://example.com/docs) and ![[x]]\n")))
+
+
+@pytest.mark.parametrize("body", ['A@{ img: "https://attacker.example/p.png" }', 'click A "https://attacker.example/"'])
+def test_mermaid_blocks_are_refused(body):
+    bad(prop(create(content=f"```mermaid\ngraph TD\n{body}\n```\n")))
+
+
+@pytest.mark.parametrize("lang", ["dataview", "dataviewjs", "python", "bash", "sh", "sql", "html", "mermaid", "tasks"])
+def test_code_languages_outside_the_text_only_list_are_refused(lang):
+    bad(prop(create(content=f"```{lang}\nx\n```\n")))
