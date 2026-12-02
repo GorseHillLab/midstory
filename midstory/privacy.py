@@ -19,7 +19,7 @@ KIND_NAMES = {
     "transcripts": "meeting transcripts",
     "notes": "your notes",
     "own_answers": "your own answers",
-    "voice_notes": "voice notes (what you say, as text; speech-to-text also hears other voices)",
+    "voice_notes": "voice notes",
 }
 DESTINATION_NAMES = {"claude": "Claude", "local": "a model on your own computer"}
 
@@ -110,6 +110,8 @@ def report(modules: dict[str, Module], config: Config, wispr: bool = False) -> s
         lines.append(f"{m.name}, {j.id} job")
         lines.append("  Reads: " + "; ".join(input_words(i) for i in j.inputs))
         lines.append("  Carries: " + ", ".join(kind_name(k) for k in kinds))
+        if "voice_notes" in kinds:
+            lines.append("  Voice notes: what you said, as text. Speech-to-text also hears other voices, so it is treated like text from other people.")
         for k in kinds:
             lines.append(f"  {kind_name(k)} may go to: {_where(config, k)}")
         if problems:

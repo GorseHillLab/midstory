@@ -322,7 +322,7 @@ def intake(
         raise VoiceError(403, "Voice notes are off. Turn them on in your Midstory settings first.")
     if content_type.split(";")[0].strip().lower() != AUDIO_TYPE:
         raise VoiceError(415, "A voice note carries audio only (audio/mp4); typed text goes through the note route.")
-    if chunked or length_text is None or not length_text.isdigit():
+    if chunked or length_text is None or not re.fullmatch(r"[0-9]{1,9}", length_text):
         raise VoiceError(411, "The upload must say how long it is; chunked requests are not accepted.")
     length = int(length_text)
     if length > MAX_UPLOAD:
@@ -485,7 +485,7 @@ def _waits(home: Path, cfg: config_mod.Config, now: datetime) -> str | None:
 
 
 def _hold(home: Path, note: dict, reason: str, now: datetime, cfg: config_mod.Config) -> None:
-    _set(home, note, "held", now, reason=reason[:300])
+    _set(home, note, "held", now, reason=reason[:300], applying=None)
     _raise_held_card(home, cfg, now)
 
 
@@ -583,6 +583,22 @@ def _attempt(fn):
         return "wait", str(exc)
 
 
+def _line_in_note(writer, path: str, line: str) -> bool:
+    note = writer.storage.read(path)
+    return note is not None and any(ln.strip() == line.strip() for ln in note.text.split("\n"))
+
+
+def _written_before(home: Path, writer, cfg: config_mod.Config, note: dict, now: datetime, allowed: tuple[str, ...]) -> bool:
+    """After a crash between the write and saving the note as `added`, the detail is already in the note: don't write it twice."""
+    if not note.get("applying"):
+        return False
+    try:
+        path, _digest = itemnotes.parse_id(note["target"]["item"])
+    except Refused:
+        return False
+    return path in allowed and _line_in_note(writer, path, f"- {_prefix(cfg, note, now)} {note.get('transcript', '')}")
+
+
 def _apply(home: Path, writer, cfg: config_mod.Config, note: dict, now: datetime) -> None:
     """Act on a transcribed note by its target and intent. Never answers an ask, picks an option or changes a setting."""
     transcript = note.get("transcript", "")
@@ -594,6 +610,10 @@ def _apply(home: Path, writer, cfg: config_mod.Config, note: dict, now: datetime
     allowed = allowed_paths(local_day(cfg, received))
     if target["kind"] == "line":
         if intent == "detail":
+            if _written_before(home, writer, cfg, note, now, allowed):
+                return _set(home, note, "added", now, reason=None, applying=None)
+            note["applying"] = True
+            save_note(home, note)
             outcome, value = _attempt(lambda: itemnotes.add_detail(
                 writer, target["item"], transcript, allowed, prefix=_prefix(cfg, note, now), via=via))
             done = {"state": "added", "change": value}
@@ -604,6 +624,10 @@ def _apply(home: Path, writer, cfg: config_mod.Config, note: dict, now: datetime
     elif target["kind"] == "card":
         label = _ask_label(home, cfg, target["id"], "card")
         line = f"- {_hm(cfg, note, now)} (voice) about {label}: {transcript}"
+        if _line_in_note(writer, f"Daily/{local_day(cfg, now)}.md", line) and note.get("applying"):
+            return _set(home, note, "added", now, reason=None, applying=None)
+        note["applying"] = True
+        save_note(home, note)
         outcome, value = _attempt(lambda: add_daily_line(writer, cfg, local_day(cfg, now), line, via))
         done = {"state": "added", "change": value}
     else:  # a question: the transcript is a draft reply the person can send; nothing is answered here
@@ -612,13 +636,13 @@ def _apply(home: Path, writer, cfg: config_mod.Config, note: dict, now: datetime
             return _hold(home, note, "That question was closed before the reply was sent, so nothing was answered.", now, cfg)
         return _set(home, note, "draft_reply", now)
     if outcome == "ok":
-        return _set(home, note, done.pop("state"), now, reason=None, **done)
+        return _set(home, note, done.pop("state"), now, reason=None, applying=None, **done)
     if outcome == "held":
         return _hold(home, note, value, now, cfg)
     tries = int(note.get("tries", 0)) + (0 if _is_wait(value) and "busy" not in value else 1)
     if tries >= MAX_TRIES:
-        return _set(home, note, "failed", now, tries=tries, reason="Midstory could not add the note after 3 tries.")
-    _set(home, note, "received", now, tries=tries, reason=value[:300])
+        return _set(home, note, "failed", now, tries=tries, reason="Midstory could not add the note after 3 tries.", applying=None)
+    _set(home, note, "received", now, tries=tries, reason=value[:300], applying=None)
 
 
 def _recover(home: Path, now: datetime) -> None:

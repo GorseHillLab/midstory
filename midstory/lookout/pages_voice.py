@@ -37,14 +37,10 @@ def page(home, now: datetime, token: str, flash: tuple[str, str] | None) -> str:
             ask = asks_mod.get(home, note["target"]["id"])
             title = esc(ask.title) if ask is not None else "A question"
             buttons = ""
-            if ask is not None:
-                buttons = "".join(
-                    f'<button type="submit" name="option" value="{esc(o.id)}">{esc(o.label)} and send my words</button>'
-                    for o in ask.options
-                )
+            if ask is not None:  # text only: picking an option happens on Waiting, where the changes are shown
                 buttons = (
                     f'<form method="post" action="/voice/{esc(note["id"])}/send">{_token(token)}'
-                    f'<input type="hidden" name="nonce" value="{esc(ask.nonce)}">{buttons}'
+                    f'<input type="hidden" name="nonce" value="{esc(ask.nonce)}">'
                     '<button type="submit" class="recommended">Send as my reply</button></form>'
                 )
             parts.append(
@@ -76,10 +72,9 @@ def post(home, writer, handlers, now: datetime, note_id: str, action: str, form:
             voice.discard(home, note_id, now)
             return "ok", "Discarded."
         if action == "send":
-            option = (form.get("option") or [""])[0] or None
-            nonce = (form.get("nonce") or [""])[0]
-            voice.send_reply(home, note_id, nonce=nonce, option=option, via="lookout+voice", handlers=handlers, now=now)
+            nonce = (form.get("nonce") or [""])[0]  # a posted option is ignored: this page never picks one
+            voice.send_reply(home, note_id, nonce=nonce, option=None, via="lookout+voice", handlers=handlers, now=now)
             return "ok", "Sent. Your reply was recorded."
         return "error", "Pick one of the buttons."
-    except MidstoryError as exc:
-        return "error", str(exc)
+    except Exception as exc:  # noqa: BLE001 - a refusal is a sentence; anything else is a plain apology
+        return "error", str(exc) if isinstance(exc, MidstoryError) else "Midstory could not do that because of an unexpected problem; check the Midstory log and try again."

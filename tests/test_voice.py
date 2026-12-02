@@ -760,3 +760,128 @@ def test_the_status_says_so_only_when_a_voice_note_is_held_or_failed_or_waiting_
     assert "1 voice note(s) are held" in text and "Q3" not in text and "Pat" not in text  # counts only, never the words
     voice.discard(vo.home, nid, NOON)
     assert status.voice_lines(vo.home) == []
+
+
+# ------------------------------------------------------------------ the page never picks an option; a crash never doubles a line
+
+
+def test_the_voice_page_sends_text_only_and_a_posted_option_runs_nothing(vo):
+    from test_lookout import origin, req
+
+    ask = question(vo)
+    nid = spool(vo.home, {"kind": "question", "id": ask.id})
+    run_voice(vo)
+    page = req(vo, "GET", "/voice")[2]
+    assert 'name="option"' not in page and "Send as my reply" in page  # the options (and their diffs) stay on Waiting
+    tok = form_token(vo)
+    body = {"token": tok, "nonce": ask.nonce, "option": "yes"}
+    assert req(vo, "POST", f"/voice/{nid}/send", body=body, headers=origin(vo))[0] == 303
+    answer = asks.get(vo.home, ask.id).answer
+    assert answer.option is None and answer.text and vo.calls == []  # the ask's action did not run
+
+
+def test_a_post_with_a_bad_nonce_or_an_unknown_note_is_a_sentence_not_an_error_page(vo):
+    from test_lookout import origin, req
+
+    ask = question(vo)
+    nid = spool(vo.home, {"kind": "question", "id": ask.id})
+    run_voice(vo)
+    tok = form_token(vo)
+    assert req(vo, "POST", f"/voice/{nid}/send", body={"token": tok, "nonce": "nope"}, headers=origin(vo))[0] == 303
+    assert asks.get(vo.home, ask.id).answer is None and voice.load_note(vo.home, nid)["state"] == "draft_reply"
+    assert req(vo, "POST", f"/voice/{new_id()}/discard", body={"token": tok}, headers=origin(vo))[0] == 303
+    assert req(vo, "POST", f"/voice/{nid}/explode", body={"token": tok}, headers=origin(vo))[0] == 303
+
+
+def test_a_note_marked_applying_whose_line_is_already_in_the_note_is_not_written_twice(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    once = read(vo, OPEN)
+    assert once.count("(voice)") == 1
+    note = voice.load_note(vo.home, nid)  # as if the process died after the write and before saving `added`
+    note.update(state="received", applying=True)
+    note.pop("change")
+    voice.save_note(vo.home, note)
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "added" and read(vo, OPEN) == once and len(vo.writer.history(5)) == 1
+
+
+def test_a_non_ascii_digit_in_content_length_is_refused_not_a_server_error(vo):
+    nid = new_id()
+    status, body = headers_only(vo, "PUT", f"/api/v1/voice-notes/{nid}", {
+        "Authorization": f"Bearer {vo.app_token}", "Content-Type": "audio/mp4", "Content-Length": "²",
+        "X-Midstory-Note": header_for(meta_for(nid, line_target(OPEN, PAT))),
+    })
+    assert status in (400, 411) and set(body) == {"error"} and stored(vo) == []
+
+
+# ------------------------------------------------------------------ the privacy block, through the runner
+
+
+def test_a_job_that_reads_the_voice_folders_is_blocked_with_one_ask_until_voice_notes_are_allowed(tmp_path):
+    from runner_env import NOW, PRIVACY, Env
+    from test_itemnotes_reword import Fake, run
+
+    e = Env(tmp_path, privacy=PRIVACY, extra="[voice]\nenabled = true")  # voice_notes is listed nowhere
+    fake = Fake()
+    rec = run(e, fake, "shadow")
+    assert rec.status == "blocked_privacy" and fake.calls == 0 and "voice notes" in rec.reason
+    (ask,) = [a for a in e.open_asks() if a["action"]]
+    assert ask["action"]["do"] == "set_setting" and "voice notes" in ask["title"] and ask["options"][0]["id"] == "allow"
+    asks.answer(e.home, ask["id"], option="allow", nonce=ask["nonce"], via="lookout", handlers=common.open_home(e.home).handlers(), now=NOW)
+    assert config_mod.load(e.home).allowed_destinations("voice_notes") == ("claude",)
+    again = run(e, fake, "shadow")
+    assert again.status == "ok" and fake.calls == 1
+
+
+# ------------------------------------------------------------------ the real process and the command line
+
+
+def test_the_real_voice_process_command_transcribes_and_applies_in_its_own_process(vo, tmp_path):
+    import subprocess
+
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    argv = voice.process_argv(vo.home)
+    assert argv[:4] == [sys.executable, "-B", "-m", "midstory"] and argv[4:6] == ["voice", "process"]
+    done = subprocess.run(
+        argv, cwd=tmp_path, env={"PATH": str(vo.engine.folder), "HOME": str(tmp_path)}, capture_output=True, text=True, timeout=120,
+    )
+    assert done.returncode == 0, done.stderr
+    assert voice.load_note(vo.home, nid)["state"] == "added" and "(voice) Pat says" in read(vo, OPEN)
+    assert vo.engine.calls == 1 and "Pat says" not in done.stdout + done.stderr  # what it prints is ids and states
+
+
+def test_the_voice_commands_list_show_retry_to_today_and_discard(vo, capsys):
+    from midstory.cli import build_parser
+
+    def cli(*words):
+        args = build_parser().parse_args(["voice", *words, "--home", str(vo.home)])
+        code = args.func(args)
+        out = capsys.readouterr()
+        return code, out.out, out.err
+
+    code, out, _ = cli("list")
+    assert code == 0 and "No voice notes." in out
+    held, failed, gone = (spool(vo.home, line_target(OPEN, PAT)) for _ in range(3))
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    for nid in (failed, gone):
+        note = voice.load_note(vo.home, nid)
+        note.update(state="failed", reason="x")
+        voice.save_note(vo.home, note)
+    code, out, _ = cli("process")
+    assert code == 0 and f"{held}: held" in out
+    code, out, _ = cli("list")
+    assert held in out and "held" in out and "failed" in out
+    code, out, _ = cli("show", held)
+    assert code == 0 and "state: held" in out and "transcript: Pat says" in out and "target: line Commitments/Open.md@" in out
+    assert cli("show", "not-an-id")[0] == 1
+    code, out, _ = cli("retry", failed)
+    assert code == 0 and voice.load_note(vo.home, failed)["state"] == "received"
+    assert cli("retry", held)[0] == 1  # only a failed note can be retried
+    code, out, _ = cli("to-today", held)
+    assert code == 0 and "Added to today's note" in out and "midstory undo" in out
+    assert voice.load_note(vo.home, held)["state"] == "added"
+    code, out, err = cli("to-today", held)
+    assert code == 1 and "not waiting" in err
+    code, out, _ = cli("discard", gone)
+    assert code == 0 and voice.load_note(vo.home, gone)["state"] == "discarded"
