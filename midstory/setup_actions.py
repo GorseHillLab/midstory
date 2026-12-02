@@ -223,6 +223,17 @@ def _start_git(home: Path) -> str:
     return "The home keeps a git history of what Midstory changes."
 
 
+def _copy_home_claude_md(home: Path) -> None:
+    """Give a new home the CLAUDE.md template of the Claude Code plugin, unless it already has a CLAUDE.md."""
+    from midstory.cli.session import plugin_dir
+
+    target = home / "CLAUDE.md"
+    template = plugin_dir() / "templates" / "home-CLAUDE.md"
+    if target.exists() or not template.is_file():
+        return
+    target.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+
+
 def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: bool, zone: str | None) -> InitResult:
     """Make a Midstory home and connect it to a notes folder: what `midstory init` does after it knows the answers."""
     home = Path(home_folder).expanduser().resolve()
@@ -259,6 +270,7 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
         CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=json.dumps(str(notes)), zone=json.dumps(zone)), encoding="utf-8"
     )
     (home / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    _copy_home_claude_md(home)
 
     git_note = _start_git(home)
     opened = open_home(home)

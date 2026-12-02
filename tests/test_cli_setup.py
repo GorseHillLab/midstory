@@ -459,3 +459,27 @@ def test_claude_version_and_help_are_cached_for_ten_minutes_when_asked(env, monk
     now[0] += 2
     setup_cli._check_claude(False, cached=True, clock=clock)  # past ten minutes since the cached copy
     assert len(calls) == 6
+
+
+def test_init_gives_the_new_home_the_plugin_claude_md(env, capsys):
+    from midstory.cli.session import plugin_dir
+
+    home = make_home(env, capsys)
+    template = (plugin_dir() / "templates" / "home-CLAUDE.md").read_text(encoding="utf-8")
+    assert (home / "CLAUDE.md").read_text(encoding="utf-8") == template
+
+
+def test_init_never_overwrites_an_existing_claude_md(env, capsys, monkeypatch):
+    from midstory import setup_actions
+
+    seen = {}
+    real = setup_actions._copy_home_claude_md
+
+    def pre_existing(home):
+        (home / "CLAUDE.md").write_text("mine\n", encoding="utf-8")
+        real(home)
+        seen["text"] = (home / "CLAUDE.md").read_text(encoding="utf-8")
+
+    monkeypatch.setattr(setup_actions, "_copy_home_claude_md", pre_existing)
+    make_home(env, capsys)
+    assert seen["text"] == "mine\n"

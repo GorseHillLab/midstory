@@ -354,3 +354,12 @@ def test_setup_with_a_home_uses_the_configured_port_not_zero(world, monkeypatch,
     monkeypatch.setattr(bg, "_lookout_is_up", lambda host, port: True)
     assert main(["setup"]) == 0
     assert opened and opened[0].startswith("http://127.0.0.1:8123/pair/")
+
+
+def test_the_first_run_page_gives_the_new_home_the_claude_md(world):
+    from midstory.cli.session import plugin_dir
+
+    cookie = start(world)
+    assert submit(world, cookie)[0] == 303
+    template = (plugin_dir() / "templates" / "home-CLAUDE.md").read_text(encoding="utf-8")
+    assert (world.home / "CLAUDE.md").read_text(encoding="utf-8") == template
