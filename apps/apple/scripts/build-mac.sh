@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # Build the Mac app, unsigned for distribution: Midstory.app under apps/apple/build/ with the bundled runtime inside it.
 #
-# Usage: build-mac.sh [--runtime DIR] [--out DIR] [--no-check] [--no-runtime]
+# Usage: build-mac.sh [--runtime DIR] [--out DIR] [--derived DIR] [--no-check] [--no-runtime]
 #   --runtime DIR  the runtime that build-runtime.sh made. Default: apps/apple/build/runtime. It is not built here (that step
 #                  can download the pinned Python); build it first with build-runtime.sh.
 #   --out DIR      where Midstory.app goes. Default: apps/apple/build
+#   --derived DIR  xcodebuild's -derivedDataPath. Default: apps/apple/build/DerivedData, which is reused between builds. release-mac.sh
+#                  passes a new temporary folder, so that nothing left in a reused folder can end up in a release.
 #   --no-check     skip check-bundle.sh on the runtime inside the finished app.
 #   --no-runtime   build the app without a runtime (for checking that the Swift builds; the app then says it has no runtime).
 #                  Implies --no-check.
@@ -20,16 +22,20 @@ set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 apple="$(cd "$here/.." && pwd -P)"
 
+# shellcheck source=signing-lib.sh
+. "$here/signing-lib.sh"
+
 die() { echo "build-mac: $*" >&2; exit 1; }
 
-runtime="$apple/build/runtime"; out="$apple/build"; check=1; withruntime=1
+runtime="$apple/build/runtime"; out="$apple/build"; derived="$apple/build/DerivedData"; check=1; withruntime=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --runtime) [ $# -ge 2 ] || die "--runtime needs a folder"; runtime="$2"; shift 2 ;;
     --out)     [ $# -ge 2 ] || die "--out needs a folder"; out="$2"; shift 2 ;;
+    --derived) [ $# -ge 2 ] || die "--derived needs a folder"; derived="$2"; shift 2 ;;
     --no-check) check=0; shift ;;
     --no-runtime) withruntime=0; check=0; shift ;;
-    -h|--help) sed -n "2,19p" "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n "2,21p" "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -43,7 +49,8 @@ command -v xcodebuild >/dev/null 2>&1 || die "xcodebuild is not installed (this 
 
 mkdir -p "$out"
 out="$(cd "$out" && pwd -P)"
-derived="$apple/build/DerivedData"
+mkdir -p "$derived"
+derived="$(cd "$derived" && pwd -P)"
 
 echo "Building the app"
 xcodebuild -project "$apple/Midstory.xcodeproj" -scheme Midstory -configuration Release \
@@ -73,11 +80,10 @@ fi
 cp "$here/midstory-launcher.sh" "$app/Contents/Resources/midstory"
 chmod 755 "$app/Contents/Resources/midstory"
 
+sl_strip_sparkle_xpc "$app"   # an app with no sandbox never uses Sparkle's XPC services
 echo "Signing ad hoc"
 # Code that came signed by someone else (Sparkle's framework) must carry this app's own (ad hoc) signature, or the hardened
 # runtime's library validation refuses to load it: nested bundles first, deepest first, then the app.
-# shellcheck source=signing-lib.sh
-. "$here/signing-lib.sh"
 while IFS= read -r b; do
   [ -n "$b" ] || continue
   codesign --force --options runtime --sign - "$b" >/dev/null 2>&1 || die "ad-hoc signing of $b failed"

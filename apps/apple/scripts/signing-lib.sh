@@ -34,10 +34,10 @@ sl_identity_name() {
   security find-identity -v -p codesigning 2>/dev/null | grep "$1" | sed -n 's/^[^"]*"\(.*\)".*$/\1/p' | head -1
 }
 
-# Does the keychain hold a notarytool profile of this name? It looks only at the item's existence (no password is read, nothing
-# is sent to Apple); `notarytool store-credentials NAME` keeps it under this service name.
+# Does notarytool have a working profile of this name? Newer Xcode keeps the profile where `security` can't see it, so this asks
+# notarytool itself: `history` makes one read-only call to Apple with the stored sign-in and prints no secret.
 sl_notary_profile_exists() {
-  security find-generic-password -s "com.apple.gke.notary.tool.saved-creds.$1" >/dev/null 2>&1
+  xcrun notarytool history --keychain-profile "$1" >/dev/null 2>&1
 }
 
 # Every Mach-O file under APP (found by content, not by name; links are skipped), one per line, deepest paths first so that
@@ -68,4 +68,15 @@ sl_entitlements_for() {
     # shellcheck disable=SC2254
     case "$rel" in $pattern) printf '%s\n' "$sl_apple/Entitlements/$file"; return 0 ;; esac
   done <"$sl_map"
+}
+
+# sl_strip_sparkle_xpc APP: delete the XPC services Sparkle's framework carries (an app that is not sandboxed never uses them, and
+# an unused signed service is more to ship), with the link to them at the framework's top. Nothing else is touched.
+sl_strip_sparkle_xpc() {
+  local fw
+  while IFS= read -r fw; do
+    [ -n "$fw" ] || continue
+    rm -rf "$fw"/Versions/*/XPCServices
+    [ ! -L "$fw/XPCServices" ] || rm -f "$fw/XPCServices"
+  done < <(find "$1" -type d -name Sparkle.framework -print)
 }

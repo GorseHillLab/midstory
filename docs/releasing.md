@@ -95,18 +95,25 @@ account are yours. Every value below is invented.
 
 **Each release:**
 
-1. Build the runtime if it is not built (`apps/apple/scripts/build-runtime.sh`).
+1. Nothing to build by hand: a release builds its own runtime (below). It needs the network for two things, the pinned Python
+   archive (its hash is checked) and the pinned Sparkle package (SwiftPM checks it).
 2. `apps/apple/scripts/release-mac.sh --dry-run` prints every command and changes nothing. It still looks for your team, the
    certificate and the notary login, and stops with the one step that fixes a missing one.
-3. `apps/apple/scripts/release-mac.sh` does it for real. It builds the app (the runtime copied in, this tree's package
-   installed), signs every nested program and then the app with the hardened runtime and a secure timestamp, runs
+3. `apps/apple/scripts/release-mac.sh` does it for real. It builds a fresh runtime from the pinned Python archive into a
+   temporary folder and the app into a temporary derived-data folder (the runtime copied in, this tree's package installed), so
+   that nothing left in the reused `apps/apple/build/` folders can be signed and shipped; both folders are removed at the end. It
+   then reads the feed address and public key out of the built app and stops unless the feed is `https`, the key is 32 bytes of
+   base64 and the signing key's public half is that key. It deletes Sparkle's XPC services (the app has no sandbox and never uses
+   them), signs every nested program, each nested bundle (`.framework`, `.xpc`, `.app`) and then the app with the hardened runtime and a secure timestamp, runs
    `check-signing.sh`, sends the app to Apple and waits, staples the ticket, asks Gatekeeper (`spctl`) whether it will open, and
    writes `Midstory-<version>.zip` and a short `.build.txt` (version, commit, package hash, team, zip hash; no names) in
-   `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--runtime`.
+   `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--appcast`, `--ed-key-file`.
+   A release ignores `MIDSTORY_RELEASE_BUILD` and the other test stand-ins; they work only with the tests' own switch.
 
 **What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):
-every program in the app, found by what is inside it and not by its name, is signed with your team, has the hardened runtime
-on and a secure timestamp; none can be attached to by a debugger (`get-task-allow`); only the speech engines' interpreter
+every program in the app, found by what is inside it and not by its name, and every nested bundle, is signed with your team by
+a "Developer ID Application" certificate (an Apple Development signature from the same team fails), has the hardened runtime
+on and a secure timestamp, and passes `codesign --verify --strict --deep --all-architectures`; none can be attached to by a debugger (`get-task-allow`); only the speech engines' interpreter
 carries `disable-library-validation` (see `apps/apple/Entitlements/entitlements.map`), and nothing carries any other
 entitlement. On the ad hoc build that `build-mac.sh` makes for testing, it fails with a list: no team and no timestamp.
 It does not prove that Apple accepts the app (that is the notarization step) or that the app runs: after a release, run the
@@ -121,11 +128,15 @@ anything, and it asks the person before it installs. The feed must be `https`. *
 feed address exists: the steps below work with a feed served on your own Mac.
 
 **Making the keys, once.** Sparkle's tools come with the pinned package: after the first `apps/apple/scripts/build-mac.sh`
-they are in `apps/apple/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`. Run `generate_keys` there. It makes an
-EdDSA key pair, keeps the **private key in your login keychain** and prints the **public key**. Then:
+they are in `apps/apple/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`. Run
+`generate_keys --account midstory` there. The `--account midstory` matters: it keeps this app's key in its own keychain item and
+never in Sparkle's shared default one, and every call the scripts make names it. It makes an EdDSA key pair, keeps the
+**private key in your login keychain** and prints the **public key**. The scripts run Sparkle's tools only when their SHA-256 is
+the one in `apps/apple/scripts/sparkle-tools.pin` (the pinned 2.10.1 package), so a program planted in a build folder never gets the
+key; when the Sparkle pin moves, update that file with it. Then:
 
-- Back the private key up (`generate_keys -x FILE` writes it to a file; keep that in a password manager or offline, never in
-  this repo). Losing it means nobody can be updated by a build you sign; a stolen one lets someone sign updates as you.
+- Back the private key up (`generate_keys --account midstory -x FILE` writes it to a file; keep that in a password manager or offline, never in
+  this repo, and never in the feed folder: `make-appcast.sh` refuses a key file inside it). Losing it means nobody can be updated by a build you sign; a stolen one lets someone sign updates as you.
 - A fork makes its own pair and its own feed. A key is never shared between forks.
 - Put the **public** key and the feed address in `apps/apple/Signing.local.xcconfig` (untracked; see the `.example` beside it,
   which shows how to write `https://` in an xcconfig):
@@ -146,7 +157,7 @@ apps/apple/scripts/release-mac.sh --appcast ~/midstory-feed
 
 After the zip is made it signs the zip with `sign_update` (the key comes from your keychain, which only your machine has; it may
 ask once to allow it), adds the release to `~/midstory-feed/appcast.xml` (version, build, size, signature, minimum macOS; an
-earlier item for the same build is replaced), signs the feed, and verifies both. `--ed-key-file FILE` uses a key file instead of the
+earlier item for the same version and build is replaced; a build number that is not higher than every other item's is refused), signs the feed, and verifies both. `--ed-key-file FILE` uses a key file instead of the
 keychain. `apps/apple/scripts/make-appcast.sh` does just this step for any zip. The download address in an item is the zip's file
 name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.xml` wherever it is hosted.
 

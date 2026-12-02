@@ -4,8 +4,8 @@
     appcast.py strip FEED               remove Sparkle's embedded signature and warning comments (the feed is signed again after)
     appcast.py add FEED --title T --version V --build N --length BYTES --signature SIG --file NAME [--min-os 14.0] [--date RFC822]
 
-`add` makes the feed if it is not there, drops an earlier item with the same build number (so running a release again replaces
-its item), and puts the newest item first. The download address is the file's name alone: Sparkle resolves it against the
+`add` makes the feed if it is not there, drops an earlier item with the same version and build (so running a release again replaces
+its item) and refuses a build number that is not higher than every other item's, and puts the newest item first. The download address is the file's name alone: Sparkle resolves it against the
 feed's own address, so no host is written here. The script only reads and writes the one feed file it is given.
 Standard library only; Python 3.8 or newer (it runs on the Mac's own python3)."""
 
@@ -38,15 +38,35 @@ def load(path: Path, title: str) -> ET.ElementTree:
     return ET.ElementTree(rss)
 
 
+def _build_key(build: str):
+    """A build number as a tuple of integers (Sparkle compares dotted numbers part by part), or None if it is not one."""
+    if re.fullmatch(r"[0-9]+(\.[0-9]+)*", build or ""):
+        return tuple(int(part) for part in build.split("."))
+    return None
+
+
 def add(path: Path, args: argparse.Namespace) -> None:
     tree = load(path, args.title)
     root = tree.getroot()
     channel = root.find("channel")
     if channel is None:
         raise SystemExit("appcast: %s has no <channel>" % path)
+    # A build number must rise: Sparkle offers an update only to a higher one, so a lower or equal number would never reach anyone.
+    # The one exception is running the same release again (same version and build), which replaces its own item.
+    new_key = _build_key(args.build)
+    if new_key is None:
+        raise SystemExit("appcast: the build number %r must be whole numbers joined by dots (like 12 or 1.4.2)" % args.build)
     for old in channel.findall("item"):
-        if (old.findtext(q("version")) or "") == args.build:
+        old_build = old.findtext(q("version")) or ""
+        if old_build == args.build and (old.findtext(q("shortVersionString")) or "") == args.version:
             channel.remove(old)
+            continue
+        old_key = _build_key(old_build)
+        if old_key is not None and old_key >= new_key:
+            raise SystemExit(
+                "appcast: build %s is not higher than build %s already in the feed; a build number must rise with every release"
+                % (args.build, old_build)
+            )
     item = ET.Element("item")
     ET.SubElement(item, "title").text = args.title
     ET.SubElement(item, "pubDate").text = args.date or formatdate(usegmt=True)

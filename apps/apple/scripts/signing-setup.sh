@@ -6,9 +6,10 @@
 #   --notary-profile    the notarytool profile name to look for. Default: midstory-notary.
 # It looks, in this order, at: (1) the local team file apps/apple/Signing.local.xcconfig; (2) a "Developer ID Application"
 # identity for that team; (3) an "Apple Development" identity; (4) a notarytool keychain profile. Everything is read-only
-# (`security find-identity`, and the existence of the profile item). Without --check, and only if the team file is missing,
-# it offers to write it from a team ID you type (10 upper-case letters or digits). It never stores or prints a password,
-# never imports a certificate and never contacts Apple. Exit status: 0 when everything is present, 1 when something is missing.
+# (`security find-identity`, and `notarytool history` with the profile: one read-only call to Apple, since newer Xcode keeps
+# the profile where `security` can't see it). Without --check, and only if the team file is missing, it offers to write it
+# from a team ID you type (10 upper-case letters or digits). It never stores or prints a password and never imports a
+# certificate. Exit status: 0 when everything is present, 1 when something is missing.
 set -uo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"

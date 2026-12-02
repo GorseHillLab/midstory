@@ -1,19 +1,23 @@
 #!/usr/bin/env bash
 # Build, sign, check, notarize and zip the Mac app. For the maintainer, at the Mac, with a Developer ID certificate.
 #
-# Usage: release-mac.sh [--dry-run] [--team ID] [--notary-profile NAME] [--out DIR] [--runtime DIR] [--no-profile-check]
+# Usage: release-mac.sh [--dry-run] [--team ID] [--notary-profile NAME] [--out DIR] [--no-profile-check]
 #                       [--appcast DIR [--ed-key-file FILE]]
 #   --dry-run          print every command it would run and change nothing (it still reads the team file and the keychain's
 #                      list of identities, and stops on a missing one, as the real run would).
 #   --team ID          the Apple team ID. Default: DEVELOPMENT_TEAM in apps/apple/Signing.local.xcconfig (signing-setup.sh makes it).
 #   --notary-profile   the notarytool keychain profile. Default: midstory-notary. Made once with `xcrun notarytool store-credentials`.
 #   --out DIR          where Midstory.app, the zip and the build record go. Default: apps/apple/build/release
-#   --runtime DIR      the runtime build-runtime.sh made, passed to build-mac.sh (its default: apps/apple/build/runtime)
-#   --no-profile-check do not look for the profile in the keychain first (if signing-setup.sh cannot see a profile you made).
+#   --no-profile-check do not check the notary profile first (the check is one read-only `notarytool history` call to Apple).
 #   --appcast DIR      after the zip, sign it with Sparkle's sign_update and add it to DIR/appcast.xml (make-appcast.sh; the zip is
 #                      copied there too). With no --ed-key-file the key comes from your keychain (made once by generate_keys).
 #   --ed-key-file FILE a file holding the private EdDSA key, for the appcast step (tests; or a key kept outside the keychain).
-# Steps: build the Release app as build-mac.sh does (the runtime copied in, this tree's wheel installed); find the
+# Steps: build a fresh runtime from the pinned Python archive (build-runtime.sh, its hash checked) into a temporary folder, and the
+# Release app into a temporary derived-data folder (build-mac.sh: the runtime copied in, this tree's wheel installed), so that nothing
+# left in the reused, git-ignored apps/apple/build folders can be signed and shipped (both temporary folders are removed at the end;
+# the build resolves the pinned Sparkle package again, and the runtime step downloads the pinned archive); read the feed address
+# and public key out of the built app and stop unless they are usable and the signing key matches (make-appcast.sh --check-app);
+# take Sparkle's XPC services out (an app with no sandbox never uses them); find the
 # "Developer ID Application" identity for the team in the keychain (read-only); sign every nested Mach-O file, then the app, with
 # `--options runtime --timestamp` and the entitlements in Entitlements/entitlements.map; check-signing.sh; zip for Apple and
 # `notarytool submit --wait`; `stapler staple`; `spctl --assess`; the final zip (`ditto -c -k --keepParent`); and a short build
@@ -30,18 +34,18 @@ apple="$sl_apple"
 die() { echo "release-mac: $*" >&2; exit 1; }
 
 appcast=""; edkey=""
-dry=0; team=""; profile="midstory-notary"; out="$apple/build/release"; runtime=""; profile_check=1
+dry=0; team=""; profile="midstory-notary"; out="$apple/build/release"; profile_check=1
 while [ $# -gt 0 ]; do
   case "$1" in
     --dry-run) dry=1; shift ;;
     --team) [ $# -ge 2 ] || die "--team needs an ID"; team="$2"; shift 2 ;;
     --notary-profile) [ $# -ge 2 ] || die "--notary-profile needs a name"; profile="$2"; shift 2 ;;
     --out) [ $# -ge 2 ] || die "--out needs a folder"; out="$2"; shift 2 ;;
-    --runtime) [ $# -ge 2 ] || die "--runtime needs a folder"; runtime="$2"; shift 2 ;;
+    --runtime) die "a release builds its own runtime from the pinned archive; --runtime is not accepted" ;;
     --no-profile-check) profile_check=0; shift ;;
     --appcast) [ $# -ge 2 ] || die "--appcast needs a folder"; appcast="$2"; shift 2 ;;
     --ed-key-file) [ $# -ge 2 ] || die "--ed-key-file needs a file"; edkey="$2"; shift 2 ;;
-    -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -69,26 +73,44 @@ say() { echo "+ $(quote "$@")"; }
 # Print a command; run it unless this is a dry run.
 step() { say "$@"; [ "$dry" -eq 1 ] || "$@"; }
 
-build_script="${MIDSTORY_RELEASE_BUILD:-$here/build-mac.sh}"   # the environment variable is for the tests
+# The two scripts a release runs to build. A test may name stand-ins, but only when MIDSTORY_TESTING=1 is also set; a real release
+# ignores these variables.
+build_script="$here/build-mac.sh"; runtime_script="$here/build-runtime.sh"
+if [ "${MIDSTORY_TESTING:-}" = "1" ]; then
+  build_script="${MIDSTORY_RELEASE_BUILD:-$build_script}"; runtime_script="${MIDSTORY_RELEASE_RUNTIME:-$runtime_script}"
+fi
 app="$out/Midstory.app"
-build_args=(--out "$out")
-[ -z "$runtime" ] || build_args+=(--runtime "$runtime")
-
+tmp=""
 if [ "$dry" -eq 1 ]; then
   echo "Dry run: nothing below is run, and nothing is created or changed."
 else
   mkdir -p "$out"
   out="$(cd "$out" && pwd -P)"
   app="$out/Midstory.app"
-  build_args=(--out "$out")
-  [ -z "$runtime" ] || build_args+=(--runtime "$runtime")
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/midstory-release.XXXXXX")"
+  trap 'rm -rf "$tmp"' EXIT
 fi
+work="${tmp:-<a temporary folder>}"
 
-echo "1. Build"
-step "$build_script" "${build_args[@]}"
+echo "1. Build, from the pinned archive and in new temporary folders"
+step "$runtime_script" --out "$work/runtime"
+step "$build_script" --out "$out" --runtime "$work/runtime" --derived "$work/DerivedData"
+if [ "$dry" -eq 0 ]; then [ -d "$app" ] || die "the build made no $app"; fi
+
+echo "1b. The app's update feed and public key, and the signing key"
+sparkle_args=()
+if [ -z "${MIDSTORY_SPARKLE_BIN:-}" ] && [ -d "$work/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin" ]; then
+  sparkle_args=(--sparkle-bin "$work/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin")
+fi
+if [ -n "$appcast" ]; then
+  step "$here/make-appcast.sh" --check-app "$app" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
+else
+  step "$here/make-appcast.sh" --check-app "$app" --plist-only
+fi
 
 echo "2. Sign, nested files first, then the app"
 if [ "$dry" -eq 1 ]; then
+  say rm -rf "$app/Contents/Frameworks/Sparkle.framework/Versions/<each>/XPCServices"
   say codesign --force --options runtime --timestamp --sign "$identity" "<each Mach-O file in the app, deepest first>"
   while read -r pattern file; do
     case "$pattern" in ''|'#'*) continue ;; esac
@@ -97,7 +119,8 @@ if [ "$dry" -eq 1 ]; then
   say codesign --force --options runtime --timestamp --sign "$identity" "<each nested .framework, .xpc and .app bundle, deepest first>"
   say codesign --force --options runtime --timestamp --sign "$identity" "$app"
 else
-  [ -d "$app" ] || die "the build made no $app"
+  sl_strip_sparkle_xpc "$app"
+  [ -z "$(find "$app" -name '*.xpc' -path '*Sparkle.framework*' -print -quit)" ] || die "Sparkle's XPC services are still in the app"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     rel="${f#"$app"/}"
@@ -118,8 +141,6 @@ fi
 echo "3. Check the signing"
 step "$here/check-signing.sh" "$app" --team "$team"
 
-tmp=""
-if [ "$dry" -eq 0 ]; then tmp="$(mktemp -d "${TMPDIR:-/tmp}/midstory-release.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT; fi
 notary_zip="${tmp:-<a temporary folder>}/Midstory-notarize.zip"
 
 echo "4. Notarize"
@@ -150,7 +171,7 @@ if [ "$dry" -eq 1 ]; then
   echo "+ write $record (version, commit, package hash, team, zip hash)"
   if [ -n "$appcast" ]; then
     echo "7. Appcast"
-    say "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "<version>" --build "<build>" "${edargs[@]+"${edargs[@]}"}"
+    say "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "<version>" --build "<build>" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
   fi
   echo "Dry run done: nothing was changed."
   exit 0
@@ -174,5 +195,5 @@ if [ -n "$appcast" ]; then
   echo "7. Appcast"
   build_number="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || die "the app has no CFBundleVersion"
   minos="$(plutil -extract LSMinimumSystemVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || minos="14.0"
-  step "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "$version" --build "$build_number" --min-os "$minos" "${edargs[@]+"${edargs[@]}"}"
+  step "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "$version" --build "$build_number" --min-os "$minos" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
 fi

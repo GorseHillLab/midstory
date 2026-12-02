@@ -1,0 +1,8 @@
+# SHA-256 of the Sparkle command-line tools that make-appcast.sh runs with the update signing key (one `tool.sha256=hash` per line).
+#
+# These are the files in the `bin` folder of Sparkle 2.10.1's package artifact (the version pinned in the Xcode project;
+# SwiftPM checked the artifact's zip against the checksum in Sparkle's own Package.swift before it unpacked it). make-appcast.sh
+# hashes a tool before it runs it and refuses one that does not match, wherever it was found (including $MIDSTORY_SPARKLE_BIN),
+# so a planted program never receives the key. When the Sparkle pin moves, change these lines with it, from the new package.
+sign_update.sha256=43c249771bafc3aa581228abae00731a012d324691b8292860896635050be76b
+generate_keys.sha256=c37679f98d9121981cf7b2d18592fdc8b44931bffa604acf10c9e11791b6222e

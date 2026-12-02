@@ -1,8 +1,9 @@
 # Which files in the app get which entitlements. One line each: PATTERN, then the entitlements file in this folder.
-# PATTERN is a shell pattern for a path inside the app (e.g. Contents/Resources/runtime/engines-python/bin/*); it is only
-# tried on Mach-O files. A file matching no line gets no entitlements at all: the app and the kernel's interpreter need none.
+# PATTERN is a shell pattern for a path inside the app (e.g. Contents/Resources/runtime/engines-python/bin/python3.12); it is only
+# tried on Mach-O files. The interpreter is named exactly (its minor version is python_minor in scripts/runtime.pin), so no other
+# program that lands in that folder can pick up the entitlement. A file matching no line gets no entitlements at all: the app and the kernel's interpreter need none.
 # release-mac.sh signs with this, and check-signing.sh checks that exactly these files carry exactly these entitlements.
 #
 # The engines interpreter (the pristine copy of Python that the speech engines' own environment is made from) loads
 # libraries that Apple did not sign with our team, so it carries disable-library-validation and nothing else.
-Contents/Resources/runtime/engines-python/bin/*  engines-python.entitlements
+Contents/Resources/runtime/engines-python/bin/python3.12  engines-python.entitlements

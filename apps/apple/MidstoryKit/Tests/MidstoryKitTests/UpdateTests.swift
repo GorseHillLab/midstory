@@ -30,6 +30,25 @@ final class UpdateSettingsTests: XCTestCase {
     }
 }
 
+final class UpdateFeedAddressTests: XCTestCase {
+    let key = Data(repeating: 7, count: 32).base64EncodedString()
+
+    /// The updater's delegate answers with this and nothing else: the address the build's own settings passed, never a stored default.
+    func testTheFeedAddressIsTheCheckedOne() {
+        let ready = UpdateSettings.evaluate(feedURL: "  https://updates.example.com/midstory/appcast.xml ", publicKey: key, debug: false)
+        XCTAssertEqual(ready.feedURLString, "https://updates.example.com/midstory/appcast.xml")
+        XCTAssertNil(UpdateSettings.evaluate(feedURL: "http://updates.example.com/a.xml", publicKey: key, debug: false).feedURLString)
+        XCTAssertNil(UpdateSettings.evaluate(feedURL: "https://updates.example.com/a.xml", publicKey: "short", debug: false).feedURLString)
+        XCTAssertNil(UpdateSettings.off(reason: "x").feedURLString)
+    }
+
+    func testLoopbackOnlyInDebug() {
+        let local = "http://127.0.0.1:8123/appcast.xml"
+        XCTAssertEqual(UpdateSettings.evaluate(feedURL: local, publicKey: key, debug: true).feedURLString, local)
+        XCTAssertNil(UpdateSettings.evaluate(feedURL: local, publicKey: key, debug: false).feedURLString)
+    }
+}
+
 final class ServiceStampTests: XCTestCase {
     func testDecision() {
         let now = ServiceStamp.current(version: "0.2.0", build: "5", packageHash: "abc")

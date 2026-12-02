@@ -11,6 +11,9 @@
 	<string>$(SPARKLE_PUBLIC_KEY)</string>
 	<key>SURequireSignedFeed</key>
 	<true/>
+	<!-- 0: never fall back to an unsigned feed, whatever Sparkle's own default is. -->
+	<key>SUSignedFeedFailureExpirationInterval</key>
+	<integer>0</integer>
 	<key>SUVerifyUpdateBeforeExtraction</key>
 	<true/>
 	<key>SUAutomaticallyUpdate</key>

@@ -27,6 +27,11 @@ public enum UpdateSettings: Equatable, Sendable {
     }
 
     public var feed: URL? { if case .ready(let u) = self { return u } else { return nil } }
+
+    /// The one feed address the updater may use: the address `evaluate` checked, or nil when the updater is off. Sparkle reads
+    /// `SUFeedURL` from the user defaults before the Info.plist, so anything that can write the app's defaults could point the
+    /// updater elsewhere; the app's updater delegate answers with this string instead, and clears the stored value at start.
+    public var feedURLString: String? { feed?.absoluteString }
     public var reason: String? { if case .off(let r) = self { return r } else { return nil } }
 }
 

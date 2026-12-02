@@ -123,6 +123,34 @@ def test_appcast_refuses_bad_input_without_writing(tmp_path):
     assert not (tmp_path / "feed").exists()
 
 
+def add_item(feed: Path, version: str, build: str):
+    return subprocess.run(
+        [sys.executable, "-I", str(SCRIPTS / "appcast.py"), "add", str(feed), "--title", f"Midstory {version}", "--version", version,
+         "--build", build, "--length", "10", "--signature", "c2ln", "--file", f"Midstory-{version}.zip"],
+        capture_output=True, text=True, timeout=30,
+    )
+
+
+def builds(feed: Path):
+    return [i.findtext("sparkle:version", namespaces=NS) for i in ET.parse(feed).getroot().findall("channel/item")]
+
+
+def test_appcast_build_number_must_rise(tmp_path):
+    feed = tmp_path / "appcast.xml"
+    assert add_item(feed, "0.2.0", "7").returncode == 0
+    assert add_item(feed, "0.3.0", "9").returncode == 0
+    for version, build in (("0.2.5", "8"), ("0.4.0", "9"), ("0.4.0", "3"), ("0.4.0", "7"), ("0.4.0", "x1")):  # lower, equal (other version), old, bad
+        r = add_item(feed, version, build)
+        assert r.returncode != 0 and "appcast:" in r.stderr, (version, build)
+        assert builds(feed) == ["9", "7"], (version, build)  # the feed is untouched
+    # numbers are compared as numbers, not as text
+    assert add_item(feed, "0.5.0", "10").returncode == 0
+    assert builds(feed) == ["10", "9", "7"]
+    # the same version and build again replaces its own item
+    assert add_item(feed, "0.5.0", "10").returncode == 0
+    assert builds(feed) == ["10", "9", "7"]
+
+
 # ---- the release script's appcast step ----------------------------------------------------------------------------------
 
 @needs_bash
@@ -228,6 +256,7 @@ def test_build_settings_reach_the_info_plist_and_default_to_off():
     plist = plistlib.loads((APPLE / "MacInfo.plist").read_bytes())
     assert plist["SUFeedURL"] == "$(SPARKLE_FEED_URL)" and plist["SUPublicEDKey"] == "$(SPARKLE_PUBLIC_KEY)"
     assert plist["SURequireSignedFeed"] is True and plist["SUVerifyUpdateBeforeExtraction"] is True
+    assert plist["SUSignedFeedFailureExpirationInterval"] == 0  # no fallback to an unsigned feed
     assert plist["SUAutomaticallyUpdate"] is False and plist["SUAllowsAutomaticUpdates"] is False
     pbx = PBX.read_text()
     mac = [m for m in re.findall(r"INFOPLIST_FILE = ([^;]+);", pbx)]
@@ -287,7 +316,7 @@ def test_release_script_adds_the_zip_to_the_appcast(tmp_path):
     feed = tmp_path / "feed"
     out = tmp_path / "out"
     r = env.run("release-mac.sh", "--out", out, "--appcast", feed, "--ed-key-file", key,
-                extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "MIDSTORY_SPARKLE_BIN": str(sparkle_bin())})
+                extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pub_of(key))), "MIDSTORY_SPARKLE_BIN": str(sparkle_bin())})
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.index("Record:") < r.stdout.index("7. Appcast")  # after the final zip
     item = ET.parse(feed / "appcast.xml").getroot().find("channel/item")
@@ -296,3 +325,268 @@ def test_release_script_adds_the_zip_to_the_appcast(tmp_path):
     assert (feed / "Midstory-0.1.0.zip").read_bytes() == (out / "Midstory-0.1.0.zip").read_bytes()
     assert verify([feed / "Midstory-0.1.0.zip", sig], key).returncode == 0
     assert verify([feed / "appcast.xml"], key).returncode == 0
+
+
+# ---- Sparkle's tools are pinned, the key stays out of the feed, the app and the key must match ---------------------------------
+
+needs_openssl = pytest.mark.skipif(shutil.which("openssl") is None or shutil.which("xxd") is None, reason="needs openssl and xxd")
+
+FAKE_SIGN = """#!/bin/bash
+echo "sign_update $*" >> "$FAKE_TOOL_LOG"
+case " $* " in *" --verify "*) exit 0 ;; esac
+echo 'sparkle:edSignature="c2lnbmF0dXJl" length="21"'
+"""
+FAKE_KEYS = """#!/bin/bash
+echo "generate_keys $*" >> "$FAKE_TOOL_LOG"
+[ "$FAKE_KEYS_PUB" = none ] && exit 0
+echo "$FAKE_KEYS_PUB"
+"""
+
+
+def pub_of(keyfile: Path) -> str:
+    """The public half (base64) of a throwaway key file, derived with openssl."""
+    seed = base64.b64decode(keyfile.read_text().strip())[:32]
+    der = bytes.fromhex("302e020100300506032b657004220420") + seed
+    pub = subprocess.run(["openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"], input=der, capture_output=True, check=True).stdout
+    return base64.b64encode(pub[-32:]).decode()
+
+
+class FakeSparkle:
+    """A folder with fake sign_update and generate_keys, and a pin file for them (used only with MIDSTORY_TESTING=1)."""
+
+    def __init__(self, tmp: Path, pubkey: str = "none"):
+        import hashlib
+
+        self.bin = tmp / "sparkle-bin"
+        self.bin.mkdir()
+        self.log = tmp / "fake-tool.log"
+        self.pin = tmp / "tools.pin"
+        lines = []
+        for name, body in (("sign_update", FAKE_SIGN), ("generate_keys", FAKE_KEYS)):
+            (self.bin / name).write_text(body)
+            (self.bin / name).chmod(0o755)
+            lines.append(f"{name}.sha256={hashlib.sha256(body.encode()).hexdigest()}")
+        self.pin.write_text("# invented pin for the fake tools\n" + "\n".join(lines) + "\n")
+        self.env = {
+            "MIDSTORY_TESTING": "1",
+            "MIDSTORY_SPARKLE_PIN": str(self.pin),
+            "MIDSTORY_SPARKLE_BIN": str(self.bin),
+            "FAKE_TOOL_LOG": str(self.log),
+            "FAKE_KEYS_PUB": pubkey,
+        }
+
+    def calls(self):
+        return self.log.read_text().splitlines() if self.log.exists() else []
+
+
+def run_appcast(tmp: Path, fake: FakeSparkle, *args, extra_env=None):
+    return subprocess.run(
+        ["bash", str(SCRIPTS / "make-appcast.sh"), *map(str, args)],
+        capture_output=True, text=True, cwd=tmp, timeout=60, env={**os.environ, **fake.env, **(extra_env or {})},
+    )
+
+
+def appcast_args(zip_: Path, feed: Path, key: Path, build="7"):
+    return ["--zip", zip_, "--dir", feed, "--version", "0.2.0", "--build", build, "--ed-key-file", key]
+
+
+def test_the_pin_file_names_both_tools_with_real_looking_hashes():
+    lines = [ln.split(".sha256=") for ln in (SCRIPTS / "sparkle-tools.pin").read_text().splitlines() if ln.strip() and not ln.startswith("#")]
+    assert sorted(n for n, _ in lines) == ["generate_keys", "sign_update"]
+    assert all(re.fullmatch(r"[0-9a-f]{64}", h) for _, h in lines)
+
+
+@needs_sparkle
+def test_the_pinned_hashes_match_the_pinned_sparkle_package():
+    import hashlib
+
+    for line in (SCRIPTS / "sparkle-tools.pin").read_text().splitlines():
+        if line.strip() and not line.startswith("#"):
+            name, want = line.split(".sha256=")
+            assert hashlib.sha256((sparkle_bin() / name).read_bytes()).hexdigest() == want, name
+
+
+@needs_bash
+def test_a_tool_with_the_wrong_hash_is_refused_before_any_key_is_passed(tmp_path):
+    key = tmp_path / "k.b64"
+    key.write_text("invented-not-a-real-key\n")
+    fake = FakeSparkle(tmp_path)
+    (fake.bin / "sign_update").write_text(FAKE_SIGN + "# planted\n")  # no longer what the pin names
+    zip_ = fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x")
+    for via in ("--sparkle-bin", "MIDSTORY_SPARKLE_BIN"):
+        if via == "--sparkle-bin":
+            r = run_appcast(tmp_path, fake, *appcast_args(zip_, tmp_path / "feed", key), "--sparkle-bin", fake.bin, extra_env={"MIDSTORY_SPARKLE_BIN": ""})
+        else:
+            r = run_appcast(tmp_path, fake, *appcast_args(zip_, tmp_path / "feed", key))
+        assert r.returncode == 1 and "not the pinned Sparkle sign_update" in r.stderr and "Refusing to run it" in r.stderr, via
+        assert fake.calls() == [], via  # the tool never ran, so it never saw the key file's name or its contents
+        assert not (tmp_path / "feed").exists(), via
+
+
+@needs_bash
+def test_the_pin_override_is_ignored_without_the_test_switch(tmp_path):
+    key = tmp_path / "k.b64"
+    key.write_text("invented\n")
+    fake = FakeSparkle(tmp_path)
+    for switch in ("", "0"):
+        r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), tmp_path / "feed", key), extra_env={"MIDSTORY_TESTING": switch})
+        assert r.returncode == 1 and "not the pinned Sparkle sign_update" in r.stderr
+        assert fake.calls() == []
+
+
+@needs_bash
+def test_a_tool_with_the_right_hash_runs_and_every_call_names_the_midstory_account(tmp_path):
+    key = tmp_path / "k.b64"
+    key.write_text("invented\n")
+    fake = FakeSparkle(tmp_path)
+    r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), tmp_path / "feed", key))
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = fake.calls()
+    assert len(calls) == 4  # sign the zip, sign the feed, verify both
+    assert all(" --account midstory " in c and "--ed-key-file " in c for c in calls), calls
+
+
+@needs_bash
+def test_a_key_file_inside_the_feed_folder_is_refused(tmp_path):
+    feed = tmp_path / "feed"
+    feed.mkdir()
+    fake = FakeSparkle(tmp_path)
+    for key in (feed / "k.b64", feed / "sub" / "k.b64"):
+        key.parent.mkdir(exist_ok=True)
+        key.write_text("invented\n")
+        r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), feed, key))
+        assert r.returncode == 1 and "inside the feed folder" in r.stderr
+    # also through a relative path and a link
+    link = tmp_path / "link"
+    link.symlink_to(feed)
+    r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), tmp_path / "link", feed / "k.b64"))
+    assert r.returncode == 1 and "inside the feed folder" in r.stderr
+    assert fake.calls() == [] and not (feed / "Midstory-0.2.0.zip").exists() and not (feed / "appcast.xml").exists()
+    # a key beside the feed folder is fine
+    outside = tmp_path / "keys" / "k.b64"
+    outside.parent.mkdir()
+    outside.write_text("invented\n")
+    assert run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), feed, outside)).returncode == 0
+
+
+@needs_bash
+def test_the_appcast_refuses_a_build_number_that_does_not_rise(tmp_path):
+    key = tmp_path / "k.b64"
+    key.write_text("invented\n")
+    fake = FakeSparkle(tmp_path)
+    feed = tmp_path / "feed"
+    assert run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), feed, key, build="7")).returncode == 0
+    before = (feed / "appcast.xml").read_text()
+    r = run_appcast(tmp_path, fake, "--zip", fake_zip(tmp_path, "Midstory-0.1.0.zip", b"old"), "--dir", feed, "--version", "0.1.0", "--build", "6", "--ed-key-file", key)
+    assert r.returncode != 0 and "must rise" in r.stderr
+    assert "6" not in [i.findtext("sparkle:version", namespaces=NS) for i in ET.parse(feed / "appcast.xml").getroot().findall("channel/item")]
+    assert before == (feed / "appcast.xml").read_text()  # the feed is untouched
+
+
+def check_app_run(env, app: Path, fake: FakeSparkle, *args):
+    return subprocess.run(
+        ["bash", str(SCRIPTS / "make-appcast.sh"), "--check-app", str(app), *map(str, args)],
+        capture_output=True, text=True, cwd=env.tmp, timeout=60, env={**env.env, **fake.env},
+    )
+
+
+@needs_bash
+@needs_openssl
+def test_check_app_accepts_a_matching_key_file_and_names_the_mismatch(tmp_path):
+    from test_apple_signing import Env, make_app
+
+    env = Env(tmp_path)
+    key, other = make_key(tmp_path / "k.b64"), make_key(tmp_path / "other.b64")
+    fake = FakeSparkle(tmp_path)
+    app = make_app(tmp_path / "ok", pubkey=pub_of(key))
+    r = check_app_run(env, app, fake, "--ed-key-file", key)
+    assert r.returncode == 0 and "matches the signing key" in r.stdout, r.stdout + r.stderr
+    r = check_app_run(env, app, fake, "--ed-key-file", other)
+    assert r.returncode == 1 and "does not match the SUPublicEDKey" in r.stderr
+    assert fake.calls() == []  # a key file is read, no Sparkle tool is run for it
+
+
+@needs_bash
+def test_check_app_stops_on_a_bad_feed_or_key(tmp_path):
+    from test_apple_signing import Env, make_app, PUBKEY
+
+    env = Env(tmp_path)
+    fake = FakeSparkle(tmp_path, pubkey=PUBKEY)
+    key = tmp_path / "k.b64"
+    key.write_text("invented\n")
+    app = make_app(tmp_path / "a", pubkey=PUBKEY)
+    for feed in ("http://updates.example.com/appcast.xml", "", "file:///tmp/appcast.xml", "ftp://example.com/a.xml", "https://"):
+        info = app / "Contents/Info.plist"
+        data = plistlib.loads(info.read_bytes())
+        data["SUFeedURL"] = feed
+        info.write_bytes(plistlib.dumps(data))
+        r = check_app_run(env, app, fake, "--plist-only")
+        assert r.returncode == 1 and "https feed address" in r.stderr, feed
+    for pubkey in ("", "!!!", "c2hvcnQ=", base64.b64encode(bytes(33)).decode()):
+        app = make_app(tmp_path / "b", pubkey=pubkey)
+        r = check_app_run(env, app, fake, "--plist-only")
+        assert r.returncode == 1 and "32 bytes of base64" in r.stderr, pubkey
+    # a good one passes the plist-only check, which never looks at a key
+    good = make_app(tmp_path / "c", pubkey=PUBKEY)
+    assert check_app_run(env, good, fake, "--plist-only").returncode == 0 and fake.calls() == []
+
+
+@needs_bash
+def test_check_app_reads_the_keychain_key_through_the_midstory_account(tmp_path):
+    from test_apple_signing import Env, make_app, PUBKEY
+
+    env = Env(tmp_path)
+    app = make_app(tmp_path / "a", pubkey=PUBKEY)
+    fake = FakeSparkle(tmp_path, pubkey=PUBKEY)
+    r = check_app_run(env, app, fake)
+    assert r.returncode == 0, r.stderr
+    assert fake.calls() == ["generate_keys --account midstory -p"]
+    (tmp_path / "x").mkdir()
+    other = FakeSparkle(tmp_path / "x", pubkey=base64.b64encode(bytes(32)).decode())
+    r = check_app_run(env, app, other)
+    assert r.returncode == 1 and "does not match" in r.stderr
+    (tmp_path / "y").mkdir()
+    none = FakeSparkle(tmp_path / "y", pubkey="none")
+    r = check_app_run(env, app, none)
+    assert r.returncode == 1 and "no Sparkle key for the account midstory" in r.stderr
+    # a generate_keys that is not the pinned one is never run
+    (fake.bin / "generate_keys").write_text(FAKE_KEYS + "# planted\n")
+    fake.log.unlink()
+    r = check_app_run(env, app, fake)
+    assert r.returncode == 1 and "not the pinned Sparkle generate_keys" in r.stderr and fake.calls() == []
+
+
+@needs_bash
+@needs_openssl
+def test_release_stops_before_signing_when_the_key_does_not_match_the_app(tmp_path):
+    from test_apple_signing import Env, fake_build, ready
+
+    env = Env(tmp_path)
+    ready(env)
+    key, other = make_key(tmp_path / "k.b64"), make_key(tmp_path / "other.b64")
+    fake = FakeSparkle(tmp_path)
+    r = env.run("release-mac.sh", "--out", tmp_path / "out", "--appcast", tmp_path / "feed", "--ed-key-file", other,
+                extra_env={**fake.env, "MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pub_of(key)))})
+    assert r.returncode == 1 and "does not match the SUPublicEDKey" in r.stderr
+    assert not any(c.startswith(("codesign", "xcrun", "ditto")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+    assert not (tmp_path / "feed").exists()
+    # the right key goes through the whole release with the fake tools
+    r = env.run("release-mac.sh", "--out", tmp_path / "out", "--appcast", tmp_path / "feed", "--ed-key-file", key,
+                extra_env={**fake.env, "MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pub_of(key)))})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "matches the signing key" in r.stdout and "7. Appcast" in r.stdout
+    assert fake.calls() and all(" --account midstory " in c for c in fake.calls())
+
+
+def test_the_release_docs_name_the_midstory_key_account_and_the_backup():
+    text = (ROOT / "docs" / "releasing.md").read_text()
+    assert "generate_keys --account midstory" in text and "-x" in text
+
+
+def test_the_updater_takes_its_feed_address_only_from_the_app():
+    text = (APPLE / "Mac" / "Updater.swift").read_text()
+    assert "SPUUpdaterDelegate" in text and "feedURLString(for updater: SPUUpdater)" in text
+    assert "settings.feedURLString" in text  # the decision lives in MidstoryKit (UpdateSettings), tested in UpdateTests.swift
+    # the stored value is cleared before the updater starts
+    assert text.index("clearFeedURLFromUserDefaults") < text.index("startUpdater()")
+    assert "startingUpdater: false" in text and "updaterDelegate: feedAddress" in text

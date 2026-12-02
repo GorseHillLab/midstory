@@ -3,6 +3,7 @@ around them. Headless. The tools that need certificates or Apple (codesign signi
 shims in a temporary folder that return invented output for an invented team (ABCDE12345, Pat Example). The one real tool is
 `codesign` on an ad hoc test build in a temporary folder. Nothing touches the real keychain, the real home or the network."""
 
+import base64
 import hashlib
 import os
 import plistlib
@@ -41,7 +42,7 @@ Info.plist entries=22
 """
 
 
-def dv(team=TEAM, runtime=True, timestamp=True, adhoc=False):
+def dv(team=TEAM, runtime=True, timestamp=True, adhoc=False, authority="Developer ID Application: Pat Example"):
     flags = "0x10000(runtime)" if runtime else "0x0(none)"
     if adhoc:
         flags = "0x10002(adhoc,runtime)" if runtime else "0x2(adhoc)"
@@ -52,6 +53,7 @@ def dv(team=TEAM, runtime=True, timestamp=True, adhoc=False):
         text = text.replace("Authority=Developer ID Certification Authority\nAuthority=Apple Root CA\n", "")
         text = text.replace("TeamIdentifier=@TEAM@", "TeamIdentifier=not set")
         text = text.replace("Signature size=9000", "Signature=adhoc")
+    text = text.replace("Authority=Developer ID Application: Pat Example (@TEAM@)", f"Authority={authority} (@TEAM@)")
     return text.replace("@TEAM@", team or "")
 
 
@@ -70,11 +72,17 @@ last="${@: -1}"
 key="$(printf '%s' "$last" | tr '/' '_')"
 mode=d; want_ents=0; ents_file=""; prev=""
 for a in "$@"; do
+  [ "$a" = "--verify" ] && mode=verify
   [ "$a" = "--sign" ] && mode=sign
   [ "$a" = ":-" ] && want_ents=1
   [ "$prev" = "--entitlements" ] && [ "$a" != ":-" ] && ents_file="$a"
   prev="$a"
 done
+if [ "$mode" = verify ]; then
+  if [ -f "$SHIM_STATE/$key.verifyfail" ]; then echo "$last: a sealed resource is missing or invalid" >&2; exit 1; fi
+  [ -f "$SHIM_STATE/$key.dv" ] && exit 0
+  echo "$last: code object is not signed at all" >&2; exit 1
+fi
 if [ "$mode" = sign ]; then
   sed "s/@TEAM@/$SHIM_TEAM/g" "$SHIM_GOOD_DV" > "$SHIM_STATE/$key.dv"
   if [ -n "$ents_file" ]; then cp "$ents_file" "$SHIM_STATE/$key.ents"; else rm -f "$SHIM_STATE/$key.ents"; fi
@@ -89,14 +97,15 @@ exit 1
 echo "security $*" >> "$SHIM_LOG"
 case "$1" in
   find-identity) cat "$SHIM_STATE/identities" 2>/dev/null; exit 0 ;;
-  find-generic-password)
-    [ "$2" = "-s" ] && grep -qxF "$3" "$SHIM_STATE/profiles" 2>/dev/null && exit 0
-    exit 44 ;;
 esac
 exit 99
 """,
     "xcrun": r"""#!/bin/bash
 echo "xcrun $*" >> "$SHIM_LOG"
+if [ "$1 $2" = "notarytool history" ]; then
+  grep -qxF "$4" "$SHIM_STATE/profiles" 2>/dev/null && { echo "No submission history."; exit 0; }
+  echo "Error: No Keychain password item found for profile: $4" >&2; exit 1
+fi
 if [ "$1 $2" = "notarytool submit" ]; then
   echo "Conducting pre-submission checks for Midstory-notarize.zip"
   echo "  id: 00000000-0000-0000-0000-000000000000"
@@ -114,7 +123,18 @@ exit 0
 """,
     "plutil": r"""#!/bin/bash
 echo "plutil $*" >> "$SHIM_LOG"
-echo 0.1.0
+# plutil -extract KEY raw -o - FILE
+exec python3 -I -c 'import plistlib, sys
+d = plistlib.load(open(sys.argv[2], "rb"))
+v = d.get(sys.argv[1])
+if v is None: sys.exit(1)
+print(v)' "$2" "$6"
+""",
+    # stands in for build-runtime.sh and for build-mac.sh in a release test (MIDSTORY_TESTING=1 lets the script use them)
+    "fake-runtime.sh": r"""#!/bin/bash
+echo "runtime-build $*" >> "$SHIM_LOG"
+out=""; while [ $# -gt 0 ]; do [ "$1" = --out ] && out="$2"; shift; done
+mkdir -p "$out/bin" && echo runtime > "$out/bin/python3" && chmod 755 "$out/bin/python3"
 """,
 }
 
@@ -141,6 +161,8 @@ class Env:
             "SHIM_STATE": str(self.state),
             "SHIM_GOOD_DV": str(self.tmp / "good.dv"),
             "SHIM_TEAM": TEAM,
+            "MIDSTORY_TESTING": "1",
+            "MIDSTORY_RELEASE_RUNTIME": str(self.bin / "fake-runtime.sh"),
             "MIDSTORY_SIGNING_LOCAL": str(self.local),
             "HOME": str(self.tmp / "home"),
         }
@@ -158,7 +180,7 @@ class Env:
 
     def profile(self, name="midstory-notary"):
         with open(self.state / "profiles", "a") as f:
-            f.write(f"com.apple.gke.notary.tool.saved-creds.{name}\n")
+            f.write(f"{name}\n")
 
     def team_file(self, team=TEAM):
         self.local.write_text(f"// invented\nDEVELOPMENT_TEAM = {team}\n")
@@ -192,11 +214,35 @@ def env(tmp_path):
     return Env(tmp_path)
 
 
-def make_app(root: Path) -> Path:
-    """An invented app: Mach-O files (by content), a link, a text file named like a library, and the engines interpreter."""
+PUBKEY = base64.b64encode(bytes(range(32))).decode()  # an invented public key: 32 bytes
+FEED = "https://updates.example.com/appcast.xml"
+NESTED = {  # a release bundle's nested code: Sparkle's framework with an Updater.app and XPC services, and an app XPC service
+    "Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle": MACHO,
+    "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app/Contents/MacOS/Updater": MACHO,
+    "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc/Contents/MacOS/Installer": MACHO,
+    "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Downloader.xpc/Contents/MacOS/Downloader": MACHO,
+    "Contents/XPCServices/Helper.xpc/Contents/MacOS/Helper": MACHO,
+    "Contents/Frameworks/Tools.framework/Versions/A/Tools": MACHO,
+}
+
+
+def nested_bundles(app: Path):
+    return sorted(
+        (p for p in app.rglob("*") if p.is_dir() and not p.is_symlink() and p.suffix in (".framework", ".xpc", ".app") and p != app),
+        key=lambda p: -len(p.parts),
+    )
+
+
+def make_app(root: Path, pubkey: str = PUBKEY, nested: bool = False) -> Path:
+    """An invented app: Mach-O files (by content), a link, a text file named like a library, and the engines interpreter.
+    With nested=True also the nested bundles of a release (see NESTED)."""
     app = root / "Midstory.app"
+    shutil.rmtree(app, ignore_errors=True)
     for rel, data in {
-        "Contents/Info.plist": plistlib.dumps({"CFBundleShortVersionString": "0.1.0"}),
+        "Contents/Info.plist": plistlib.dumps(
+            {"CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "5", "SUFeedURL": FEED, "SUPublicEDKey": pubkey}
+        ),
+        **(NESTED if nested else {}),
         "Contents/MacOS/Midstory": MACHO,
         "Contents/Resources/runtime/bin/python3.12": MACHO,
         "Contents/Resources/runtime/lib/libpython3.12.dylib": MACHO,
@@ -210,6 +256,9 @@ def make_app(root: Path) -> Path:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
     os.symlink("python3.12", app / "Contents/Resources/runtime/bin/python3")
+    if nested:
+        os.symlink("Versions/B/Sparkle", app / "Contents/Frameworks/Sparkle.framework/Sparkle")
+        os.symlink("Versions/B/XPCServices", app / "Contents/Frameworks/Sparkle.framework/XPCServices")
     return app
 
 
@@ -219,6 +268,8 @@ def macho_files(app: Path):
 
 def sign_all_good(env: Env, app: Path):
     env.signed(app)
+    for b in nested_bundles(app):
+        env.signed(b)
     for f in macho_files(app):
         if "engines-python/bin" in str(f):
             env.signed(f, entitlements=ents(DLV))
@@ -266,7 +317,9 @@ def test_entitlements_only_disable_library_validation_for_the_engines_interprete
     data = plistlib.loads((APPLE / "Entitlements" / "engines-python.entitlements").read_bytes())
     assert data == {DLV: True}
     lines = [ln.split() for ln in (APPLE / "Entitlements" / "entitlements.map").read_text().splitlines() if ln and not ln.startswith("#")]
-    assert lines == [["Contents/Resources/runtime/engines-python/bin/*", "engines-python.entitlements"]]
+    minor = re.search(r"^python_minor=(\S+)$", (SCRIPTS / "runtime.pin").read_text(), re.M).group(1)
+    # the interpreter is named exactly, never a pattern that another program in that folder could match
+    assert lines == [[f"Contents/Resources/runtime/engines-python/bin/python{minor}", "engines-python.entitlements"]]
     # the app and the kernel's interpreter have no entitlements file
     assert sorted(p.name for p in (APPLE / "Entitlements").iterdir()) == ["engines-python.entitlements", "entitlements.map"]
 
@@ -400,14 +453,16 @@ def ready(env: Env):
     env.profile()
 
 
-def fake_build(env: Env) -> Path:
+def fake_build(env: Env, pubkey: str = PUBKEY, nested: bool = False) -> Path:
     """A stand-in for build-mac.sh: makes the invented app at --out."""
     script = env.tmp / "fake-build.sh"
     script.write_text(
         "#!/bin/bash\n"
         'echo "build $*" >> "$SHIM_LOG"\n'
-        'out=""; while [ $# -gt 0 ]; do [ "$1" = --out ] && out="$2"; shift; done\n'
-        f'mkdir -p "$out" && cp -RP "{make_app(env.tmp / "built")}" "$out/Midstory.app"\n'
+        'out=""; rt=""; dd=""; while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --runtime) rt="$2";; --derived) dd="$2";; esac; shift; done\n'
+        '[ -x "$rt/bin/python3" ] || exit 9\n'   # the runtime must be the one the release just built
+        'mkdir -p "$dd/SourcePackages"\n'
+        f'mkdir -p "$out" && cp -RP "{make_app(env.tmp / "built", pubkey, nested)}" "$out/Midstory.app"\n'
     )
     script.chmod(0o755)
     return script
@@ -438,7 +493,7 @@ def test_release_dry_run_prints_everything_and_changes_nothing(env):
         assert needle in r.stdout, needle
     # the keychain was only read: nothing but find-identity and a look for the profile; nothing else ran at all
     calls = env.calls()
-    assert calls and all(c.startswith(("security find-identity -v -p codesigning", "security find-generic-password -s ")) for c in calls)
+    assert calls and all(c.startswith(("security find-identity -v -p codesigning", "xcrun notarytool history --keychain-profile ")) for c in calls)
     assert not any(w in " ".join(calls) for w in ("import", "create-keychain", "list-keychains", "default-keychain", "add-"))
 
 
@@ -469,7 +524,7 @@ def test_release_stops_before_anything_changes_when_something_is_missing(env):
     # a bad team
     assert env.run("release-mac.sh", "--team", "abc", "--out", out).returncode == 1
     assert not out.exists()
-    assert not any(c.startswith(("codesign", "xcrun", "ditto", "spctl", "build")) for c in env.calls())
+    assert not any(c.startswith(("codesign", "xcrun", "ditto", "spctl", "build")) and not c.startswith("xcrun notarytool history") for c in env.calls())
 
 
 def test_release_team_option_beats_the_file_and_profile_option_is_used(env):
@@ -518,7 +573,7 @@ def test_release_signs_inside_out_checks_notarizes_and_zips(env):
     assert hashlib.sha256(zip_.read_bytes()).hexdigest() in text
     assert "Pat Example" not in text and IDENTITY_NAME not in text
     # nothing but reads against the keychain
-    assert all(c.startswith(("security find-identity", "security find-generic-password")) for c in calls if c.startswith("security"))
+    assert all(c.startswith("security find-identity") for c in calls if c.startswith("security"))
     assert "-allowProvisioningUpdates" not in " ".join(calls)
 
 
@@ -535,7 +590,7 @@ def test_release_stops_when_the_signing_check_fails(env):
     ready(env)
     r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "SHIM_TEAM": "ZZZZZ99999"})
     assert r.returncode == 1 and "PROBLEM" in r.stdout
-    assert not any(c.startswith("xcrun") for c in env.calls())
+    assert not any(c.startswith("xcrun") and not c.startswith("xcrun notarytool history") for c in env.calls())
 
 
 # ---- signing-setup.sh ------------------------------------------------------------------------------------------------------
@@ -551,7 +606,7 @@ def test_setup_check_reports_everything_missing_in_order(env):
     assert "xcrun notarytool store-credentials midstory-notary" in out
     assert "4 thing(s) missing" in out
     assert not env.local.exists()  # --check writes nothing
-    assert not any(c.startswith("xcrun") for c in env.calls())  # it only prints the command
+    assert not any(c.startswith("xcrun") and not c.startswith("xcrun notarytool history") for c in env.calls())  # only the read-only profile check; it prints the store-credentials command
 
 
 def test_setup_check_all_present(env):
@@ -593,6 +648,169 @@ def test_setup_skips_when_nothing_is_typed_and_never_overwrites(env):
 def test_setup_never_runs_notarytool_or_asks_for_a_password(env):
     r = env.run("signing-setup.sh", stdin="\n")
     assert "app-specific password" in r.stdout  # it names it, and says the command asks for it itself
-    assert not any(c.startswith(("xcrun", "codesign")) for c in env.calls())
+    assert not any(c.startswith(("xcrun", "codesign")) and not c.startswith("xcrun notarytool history") for c in env.calls())
     script = (SCRIPTS / "signing-setup.sh").read_text()
     assert "read -rs" not in script and "read -s" not in script
+
+
+# ---- fixes from the signing review -----------------------------------------------------------------------------------------
+
+
+def test_check_signing_verifies_not_only_describes(env):
+    app = make_app(env.tmp)
+    sign_all_good(env, app)
+    assert env.run("check-signing.sh", app, "--team", TEAM).returncode == 0
+    assert any(c.startswith("codesign --verify --strict --deep --all-architectures ") for c in env.calls())
+    # a signature whose sealed files do not verify fails, though describing it looks fine
+    (env.state / (str((app / "Contents/MacOS/Midstory").resolve()).replace("/", "_") + ".verifyfail")).write_text("")
+    r = env.run("check-signing.sh", app, "--team", TEAM)
+    assert r.returncode == 1
+    assert "PROBLEM: Contents/MacOS/Midstory: codesign --verify failed: a sealed resource is missing or invalid" in r.stdout
+
+
+def test_check_signing_requires_developer_id_not_apple_development(env):
+    problems = run_bad(env, lambda app: env.signed(app, dv(authority="Apple Development: pat@example.com")))
+    assert len(problems) == 1
+    assert problems[0].startswith('PROBLEM: Midstory.app: not signed with a "Developer ID Application" certificate')
+    assert "Apple Development: pat@example.com" in problems[0]
+
+
+def test_nested_bundle_executables_are_found_by_content(tmp_path):
+    app = make_app(tmp_path, nested=True)
+    r = subprocess.run(["bash", "-c", f'. "{SCRIPTS}/signing-lib.sh"; sl_macho_files "{app}"'], capture_output=True, text=True)
+    found = [Path(p).relative_to(app).as_posix() for p in r.stdout.splitlines()]
+    for rel in NESTED:
+        assert rel in found, rel
+    assert "Contents/Frameworks/Sparkle.framework/Sparkle" not in found  # the link is not a second file
+    assert sorted(found) == sorted(p.relative_to(app).as_posix() for p in macho_files(app))
+    deeper = [p.count("/") for p in found]
+    assert deeper == sorted(deeper, reverse=True)
+    bundles = subprocess.run(["bash", "-c", f'. "{SCRIPTS}/signing-lib.sh"; sl_nested_bundles "{app}"'], capture_output=True, text=True)
+    assert sorted(bundles.stdout.splitlines()) == sorted(str(b) for b in nested_bundles(app))
+
+
+def test_check_signing_covers_nested_bundles(env):
+    app = make_app(env.tmp, nested=True)
+    sign_all_good(env, app)
+    assert env.run("check-signing.sh", app, "--team", TEAM).returncode == 0
+    looked = "\n".join(c for c in env.calls() if c.startswith("codesign -dvvv"))
+    for rel in ("Sparkle.framework", "Updater.app", "Installer.xpc", "Helper.xpc", "Tools.framework"):
+        assert re.search(rf"codesign -dvvv \S*{rel}$", looked, re.M), rel
+    # an unsigned bundle (its files signed, its own seal missing) is a problem
+    key = str(nested_bundles(app)[0].resolve()).replace("/", "_")
+    (env.state / f"{key}.dv").unlink()
+    r = env.run("check-signing.sh", app, "--team", TEAM)
+    assert r.returncode == 1 and ": not signed" in r.stdout
+
+
+def test_release_signs_every_nested_bundle_after_its_files_and_the_app_last(env):
+    ready(env)
+    out = env.tmp / "out"
+    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, nested=True))})
+    assert r.returncode == 0, r.stdout + r.stderr
+    app = (out / "Midstory.app").resolve()
+    sign = [c.split(f"--sign {SHA} ", 1)[1] for c in env.calls() if c.startswith("codesign") and "--sign" in c]
+    files = [str(p) for p in macho_files(app)]
+    bundles = [str(b) for b in nested_bundles(app)]
+    assert len(bundles) >= 4 and not any("XPCServices/Installer.xpc" in b for b in bundles)  # Sparkle's services are gone
+    assert sorted(sign) == sorted(files + bundles + [str(app)]) and sign[-1] == str(app)
+    # every file before the bundles, and a bundle after everything inside it
+    last_file = max(sign.index(f) for f in files)
+    assert last_file < min(sign.index(b) for b in bundles)
+    for b in bundles:
+        for f in files + bundles:
+            if f != b and f.startswith(b + "/"):
+                assert sign.index(f) < sign.index(b), (f, b)
+    # the checker ran over all of it
+    assert "check-signing: OK" in r.stdout and f"{len(files) + len(bundles) + 1} item(s)" in r.stdout
+
+
+def test_release_removes_sparkles_xpc_services_before_signing(env):
+    ready(env)
+    out = env.tmp / "out"
+    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, nested=True))})
+    assert r.returncode == 0, r.stdout + r.stderr
+    fw = out / "Midstory.app/Contents/Frameworks/Sparkle.framework"
+    assert not list(fw.rglob("*.xpc")) and not (fw / "Versions/B/XPCServices").exists() and not os.path.lexists(fw / "XPCServices")
+    assert (fw / "Versions/B/Updater.app").is_dir() and (out / "Midstory.app/Contents/XPCServices/Helper.xpc").is_dir()  # nothing else went
+    assert not any("XPCServices/Installer" in c or "Downloader" in c for c in env.calls())  # never signed, never checked
+
+
+def test_build_script_removes_sparkles_xpc_services_too():
+    text = (SCRIPTS / "build-mac.sh").read_text()
+    assert text.index("sl_strip_sparkle_xpc") < text.index("Signing ad hoc")
+
+
+def test_release_builds_from_new_temporary_folders_and_removes_them(env):
+    ready(env)
+    out = env.tmp / "out"
+    tmp_root = env.tmp / "tmproot"
+    tmp_root.mkdir()
+    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "TMPDIR": str(tmp_root)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = env.calls()
+    runtime_call = next(c for c in calls if c.startswith("runtime-build "))
+    build_call = next(c for c in calls if c.startswith("build "))
+    assert calls.index(runtime_call) < calls.index(build_call) < calls.index(next(c for c in calls if c.startswith("codesign")))
+    rt = runtime_call.split("--out ", 1)[1]
+    assert build_call.split("--runtime ", 1)[1].split(" ")[0] == rt
+    derived = build_call.split("--derived ", 1)[1].strip()
+    # new temporary folders, not the reused ones under apps/apple/build
+    for path in (rt, derived):
+        assert path.startswith(str(tmp_root.resolve()) + "/") or path.startswith(str(tmp_root) + "/"), path
+        assert "/apps/apple/build" not in path
+    assert "midstory-release." in rt and rt.endswith("/runtime") and derived.endswith("/DerivedData")
+    # and they are gone afterwards, while the app, the zip and the record stay
+    assert not Path(rt).exists() and not Path(derived).exists() and not list(tmp_root.iterdir())
+    assert (out / "Midstory.app").is_dir() and (out / "Midstory-0.1.0.zip").is_file()
+
+
+def test_release_cleans_up_when_the_build_fails(env):
+    ready(env)
+    tmp_root = env.tmp / "tmproot"
+    tmp_root.mkdir()
+    bad = env.tmp / "bad-build.sh"
+    bad.write_text("#!/bin/bash\nexit 3\n")
+    bad.chmod(0o755)
+    r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(bad), "TMPDIR": str(tmp_root)})
+    assert r.returncode != 0 and not list(tmp_root.iterdir())
+    assert not any(c.startswith("codesign") for c in env.calls())
+
+
+def test_release_no_longer_takes_a_runtime_folder(env):
+    ready(env)
+    r = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", "--runtime", env.tmp)
+    assert r.returncode == 1 and "builds its own runtime" in r.stderr
+
+
+def test_release_dry_run_prints_the_fresh_build_and_creates_no_folder(env):
+    ready(env)
+    tmp_root = env.tmp / "tmproot"
+    tmp_root.mkdir()
+    r = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", extra_env={"TMPDIR": str(tmp_root), "MIDSTORY_TESTING": ""})
+    assert r.returncode == 0, r.stderr
+    assert "build-runtime.sh --out" in r.stdout and "temporary" in r.stdout and "/runtime" in r.stdout
+    assert "--derived" in r.stdout and "DerivedData" in r.stdout and "--runtime" in r.stdout
+    assert "rm -rf" in r.stdout and "XPCServices" in r.stdout
+    assert "make-appcast.sh --check-app" in r.stdout
+    assert not list(tmp_root.iterdir())
+
+
+def test_release_ignores_the_build_override_unless_the_test_switch_is_set(env):
+    ready(env)
+    stand_in = fake_build(env)
+    # a dry run only prints; it shows which scripts a real run would use
+    on = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_RELEASE_BUILD": str(stand_in)})
+    assert str(stand_in) in on.stdout
+    for switch in ("", "0", "yes"):
+        off = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_RELEASE_BUILD": str(stand_in), "MIDSTORY_TESTING": switch})
+        assert str(stand_in) not in off.stdout and str(SCRIPTS / "build-mac.sh") in off.stdout
+        assert str(env.bin / "fake-runtime.sh") not in off.stdout and str(SCRIPTS / "build-runtime.sh") in off.stdout
+
+
+def test_release_stops_on_a_built_app_with_an_unusable_key(env):
+    ready(env)
+    for pubkey in ("", "not base64!", base64.b64encode(b"short").decode()):
+        r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey))})
+        assert r.returncode == 1 and "SUPublicEDKey" in r.stderr, pubkey
+        assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
