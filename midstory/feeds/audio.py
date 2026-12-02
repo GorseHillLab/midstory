@@ -8,6 +8,8 @@ deleted or sent anywhere. What the engine writes is untrusted text and is stored
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -17,12 +19,13 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
 from midstory.feeds.files import FeedError, atomic_write_bytes
-from midstory.feeds.transcripts import _safe_name
+from midstory.feeds.transcripts import AUDIO_FOLDER_NAME, _safe_name
 
 SCHEMA = "midstory.audio/1"
 EXTENSIONS = (".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".webm", ".mp4")
@@ -136,7 +139,7 @@ def audio_folder(home: Path) -> Path | None:
 
 
 def output_folder(home: Path) -> Path:
-    return Path(home) / "feeds" / "audio-transcripts"
+    return Path(home) / "feeds" / AUDIO_FOLDER_NAME
 
 
 def _state_path(home: Path) -> Path:
@@ -183,15 +186,19 @@ def _run_engine(engine: Engine, audio: Path, out_dir: Path, timeout: float) -> t
     argv = [a.replace("{input}", str(audio)).replace("{output_dir}", str(out_dir)) for a in engine.command]
     try:
         proc = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=out_dir, start_new_session=True
+            argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=out_dir,
+            start_new_session=True,  # output is never used, so it is not held in memory
         )
     except OSError:
         return False, "the speech-to-text program could not be started"
     try:
-        proc.communicate(timeout=timeout)
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill(proc)
-        proc.communicate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
         return False, f"the speech-to-text program ran past its time limit ({int(timeout)} seconds) and was stopped"
     if proc.returncode != 0:
         return False, f"the speech-to-text program stopped with an error (code {proc.returncode})"
@@ -233,6 +240,11 @@ def _read_output(out_dir: Path) -> tuple[str, str] | str:
 # ------------------------------------------------------------------ the run
 
 
+def _plain(text: str) -> str:
+    """A file name for the screen and the state: control characters become a visible `?`."""
+    return "".join("?" if unicodedata.category(c) == "Cc" else c for c in text)
+
+
 def _candidates(folder: Path, result: AudioResult, max_bytes: int, now: datetime) -> list[tuple[str, Path, os.stat_result]]:
     """Regular audio files directly in `folder` that are ready; each skip is a line with its reason."""
     ready = []
@@ -243,7 +255,7 @@ def _candidates(folder: Path, result: AudioResult, max_bytes: int, now: datetime
     for name in names:
         if name.startswith(".") or not name.lower().endswith(EXTENSIONS):
             continue
-        label = name.encode("utf-8", "replace").decode("utf-8")
+        label = _plain(name.encode("utf-8", "replace").decode("utf-8"))
         path = folder / name
         try:
             info = os.lstat(path)
@@ -276,9 +288,37 @@ def _output_name(home: Path, stem: str, ext: str, sha: str, done: dict) -> str:
     return name
 
 
+@contextlib.contextmanager
+def _run_lock(home: Path):
+    """A non-blocking lock on `state/audio.lock` for a whole run; yields False when another run holds it."""
+    path = Path(home) / "state" / "audio.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)  # closing releases the lock
+
+
 def run(home: Path, folder: Path, *, settings: dict | None = None, limit: int | None = None, now: datetime | None = None,
         timeout: float | None = None) -> AudioResult:
-    """Transcribe new audio files in `folder`, at most `limit` of them. Returns one line per file; never deletes anything."""
+    """Transcribe new audio files in `folder`, at most `limit` of them. Returns one line per file; never deletes anything.
+
+    Only one run at a time per home: if another holds the lock, this one does nothing and says so in `notes`.
+    """
+    with _run_lock(Path(home)) as got:
+        if not got:
+            return AudioResult(notes=["Another audio run is already running, so this one did nothing."])
+        return _run_locked(home, folder, settings=settings, limit=limit, now=now, timeout=timeout)
+
+
+def _run_locked(home: Path, folder: Path, *, settings: dict | None, limit: int | None, now: datetime | None,
+                timeout: float | None) -> AudioResult:
     home, folder = Path(home), Path(folder)
     now = now or datetime.now(timezone.utc)
     settings = settings if settings is not None else read_settings(home)

@@ -402,3 +402,71 @@ def test_an_injected_transcript_from_audio_is_plain_data(cli, monkeypatch):
     assert all(n.startswith("home/") or n == "work/engine-calls.log" for n in new), new
     assert not (e.tmp / "outside.md").exists()
     assert (drop / "planted.m4a").read_bytes() == text.encode()
+
+
+# ------------------------------------------------------------------ review-2 findings 7, 9, 10
+
+
+def test_two_concurrent_runs_start_the_engine_once(box):
+    import threading
+
+    tmp, drop, home = box
+    put(drop, "slow.m4a", "SLOW")
+    engine = tmp / "bin" / "whisper"
+    # make the fake engine linger on this recording so the two runs overlap
+    engine.write_text(engine.read_text().replace('if "FAIL" in body:', 'if "SLOW" in body:\n    time.sleep(1)\nif "FAIL" in body:'))
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(go(home, drop))) for _ in range(2)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert len(calls(tmp)) == 1
+    assert sum(len(r.transcribed) for r in results) == 1
+    assert any("already running" in n for r in results for n in r.notes)
+
+
+def test_a_hung_engine_is_stopped_without_waiting_forever(box):
+    tmp, drop, home = box
+    put(drop, "stuck.m4a", "HANG")
+    start = time.monotonic()
+    r = go(home, drop, timeout=1)
+    assert time.monotonic() - start < 10
+    assert "time limit" in r.lines[0]
+
+
+def test_tick_runs_audio_after_jobs(cli, monkeypatch):
+    e, drop = cli
+    main(["transcripts", "audio", str(drop)])
+    order = []
+    monkeypatch.setattr(background, "_tick_jobs", lambda *a, **k: order.append("jobs"))
+    monkeypatch.setattr(audio, "run", lambda *a, **k: order.append("audio") or audio.AudioResult())
+    assert main(["tick"]) == 0
+    assert order == ["jobs", "audio"]
+
+
+def test_audio_and_main_folder_transcripts_with_one_name_both_survive(box):
+    from midstory.feeds.transcripts import sync_folder
+
+    tmp, drop, home = box
+    main_folder = tmp / "main"
+    main_folder.mkdir()
+    (main_folder / "standup.txt").write_text("from the main folder")
+    put(drop, "standup.wav", "from audio")
+    go(home, drop)
+    sync_folder(audio.output_folder(home), home, now=NOW_T)
+    sync_folder(main_folder, home, now=NOW_T)
+    second_a = sync_folder(audio.output_folder(home), home, now=NOW_T)
+    second_m = sync_folder(main_folder, home, now=NOW_T)
+    assert second_a.changed == [] and second_m.changed == []
+    texts = sorted(p.read_text() for p in (home / "feeds" / "transcripts").glob("*.txt"))
+    assert len(texts) == 2 and any("from audio" in t for t in texts) and "from the main folder" in texts
+
+
+def test_control_characters_in_audio_file_names_are_replaced(box):
+    tmp, drop, home = box
+    put(drop, "\x1b]0;owned\x07\x1b[2Jtalk.m4a", "hello")
+    r = go(home, drop)
+    text = "\n".join(r.lines + r.transcribed)
+    assert "\x1b" not in text and "\x07" not in text and "?" in text
+    assert len(r.transcribed) == 1
