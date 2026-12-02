@@ -463,6 +463,7 @@ def test_install_and_remove_the_timers_use_the_shared_functions(lk, monkeypatch)
     assert kw["unit_dir"] == expected["unit_dir"] and kw["command"] == expected["command"]
     _, _, page = post(lk, "/setup/timers/remove")
     assert "are removed" in page and lk.calls[1][0] == "uninstall"
+    assert kw["defer_lookout"] is True and lk.calls[1][2]["defer_lookout"] is True  # the Lookout is stopped after the answer
 
 
 def test_the_demo_runs_in_a_temp_folder_and_shows_its_text(lk):

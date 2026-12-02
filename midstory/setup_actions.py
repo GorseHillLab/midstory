@@ -269,16 +269,16 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
 # ------------------------------------------------------------------ the timers and the Lookout service
 
 
-def schedule_install(home: Home, with_lookout: bool = True) -> tuple[str, list]:
+def schedule_install(home: Home, with_lookout: bool = True, defer_lookout: bool = False) -> tuple[str, list]:
     """Install the one-minute timer (and the Lookout service). Returns the backend and what was written."""
     backend = scheduler.resolve_backend("auto")
-    written = scheduler.install("auto", lookout=with_lookout, **common.scheduler_args(home.path, backend))
+    written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **common.scheduler_args(home.path, backend))
     return backend, list(written)
 
 
-def schedule_uninstall(home: Home) -> tuple[str, list]:
+def schedule_uninstall(home: Home, defer_lookout: bool = False) -> tuple[str, list]:
     backend = scheduler.resolve_backend("auto")
-    removed = scheduler.uninstall("auto", lookout=True, **common.scheduler_args(home.path, backend))
+    removed = scheduler.uninstall("auto", lookout=True, defer_lookout=defer_lookout, **common.scheduler_args(home.path, backend))
     return backend, list(removed)
 
 

@@ -303,7 +303,7 @@ def test_systemd_lookout_install_check_uninstall(env):
     assert "installed but not running" in probs
     removed = uninstall("systemd", **lookout_kw(env))
     assert sorted(removed) == sorted(written) and not list(env.units.iterdir())
-    assert ["systemctl", "--user", "disable", "--now", svc] in env.run.calls
+    assert ["systemctl", "--user", "disable", svc] in env.run.calls and ["systemctl", "--user", "stop", svc] in env.run.calls
 
 
 def test_systemd_no_lookout_leaves_the_service_alone(env):
@@ -315,3 +315,47 @@ def test_systemd_no_lookout_leaves_the_service_alone(env):
 def test_cron_check_and_install_say_nothing_about_the_lookout(env):
     assert install("cron", **lookout_kw(env)) == []
     assert check("cron", **lookout_kw(env)) == []
+
+
+def _index(calls, *needle):
+    return next(i for i, c in enumerate(calls) if all(n in c for n in needle))
+
+
+@pytest.mark.parametrize("backend", ["launchd", "systemd"])
+def test_uninstall_removes_the_files_before_stopping_the_lookout_service(env, backend):
+    install(backend, **lookout_kw(env))
+    seen = []
+    real = env.run
+
+    def run(args, **k):  # what is on disk at the moment the Lookout is stopped
+        if ("bootout" in args and sch.lookout_label(env.home) in args[-1]) or "stop" in args:
+            seen.append(sorted(p.name for p in env.units.iterdir()))
+        return real(args, **k)
+
+    env.run = run
+    uninstall(backend, **lookout_kw(env))
+    assert seen == [[]]  # stopped only after every file was removed
+    env.run = real
+
+
+@pytest.mark.parametrize("backend", ["launchd", "systemd"])
+def test_a_deferred_lookout_stop_is_left_to_a_detached_child(env, backend):
+    install(backend, **lookout_kw(env))
+    spawned = []
+    env.run.calls.clear()
+    removed = uninstall(backend, defer_lookout=True, spawn=lambda argv, **k: spawned.append((argv, k)), **lookout_kw(env))
+    assert removed and not list(env.units.iterdir())
+    assert not any("stop" in c or (c[:2] == ["launchctl", "bootout"] and sch.lookout_label(env.home) in c[-1]) for c in env.run.calls)
+    [(argv, k)] = spawned
+    assert k["start_new_session"] is True
+    assert ("stop" in argv[-1] and "midstory-lookout-" in argv[-1]) if backend == "systemd" else sch.lookout_label(env.home) in argv[-1]
+    assert "sleep" in argv[-1]
+
+
+def test_a_deferred_lookout_restart_is_left_to_a_detached_child(env):
+    spawned = []
+    install("systemd", defer_lookout=True, spawn=lambda argv, **k: spawned.append(argv), **lookout_kw(env))
+    svc = f"midstory-lookout-{sch.unit_hash(env.home)}.service"
+    assert ["systemctl", "--user", "restart", svc] not in env.run.calls
+    [argv] = spawned
+    assert "restart" in argv[-1] and svc in argv[-1]
