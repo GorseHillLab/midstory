@@ -25,6 +25,7 @@ import argparse
 import fnmatch
 import os
 import re
+import string
 import struct
 import subprocess
 import sys
@@ -41,32 +42,122 @@ class ScanError(Exception):
 
 # --------------------------------------------------------------------------- names
 
+_ALNUM_RUN = re.compile(r"[^\W_]*")
+_WORD_START = re.compile(r"(?<![^\W_])[^\W_]+")
+_ASCII_ALNUM = string.ascii_letters + string.digits
+
+
+def _reaches_ascii(ch):
+    """True if `ch` (non-ASCII) equals some ASCII letter or digit under re.IGNORECASE (e.g. the Kelvin sign)."""
+    rx = re.compile(re.escape(ch), re.IGNORECASE)
+    return any(rx.fullmatch(a) for a in _ASCII_ALNUM)
+
+
 class Names:
+    """All terms are matched exactly as one big alternation would (leftmost match, first listed term wins,
+    case-insensitive, whole-word), but terms are grouped by their first word so each word of the scanned text
+    is tried against a handful of terms instead of thousands."""
+
+    SEP = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+
     def __init__(self, terms):
         # terms: list of (words, category, names_file_line)
         self.meta = [(cat, ln) for _w, cat, ln in terms]
-        sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
-        parts = []
-        for i, (words, _c, _l) in enumerate(terms):
-            body = sep.join(re.escape(w) for w in words)
-            parts.append("(?P<n%d>%s)" % (i, body))
-        pat = r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts)
-        try:
-            self.rx = re.compile(pat, re.IGNORECASE)
-        except re.error:
-            raise ScanError("could not compile the names file into a pattern")
+        self.bodies = [self.SEP.join(re.escape(w) for w in words) for words, _c, _l in terms]
+        self.keys = [_ALNUM_RUN.match(words[0]).group(0) for words, _c, _l in terms]
+        self.by_key = {}      # lower-cased all-ASCII leading word -> term indexes
+        self.by_len = {}      # leading-word length -> term indexes (used for text words with non-ASCII letters)
+        self.general = []     # keyed terms an all-ASCII text word could match without equalling their key
+        self.punct = []       # terms starting with a non-letter, non-digit
+        reach = {}
+        for i, key in enumerate(self.keys):
+            if not key:
+                self.punct.append(i)
+                continue
+            self.by_len.setdefault(len(key), []).append(i)
+            if key.isascii():
+                self.by_key.setdefault(key.lower(), []).append(i)
+            else:
+                for c in set(key):
+                    if not c.isascii() and c not in reach:
+                        reach[c] = _reaches_ascii(c)
+                if any(reach.get(c) for c in key):
+                    self.general.append(i)
+        self._cache = {}
+        self._compile(self.punct)    # surface a bad pattern now, as one big compile would have
+        if self.general:
+            self._compile(self.general)
+
+    def _compile(self, idxs):
+        ck = tuple(idxs)
+        rx = self._cache.get(ck)
+        if rx is None:
+            parts = ["(?P<n%d>%s)" % (i, self.bodies[i]) for i in idxs]
+            try:
+                rx = re.compile(r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts), re.IGNORECASE)
+            except re.error:
+                raise ScanError("could not compile the names file into a pattern")
+            self._cache[ck] = rx
+        return rx
+
+    def _rx_for_word(self, word):
+        if word.isascii():
+            idxs = self.by_key.get(word.lower())
+            if idxs is None:
+                idxs = ()
+            if self.general:
+                idxs = sorted(set(idxs) | set(self.general))
+            if not idxs:
+                return None
+            return self._compile(idxs)
+        idxs = self.by_len.get(len(word))
+        if not idxs:
+            return None
+        return self._compile(sorted(set(idxs) | set(self.general)))
+
+    def _matches(self, text):
+        """Non-overlapping (start, end, term index), the same ones a single alternation's finditer gives."""
+        cands = []
+        for m in _WORD_START.finditer(text):
+            rx = self._rx_for_word(m.group(0))
+            if rx is not None:
+                mm = rx.match(text, m.start())
+                if mm:
+                    cands.append((m.start(), mm.end(), int(mm.lastgroup[1:])))
+        if self.punct:
+            rx = self._compile(self.punct)
+            pos = 0
+            while pos <= len(text):
+                mm = rx.search(text, pos)
+                if not mm:
+                    break
+                cands.append((mm.start(), mm.end(), int(mm.lastgroup[1:])))
+                pos = mm.start() + 1
+            cands.sort(key=lambda c: c[0])
+        out, last = [], 0
+        for start, end, idx in cands:
+            if start >= last:
+                out.append((start, end, idx))
+                last = end
+        return out
 
     def redact(self, text):
         """Return text with every match replaced by [name] (for printing paths safely)."""
-        return self.rx.sub("[name]", unicodedata.normalize("NFC", text))
+        text = unicodedata.normalize("NFC", text)
+        parts, last = [], 0
+        for start, end, _idx in self._matches(text):
+            parts.append(text[last:start])
+            parts.append("[name]")
+            last = end
+        parts.append(text[last:])
+        return "".join(parts)
 
     def scan(self, text):
         """Yield (line, category, names_file_line) for each match. Never yields the term."""
         text = unicodedata.normalize("NFC", text)
         seen = set()
-        for m in self.rx.finditer(text):
-            idx = int(m.lastgroup[1:])
-            line = text.count("\n", 0, m.start()) + 1
+        for start, _end, idx in self._matches(text):
+            line = text.count("\n", 0, start) + 1
             key = (line, idx)
             if key in seen:
                 continue
