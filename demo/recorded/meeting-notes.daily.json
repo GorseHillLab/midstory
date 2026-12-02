@@ -1,46 +1,59 @@
 {
-  "summary": "File 2 meeting notes from 2026-12-01 and link them from the 2026-12-02 daily note, with a log line for Pat Example",
+  "summary": "File 2 meeting notes from 2026-12-01",
   "ops": [
     {
       "op": "create",
       "path": "Meetings/2026-12-01 Budget review.md",
-      "content": "---\ndate: 2026-12-01\nattendees: [\"[[Pat Example]]\", \"[[Sam Sample]]\", \"Alex Placeholder\", \"Jordan Test\"]\ntags: [meeting]\nsource: budget-review.vtt\n---\n\n# 2026-12-01 Budget review\n\n## Summary\n\nReview of the Example Corp launch budget: venue costs, contingency, printing, travel and the Q3 numbers.\nThe hall is needed for the launch day only, and the contingency goes up to ten percent.\nPrint size waits on the partners; the second day of speaker travel stays unbooked.\n\n## Decisions\n\n- Contingency held at ten percent, with the reason noted in the budget sheet.\n- Main hall for the launch day only; Room 2 for the second day.\n- Print size decided next Tuesday, after the partners are asked.\n- No speaker bookings for the second day until the agenda is final.\n\n## Follow-ups\n\n- [ ] [[Pat Example]]: send the Q3 numbers and copy Sam Sample (due 2026-12-04)\n- [ ] [[Sam Sample]]: get a new catering quote and update the venue total\n- [ ] Alex Placeholder: ask the partners about the eight-page brochure and send both versions\n- [ ] Alex Placeholder: draft the timeline from the provisional venue dates\n",
+      "content": "---\ndate: 2026-12-01\nattendees: [\"[[Pat Example]]\", \"[[Sam Sample]]\", \"Alex Placeholder\", \"Jordan Test\"]\ntags: [meeting]\nsource: budget-review.vtt\n---\n\n# 2026-12-01 Budget review\n\n## Summary\n\nBudget review for the Example Corp launch covering venue costs, contingency, printing, travel, the Q3 numbers and the timeline.\nThe main hall quote is eleven thousand for the day and Room 2 is about three thousand; one day in each comes to about fourteen thousand before catering.\nContingency goes from five to ten percent because last year printing and travel ran over.\nThe print size will be decided next Tuesday, after the partners are asked about an eight-page brochure.\n\n## Decisions\n\n- Contingency held at ten percent, with the reason noted in the budget sheet.\n- Speaker travel for the second day stays unbooked until the final agenda is known.\n- The timeline will be drafted from the provisional venue dates.\n\n## Follow-ups\n\n- [ ] [[Sam Sample]]: ask for a new catering quote and send it round\n- [ ] [[Sam Sample]]: update the venue line with the new total\n- [ ] [[Sam Sample]]: confirm the venue dates with the hall once the budget is agreed\n- [ ] [[Pat Example]]: note the reason for the ten percent contingency in the sheet\n- [ ] [[Pat Example]]: send the Q3 numbers and copy Sam Sample (due 2026-12-04)\n- [ ] Alex Placeholder: ask the partners about the eight-page brochure and send both versions with costs side by side\n- [ ] Alex Placeholder: draft the timeline from the provisional dates\n",
       "why": "transcript budget-review.vtt"
     },
     {
       "op": "create",
       "path": "Meetings/2026-12-01 Weekly planning.md",
-      "content": "---\ndate: 2026-12-01\nattendees: [\"[[Pat Example]]\", \"[[Sam Sample]]\", \"Alex Placeholder\", \"Jordan Test\"]\ntags: [meeting]\nsource: weekly-planning.md\n---\n\n# 2026-12-01 Weekly planning\n\n## Summary\n\nWeekly check-in on the launch. The venue list is nearly final, the timeline waits on venue dates,\nand registrations stand at about 240 of 400. The Q3 numbers are the one blocker.\n\n## Decisions\n\n- No speaker bookings for the second day until the agenda is final.\n- The printer order waits until the print size is checked.\n- The badge design goes to review.\n\n## Follow-ups\n\n- [ ] Jordan Test: add the new registration person to the launch channel and send the onboarding notes\n- [ ] Alex Placeholder: add a one-line registration count to the weekly update\n- [ ] [[Sam Sample]]: review the badge design and comment (due 2026-12-03)\n- [ ] [[Pat Example]]: send the Q3 numbers (due 2026-12-04)\n",
+      "content": "---\ndate: 2026-12-01\nattendees: [\"[[Pat Example]]\", \"[[Sam Sample]]\", \"Alex Placeholder\", \"Jordan Test\"]\ntags: [meeting]\nsource: weekly-planning.md\n---\n\n# 2026-12-01 Weekly planning\n\n## Summary\n\nWeekly check-in on the launch work.\nThe venue list is almost final, with only the second-day room open. Two vendor contracts, catering and printer, await signatures, and the printer waits on a confirmed size.\nAbout two hundred and forty people have registered against a target of four hundred.\nThe Q3 numbers are still blocking the forecast section.\n\n## Decisions\n\n- No more speaker travel bookings until the agenda is final.\n\n## Follow-ups\n\n- [ ] Alex Placeholder: have the two print size options ready (due 2026-12-08)\n- [ ] Alex Placeholder: share the badge design link (due 2026-12-01)\n- [ ] Alex Placeholder: add a one-line registration count to the weekly update\n- [ ] Alex Placeholder: move the agenda draft up the list so it is ready next week\n- [ ] [[Sam Sample]]: review the badges and leave comments in the document (due 2026-12-03)\n- [ ] Jordan Test: add the new starter to the launch channel and send the onboarding notes (due 2026-12-01)\n- [ ] [[Pat Example]]: send the Q3 numbers (due 2026-12-04)\n",
       "why": "transcript weekly-planning.md"
     },
     {
       "op": "append",
       "path": "Daily/2026-12-02.md",
+      "content": "- [[2026-12-01 Budget review]]\n- [[2026-12-01 Weekly planning]]",
+      "why": "transcripts budget-review.vtt and weekly-planning.md",
       "under": "## Meetings",
-      "create_if_missing": true,
-      "content": "- [[2026-12-01 Budget review]]",
-      "why": "link the budget review from the daily note"
-    },
-    {
-      "op": "append",
-      "path": "Daily/2026-12-02.md",
-      "under": "## Meetings",
-      "create_if_missing": true,
-      "content": "- [[2026-12-01 Weekly planning]]",
-      "why": "link the weekly planning from the daily note"
+      "create_if_missing": true
     },
     {
       "op": "append",
       "path": "People/Pat Example.md",
-      "under": "## Log",
-      "content": "- 2026-12-01 budget review: contingency agreed at ten percent; owes the Q3 numbers by 2026-12-04 ([[2026-12-01 Budget review]])",
-      "why": "transcript budget-review.vtt"
+      "content": "- 2026-12-01 budget review: held contingency at ten percent, will send Q3 numbers by 2026-12-04 ([[2026-12-01 Budget review]])",
+      "why": "transcript budget-review.vtt",
+      "under": "## Log"
+    },
+    {
+      "op": "append",
+      "path": "People/Pat Example.md",
+      "content": "- 2026-12-01 weekly planning: will send the Q3 numbers by 2026-12-04 ([[2026-12-01 Weekly planning]])",
+      "why": "transcript weekly-planning.md",
+      "under": "## Log"
+    },
+    {
+      "op": "append",
+      "path": "People/Sam Sample.md",
+      "content": "- 2026-12-01 budget review: took the catering quote, venue total update and venue date confirmation ([[2026-12-01 Budget review]])",
+      "why": "transcript budget-review.vtt",
+      "under": "## Log"
+    },
+    {
+      "op": "append",
+      "path": "People/Sam Sample.md",
+      "content": "- 2026-12-01 weekly planning: will review the badge design by 2026-12-03 ([[2026-12-01 Weekly planning]])",
+      "why": "transcript weekly-planning.md",
+      "under": "## Log"
     }
   ],
   "notes_for_user": [
     {
-      "title": "Q3 numbers due Friday 4 December",
-      "body": "Pat Example agreed to send the Q3 numbers for the Example Corp launch forecast by Friday, 2026-12-04. Sam Sample asked to be copied."
+      "title": "Q3 numbers due Friday",
+      "body": "Pat's Q3 numbers are promised for 2026-12-04. The forecast section is blank until they arrive, and Sam needs to be copied."
     }
   ],
   "sources": [

@@ -290,11 +290,11 @@ def test_the_first_hour(world, capsys, monkeypatch):
         browser.answer("Meeting notes has run cleanly", "ask")
         code, out, err = run("run", "meeting-notes.daily")
         assert code == 0, out + err
-        assert "State: ask. Proposed 5 changes." in out and "A question is waiting for you" in out
+        assert "State: ask. Proposed 7 changes." in out and "A question is waiting for you" in out
         assert snapshot(world.notes) == before  # nothing is applied until you say yes
-        card = browser.card("File 5 changes from Meeting notes?")
-        assert "See the changes (5)" in card and "Budget review" in card
-        browser.answer("File 5 changes from Meeting notes?", "yes")
+        card = browser.card("File 7 changes from Meeting notes?")
+        assert "See the changes (7)" in card and "Budget review" in card
+        browser.answer("File 7 changes from Meeting notes?", "yes")
         after = snapshot(world.notes)
         assert after != before and "Meetings/2026-12-01 Budget review.md" in after
         assert "Changes" in browser.request("GET", "/changes")[2]
