@@ -428,14 +428,14 @@ def job_kinds(job: Job, modules: dict[str, Module], config: Config) -> frozenset
 
 
 def job_untrusted(job: Job, config: Config | None = None) -> bool:
-    """True if any input is calendar, transcripts or a notes folder, or `requests` while that row carries `voice_notes`
-    (an untrusted kind: speech-to-text also hears other voices). Without a config the row is the person's own words.
+    """True if any input is calendar, transcripts or a notes folder, or `requests` or `own_answers` while that row carries
+    `voice_notes` (an untrusted kind: speech-to-text also hears other voices). Without a config the row is the person's own words.
 
     Nothing in the runner calls this: `Storage.check` validates every proposal as untrusted text whatever the job reads, so this
     answer can't loosen a check. It is for tests and for any future place that might relax one (and must call it first)."""
     if any(i in UNTRUSTED_INPUTS or i.startswith("notes:") for i in job.inputs):
         return True
-    return config is not None and "requests" in job.inputs and VOICE_KIND in _plain_kinds("requests", config)
+    return config is not None and any(i in ("requests", "own_answers") and VOICE_KIND in _plain_kinds(i, config) for i in job.inputs)
 
 
 # ---------------------------------------------------------------- widening and prompt changes

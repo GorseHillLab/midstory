@@ -111,6 +111,15 @@ def test_the_requests_kind_gains_voice_notes_while_voice_is_on_or_a_spoken_reque
     assert manifest.input_kinds("requests", {}, config_mod.load(typed)) == {"own_answers"}
 
 
+def test_a_job_that_reads_own_answers_is_untrusted_while_a_spoken_reply_is_kept(tmp_path):
+    job = manifest.Job(**{**only_requests_job().__dict__, "inputs": ("own_answers",)})
+    home = write_config(tmp_path / "a")
+    assert manifest.job_untrusted(job, config_mod.load(home)) is False
+    (home / config_mod.VOICE_REPLY_FILE).parent.mkdir(parents=True, exist_ok=True)
+    (home / config_mod.VOICE_REPLY_FILE).write_text("kept\n")
+    assert manifest.job_untrusted(job, config_mod.load(home)) is True
+
+
 def test_a_job_that_reads_only_requests_is_untrusted_when_the_row_carries_voice_notes(tmp_path):
     job = only_requests_job()
     assert manifest.job_untrusted(job) is False  # no config: the old answer
