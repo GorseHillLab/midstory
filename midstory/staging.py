@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from midstory import jobstate
+from midstory import itemnotes, jobstate
 from midstory.asks import Ask
 from midstory.config import Config
 from midstory.errors import MidstoryError
@@ -40,6 +40,8 @@ class Staged:
     files: dict[str, list[str]] = field(default_factory=dict)  # input kind -> paths relative to run_dir
     bases: dict[str, str] = field(default_factory=dict)  # note path (relative to the notes root) -> SHA-256
     total_bytes: int = 0
+    requests: list[str] = field(default_factory=list)  # ids of the reword requests shown to the job
+    stale_requests: list[str] = field(default_factory=list)  # ids of requests whose line is gone (not shown)
 
     def counts(self) -> dict[str, int]:
         return {k: len(v) for k, v in self.files.items()}
@@ -258,6 +260,10 @@ def stage(
                 _stage_calendar(st, home)
             elif inp.startswith("notes:"):
                 _stage_notes(st, storage, inp[len("notes:"):])
+            elif inp == "requests":
+                text, st.s.requests, st.s.stale_requests = itemnotes.stage_requests(home, storage, job.module)
+                if text:
+                    st.put("requests", "requests.txt", text.encode("utf-8"))
             elif inp == "own_answers":
                 text = _own_answers_text(home, job.module)
                 if text:
