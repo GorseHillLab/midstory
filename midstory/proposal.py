@@ -1,0 +1,322 @@
+"""The proposal: a job's only output (CONTRACTS.md section 1), its schema, and its checks.
+
+The agent fills the agent fields; the runner overwrites `schema`, `run_id`, `module` and every op's `base`.
+`validate` refuses a proposal that breaks a shape, path, content or size rule. Over a limit is refused, never truncated.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+from midstory.errors import ProposalError
+from midstory.names import fold
+
+SCHEMA = "midstory.proposal/1"
+OP_KINDS = ("create", "append", "replace")
+REFUSED_NAMES = frozenset(n.casefold() for n in ("CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", "SKILL.md"))
+
+MAX_OPS = 50
+MAX_OP_BYTES = 200 * 1024
+MAX_TOTAL_BYTES = 1024 * 1024
+MAX_NOTES = 3
+MAX_TITLE = 80  # a title must be shorter than this
+MAX_BODY = 600  # a body must be shorter than this
+
+HEADING = re.compile(r"^(#{1,6}) (.*)$")
+
+
+@dataclass(frozen=True)
+class Op:
+    op: str
+    path: str
+    content: str = ""
+    why: str = ""
+    under: str | None = None
+    create_if_missing: bool = False
+    base: str | None = None  # runner field: SHA-256 of the staged note, `replace` only
+
+
+@dataclass(frozen=True)
+class UserNote:
+    title: str
+    body: str
+
+
+@dataclass(frozen=True)
+class Source:
+    kind: str
+    ref: str
+
+
+@dataclass(frozen=True)
+class Proposal:
+    schema: str
+    run_id: str
+    module: str
+    summary: str
+    ops: tuple[Op, ...] = ()
+    notes_for_user: tuple[UserNote, ...] = ()
+    sources: tuple[Source, ...] = ()
+
+    @classmethod
+    def from_agent(
+        cls, data: dict, run_id: str, module: str, bases: dict[str, str] | None = None
+    ) -> "Proposal":
+        """Build a proposal from the agent's output. Runner fields the agent sent are discarded and replaced."""
+        if not isinstance(data, dict):
+            raise ProposalError("The proposal must be a JSON object.")
+        folded = {fold(k): v for k, v in (bases or {}).items()}
+        ops_in = data.get("ops", [])
+        if not isinstance(ops_in, list) or not all(isinstance(o, dict) for o in ops_in):
+            raise ProposalError("The proposal's ops must be a list of objects.")
+        ops = []
+        for o in ops_in:
+            kind, path = o.get("op"), o.get("path")
+            base = None
+            if kind == "replace" and isinstance(path, str):
+                base = folded.get(fold(path))
+            ops.append(
+                Op(
+                    op=kind,
+                    path=path,
+                    content=o.get("content", ""),
+                    why=o.get("why", ""),
+                    under=o.get("under"),
+                    create_if_missing=o.get("create_if_missing", False),
+                    base=base,
+                )
+            )
+        notes = _items(data.get("notes_for_user", []), "notes_for_user", UserNote, ("title", "body"))
+        sources = _items(data.get("sources", []), "sources", Source, ("kind", "ref"))
+        return cls(SCHEMA, run_id, module, data.get("summary", ""), tuple(ops), notes, sources)
+
+    @classmethod
+    def load(cls, data: dict) -> "Proposal":
+        """Read a stored proposal; a schema other than `midstory.proposal/1` is refused."""
+        if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+            raise ProposalError(f'A stored proposal must have schema "{SCHEMA}"; this one is not a version this program knows.')
+        for key in ("run_id", "module"):
+            if not isinstance(data.get(key), str):
+                raise ProposalError(f"The stored proposal's {key} must be text.")
+        p = cls.from_agent(data, data["run_id"], data["module"])
+        ops_in = data.get("ops", [])
+        ops = tuple(
+            Op(o.op, o.path, o.content, o.why, o.under, o.create_if_missing, src.get("base"))
+            for o, src in zip(p.ops, ops_in)
+        )
+        return cls(SCHEMA, p.run_id, p.module, p.summary, ops, p.notes_for_user, p.sources)
+
+    def to_dict(self) -> dict:
+        return {
+            "schema": self.schema,
+            "run_id": self.run_id,
+            "module": self.module,
+            "summary": self.summary,
+            "ops": [
+                {
+                    "op": o.op,
+                    "path": o.path,
+                    "content": o.content,
+                    "why": o.why,
+                    "under": o.under,
+                    "create_if_missing": o.create_if_missing,
+                    "base": o.base,
+                }
+                for o in self.ops
+            ],
+            "notes_for_user": [{"title": n.title, "body": n.body} for n in self.notes_for_user],
+            "sources": [{"kind": s.kind, "ref": s.ref} for s in self.sources],
+        }
+
+
+def _items(value: Any, name: str, kind: type, keys: tuple[str, str]) -> tuple:
+    if not isinstance(value, list) or not all(isinstance(v, dict) for v in value):
+        raise ProposalError(f"The proposal's {name} must be a list of objects.")
+    return tuple(kind(v.get(keys[0], ""), v.get(keys[1], "")) for v in value)
+
+
+def agent_schema() -> dict:
+    """JSON Schema of the agent fields only, for `claude --json-schema`. No runner fields appear in it."""
+    text = {"type": "string"}
+    return {
+        "type": "object",
+        "additionalProperties": False,
+        "required": ["summary", "ops", "notes_for_user", "sources"],
+        "properties": {
+            "summary": text,
+            "ops": {
+                "type": "array",
+                "maxItems": MAX_OPS,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["op", "path", "content", "why"],
+                    "properties": {
+                        "op": {"type": "string", "enum": list(OP_KINDS)},
+                        "path": text,
+                        "content": text,
+                        "why": text,
+                        "under": text,
+                        "create_if_missing": {"type": "boolean"},
+                    },
+                },
+            },
+            "notes_for_user": {
+                "type": "array",
+                "maxItems": MAX_NOTES,
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["title", "body"],
+                    "properties": {
+                        "title": {"type": "string", "maxLength": MAX_TITLE - 1},
+                        "body": {"type": "string", "maxLength": MAX_BODY - 1},
+                    },
+                },
+            },
+            "sources": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "required": ["kind", "ref"],
+                    "properties": {"kind": text, "ref": text},
+                },
+            },
+        },
+    }
+
+
+# ---------------------------------------------------------------- paths
+
+
+def path_problem(path: object) -> str | None:
+    """Return a plain sentence naming what is wrong with a notes path, or None if the path is acceptable."""
+    if not isinstance(path, str) or not path:
+        return "A path must be text and not empty."
+    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+        return f"The path {path!r} has a control character; use plain file names."
+    if "\\" in path:
+        return f"The path {path!r} has a backslash; separate folders with /."
+    if path.startswith("/"):
+        return f"The path {path!r} starts with /; paths are relative to the notes folder."
+    segments = path.split("/")
+    for seg in segments:
+        if seg == "":
+            return f"The path {path!r} has an empty part; remove the doubled or trailing /."
+        if seg == "..":
+            return f"The path {path!r} uses ..; paths cannot leave the notes folder."
+        if seg.startswith("."):
+            return f"The path {path!r} has a part starting with a dot; hidden names are not allowed."
+    if not path.endswith(".md"):
+        return f"The path {path!r} must end in .md; only Markdown notes can be changed."
+    if fold(segments[-1]) in REFUSED_NAMES:
+        return f"The file name {segments[-1]!r} is reserved for tool instructions and can never be written."
+    return None
+
+
+# ---------------------------------------------------------------- executable content
+
+_FENCE = re.compile(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
+_INLINE_JS = re.compile(r"`+\s*\$=")
+_TAG_EVENT = re.compile(r"<[a-z][^>]*?[\s/\"']on\w+\s*=", re.I)
+_IMG_EMBED = re.compile(r"!\[[^\]]*\]\(\s*<?\s*(?:https?:|//)", re.I)
+_IMG_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?")
+_REF_DEF = re.compile(r"^[ \t>]{0,8}\[([^\]]+)\]:\s*<?\s*(\S*)", re.M)
+_IMG_TAG = re.compile(r"<img\b[^>]*?\bsrc\s*=\s*[\"']?\s*(?:https?:|//)", re.I | re.S)
+_BAD_LINK_INLINE = re.compile(r"\]\(\s*<?\s*(?:file|obsidian|javascript):", re.I)
+_BAD_LINK_AUTO = re.compile(r"<\s*(?:file|obsidian|javascript):", re.I)
+_BAD_LINK_ATTR = re.compile(r"\b(?:href|src)\s*=\s*[\"']?\s*(?:file|obsidian|javascript):", re.I)
+_BAD_TAGS = ("<%", "<script", "<iframe", "<object", "<embed")
+
+
+def executable_problem(text: str) -> str | None:
+    """Return a plain sentence if `text` has executable or self-loading parts (CONTRACTS.md section 1), else None."""
+    low = text.lower()
+    for line in text.split("\n"):
+        m = _FENCE.match(line)
+        if m:
+            word = m.group(1).lower()
+            if word in ("dataviewjs", "js-engine", "templater") or word.startswith("run-"):
+                return f"The text has a code-running block ({word}); notes written by jobs cannot hold code."
+    if _INLINE_JS.search(text):
+        return "The text has inline Dataview JavaScript; notes written by jobs cannot hold code."
+    for tag in _BAD_TAGS:
+        if tag in low:
+            return f"The text has {tag}, which can run or load code; remove it."
+    if _TAG_EVENT.search(text):
+        return "The text has an HTML event attribute (such as onclick=); remove it."
+    if _IMG_EMBED.search(text) or _IMG_TAG.search(text):
+        return "The text embeds a remote image or file; only local notes can be embedded."
+    defs = {m.group(1).strip().lower(): m.group(2) for m in _REF_DEF.finditer(text)}
+    for m in _IMG_REF.finditer(text):
+        label = (m.group(2) or m.group(1)).strip().lower()
+        if re.match(r"(?:https?:|//)", defs.get(label, ""), re.I):
+            return "The text embeds a remote image or file; only local notes can be embedded."
+    for url in defs.values():
+        if re.match(r"(?:file|obsidian|javascript):", url, re.I):
+            return "The text has a file:, obsidian: or javascript: link; remove it."
+    if _BAD_LINK_INLINE.search(text) or _BAD_LINK_AUTO.search(text) or _BAD_LINK_ATTR.search(text):
+        return "The text has a file:, obsidian: or javascript: link; remove it."
+    return None
+
+
+# ---------------------------------------------------------------- validate
+
+
+def _need(ok: bool, message: str) -> None:
+    if not ok:
+        raise ProposalError(message)
+
+
+def validate(proposal: Proposal, untrusted: bool = True) -> None:
+    """Raise ProposalError naming the first problem; return None if the proposal is acceptable."""
+    p = proposal
+    for name in ("schema", "run_id", "module", "summary"):
+        _need(isinstance(getattr(p, name), str), f"The proposal's {name} must be text.")
+    _need(p.schema == SCHEMA, f'The proposal must have schema "{SCHEMA}".')
+    _need(isinstance(p.ops, tuple) and isinstance(p.notes_for_user, tuple) and isinstance(p.sources, tuple),
+          "The proposal's ops, notes_for_user and sources must be lists.")
+    _need(len(p.ops) <= MAX_OPS, f"The proposal has {len(p.ops)} ops; the most allowed is {MAX_OPS}.")
+    total = 0
+    for i, o in enumerate(p.ops, 1):
+        label = f"Op {i}"
+        _need(isinstance(o, Op), f"{label} is not a valid op.")
+        _need(o.op in OP_KINDS, f"{label} has op {o.op!r}; only create, append and replace exist.")
+        problem = path_problem(o.path)
+        _need(problem is None, f"{label}: {problem}")
+        _need(isinstance(o.content, str), f"{label}: content must be text.")
+        _need(isinstance(o.why, str), f"{label}: why must be text.")
+        _need(o.under is None or isinstance(o.under, str), f"{label}: under must be text.")
+        _need(isinstance(o.create_if_missing, bool), f"{label}: create_if_missing must be true or false.")
+        _need(o.base is None or isinstance(o.base, str), f"{label}: base must be text.")
+        if o.under is not None:
+            _need(o.op == "append", f"{label}: under is only allowed on append.")
+            m = HEADING.match(o.under)
+            _need(m is not None and m.group(2).strip() != "" and not any(ord(c) < 32 for c in o.under),
+                  f'{label}: under must be one heading line such as "## Log".')
+        _need(not (o.create_if_missing and o.op != "append"), f"{label}: create_if_missing is only allowed on append.")
+        try:
+            size = len(o.content.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise ProposalError(f"{label}: content has characters that cannot be saved as UTF-8.") from None
+        _need(size <= MAX_OP_BYTES, f"{label}: content is over {MAX_OP_BYTES // 1024} KB; split it up.")
+        total += size
+        if untrusted:
+            problem = executable_problem(o.content)
+            _need(problem is None, f"{label}: {problem}")
+    _need(total <= MAX_TOTAL_BYTES, f"The proposal's content is over {MAX_TOTAL_BYTES // 1024 // 1024} MB in all; send less.")
+    _need(len(p.notes_for_user) <= MAX_NOTES, f"The proposal has more than {MAX_NOTES} notes for the user.")
+    for n in p.notes_for_user:
+        _need(isinstance(n, UserNote) and isinstance(n.title, str) and isinstance(n.body, str),
+              "Each note for the user needs a text title and body.")
+        _need(len(n.title) < MAX_TITLE, f"A note's title must be shorter than {MAX_TITLE} characters.")
+        _need(len(n.body) < MAX_BODY, f"A note's body must be shorter than {MAX_BODY} characters.")
+        if untrusted:
+            problem = executable_problem(n.title) or executable_problem(n.body)
+            _need(problem is None, f"A note for the user: {problem}")
+    for s in p.sources:
+        _need(isinstance(s, Source) and isinstance(s.kind, str) and isinstance(s.ref, str),
+              "Each source needs a text kind and ref.")
