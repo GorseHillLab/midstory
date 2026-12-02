@@ -262,6 +262,16 @@ def _schedule_uninstall(args: argparse.Namespace) -> int:
     return 0
 
 
+def _schedule_restart(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    backend, done = setup_actions.schedule_restart(home)
+    if not done:
+        print("Nothing to restart: cron starts a fresh `midstory tick` every minute, and has no Lookout service.")
+        return 0
+    print("Restarted the timer and the Lookout service.")
+    return 0
+
+
 def _schedule_check(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     problems = setup_actions.schedule_check(home)
@@ -609,6 +619,7 @@ def register(subparsers) -> None:
     for name, fn, text in (
         ("install", _schedule_install, "install the one-minute timer and the Lookout background service"),
         ("uninstall", _schedule_uninstall, "remove the timer"),
+        ("restart", _schedule_restart, "restart the timer and the Lookout service (after an update)"),
         ("check", _schedule_check, "check the timer is installed and current"),
         ("show", _schedule_show, "list each job, its schedule and its next time"),
     ):

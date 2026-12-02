@@ -5,6 +5,7 @@ import functools
 import json
 import stat
 import sys
+from types import SimpleNamespace
 
 import pytest
 from runner_env import Env
@@ -21,7 +22,7 @@ def env(tmp_path, monkeypatch):
     e = Env(tmp_path)
     e.run = FakeRun()
     monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "launchd")
-    for name in ("install", "check", "uninstall"):
+    for name in ("install", "check", "uninstall", "restart"):
         monkeypatch.setattr(scheduler, name, functools.partial(getattr(scheduler, name), run=e.run))
     return e
 
@@ -98,3 +99,49 @@ def test_an_unreadable_record_is_ignored(env):
     scheduler.service_path(env.home).write_text("{not json")
     assert scheduler.read_service(env.home) is None
     assert main(["schedule", "install"]) == 0
+
+
+def test_restart_kickstarts_launchd_services_and_refreshes_the_stamp(env, capsys):
+    assert main(["schedule", "install"]) == 0
+    scheduler.stamp_path(env.home).write_text("0.0.0\n/old/python\n")
+    env.run.calls.clear()
+    assert main(["schedule", "restart"]) == 0
+    h = scheduler.unit_hash(env.home)
+    gui = scheduler._gui()
+    assert env.run.calls == [["launchctl", "kickstart", "-k", f"{gui}/midstory.tick.{h}"],
+                             ["launchctl", "kickstart", "-k", f"{gui}/midstory.lookout.{h}"]]
+    assert scheduler.stamp_path(env.home).read_text() == scheduler.runtime_stamp(sys.executable)
+    assert "Restarted" in capsys.readouterr().out
+
+
+def test_restart_uses_systemd_restart(env, monkeypatch):
+    monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "systemd")
+    assert main(["schedule", "install"]) == 0
+    env.run.calls.clear()
+    assert main(["schedule", "restart"]) == 0
+    h = scheduler.unit_hash(env.home)
+    assert env.run.calls == [["systemctl", "--user", "restart", f"midstory-tick-{h}.timer"],
+                             ["systemctl", "--user", "restart", f"midstory-lookout-{h}.service"]]
+
+
+def test_restart_from_another_python_leaves_the_stamp_alone(env, monkeypatch, tmp_path, capsys):
+    as_app(monkeypatch, tmp_path)
+    assert main(["schedule", "install"]) == 0
+    before = scheduler.stamp_path(env.home).read_text()
+    monkeypatch.setattr(sys, "executable", "/usr/local/bin/python3")
+    env.run.calls.clear()
+    assert main(["schedule", "restart"]) != 0
+    assert env.run.calls == [] and scheduler.stamp_path(env.home).read_text() == before
+
+
+def test_restart_that_fails_says_so_and_what_to_run(env, monkeypatch, capsys):
+    monkeypatch.setattr(scheduler, "restart", functools.partial(scheduler.restart.func, run=lambda a, **k: SimpleNamespace(
+        returncode=113, stdout="", stderr="Could not find service")))
+    assert main(["schedule", "restart"]) != 0
+    assert "midstory schedule install" in capsys.readouterr().err
+
+
+def test_restart_on_cron_has_nothing_to_do(env, monkeypatch, capsys):
+    monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "cron")
+    assert main(["schedule", "restart"]) == 0
+    assert env.run.calls == [] and "Nothing to restart" in capsys.readouterr().out
