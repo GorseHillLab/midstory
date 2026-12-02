@@ -180,6 +180,10 @@ def set_setting(home: Path, params: dict[str, Any]) -> str:
     if isinstance(params["key"], str) and params["key"].startswith("privacy."):
         # A privacy answer must carry what config.toml said when it was given; only the privacy question does that.
         raise Refused("A privacy setting can only be changed by answering a privacy question.")
+    if isinstance(params["key"], str) and params["key"].startswith("voice."):
+        # Turning voice notes on or off is a setup change: only the Sources page on this computer makes it, never an answer
+        # (answers can come from a phone).
+        raise Refused("Voice notes are turned on or off only on the Sources page, on this computer.")
     try:
         set_override(home, params["key"], params["value"])
     except ConfigError as e:

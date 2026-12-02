@@ -128,6 +128,13 @@ def test_set_setting_refuses_privacy_keys(tmp_path):
     assert "claude" not in config.load(home).allowed_destinations("transcripts")
 
 
+def test_set_setting_refuses_the_voice_switch_so_an_answer_from_a_phone_cannot_turn_voice_on(tmp_path):
+    home = make_home(tmp_path)
+    with pytest.raises(Refused, match="Sources page"):
+        overrides.set_setting(home, {"key": "voice.enabled", "value": True})
+    assert not (home / "state" / "overrides.json").exists() or "voice" not in (home / "state" / "overrides.json").read_text()
+
+
 def test_set_setting_refuses(tmp_path):
     home = make_home(tmp_path)
     with pytest.raises(Refused):
