@@ -1,0 +1,2 @@
+// Copy this file to Signing.local.xcconfig (untracked) and put your own team ID in it. Find it at developer.apple.com, Membership details.
+DEVELOPMENT_TEAM = ABCDE12345

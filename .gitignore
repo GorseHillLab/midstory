@@ -18,3 +18,6 @@ htmlcov/
 
 # OS
 .DS_Store
+
+# Signing: the maintainer's own team ID (see apps/apple/Signing.local.xcconfig.example)
+apps/apple/Signing.local.xcconfig

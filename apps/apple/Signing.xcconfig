@@ -1,0 +1,7 @@
+// Signing settings shared by every Midstory target. Xcode and xcodebuild both read this file.
+// The team ID is NOT set here and must never be committed: it comes from Signing.local.xcconfig (untracked), which
+// apps/apple/scripts/signing-setup.sh can write for you. With no local file nothing is signed with a team, and the
+// unsigned builds (build-mac.sh --no-runtime, the iOS Simulator build with CODE_SIGNING_ALLOWED=NO) work as before.
+CODE_SIGN_STYLE = Automatic
+
+#include? "Signing.local.xcconfig"

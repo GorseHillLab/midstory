@@ -17,6 +17,7 @@
 		A10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		D10000000000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -77,6 +78,7 @@
 				B10000000000000000000003 /* App */,
 				C10000000000000000000003 /* Watch App */,
 				C10000000000000000000040 /* Watch DirectPath */,
+				D10000000000000000000001 /* Signing.xcconfig */,
 				A10000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -284,6 +286,7 @@
 /* Begin XCBuildConfiguration section */
 		A1000000000000000000000C /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D10000000000000000000001 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
@@ -299,6 +302,7 @@
 		};
 		A1000000000000000000000D /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = D10000000000000000000001 /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
