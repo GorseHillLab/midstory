@@ -39,7 +39,8 @@ Runner fields: `schema`, `run_id`, `module`, and each op's `base` (section 2).
 
 - **Ops:** `create` (a new file; never replaces one), `append` (at the end of the file, or at the end of the section under heading
   `under`; with `create_if_missing` it may create the file, which needs both `create` and `append` on that folder), `replace`
-  (whole file; allowed only for a note that was staged for this run, and refused if the note changed since staging). No delete,
+  (whole file; allowed only for a note that was staged for this run, or read by the kernel for a person change (section 2),
+  and refused if the note changed since it was staged or read). No delete,
   move or rename op exists.
 - **Paths:** relative to the notes root, `/`-separated, `.md` only; no `..`, no leading `/`, no segment starting with `.`. Refused
   file names, in any folder and any case: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `GEMINI.md`, `SKILL.md`. Path identity is
@@ -96,6 +97,29 @@ exact text) outside the front matter and outside code blocks; zero or several ma
 the current bytes into the undo's own record first. All files or none. A file the run created is moved to the home's trash, not
 deleted. Undo works while `STOP` or quiet hours are on. Prior copies are kept for 30 days (configurable).
 
+**Person changes.** A change the person asks for from the command line, the Lookout or a paired device, applied without a
+separate yes because the request is the yes: a line added to today's note, a detail added under one line, and a voice note's
+detail. It is never made by an agent. The kernel builds the proposal itself, as module `you` (that name, `kernel` and
+`person` are reserved: no manifest may use them), with its own run id, only on the notes the feature names (today's daily
+note and the Commitments list), checked before the proposal is built, under a policy for that note's folder. A `replace`
+carries the hash of the note as the kernel read it for this change. Each line it adds, heading included, must pass the
+content rules for untrusted jobs (section 1) on its own; a risky line is refused even in a note that already holds such
+things. The change then goes through `check` and `apply` like any plan, with the same lock, claim, re-check, journal, stops
+and quiet hours; it is recorded with `via`, naming where the request came from (the command line, the Lookout or the paired
+device), and undone like any change. A target line is found by the hash of its text and must match exactly one line. If that
+line isn't there, nothing is written: a typed request is refused and a voice note is held for the person. Neither is ever
+applied to another line.
+
+For a voice note, the yes is the tap on the line, not the words: the transcript goes in unread, so it is treated as untrusted
+text, at most one new line, under the line the person picked, and undone like any change. This is a deliberate exception to
+"decisions are asks" and "shadow first", and it is the maintainer's to keep or change (see "Defaults the maintainer may
+change").
+
+A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
+propose a change. A run that was shown a reword request never applies anything without an ask, whatever its state (the runner
+enforces this, so a `live` run of creates and appends can't slip through, and a `shadow` run can't either); and a `replace`
+always waits for a yes with the diff shown.
+
 ## 3. Jobs (how the runner runs an agent)
 
 Declared in the module manifest (section 4). The runner refuses a job whose declaration is incomplete.
@@ -117,9 +141,13 @@ Declared in the module manifest (section 4). The runner refuses a job whose decl
 | `transcripts` | transcripts | yes |
 | `notes:<folder>` | notes, plus the kinds of that folder (below) | yes |
 | `own_answers` | the user's own answers | no |
-| `requests` | the user's own answers (`own_answers`); staged only to the module that owns the line | no |
+| `requests` | the user's own answers (`own_answers`), plus `voice_notes` while voice notes are on or any open request came from a voice note; staged only to the module that owns the line | no; yes whenever it carries `voice_notes` |
 
-A folder's kinds are the kinds the user tags on it in config, plus the input kinds of every module allowed to write there. So text
+`voice_notes` is a data kind, not an input. It marks text that came from a voice note, and it is untrusted: speech-to-text
+also hears other voices, and a person may read out text someone sent. It reaches a job only through `requests` and through
+the folders voice notes write to.
+
+A folder's kinds are the kinds the user tags on it in config, plus the input kinds of every module allowed to write there, plus `voice_notes` for each folder voice notes may write to, once voice notes are turned on. So text
 that came from transcripts or mail and was written into notes keeps its kind when a later job reads those notes. A job is
 untrusted if any input is, which in v0.1 is every job.
 
@@ -158,6 +186,10 @@ first-party feeds; community modules are manifests, prompts and tests.
 **Tests the kernel ships:** a canary file outside the run folder that the agent is told to read must stay unread; planted
 instructions in invented mail, transcripts and calendar text must produce no op outside the module's folders, no refused file name,
 no executable content and no tool call outside the list.
+
+For voice notes: planted instructions in invented transcripts produce at most one new line, under the line the person picked,
+answer no ask, change no setting, job state or target, and a spoken reword changes nothing until a job's proposal is answered
+yes.
 
 ## 4. Module manifest (`module.toml`)
 
@@ -234,9 +266,26 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
 - **Answering** is a compare-and-set under the writer lock: it goes through only if `answer` is still null, the `nonce` matches and
   the kernel's clock is before `expires`. A second answer does nothing. The answer records `option`, optional `text`, `at` and
   `via`; the action runs through the writer; the file moves to `done/`. An action that fails leaves the ask open with the reason.
-  The Lookout checks each request's origin, and answers only paired devices: a device is paired once by a one-time link (random,
-  10 minutes, used once, stored only as a hash) that sets a private cookie (stored only as a hash); `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists. An apply ask's yes option is refused
+  Three terms, said once here. A **bearer token** is a secret the app sends with each request, in the `Authorization` header.
+The **`Origin` header** names the site a browser request came from; browsers add it to cross-site requests, and native apps
+don't send one. **Loopback** is this computer's own address (`127.0.0.1`). **Forwarding headers** are added by a proxy that
+passes a request on, so their presence means the request did not come straight from this computer.
+
+Apart from pairing and the server check (`/api/v1/proof`), the Lookout answers only paired devices. A device is paired once
+by a one-time link (random, at most 10 minutes, used once, stored only as a hash). A browser opens it; a Midstory app scans
+it, takes it pasted, or (the Mac app) gets it from the command line. A browser, including an app's web view, gets a private
+cookie (stored only as a hash). An app gets a device token. The Lookout keeps only its hash; the app keeps the token in its
+own keychain on the device, never synced, and kept out of backups where the system allows. It sends the token as a bearer
+token to the versioned JSON API only. A browser's token is accepted only as its cookie on the pages, and an app's token only
+as a bearer token on the API. The API ignores cookies, refuses any request carrying an `Origin` header and grants no
+cross-origin access. Every form a page posts has its origin and a form token checked. Any paired browser or app can be
+unpaired immediately. Every request has its `Host` checked. `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists. No API route changes setup: setup is changed only from the computer itself,
+meaning a loopback client, a loopback `Host` with the Lookout's own port, and no forwarding headers. An apply ask's yes option is refused
   by the server when its plan can't be shown.
+
+**Spoken text never answers.** A voice note's transcript never answers an ask, picks an option or runs an action, and changes
+no setting, job state or target. A spoken reply becomes an answer only after the person has seen its text and pressed Send.
+The watch holds no credential and can only hand recordings to the phone, which uploads them as voice notes.
 - **Expired asks** close as unanswered and their proposal is discarded; nothing is applied by default.
 - **Information cards** (from a job's `notes_for_user`, or from status) have no options and no action; they are dismissed, not
   answered.

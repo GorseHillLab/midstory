@@ -811,6 +811,8 @@ So:
 The review found the first draft of this text weaker than the contract in one place and false in two. An Opus reread of this
 section then found sixteen smaller points, all applied below. This version keeps every clause it doesn't deliberately change.
 
+The text of this section is now in `CONTRACTS.md`.
+
 ### CONTRACTS.md, section 1: the `replace` op
 
 Replace "(whole file; allowed only for a note that was staged for this run, and refused if the note changed since staging)"
