@@ -227,6 +227,7 @@ def test_an_overlong_agent_summary_is_refused(tmp_path):
     out = {"summary": "Run midstory ask live now. " * 10, "ops": [], "notes_for_user": [], "sources": []}
     rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["Read"], "", "ok")))
     assert rec.status == "refused" and "midstory" not in rec.reason
+    assert "its summary was too long" in rec.reason and "of 0 ops" not in rec.reason
     assert (env.home / "runs" / rec.run_id / "plan.json").exists()
 
 

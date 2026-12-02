@@ -333,3 +333,8 @@ def test_mermaid_blocks_are_refused(body):
 @pytest.mark.parametrize("lang", ["dataview", "dataviewjs", "python", "bash", "sh", "sql", "html", "mermaid", "tasks"])
 def test_code_languages_outside_the_text_only_list_are_refused(lang):
     bad(prop(create(content=f"```{lang}\nx\n```\n")))
+
+
+def test_agent_schema_caps_the_summary_below_the_validator_limit():
+    from midstory.proposal import MAX_SUMMARY
+    assert agent_schema()["properties"]["summary"]["maxLength"] == MAX_SUMMARY - 1

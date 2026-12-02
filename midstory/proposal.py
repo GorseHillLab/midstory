@@ -148,7 +148,7 @@ def agent_schema() -> dict:
         "additionalProperties": False,
         "required": ["summary", "ops", "notes_for_user", "sources"],
         "properties": {
-            "summary": text,
+            "summary": {"type": "string", "maxLength": MAX_SUMMARY - 1},
             "ops": {
                 "type": "array",
                 "maxItems": MAX_OPS,
@@ -377,22 +377,37 @@ def _counts_once(text: str) -> dict[str, int]:
     return out
 
 
+_FENCE_MARK = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t>]+)*(`{3,}|~{3,})[ \t]*([^\s]*)[ \t]*$")
+
+
+def ends_in_unsafe_fence(text: str) -> bool:
+    """True if `text` ends inside an open code fence whose language is not a safe one (an append there would sit in that block)."""
+    open_mark = ""
+    lang = ""
+    for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        m = _FENCE_MARK.match(line)
+        if not m:
+            continue
+        mark, word = m.group(1), m.group(2).lower()
+        if not open_mark:
+            open_mark, lang = mark, word
+        elif mark[0] == open_mark[0] and len(mark) >= len(open_mark) and not word:
+            open_mark = ""
+    return bool(open_mark) and lang not in SAFE_FENCE_LANGUAGES
+
+
 def executable_grew(before: str, after: str) -> bool:
     """True if `after` holds more matches of any executable pattern than `before` did, whatever `before` already held.
 
     Counted per pattern, on the text as written and with HTML entities decoded. A note that already has a ```dataview block
     therefore still refuses a change that adds one more thing a plugin could run (CONTRACTS.md section 1).
     """
-    def counts(text: str) -> dict[str, int]:
-        c = _counts_once(text)
-        decoded = html.unescape(text)
-        if decoded != text:
-            for k, v in _counts_once(decoded).items():
-                c[k] = c.get(k, 0) + v
-        return c
+    def both(text: str) -> tuple[dict[str, int], dict[str, int]]:
+        return _counts_once(text), _counts_once(html.unescape(text))
 
-    old = counts(before)
-    return any(n > old.get(k, 0) for k, n in counts(after).items())
+    old_raw, old_dec = both(before)
+    new_raw, new_dec = both(after)
+    return any(n > old_raw.get(k, 0) for k, n in new_raw.items()) or any(n > old_dec.get(k, 0) for k, n in new_dec.items())
 
 
 # ---------------------------------------------------------------- validate

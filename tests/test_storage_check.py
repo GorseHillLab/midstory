@@ -500,3 +500,29 @@ def test_an_append_that_adds_another_dataview_block_to_a_note_with_one_is_refuse
     put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE)
     plan = fs.check(proposal(op("append", "Daily/2026-12-02.md", "```dataview\nLIST\n```")), POLICY)
     assert not plan.ok
+
+
+@pytest.mark.parametrize("line", [
+    "- Pat &amp; Sam Sample",
+    "- see example.com/doc?id=1&region=us",
+    "- fees &reg and more",
+])
+def test_ordinary_ampersands_can_be_appended_to_a_note_with_a_dataview_block(env, line):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", DATAVIEW_NOTE)
+    assert fs.check(proposal(op("append", "Daily/2026-12-02.md", line)), POLICY).ok
+
+
+def test_an_append_to_a_note_that_ends_inside_an_open_unsafe_fence_is_refused(env):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", "# Daily\n\n```dataviewjs\ndv.paragraph('a')\n")
+    plan = fs.check(proposal(op("append", "Daily/2026-12-02.md", "dv.el('b', 'c')")), POLICY)
+    assert not plan.ok and plan.refusals
+
+
+def test_an_append_after_a_closed_fence_or_inside_a_safe_one_is_allowed(env):
+    notes, _home, fs = env
+    put(notes, "Daily/a.md", "# A\n\n```text\nhello\n```\n")
+    put(notes, "Daily/b.md", "# B\n\n```text\nhello\n")
+    assert fs.check(proposal(op("append", "Daily/a.md", "- more")), POLICY).ok
+    assert fs.check(proposal(op("append", "Daily/b.md", "- more")), POLICY).ok

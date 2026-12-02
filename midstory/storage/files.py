@@ -23,7 +23,7 @@ from pathlib import Path
 from midstory.errors import ProposalError, Refused
 from midstory.names import fold, match_name
 from midstory.policy import WritePolicy
-from midstory.proposal import HEADING, Proposal, adds_remote_image_half, executable_grew, executable_problem, path_problem, validate
+from midstory.proposal import HEADING, Proposal, adds_remote_image_half, ends_in_unsafe_fence, executable_grew, executable_problem, path_problem, validate
 from midstory.storage.changes import ChangesMixin
 from midstory.storage import (
     Note,
@@ -380,6 +380,8 @@ class FileStorage(ChangesMixin, Storage):
                 return head + _block(op.content, "\n")
             if op.under is not None:
                 return _insert_under(state.text, op.under, op.content, eol)
+            if ends_in_unsafe_fence(state.text):
+                raise Refused(f"{op.path} ends inside an open code block that a plugin may run, so nothing can be appended to it.")
             return _with_final_newline(state.text, eol) + _block(op.content, eol)
         # replace
         if op.base is None:

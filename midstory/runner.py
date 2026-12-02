@@ -24,7 +24,7 @@ from midstory.agents import FAILURE_SENTENCES, OUTPUT_TOOL, READ_ONLY_TOOLS, Ada
 from midstory.errors import MidstoryError, PlanStale
 from midstory.ids import new_run_id
 from midstory.manifest import Job, Module, job_kinds
-from midstory.proposal import Proposal, agent_schema
+from midstory.proposal import MAX_SUMMARY, Proposal, agent_schema
 from midstory.staging import _read_regular, stage
 from midstory.storage import Plan
 from midstory.storage.fsio import write_atomic
@@ -377,10 +377,13 @@ def run_job(
         if plan.refusals:
             rec.status = "refused"
             first = plan.refusals[0].index  # kernel words only: the agent's own words never reach a status line
-            where = f"the first is op {first + 1}" if first >= 0 else "the proposal itself could not be used"
+            if first < 0:  # the whole proposal was refused, not an op: say which rule, in kernel words
+                why = "its summary was too long" if len(proposal.summary) >= MAX_SUMMARY else "it could not be used"
+                rec.reason = f"The proposal was refused whole, so nothing was applied: {why}."
+                return rec
             rec.reason = (
                 f"The plan was refused, so nothing was applied: {len(plan.refusals)} of {len(proposal.ops)} ops were refused "
-                f"({where})."
+                f"(the first is op {first + 1})."
             )
             return rec
 
