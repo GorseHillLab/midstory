@@ -9,7 +9,9 @@
 #   --no-runtime   build the app without a runtime (for checking that the Swift builds; the app then says it has no runtime).
 #                  Implies --no-check.
 # What it does: `xcodebuild -project Midstory.xcodeproj -scheme Midstory CODE_SIGNING_ALLOWED=NO build` into build/DerivedData,
-# copies the app to OUT/Midstory.app, copies the runtime to Contents/Resources/runtime (links kept as links), adds the
+# copies the app to OUT/Midstory.app, copies the runtime to Contents/Resources/runtime (links kept as links), replaces the
+# runtime copy's `midstory` package with one built from THIS checkout (install-package.sh: `uv build --wheel`; the shared
+# runtime folder is never touched) and writes the commit and the package's hash to Contents/Resources/midstory-build.json, adds the
 # `midstory` launcher at Contents/Resources/midstory, signs the whole bundle ad hoc with the hardened runtime on (no identity, no Apple account:
 # it only gives Apple silicon a valid signature to run), then runs check-bundle.sh on the runtime inside the app.
 # Nothing is installed, no launchd job is touched and nothing is written outside the build folders.
@@ -27,7 +29,7 @@ while [ $# -gt 0 ]; do
     --out)     [ $# -ge 2 ] || die "--out needs a folder"; out="$2"; shift 2 ;;
     --no-check) check=0; shift ;;
     --no-runtime) withruntime=0; check=0; shift ;;
-    -h|--help) sed -n "2,16p" "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n "2,19p" "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -62,6 +64,9 @@ mkdir -p "$app/Contents/Resources"
 if [ "$withruntime" -eq 1 ]; then
   echo "Copying the runtime"
   cp -RP "$runtime" "$app/Contents/Resources/runtime"
+  echo "Installing this tree's midstory package into the app's runtime copy"
+  "$here/install-package.sh" --runtime "$app/Contents/Resources/runtime" --stamp "$app/Contents/Resources/midstory-build.json" \
+    || die "could not install this tree's package into the app"
 else
   echo "No runtime (--no-runtime): the app will say it has none"
 fi
@@ -70,6 +75,12 @@ chmod 755 "$app/Contents/Resources/midstory"
 
 echo "Signing ad hoc"
 codesign --force --options runtime --sign - "$app" >/dev/null 2>&1 || die "ad-hoc signing failed"
+
+if [ "$withruntime" -eq 1 ]; then
+  # Not skipped by --no-check: an app that runs another tree's Python is the thing this build must never ship.
+  "$here/install-package.sh" --verify --runtime "$app/Contents/Resources/runtime" --stamp "$app/Contents/Resources/midstory-build.json" \
+    || die "the app's package does not match this tree"
+fi
 
 if [ "$check" -eq 1 ]; then
   echo "Checking the runtime inside the app"
