@@ -6,6 +6,7 @@ import inspect
 import json
 import logging
 from datetime import timedelta
+from pathlib import Path
 
 import pytest
 from apply_env import POLICY, op, proposal, put
@@ -432,3 +433,79 @@ def test_neither_a_token_nor_the_authorization_header_is_logged(app, caplog, mon
     assert "the disk is on fire" in log_text  # the failure was logged
     for secret in (token, "wrong-token-value-1234567890", "c2VjcmV0", code, "Authorization", "Bearer", pairing._hash(token)):
         assert secret not in log_text
+
+
+# ------------------------------------------------------------------ golden files for the other routes (read by MidstoryKit's tests)
+
+# One proof for an invented token, kept in a fixture that MidstoryKit's ProofTests reads too, so both sides compute the same HMAC.
+PROOF_VECTOR = json.loads((Path(__file__).parent / "fixtures" / "proof-vector.json").read_text(encoding="utf-8"))
+
+
+def mask(body, **secrets):
+    """Random values (a token, an id, a hash) become placeholders; `secrets` maps a placeholder to the text it replaces."""
+    text = json.dumps(body)
+    for placeholder, value in secrets.items():
+        assert value and value in text, placeholder
+        text = text.replace(value, f"<{placeholder}>")
+    return json.loads(text)
+
+
+def test_the_pair_json_matches_the_golden_file(env, golden):  # noqa: F811
+    code = pairing.new_code(env.home, NOON, kind="app")
+    status, _, body = call(env, "POST", "/api/v1/pair", {"code": code, "name": "Example phone", "platform": "iphone", "app_version": "1.0"})
+    assert status == 200
+    golden("api/pair.json", mask(body, token=body["token"], device_id=body["device_id"], kernel=body["kernel"]))
+
+
+def test_the_proof_json_matches_the_golden_file(app, golden):
+    challenge = "c0ffee-" + "a1" * 12
+    device_id = [d for d in pairing.list_devices(app.home) if d["kind"] == "app"][0]["id"]
+    status, _, body = call(app, "GET", f"/api/v1/proof?c={challenge}&d={device_id}")
+    assert status == 200 and body["proof"] == api.proof_for(app.app_token, challenge)
+    golden("api/proof.json", mask(body, proof=body["proof"]))
+
+
+def test_the_proof_for_a_fixed_token_and_challenge_is_stable():
+    assert api.proof_for(PROOF_VECTOR["token"], PROOF_VECTOR["challenge"]) == PROOF_VECTOR["proof"]
+
+
+def test_the_hello_json_matches_the_golden_file(app, golden):
+    status, _, body = call(app, "GET", "/api/v1/hello", token=app.app_token)
+    assert status == 200
+    golden("api/hello.json", mask(body, device_id=body["device_id"], kernel=body["kernel"]))
+
+
+def test_the_summary_json_matches_the_golden_file(app, golden):
+    raise_ask(app, blocks=True)
+    raise_ask(app)
+    status, _, body = call(app, "GET", "/api/v1/summary", token=app.app_token)
+    assert status == 200
+    golden("api/summary.json", body)
+
+
+def test_the_answer_json_matches_the_golden_file(app, golden):
+    a = raise_ask(app)
+    status, _, body = call(app, "POST", f"/api/v1/asks/{a.id}/answer", {"option": "yes", "nonce": a.nonce}, token=app.app_token)
+    assert status == 200
+    golden("api/answer.json", mask(body, id=a.id))
+
+
+def test_the_dismiss_json_matches_the_golden_file(app, golden):
+    card = asks.add_card(app.home, module="demo", title="FYI: all quiet", body="Nothing to do.", dedupe_key="c1", now=NOON)
+    status, _, body = call(app, "POST", f"/api/v1/asks/{card.id}/dismiss", {}, token=app.app_token)
+    assert status == 200
+    golden("api/dismiss.json", mask(body, id=card.id))
+
+
+def test_the_undo_json_matches_the_golden_file(app, golden):
+    change = make_change(app)
+    app.writer.storage._clock = lambda: NOON + timedelta(minutes=5)
+    status, _, body = call(app, "POST", f"/api/v1/changes/{change.run_id}/undo", {}, token=app.app_token)
+    assert status == 200
+    golden("api/undo.json", mask(body, run=change.run_id))
+
+
+def test_an_error_json_matches_the_golden_file(app, golden):
+    status, _, body = call(app, "GET", "/api/v1/hello")
+    assert status == 401
+    golden("api/error.json", body)

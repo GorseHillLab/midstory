@@ -1,0 +1,8 @@
+{
+  "all_well": false,
+  "blocking": 1,
+  "newest_change": null,
+  "schema": "midstory.api.summary/1",
+  "status": "1 job is held up until you answer a question. Answer the waiting questions to let the work go on.\n\nJob          State   Last run  Result\nnotes.daily  shadow  never     not run yet\n",
+  "waiting": 2
+}

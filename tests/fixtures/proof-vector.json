@@ -1,0 +1,6 @@
+{
+  "about": "One proof computed by the Lookout's api.proof_for, for an invented token; the Python and Swift tests both check it.",
+  "token": "tok-example-pat-0001",
+  "challenge": "c0ffee-a1a1a1a1a1a1a1a1a1a1a1a1",
+  "proof": "9918d86e95cfc9cd0ea7d326a7cd0ecfea7c7e895ce6707b4a01f54ac1449c9b"
+}

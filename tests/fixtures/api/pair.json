@@ -1,0 +1,7 @@
+{
+  "api": 1,
+  "device_id": "<device_id>",
+  "kernel": "<kernel>",
+  "schema": "midstory.api.paired/1",
+  "token": "<token>"
+}

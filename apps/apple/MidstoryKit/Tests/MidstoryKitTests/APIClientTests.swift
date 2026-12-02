@@ -26,19 +26,26 @@ func reply(_ status: Int, _ text: String) -> HTTPResponse {
 func lookout(token: String, routes: @escaping @Sendable (HTTPRequest) -> HTTPResponse) -> StubTransport {
     StubTransport { req in
         if req.url.path == "/api/v1/proof" {
-            let c = URLComponents(url: req.url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "c" }?.value ?? ""
-            return reply("{\"schema\":\"midstory.api.proof/1\",\"hmac\":\"\(Proof.expectedAnswer(token: token, challenge: c))\"}")
+            let items = URLComponents(url: req.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+            let c = items.first { $0.name == "c" }?.value ?? ""
+            // Like the server: the device id `d` is required, and an unknown one is a 404.
+            guard items.first(where: { $0.name == "d" })?.value == Proof.deviceId(token: token) else {
+                return reply(404, "{\"error\":\"No paired app has that id.\"}")
+            }
+            return reply("{\"schema\":\"midstory.api.proof/1\",\"proof\":\"\(Proof.expectedAnswer(token: token, challenge: c))\"}")
         }
         return routes(req)
     }
 }
+
+let helloJSON = "{\"schema\":\"midstory.api.hello/1\",\"kernel\":\"0.1\",\"api\":1,\"device_id\":\"dev1\",\"name\":\"Example phone\",\"local\":false}"
 
 final class APIClientTests: XCTestCase {
     let base = URL(string: "https://mac-example.tail0000.ts.net")!
     let token = "tok-example-pat-0001"
 
     func testBearerHeaderNoCookieNoOrigin() async throws {
-        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.summary/1\",\"waiting\":2,\"blocking\":0}") }
+        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.summary/1\",\"waiting\":2,\"blocking\":0,\"status\":\"All quiet.\",\"all_well\":true,\"newest_change\":null}") }
         let client = try APIClient(base: base, token: token, transport: t)
         let s = try await client.summary()
         XCTAssertEqual(s.waiting, 2)
@@ -52,7 +59,7 @@ final class APIClientTests: XCTestCase {
     }
 
     func testProofRequestCarriesNoToken() async throws {
-        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.hello/1\"}") }
+        let t = lookout(token: token) { _ in reply("\(helloJSON)") }
         let client = try APIClient(base: base, token: token, transport: t)
         _ = try await client.hello()
         let proof = t.requests.first!
@@ -66,9 +73,9 @@ final class APIClientTests: XCTestCase {
     func testWrongProofSendsNoToken() async throws {
         let t = StubTransport { req in
             if req.url.path == "/api/v1/proof" {
-                return reply("{\"schema\":\"midstory.api.proof/1\",\"hmac\":\"\(String(repeating: "0", count: 64))\"}")
+                return reply("{\"schema\":\"midstory.api.proof/1\",\"proof\":\"\(String(repeating: "0", count: 64))\"}")
             }
-            return reply("{\"schema\":\"midstory.api.hello/1\"}")
+            return reply("\(helloJSON)")
         }
         let client = try APIClient(base: base, token: token, transport: t)
         do { _ = try await client.hello(); XCTFail("should refuse") } catch { XCTAssertEqual(error as? APIError, .serverNotProven) }
@@ -76,7 +83,7 @@ final class APIClientTests: XCTestCase {
     }
 
     func testOnlyBearerScheme() async throws {
-        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.hello/1\"}") }
+        let t = lookout(token: token) { _ in reply("\(helloJSON)") }
         let client = try APIClient(base: base, token: token, transport: t)
         _ = try await client.hello()
         let auth = t.requests.last!.header("Authorization")!
@@ -102,9 +109,9 @@ final class APIClientTests: XCTestCase {
     }
 
     func testPostSendsJSONAndPair() async throws {
-        let t = StubTransport { _ in reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"tok-new\",\"device_id\":\"dev1\"}") }
+        let t = StubTransport { _ in reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"tok-new\",\"device_id\":\"dev1\",\"kernel\":\"0.1\",\"api\":1}") }
         let client = try APIClient(base: base, transport: t)
-        let p = try await client.pair(code: "Ab3_dEf-9xYz0123", name: "Example iPhone", platform: "ios", appVersion: "0.1")
+        let p = try await client.pair(code: "Ab3_dEf-9xYz0123", name: "Example iPhone", platform: "iphone", appVersion: "0.1")
         XCTAssertEqual(p.token, "tok-new")
         let r = t.requests[0]
         XCTAssertEqual(r.method, "POST")
@@ -128,7 +135,7 @@ final class APIClientTests: XCTestCase {
     }
 
     func testIdsCannotEscapeThePath() async throws {
-        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.result/1\",\"ok\":true}") }
+        let t = lookout(token: token) { _ in reply("{\"schema\":\"midstory.api.dismissed/1\",\"id\":\"x\"}") }
         let client = try APIClient(base: base, token: token, transport: t)
         _ = try await client.dismiss(askId: "a/../b?x=1")
         XCTAssertEqual(t.requests.last!.url.path, "/api/v1/asks/a%2F..%2Fb%3Fx%3D1/dismiss".removingPercentEncoding)
@@ -139,7 +146,7 @@ final class APIClientTests: XCTestCase {
     func testTransportFailureIsASentence() async throws {
         let t = StubTransport { _ in throw URLError(.notConnectedToInternet) }
         let client = try APIClient(base: base, transport: t)
-        do { _ = try await client.pair(code: "Ab3_dEf-9xYz0123", name: "n", platform: "ios", appVersion: "1"); XCTFail() } catch {
+        do { _ = try await client.pair(code: "Ab3_dEf-9xYz0123", name: "n", platform: "iphone", appVersion: "1"); XCTFail() } catch {
             guard case .transport = error as! APIError else { return XCTFail() }
         }
     }

@@ -1,0 +1,8 @@
+{
+  "api": 1,
+  "device_id": "<device_id>",
+  "kernel": "<kernel>",
+  "local": true,
+  "name": "Example phone",
+  "schema": "midstory.api.hello/1"
+}

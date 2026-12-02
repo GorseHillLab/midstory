@@ -1,7 +1,9 @@
 import Foundation
 
-// JSON models for the routes of docs/design/native-apps.md, section 2. Written from the design before the golden files
-// existed: every field the design doesn't pin down is optional, and each guessed key is noted in the brief's report.
+// JSON models for the routes of docs/design/native-apps.md, section 2. The models for pair, proof, hello, summary, asks,
+// answer, dismiss, changes and undo match what `midstory/lookout/api.py` sends (the golden files in tests/fixtures/api/ are
+// decoded by the tests). Targets, note and the voice-note models (and `ActionResponse`, used only by the voice-note
+// actions) are NOT yet checked against the server.
 
 public enum APIError: Error, Equatable, LocalizedError {
     /// The server's own `{"error": ...}` sentence.
@@ -68,6 +70,9 @@ public enum APICodec {
         case "\(HelloResponse.schemaName)/1": return try decode(HelloResponse.self, from: data)
         case "\(SummaryResponse.schemaName)/1": return try decode(SummaryResponse.self, from: data)
         case "\(AsksResponse.schemaName)/1": return try decode(AsksResponse.self, from: data)
+        case "\(AnsweredResponse.schemaName)/1": return try decode(AnsweredResponse.self, from: data)
+        case "\(DismissedResponse.schemaName)/1": return try decode(DismissedResponse.self, from: data)
+        case "\(UndoneResponse.schemaName)/1": return try decode(UndoneResponse.self, from: data)
         case "\(ActionResponse.schemaName)/1": return try decode(ActionResponse.self, from: data)
         case "\(ChangesResponse.schemaName)/1": return try decode(ChangesResponse.self, from: data)
         case "\(TargetsResponse.schemaName)/1": return try decode(TargetsResponse.self, from: data)
@@ -118,8 +123,8 @@ public struct PairedResponse: APIModel {
     public let schema: String
     public let token: String
     public let deviceId: String
-    public let kernel: String?
-    public let api: Int?
+    public let kernel: String
+    public let api: Int
 
     enum CodingKeys: String, CodingKey { case schema, token, kernel, api; case deviceId = "device_id" }
 }
@@ -127,33 +132,39 @@ public struct PairedResponse: APIModel {
 public struct ProofResponse: APIModel {
     public static let schemaName = "midstory.api.proof"
     public let schema: String
-    /// Hex of the HMAC. GUESSED key name: `hmac`.
-    public let hmac: String
+    /// Hex of the HMAC (the server's key is `proof`).
+    public let proof: String
 }
 
 public struct HelloResponse: APIModel {
     public static let schemaName = "midstory.api.hello"
     public let schema: String
-    public let kernel: String?
-    public let api: Int?
-    public let deviceId: String?
-    public let name: String?
-    public let local: Bool?
+    public let kernel: String
+    public let api: Int
+    public let deviceId: String
+    public let name: String
+    /// True when the request came from the Mac itself.
+    public let isLocal: Bool
 
-    enum CodingKeys: String, CodingKey { case schema, kernel, api, name, local; case deviceId = "device_id" }
+    enum CodingKeys: String, CodingKey { case schema, kernel, api, name; case deviceId = "device_id"; case isLocal = "local" }
 }
 
 public struct SummaryResponse: APIModel {
     public static let schemaName = "midstory.api.summary"
     public let schema: String
-    public let waiting: Int?
-    public let blocking: Int?
-    /// The quiet status line.
-    public let status: String?
-    /// Time of the newest change.
+    public let waiting: Int
+    public let blocking: Int
+    /// The status text (a sentence, then the jobs table).
+    public let status: String
+    public let allWell: Bool
+    /// ISO time of the newest change, or nil when there is none.
     public let newestChange: String?
 
-    enum CodingKeys: String, CodingKey { case schema, waiting, blocking, status; case newestChange = "newest_change" }
+    enum CodingKeys: String, CodingKey {
+        case schema, waiting, blocking, status
+        case allWell = "all_well"
+        case newestChange = "newest_change"
+    }
 }
 
 // MARK: asks
@@ -161,43 +172,36 @@ public struct SummaryResponse: APIModel {
 public struct AskOption: Decodable, Equatable, Sendable {
     public let id: String
     public let label: String
-
-    public init(from decoder: Decoder) throws {
-        // A bare string, or an object with `id`/`label`/`value`/`text`.
-        if let s = try? decoder.singleValueContainer().decode(String.self) {
-            id = s; label = s; return
-        }
-        let c = try decoder.container(keyedBy: Keys.self)
-        let ident = try c.decodeIfPresent(String.self, forKey: .id) ?? c.decodeIfPresent(String.self, forKey: .value)
-        let text = try c.decodeIfPresent(String.self, forKey: .label) ?? c.decodeIfPresent(String.self, forKey: .text)
-        guard let some = ident ?? text else {
-            throw DecodingError.dataCorruptedError(forKey: .id, in: c, debugDescription: "an option needs an id or a label")
-        }
-        id = ident ?? some
-        label = text ?? some
-    }
-
-    enum Keys: String, CodingKey { case id, value, label, text }
+    public let recommended: Bool
 }
 
+/// One file's change in an apply plan: a unified diff of the file at `path`.
+public struct PlanDiff: Decodable, Equatable, Sendable {
+    public let path: String
+    public let diff: String
+}
+
+/// The plan an apply question would run. `ok` false means it could not be shown, so "yes" is refused.
 public struct AskPlan: Decodable, Equatable, Sendable {
     public let ok: Bool
-    public let diffs: [JSONValue]?
+    public let diffs: [PlanDiff]
 }
 
 public struct Ask: Decodable, Equatable, Sendable {
     public let id: String
-    public let nonce: String?
-    public let title: String
-    public let body: String?
-    public let options: [AskOption]?
-    public let blocks: JSONValue?
-    public let created: String?
-    public let expires: String?
+    /// The compare-and-set value an answer must send back.
+    public let nonce: String
     /// `question` or `card`.
-    public let kind: String?
-    /// A draft reply from a voice note. GUESSED key name: `draft`.
-    public let draft: String?
+    public let kind: String
+    public let title: String
+    public let body: String
+    /// Empty for a card.
+    public let options: [AskOption]
+    /// True when a job is held up until this is answered.
+    public let blocks: Bool
+    public let created: String
+    public let expires: String
+    /// Only an apply question has a plan; nil otherwise.
     public let plan: AskPlan?
 }
 
@@ -207,7 +211,30 @@ public struct AsksResponse: APIModel {
     public let asks: [Ask]
 }
 
-/// Answers to `answer`, `dismiss`, `undo`, `to-today` and `discard`: the design gives no body, so everything is optional.
+/// `POST /api/v1/asks/<id>/answer`.
+public struct AnsweredResponse: APIModel {
+    public static let schemaName = "midstory.api.answered"
+    public let schema: String
+    public let id: String
+}
+
+/// `POST /api/v1/asks/<id>/dismiss`.
+public struct DismissedResponse: APIModel {
+    public static let schemaName = "midstory.api.dismissed"
+    public let schema: String
+    public let id: String
+}
+
+/// `POST /api/v1/changes/<run_id>/undo`.
+public struct UndoneResponse: APIModel {
+    public static let schemaName = "midstory.api.undone"
+    public let schema: String
+    public let runId: String
+
+    enum CodingKeys: String, CodingKey { case schema; case runId = "run_id" }
+}
+
+/// Answers to the voice-note actions `to-today` and `discard`. NOT yet checked against the server: everything is optional.
 public struct ActionResponse: APIModel {
     public static let schemaName = "midstory.api.result"
     public let schema: String
@@ -221,12 +248,23 @@ public struct ActionResponse: APIModel {
 
 public struct Change: Decodable, Equatable, Sendable {
     public let runId: String
-    public let summary: String?
-    public let time: String?
-    public let person: Bool?
-    public let undoable: Bool?
+    /// `apply` or `undo`.
+    public let kind: String
+    public let summary: String
+    public let module: String
+    /// ISO time of the change.
+    public let at: String
+    /// How many files it touched.
+    public let files: Int
+    /// True when the person made the change themselves.
+    public let person: Bool
+    public let canUndo: Bool
 
-    enum CodingKeys: String, CodingKey { case summary, time, person, undoable; case runId = "run_id" }
+    enum CodingKeys: String, CodingKey {
+        case kind, summary, module, at, files, person
+        case runId = "run_id"
+        case canUndo = "can_undo"
+    }
 }
 
 public struct ChangesResponse: APIModel {

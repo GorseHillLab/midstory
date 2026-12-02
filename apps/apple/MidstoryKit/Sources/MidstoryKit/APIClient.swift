@@ -54,6 +54,7 @@ public actor APIClient {
 
     // MARK: routes
 
+    /// `platform` is one of `mac`, `iphone`, `linux`, `other` (the server files anything else under `other`).
     public func pair(code: String, name: String, platform: String, appVersion: String, kind: String? = nil) async throws -> PairedResponse {
         var body: [String: String] = ["code": code, "name": name, "platform": platform, "app_version": appVersion]
         if let kind = kind { body["kind"] = kind }
@@ -64,8 +65,8 @@ public actor APIClient {
     public func proveServer() async throws {
         guard let token = token else { throw APIError.invalidArgument("There is no token to check the server with.") }
         let challenge = Proof.makeChallenge()
-        let response = try await call(ProofResponse.self, "GET", "proof", query: [("c", challenge)], auth: false)
-        guard Proof.verify(token: token, challenge: challenge, answer: response.hmac) else { throw APIError.serverNotProven }
+        let response = try await call(ProofResponse.self, "GET", "proof", query: [("c", challenge), ("d", Proof.deviceId(token: token))], auth: false)
+        guard Proof.verify(token: token, challenge: challenge, answer: response.proof) else { throw APIError.serverNotProven }
         serverProven = true
     }
 
@@ -73,21 +74,21 @@ public actor APIClient {
     public func summary() async throws -> SummaryResponse { try await call(SummaryResponse.self, "GET", "summary") }
     public func asks() async throws -> AsksResponse { try await call(AsksResponse.self, "GET", "asks") }
 
-    public func answer(askId: String, option: String?, text: String?, nonce: String) async throws -> ActionResponse {
+    public func answer(askId: String, option: String?, text: String?, nonce: String) async throws -> AnsweredResponse {
         var body: [String: String] = ["nonce": nonce]
         if let option = option { body["option"] = option }
         if let text = text { body["text"] = text }
-        return try await call(ActionResponse.self, "POST", "asks/\(try component(askId))/answer", json: body)
+        return try await call(AnsweredResponse.self, "POST", "asks/\(try component(askId))/answer", json: body)
     }
 
-    public func dismiss(askId: String) async throws -> ActionResponse {
-        try await call(ActionResponse.self, "POST", "asks/\(try component(askId))/dismiss", json: [String: String]())
+    public func dismiss(askId: String) async throws -> DismissedResponse {
+        try await call(DismissedResponse.self, "POST", "asks/\(try component(askId))/dismiss", json: [String: String]())
     }
 
     public func changes() async throws -> ChangesResponse { try await call(ChangesResponse.self, "GET", "changes") }
 
-    public func undo(runId: String) async throws -> ActionResponse {
-        try await call(ActionResponse.self, "POST", "changes/\(try component(runId))/undo", json: [String: String]())
+    public func undo(runId: String) async throws -> UndoneResponse {
+        try await call(UndoneResponse.self, "POST", "changes/\(try component(runId))/undo", json: [String: String]())
     }
 
     public func targets() async throws -> TargetsResponse { try await call(TargetsResponse.self, "GET", "targets") }

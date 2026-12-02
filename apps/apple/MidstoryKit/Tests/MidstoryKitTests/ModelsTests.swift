@@ -4,36 +4,48 @@ import XCTest
 final class ModelsTests: XCTestCase {
     func d(_ s: String) -> Data { Data(s.utf8) }
 
-    func testPairedAndOptionalFields() throws {
-        let p = try APICodec.decode(PairedResponse.self, from: d("{\"schema\":\"midstory.api.paired/1\",\"token\":\"t\",\"device_id\":\"d1\"}"))
+    func fixtures() throws -> URL {
+        var url = URL(fileURLWithPath: #filePath)
+        for _ in 0..<8 {
+            url.deleteLastPathComponent()
+            let candidate = url.appendingPathComponent("tests/fixtures/api", isDirectory: true)
+            if FileManager.default.fileExists(atPath: candidate.path) { return candidate }
+        }
+        throw XCTSkip("tests/fixtures/api/ isn't reachable from this checkout")
+    }
+
+    func testPairedHelloSummary() throws {
+        let p = try APICodec.decode(PairedResponse.self, from: d("{\"schema\":\"midstory.api.paired/1\",\"token\":\"t\",\"device_id\":\"d1\",\"kernel\":\"0.1\",\"api\":1}"))
         XCTAssertEqual(p.deviceId, "d1")
-        XCTAssertNil(p.kernel)
+        XCTAssertEqual(p.api, 1)
+        XCTAssertThrowsError(try APICodec.decode(PairedResponse.self, from: d("{\"schema\":\"midstory.api.paired/1\",\"token\":\"t\"}")), "a pairing answer without a device id is refused")
+        let hello = try APICodec.decode(HelloResponse.self, from: d("{\"schema\":\"midstory.api.hello/1\",\"kernel\":\"0.1\",\"api\":1,\"device_id\":\"d\",\"name\":\"n\",\"local\":false}"))
+        XCTAssertEqual(hello.isLocal, false)
+        let s = try APICodec.decode(SummaryResponse.self, from: d("{\"schema\":\"midstory.api.summary/1\",\"waiting\":2,\"blocking\":1,\"status\":\"x\",\"all_well\":false,\"newest_change\":null}"))
+        XCTAssertEqual(s.waiting, 2)
+        XCTAssertFalse(s.allWell)
+        XCTAssertNil(s.newestChange)
     }
 
-    func testSummaryAndHelloAllOptional() throws {
-        let s = try APICodec.decode(SummaryResponse.self, from: d("{\"schema\":\"midstory.api.summary/1\"}"))
-        XCTAssertNil(s.waiting)
-        let exampleHello = try APICodec.decode(HelloResponse.self, from: d("{\"schema\":\"midstory.api.hello/1\",\"device_id\":\"d\",\"local\":false}"))
-        XCTAssertEqual(exampleHello.local, false)
-    }
-
-    func testAsksWithBareAndObjectOptions() throws {
+    func testAsksChangesAndActions() throws {
         let text = """
         {"schema":"midstory.api.asks/1","asks":[
-          {"id":"a1","nonce":"n1","title":"Move the file?","options":["Yes","No"]},
-          {"id":"a2","title":"Pick one","options":[{"id":"x","label":"Option X"}],"plan":{"ok":true}}
+          {"id":"a1","nonce":"n1","kind":"question","title":"Move the file?","body":"b","options":[{"id":"yes","label":"Do it","recommended":true}],
+           "blocks":false,"created":"2026-12-02T12:00:00+00:00","expires":"2026-12-09T12:00:00+00:00",
+           "plan":{"ok":true,"diffs":[{"path":"Daily/a.md","diff":"+beta\\n"}]}}
         ]}
         """
         let r = try APICodec.decode(AsksResponse.self, from: d(text))
-        XCTAssertEqual(r.asks.count, 2)
-        XCTAssertEqual(r.asks[0].options?.map(\.label), ["Yes", "No"])
-        XCTAssertEqual(r.asks[1].options?.first?.id, "x")
-        XCTAssertNil(r.asks[1].nonce)
+        XCTAssertEqual(r.asks[0].options.map(\.id), ["yes"])
+        XCTAssertEqual(r.asks[0].plan?.diffs.first?.path, "Daily/a.md")
+        let c = try APICodec.decode(ChangesResponse.self, from: d("{\"schema\":\"midstory.api.changes/1\",\"changes\":[{\"run_id\":\"r1\",\"kind\":\"apply\",\"summary\":\"s\",\"module\":\"m\",\"at\":\"t\",\"files\":1,\"person\":false,\"can_undo\":true}]}"))
+        XCTAssertEqual(c.changes[0].runId, "r1")
+        XCTAssertTrue(c.changes[0].canUndo)
+        XCTAssertEqual(try APICodec.decode(UndoneResponse.self, from: d("{\"schema\":\"midstory.api.undone/1\",\"run_id\":\"r1\"}")).runId, "r1")
     }
 
-    func testChangesAndTargets() throws {
-        let c = try APICodec.decode(ChangesResponse.self, from: d("{\"schema\":\"midstory.api.changes/1\",\"changes\":[{\"run_id\":\"r1\",\"undoable\":true}]}"))
-        XCTAssertEqual(c.changes[0].runId, "r1")
+    func testTargets() throws {
+        // Not yet checked against the server (see Models.swift).
         let t = try APICodec.decode(TargetsResponse.self, from: d("{\"schema\":\"midstory.api.targets/1\",\"lines\":[{\"item\":\"Notes/a.md@00ff00ff\",\"text\":\"Call Pat\"}]}"))
         XCTAssertEqual(t.lines?.first?.text, "Call Pat")
     }
@@ -51,30 +63,45 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(v.transcript, "Call Pat")
     }
 
-    /// Decodes every golden file under tests/fixtures/api/ once another brief has written them. Skipped until then.
-    func testGoldenFilesDecode() throws {
-        var url = URL(fileURLWithPath: #filePath)
-        var folder: URL?
-        for _ in 0..<8 {
-            url.deleteLastPathComponent()
-            let candidate = url.appendingPathComponent("tests/fixtures/api", isDirectory: true)
-            if FileManager.default.fileExists(atPath: candidate.path) { folder = candidate; break }
-        }
-        guard let dir = folder else { throw XCTSkip("tests/fixtures/api/ doesn't exist yet") }
-        let files = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "json" }.sorted { $0.path < $1.path }
-        if files.isEmpty { throw XCTSkip("tests/fixtures/api/ has no .json files yet") }
-        for file in files {
-            let data = try Data(contentsOf: file)
-            // Error bodies are `{"error": ...}` with no schema; they must decode as the server's sentence.
-            if APICodec.schemaField(of: data) == nil {
-                let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
-                if let sentence = obj?["error"] as? String {
-                    XCTAssertEqual(APIClient.serverError(HTTPResponse(status: 400, body: data)), .server(status: 400, message: sentence), file.lastPathComponent)
-                    continue
-                }
+    /// Which model reads each golden file in tests/fixtures/api/. A file with no entry here fails the test below, so a new
+    /// golden file can't be skipped without someone choosing its model.
+    static let goldenModels: [String: (Data) throws -> Void] = [
+        "pair.json": { _ = try APICodec.decode(PairedResponse.self, from: $0) },
+        "proof.json": { _ = try APICodec.decode(ProofResponse.self, from: $0) },
+        "hello.json": { _ = try APICodec.decode(HelloResponse.self, from: $0) },
+        "summary.json": { _ = try APICodec.decode(SummaryResponse.self, from: $0) },
+        "asks.json": { _ = try APICodec.decode(AsksResponse.self, from: $0) },
+        "answer.json": { _ = try APICodec.decode(AnsweredResponse.self, from: $0) },
+        "dismiss.json": { _ = try APICodec.decode(DismissedResponse.self, from: $0) },
+        "changes.json": { _ = try APICodec.decode(ChangesResponse.self, from: $0) },
+        "undo.json": { _ = try APICodec.decode(UndoneResponse.self, from: $0) },
+        // An error body has no schema: it must read as the server's own sentence.
+        "error.json": { data in
+            let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard let sentence = obj?["error"] as? String else { throw APIError.decoding("no error sentence") }
+            guard case .server(status: 401, message: sentence) = APIClient.serverError(HTTPResponse(status: 401, body: data)) else {
+                throw APIError.decoding("the client did not keep the sentence")
             }
-            XCTAssertNoThrow(try APICodec.decodeAny(data), file.lastPathComponent)
+        },
+    ]
+
+    func testEveryGoldenFileDecodesIntoItsModel() throws {
+        let dir = try fixtures()
+        let names = try FileManager.default.contentsOfDirectory(atPath: dir.path).filter { $0.hasSuffix(".json") }.sorted()
+        XCTAssertFalse(names.isEmpty)
+        for name in names {
+            guard let decode = Self.goldenModels[name] else {
+                XCTFail("\(name) has no model in goldenModels; add it (and a Swift model if it is a new route)")
+                continue
+            }
+            let data = try Data(contentsOf: dir.appendingPathComponent(name))
+            XCTAssertNoThrow(try decode(data), name)
+            if APICodec.schemaField(of: data) != nil {
+                XCTAssertNoThrow(try APICodec.decodeAny(data), "\(name) through decodeAny")
+            }
+        }
+        for name in Self.goldenModels.keys {
+            XCTAssertTrue(names.contains(name), "goldenModels lists \(name), but the file is gone")
         }
     }
 }

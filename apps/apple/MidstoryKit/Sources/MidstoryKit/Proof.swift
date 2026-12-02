@@ -1,12 +1,14 @@
 import Foundation
 import CryptoKit
 
-/// The `proof` check (design, section 2): before sending its token, the app asks `GET /api/v1/proof?c=<challenge>`. The
-/// real Lookout answers with an HMAC of the challenge keyed by the stored token's hash.
+/// The `proof` check (design, section 2; `api.proof_for` on the server): before sending its token, the app asks
+/// `GET /api/v1/proof?c=<challenge>&d=<device id>`. The Lookout answers `{"schema", "proof"}`, the HMAC-SHA-256 of the
+/// challenge keyed by the stored token's hash.
 ///
-/// GUESSED encoding (the design doesn't say): key = the UTF-8 bytes of the lowercase hex SHA-256 of the token (the exact string
-/// the server stores in `lookout-devices.json`), message = the UTF-8 bytes of the challenge string, answer = lowercase hex
-/// HMAC-SHA-256.
+/// Key = the UTF-8 bytes of the lowercase hex SHA-256 of the token (the exact string the server stores in
+/// `lookout-devices.json`), message = the UTF-8 bytes of the challenge string, answer = lowercase hex. The device id is the
+/// first 8 characters of that same hash, so the app can work it out from its token. The challenge must be 16 to 128 letters,
+/// digits, `-` or `_`.
 public enum Proof {
     public static func makeChallenge() -> String {
         var generator = SystemRandomNumberGenerator()
@@ -17,6 +19,9 @@ public enum Proof {
     public static func tokenHash(_ token: String) -> String {
         SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
     }
+
+    /// The id the server gives a paired device: the first 8 characters of the token's hash.
+    public static func deviceId(token: String) -> String { String(tokenHash(token).prefix(8)) }
 
     public static func expectedAnswer(token: String, challenge: String) -> String {
         let key = SymmetricKey(data: Data(tokenHash(token).utf8))
