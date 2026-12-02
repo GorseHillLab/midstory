@@ -418,3 +418,25 @@ def test_doctor_lookout_service_different_is_a_problem_and_asks_for_the_service(
     code, out, err = run(capsys, "doctor", "--home", str(home))
     assert seen["lookout"] is True
     assert code == 1 and "PROBLEM: The Lookout service file lookout.plist is different" in out
+
+
+@needs_git
+def test_doctor_live_sets_the_claude_ai_mcp_variable_and_fails_on_tool_calls(env, capsys, monkeypatch):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    seen = {}
+    real = setup_cli.subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "--tools" in cmd:
+            seen["env"] = k.get("env")
+            out = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}) + "\n"
+            out += json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}"}) + "\n"
+            return setup_cli.subprocess.CompletedProcess(cmd, 0, out, "")
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(setup_cli.subprocess, "run", fake_run)
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert seen["env"]["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
+    assert "The test call to Claude failed" in out

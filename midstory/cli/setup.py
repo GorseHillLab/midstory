@@ -119,7 +119,8 @@ def _live_call(claude: str) -> subprocess.CompletedProcess:
         cmd = ClaudeAdapter(claude, notes_root=work, home=work).command("haiku", 0.05, {"type": "object"})
         i = cmd.index("--tools")
         cmd[i + 1] = ""  # no tools at all
-        return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60, input="Reply with one word: ready", cwd=work)
+        return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60, input="Reply with one word: ready", cwd=work,
+                              env={**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -159,7 +160,8 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
         except (OSError, subprocess.SubprocessError):
             out.append((False, "The test call to Claude couldn't start; check the install."))
         else:
-            if r.returncode == 0 and parse_stream(r.stdout)[3]:  # Claude's own result says success, not just some output
+            _o, _c, tools_used, succeeded = parse_stream(r.stdout)
+            if r.returncode == 0 and succeeded and not tools_used:  # a success from Claude itself, with no tool calls
                 out.append((True, "The Claude sign-in works (a one-word test call answered)."))
             else:
                 out.append((False, "The test call to Claude failed; run `claude` once in a terminal and sign in."))
