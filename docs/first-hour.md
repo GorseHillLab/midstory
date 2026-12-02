@@ -176,7 +176,8 @@ midstory lookout open
 ```
 
 This opens a one-time pairing page in your browser (it needs the background service from step 7; if you skipped it, run
-`midstory lookout` in a spare terminal first and open the link it prints). The first time, a device has to be paired: the page
+`midstory lookout` in a spare terminal first). If the Lookout isn't running, the command says how to start it and opens
+nothing. The first time, a device has to be paired: the page
 shows a **Pair this device** button, and pressing it pairs that browser (one press, within 10 minutes; `midstory lookout open`
 makes a new link, and `midstory lookout pair` prints one instead of opening it).
 Then it has these tabs: Waiting (your

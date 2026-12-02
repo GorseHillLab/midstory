@@ -504,6 +504,12 @@ def _lookout_open(args: argparse.Namespace) -> int:
         print("There is no Midstory home yet, so first-time setup opens instead.")
         return _first_run(Path(args.home).expanduser())
     host, port, _allowed = _lookout_address(args, home)
+    if not _lookout_is_up(host, port):  # check first: no dead page, no pairing code
+        quoted = shlex.quote(str(home.path))
+        print("The Lookout isn't running, so there is nothing to open yet. Start it with: "
+              f"midstory schedule install --home {quoted}"
+              f"\n(or, to run it just for now: midstory lookout --home {quoted}). Then run `midstory lookout open` again.")
+        return 1
     code = pairing.new_code(home.path)
     shown = f"[{host}]" if ":" in host else host
     if host in ("0.0.0.0", "::", ""):
@@ -514,9 +520,6 @@ def _lookout_open(args: argparse.Namespace) -> int:
         print(f"Couldn't open a browser. Open this link yourself within 10 minutes (it works once):\n  {url}")
     else:
         print("Opened the pairing page in your browser. Press Pair this device there; the link works once, for 10 minutes.")
-    if not _lookout_is_up(host, port):
-        print(f"The Lookout doesn't seem to be running. Start it with: midstory schedule install --home {shlex.quote(str(home.path))}"
-              f"\n(or, to run it just for now: midstory lookout --home {shlex.quote(str(home.path))})")
     return 0 if opened else 1
 
 
