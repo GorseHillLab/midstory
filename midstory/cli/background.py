@@ -124,10 +124,10 @@ def tick_once(home: Home, now: datetime) -> None:
         return
     _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))
     _guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
-    _guard(path, now, "audio", lambda: _tick_audio(home, now))
     _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
     _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
     _guard(path, now, "jobs", lambda: _tick_jobs(home, now))
+    _guard(path, now, "audio", lambda: _tick_audio(home, now))
     _guard(path, now, "prune", lambda: _tick_prune(home, now))
     _guard(path, now, "alerts", lambda: _tick_alerts(home, now))
 

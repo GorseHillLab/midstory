@@ -8,6 +8,8 @@ deleted or sent anywhere. What the engine writes is untrusted text and is stored
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import hashlib
 import json
 import os
@@ -184,15 +186,19 @@ def _run_engine(engine: Engine, audio: Path, out_dir: Path, timeout: float) -> t
     argv = [a.replace("{input}", str(audio)).replace("{output_dir}", str(out_dir)) for a in engine.command]
     try:
         proc = subprocess.Popen(
-            argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=out_dir, start_new_session=True
+            argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, cwd=out_dir,
+            start_new_session=True,  # output is never used, so it is not held in memory
         )
     except OSError:
         return False, "the speech-to-text program could not be started"
     try:
-        proc.communicate(timeout=timeout)
+        proc.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         _kill(proc)
-        proc.communicate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
         return False, f"the speech-to-text program ran past its time limit ({int(timeout)} seconds) and was stopped"
     if proc.returncode != 0:
         return False, f"the speech-to-text program stopped with an error (code {proc.returncode})"
@@ -282,9 +288,37 @@ def _output_name(home: Path, stem: str, ext: str, sha: str, done: dict) -> str:
     return name
 
 
+@contextlib.contextmanager
+def _run_lock(home: Path):
+    """A non-blocking lock on `state/audio.lock` for a whole run; yields False when another run holds it."""
+    path = Path(home) / "state" / "audio.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), 0o600)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            yield False
+            return
+        yield True
+    finally:
+        os.close(fd)  # closing releases the lock
+
+
 def run(home: Path, folder: Path, *, settings: dict | None = None, limit: int | None = None, now: datetime | None = None,
         timeout: float | None = None) -> AudioResult:
-    """Transcribe new audio files in `folder`, at most `limit` of them. Returns one line per file; never deletes anything."""
+    """Transcribe new audio files in `folder`, at most `limit` of them. Returns one line per file; never deletes anything.
+
+    Only one run at a time per home: if another holds the lock, this one does nothing and says so in `notes`.
+    """
+    with _run_lock(Path(home)) as got:
+        if not got:
+            return AudioResult(notes=["Another audio run is already running, so this one did nothing."])
+        return _run_locked(home, folder, settings=settings, limit=limit, now=now, timeout=timeout)
+
+
+def _run_locked(home: Path, folder: Path, *, settings: dict | None, limit: int | None, now: datetime | None,
+                timeout: float | None) -> AudioResult:
     home, folder = Path(home), Path(folder)
     now = now or datetime.now(timezone.utc)
     settings = settings if settings is not None else read_settings(home)
