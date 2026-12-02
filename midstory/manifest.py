@@ -8,6 +8,7 @@ the plain-words list of what an install or update widens, and which jobs had the
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import os
 import re
@@ -495,3 +496,46 @@ def prompt_changes(old: Module | None, new: Module) -> list[str]:
         return []
     before = {j.full_id: j.prompt_sha256 for j in old.jobs}
     return [j.full_id for j in new.jobs if j.full_id in before and before[j.full_id] != j.prompt_sha256]
+
+
+# ---------------------------------------------------------------- snapshots (what a person approved)
+
+
+def snapshot(module: Module) -> dict[str, Any]:
+    """The parts of a module that decide what it can do, as plain JSON values in a fixed order."""
+    return {
+        "id": module.id,
+        "name": module.name,
+        "version": module.version,
+        "writes": {f: sorted(ops, key=OPS.index) for _key, f, ops in sorted(module.writes.folders, key=lambda x: x[1])},
+        "jobs": [
+            {
+                "id": j.id,
+                "schedule": j.schedule,
+                "inputs": sorted(j.inputs),
+                "model": j.model,
+                "max_minutes": j.max_minutes,
+                "max_usd": j.max_usd,
+                "prompt_sha256": j.prompt_sha256,
+            }
+            for j in sorted(module.jobs, key=lambda j: j.id)
+        ],
+    }
+
+
+def fingerprint(module: Module) -> str:
+    """SHA-256 of the canonical JSON of the module's snapshot."""
+    text = json.dumps(snapshot(module), sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return hashlib.sha256(text.encode("ascii")).hexdigest()
+
+
+def from_snapshot(data: dict[str, Any]) -> Module:
+    """A Module rebuilt from `snapshot()`, good enough for `widening()` and `prompt_changes()`. Its folder is empty."""
+    mid = data["id"]
+    jobs = tuple(
+        Job(mid, j["id"], f"{mid}.{j['id']}", j["schedule"], "", j["prompt_sha256"], tuple(j["inputs"]), j["model"],
+            int(j["max_minutes"]), float(j["max_usd"]))
+        for j in data["jobs"]
+    )
+    policy = WritePolicy.from_writes(mid, {f: list(ops) for f, ops in data["writes"].items()})
+    return Module(mid, data["name"], data["version"], "", "", policy, jobs, {}, Path(""))

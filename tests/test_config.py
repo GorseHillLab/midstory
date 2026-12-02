@@ -160,3 +160,22 @@ def test_module_settings_parsing(tmp_path):
         config.load(write(tmp_path, BASE + "[modules.a]\nsettings = 3\n"))
     with pytest.raises(ConfigError):
         config.load(write(tmp_path, BASE + "[modules.a]\nbogus = 3\n"))
+
+
+def test_overridden_is_empty_without_overrides_and_lists_keys_with_them(tmp_path):
+    from midstory import overrides
+
+    home = write(tmp_path, BASE)
+    assert config.load(home).overridden == ()
+    overrides.set_override(home, "privacy.transcripts", ["claude"])
+    cfg = config.load(home)
+    assert cfg.overridden == ("privacy.transcripts",)
+    assert cfg.allowed_destinations("transcripts") == ("claude",)
+
+
+def test_damaged_overrides_file_is_a_config_error(tmp_path):
+    home = write(tmp_path, BASE)
+    (home / "state").mkdir()
+    (home / "state" / "overrides.json").write_text("{")
+    with pytest.raises(ConfigError, match="state/overrides.json"):
+        config.load(home)

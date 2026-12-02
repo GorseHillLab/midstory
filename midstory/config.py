@@ -16,6 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from midstory.errors import ConfigError
+from midstory.overrides import load_overrides
 
 if sys.version_info >= (3, 11):
     import tomllib
@@ -43,6 +44,7 @@ class Config:
     privacy: dict[str, tuple[str, ...]] = field(default_factory=dict)
     module_values: dict[str, dict[str, Any]] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
+    overridden: tuple[str, ...] = ()
 
     def model_for(self, tier: str) -> str:
         """The model name (for Claude Code's `--model`) behind a tier: small, medium or large."""
@@ -187,6 +189,20 @@ def load(home: Path) -> Config:
             raise ConfigError(f'In config.toml, kinds in [folders."{folder}"] must be a list of text values.')
         folder_kinds[folder] = tuple(kinds)
 
+    overridden = []
+    for key, entry in load_overrides(Path(home)).items():
+        value = entry["value"]
+        parts = key.split(".")
+        if parts[0] == "privacy":
+            privacy[parts[1]] = tuple(value)
+        elif parts[0] == "writer":
+            enabled = value
+        elif parts[2] == "enabled":
+            modules[parts[1]] = value
+        else:
+            module_values.setdefault(parts[1], {})[parts[3]] = value
+        overridden.append(key)
+
     known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy"}
     return Config(
         notes_root=root,
@@ -200,4 +216,5 @@ def load(home: Path) -> Config:
         module_values=module_values,
         folder_kinds=folder_kinds,
         extra={k: v for k, v in data.items() if k not in known},
+        overridden=tuple(overridden),
     )
