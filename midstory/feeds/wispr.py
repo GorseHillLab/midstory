@@ -7,9 +7,8 @@ never stored as data. Nothing is written outside `<home>/feeds/wispr/` except th
 that `transcripts.sync_folder` makes. No CLI and no `tick` here; no network is used by anything in this file except the one
 `claude` process that `ClaudeFeedAdapter` starts.
 
-**UNCONFIRMED:** the maintainer's sign-in test (design section 4) has not been run, so the real shape of Wispr's two tool
-results and of its "continued at" marker is a guess. Everything that depends on that shape lives in ONE function,
-`parse_tool_result`. When the test shows the real shape, fix that function and the builders in `tests/wispr_streams.py`.
+The shape of Wispr's two tool results was confirmed by the maintainer's sign-in test of 12-02 (design section 0). Everything
+that depends on that shape lives in ONE function, `parse_tool_result`, and the builders in `tests/wispr_streams.py`.
 """
 
 from __future__ import annotations
@@ -568,7 +567,7 @@ def clean_line(text: str, limit: int = MAX_TITLE_CHARS) -> str:
     return " ".join(text.split())[:limit].strip()
 
 
-# ------------------------------------------------------------------ result shapes (UNCONFIRMED)
+# ------------------------------------------------------------------ result shapes (confirmed 12-02)
 
 
 @dataclass
@@ -580,6 +579,7 @@ class Meeting:
     has_transcript: bool
     shared: bool
     attendees: list[str]
+    finalized: bool = True  # False: Wispr has not finished the meeting; it is left for a later tick
 
 
 @dataclass
@@ -588,6 +588,12 @@ class Page:
     shared: bool
     text: str  # the transcript text of this page with the continuation marker removed
     next_offset: int | None  # the offset the marker gives, or None when this is the last page
+
+
+class MeetingList(list):
+    """The meetings of one listing, plus Wispr's `has_more` flag (more meetings exist than this listing returned)."""
+
+    has_more: bool = False
 
 
 class ShapeError(FeedError):
@@ -604,15 +610,30 @@ def _parse_time(value: object) -> datetime:
     return t.replace(tzinfo=timezone.utc) if t.tzinfo is None else t.astimezone(timezone.utc)
 
 
-def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
-    """THE ONE PLACE that knows the shape of Wispr's tool results. UNCONFIRMED: written from the design's assumptions, to be
-    corrected after the maintainer's sign-in test (design section 4) shows the real results.
+_END_LINE = re.compile(r"\n?<<<END TRANSCRIPT>>>\s*\Z")
+_CUT_NOTE = re.compile(
+    r"\n{0,2}\(\.\.\.truncated, (\d{1,12}) chars remaining; continue with view_transcript\.start_char=(\d{1,12})\.\.\.\)\Z"
+)
 
-    - `kind == "search"`: JSON `{"meetings": [{"id", "title", "start", "end", "has_transcript", "shared", "attendees":
-      [{"name"}]}]}`. `id` and `start` are required; unknown fields are ignored.
-    - `kind == "page"`: JSON `{"id", "shared", "transcript": "<text>"}` where a cut transcript ends with a marker such as
-      `[Transcript cut. Continue with view_transcript.start_char=20000]`, set off by at most one newline. The marker (and that
-      newline) is stripped and its offset returned.
+
+def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
+    """THE ONE PLACE that knows the shape of Wispr's tool results. Confirmed by the 12-02 sign-in test (values were masked;
+    these are the key sets and forms):
+
+    - `kind == "search"` (`search_meetings`): JSON `{"meetings": [...], "count", "has_more": bool, "note"}`. Each meeting has
+      `id`, `title`, `content_excerpt`, `finalized` (bool), `has_transcript` (bool), `attendees` (a list of strings), `start`,
+      `end` (ISO text with `Z`), `modified_at`, `share_link`. `id` and `start` are required. Returns a `MeetingList` (a list
+      with a `has_more` attribute).
+    - `kind == "page"` (`get_meeting`): JSON with `id`, `title`, `content`, `summary`, `finalized`, `has_transcript`,
+      `attendees` (a list of objects `{"name", "response", "organizer"}`), `todos`, `start`, `end`, `modified_at`,
+      `share_link`, `transcript`. A cut transcript ends with `\n\n(...truncated, N chars remaining; continue with
+      view_transcript.start_char=M...)\n<<<END TRANSCRIPT>>>`. Whether an uncut transcript also ends with the END line is
+      unknown, so both are accepted. The END line, the note and the newlines around them are stripped and M is returned.
+      If the end of the text still mentions `start_char` or `truncated` in a form that does not match, that is a ShapeError
+      (the transcript is never taken as complete).
+    - The real results carry no `shared` key. It is still read when present and defaults to False.
+    - Never read or kept: `summary`, `content`, `content_excerpt`, `todos`, `share_link` (Midstory reads the full transcript,
+      never Wispr's own summary).
     - Claude Code's own truncation note (appended after the JSON when a result is over its limit) is not valid JSON, so it
       fails here, before anything is used.
     Raises ShapeError on anything else; the caller treats that as a failed result.
@@ -629,11 +650,15 @@ def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
         items = data.get("meetings")
         if not isinstance(items, list):
             raise ShapeError("The listing had no meetings list.")
-        meetings = []
+        has_more = data.get("has_more", False)
+        if not isinstance(has_more, bool):
+            raise ShapeError("The listing's has_more was not true or false.")
+        meetings = MeetingList()
+        meetings.has_more = has_more
         for m in items:
             if not isinstance(m, dict) or not isinstance(m.get("id"), str):
                 raise ShapeError("A listed meeting had no id.")
-            for key in ("has_transcript", "shared"):
+            for key in ("has_transcript", "shared", "finalized"):
                 if key in m and not isinstance(m[key], bool):
                     raise ShapeError(f"A listed meeting's {key} was not true or false.")
             title = m.get("title", "")
@@ -648,7 +673,7 @@ def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
                 id=m["id"], title=clean_line(title), start=_parse_time(m.get("start")),
                 end=_parse_time(m["end"]) if m.get("end") else None,
                 has_transcript=m.get("has_transcript", False), shared=m.get("shared", False),
-                attendees=[n for n in names if n][:MAX_ATTENDEES],
+                attendees=[n for n in names if n][:MAX_ATTENDEES], finalized=m.get("finalized", True),
             ))
         return meetings
     if kind == "page":
@@ -656,10 +681,16 @@ def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
         mid, shared = data.get("id"), data.get("shared", False)
         if not isinstance(body, str) or not isinstance(shared, bool) or not (mid is None or isinstance(mid, str)):
             raise ShapeError("The page had no transcript text.")
-        marker = re.search(r"\n?\[[^\[\]]*?\bstart_char\D{0,3}(\d{1,12})[^\[\]]*\]\s*\Z", body)
-        if marker is None:
+        end = _END_LINE.search(body)
+        if end is not None:
+            body = body[: end.start()]
+        note = _CUT_NOTE.search(body)
+        if note is None:
+            tail = body[-300:]
+            if "start_char" in tail or "truncated" in tail:
+                raise ShapeError("The end of a page looked like a cut note but could not be read.")
             return Page(mid, shared, body, None)
-        return Page(mid, shared, body[: marker.start()], int(marker.group(1)))
+        return Page(mid, shared, body[: note.start()], int(note.group(2)))
     raise ValueError(f"unknown result kind {kind!r}")
 
 
@@ -751,7 +782,8 @@ def list_meetings(events: Events, prescribed_args: dict, server: str = SERVER_NA
             meetings = parse_tool_result("search", r.text)
         except ShapeError as e:
             raise FetchFailed(str(e)) from None
-        return Listing(meetings, len(meetings) >= int(prescribed_args.get("limit", LIST_LIMIT)))
+        # `has_more` is the same signal as a full window: the next tick looks back a shorter time and continues from there.
+        return Listing(meetings, meetings.has_more or len(meetings) >= int(prescribed_args.get("limit", LIST_LIMIT)))
     raise FetchFailed("The listing call was not made.")
 
 
@@ -772,6 +804,8 @@ def select(meetings: list[Meeting], state: dict, now: datetime, settings: Settin
             skipped["bad_id"] += 1
         elif m.shared:
             skipped["shared"] += 1
+        elif not m.finalized:
+            skipped["not_finalized"] += 1  # not recorded in the state: a later tick picks it up once Wispr finalizes it
         elif not m.has_transcript:
             skipped["no_transcript"] += 1
         elif not (m.end is not None and m.end + ENDED_AFTER <= now or m.end is None and m.start + NO_END_AFTER <= now):

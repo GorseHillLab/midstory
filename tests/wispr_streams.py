@@ -1,7 +1,7 @@
 """Builders for invented Claude Code stream-json lines of the Wispr fetcher (design section 7). Invented data only.
 
-The shape of the tool results is UNCONFIRMED (see `parse_tool_result` in midstory/feeds/wispr.py); when the maintainer's sign-in
-test shows the real shape, fix `search_text` and `page_text` here and that one function.
+The shape of the tool results was confirmed by the 12-02 sign-in test (see `parse_tool_result` in midstory/feeds/wispr.py);
+`meeting`, `search_text`, `marker` and `page_text` here follow it.
 """
 
 import json
@@ -57,27 +57,43 @@ def stream(*lines) -> str:
 
 
 def meeting(mid, title="Budget review", start="2026-12-01T14:00:00Z", end="2026-12-01T15:00:00Z",
-            has_transcript=True, shared=False, attendees=("Pat Example", "Sam Sample")) -> dict:
-    m = {"id": mid, "title": title, "start": start, "has_transcript": has_transcript, "shared": shared,
-         "attendees": [{"name": n} for n in attendees], "folders": []}
+            has_transcript=True, shared=None, finalized=True, attendees=("Pat Example", "Sam Sample")) -> dict:
+    """One listed meeting in the real shape: attendees are strings, and there is no `shared` key unless asked for."""
+    m = {"id": mid, "title": title, "content_excerpt": "An invented excerpt.", "finalized": finalized,
+         "has_transcript": has_transcript, "attendees": list(attendees), "start": start,
+         "modified_at": "2026-12-01T15:30:00Z", "share_link": "https://example.com/shared/abc"}
+    if shared is not None:
+        m["shared"] = shared
     if end:
         m["end"] = end
     return m
 
 
-def search_text(meetings) -> str:
-    return json.dumps({"meetings": list(meetings)})
+def search_text(meetings, has_more=False) -> str:
+    ms = list(meetings)
+    return json.dumps({"meetings": ms, "count": len(ms), "has_more": has_more, "note": "An invented note."})
 
 
-def marker(offset) -> str:
-    return f"\n[Transcript cut. Continue with view_transcript.start_char={offset}]"
+END_LINE = "<<<END TRANSCRIPT>>>"
 
 
-def page_text(text, next_offset=None, mid=None, shared=False, summary="Wispr's own summary, never stored.") -> str:
-    body = text + (marker(next_offset) if next_offset is not None else "")
-    d = {"transcript": body, "summary": summary, "shared": shared}
-    if mid is not None:
-        d["id"] = mid
+def marker(offset, remaining=1000) -> str:
+    return f"\n\n(...truncated, {remaining} chars remaining; continue with view_transcript.start_char={offset}...)"
+
+
+def page_text(text, next_offset=None, mid=None, shared=None, summary="Wispr's own summary, never stored.",
+              end_line=True) -> str:
+    """A `get_meeting` result in the real shape: attendees are objects; a cut page ends with the note, then the END line."""
+    body = text + (marker(next_offset) if next_offset is not None else "") + ("\n" + END_LINE if end_line else "")
+    d = {"id": mid or "m1", "title": "Budget review", "content": "Invented notes.", "summary": summary, "finalized": True,
+         "has_transcript": True,
+         "attendees": [{"name": "Pat Example", "response": "accepted", "organizer": True}],
+         "todos": [], "start": "2026-12-01T14:00:00Z", "end": "2026-12-01T15:00:00Z",
+         "modified_at": "2026-12-01T15:30:00Z", "share_link": "https://example.com/shared/abc", "transcript": body}
+    if mid is None:
+        del d["id"]
+    if shared is not None:
+        d["shared"] = shared
     return json.dumps(d)
 
 
