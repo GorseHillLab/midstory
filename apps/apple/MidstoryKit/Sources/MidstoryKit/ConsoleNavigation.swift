@@ -13,15 +13,24 @@ public enum ConsoleNavigation {
         case native(Native)
         /// Cancel it: another origin, or a scheme that is not http or https. The web view never leaves the Lookout.
         case refuse
+        /// Cancel it in the web view and hand the link to Safari: a person tapped an https link to another origin.
+        case openInSafari
     }
 
     public static let recordPath = "/app/record"
     public static let settingsPath = "/app/settings"
 
-    public static func decide(_ url: URL?, allowed: Origin) -> Decision {
+    /// `tappedLink` is true only for a main-frame navigation the person started by tapping a link. Only then may an `https` link
+    /// to another origin go to Safari; redirects, form posts, scripts, subframes, other schemes and a URL with a user name or
+    /// password are refused.
+    public static func decide(_ url: URL?, allowed: Origin, tappedLink: Bool = false) -> Decision {
         guard let url = url else { return .refuse }
         if url.absoluteString.lowercased() == "about:blank" { return .load }
-        guard let origin = Origin(url), origin == allowed else { return .refuse }
+        guard let origin = Origin(url), origin == allowed else {
+            if tappedLink, url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
+               url.user == nil, url.password == nil { return .openInSafari }
+            return .refuse
+        }
         switch url.path.lowercased() {
         case recordPath, recordPath + "/": return .native(.record)
         case settingsPath, settingsPath + "/": return .native(.settings)

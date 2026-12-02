@@ -33,6 +33,41 @@ final class ConsoleNavigationTests: XCTestCase {
         XCTAssertEqual(ConsoleNavigation.decide(nil, allowed: origin), .refuse)
     }
 
+    func tapped(_ s: String) -> ConsoleNavigation.Decision {
+        ConsoleNavigation.decide(URL(string: s), allowed: origin, tappedLink: true)
+    }
+
+    func testTappedHttpsLinkToAnotherOriginOpensInSafari() {
+        XCTAssertEqual(tapped("https://example.com/page?x=1"), .openInSafari)
+        XCTAssertEqual(tapped("https://mac-example.tail0000.ts.net:8443/"), .openInSafari)
+        // The same URLs not tapped (a redirect, a script, a form post, a subframe) are refused.
+        XCTAssertEqual(decide("https://example.com/page?x=1"), .refuse)
+        XCTAssertEqual(ConsoleNavigation.decide(URL(string: "https://example.com/"), allowed: origin, tappedLink: false), .refuse)
+    }
+
+    func testTappedLinksOtherThanPlainHttpsAreRefused() {
+        for s in ["http://example.com/", "javascript:alert(1)", "data:text/html,hi", "file:///etc/hosts", "midstory://asks/x",
+                  "tel:5550100", "mailto:pat%40example.com"] {
+            XCTAssertEqual(tapped(s), .refuse, s)
+        }
+        var parts = URLComponents()
+        parts.scheme = "https"
+        parts.host = "example.com"
+        parts.user = "pat"
+        parts.password = "pw"
+        parts.path = "/"
+        XCTAssertEqual(ConsoleNavigation.decide(parts.url, allowed: origin, tappedLink: true), .refuse)
+        parts.password = nil
+        XCTAssertEqual(ConsoleNavigation.decide(parts.url, allowed: origin, tappedLink: true), .refuse)
+        XCTAssertEqual(ConsoleNavigation.decide(nil, allowed: origin, tappedLink: true), .refuse)
+    }
+
+    func testTappingDoesNotChangeSameOriginDecisions() {
+        XCTAssertEqual(tapped(base + "/status"), .load)
+        XCTAssertEqual(tapped(base + "/app/record"), .native(.record))
+        XCTAssertEqual(tapped(base + "/app/settings"), .native(.settings))
+    }
+
     func testLinksMapToPaths() {
         let id = DemoLookout.applyId
         XCTAssertEqual(ConsoleNavigation.path(for: URL(string: "midstory://asks/\(id)")!), "/?ask=\(id)")

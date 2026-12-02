@@ -78,8 +78,8 @@ final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
 
 
 /// A `WKWebView` limited to the exact origin of the paired Lookout (`ConsoleNavigation`): another origin, `file:`, `javascript:` and
-/// the like are refused, and `/app/record` and `/app/settings` are cancelled and handed to the app's own sheets. The app's bearer
-/// token is never in it. The pages know a browser by a session cookie of its own (a `browser`-kind child of this app's device,
+/// the like are refused (an `https` link the person taps opens in Safari instead), and `/app/record` and `/app/settings` are
+/// cancelled and handed to the app's own sheets. The app's bearer token is never in it. The pages know a browser by a session cookie of its own (a `browser`-kind child of this app's device,
 /// signed in by `PagesSession`), which only the Lookout can set and which the app never reads. In demo mode the view loads local pages
 /// made from invented data and can go nowhere else.
 @MainActor
@@ -150,8 +150,12 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
             return
         }
         guard let allowed = allowed else { decisionHandler(.cancel); return }
-        switch ConsoleNavigation.decide(url, allowed: allowed) {
+        let tapped = navigationAction.navigationType == .linkActivated && navigationAction.targetFrame?.isMainFrame == true
+        switch ConsoleNavigation.decide(url, allowed: allowed, tappedLink: tapped) {
         case .load: decisionHandler(.allow)
+        case .openInSafari:
+            decisionHandler(.cancel)
+            if let url = url { UIApplication.shared.open(url) }
         case .native(let piece):
             decisionHandler(.cancel)
             onNative(piece)
