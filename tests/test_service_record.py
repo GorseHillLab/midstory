@@ -29,6 +29,11 @@ def env(tmp_path, monkeypatch):
     return e
 
 
+def _command():
+    """What the services run: `-B` rides along when this Python was started with it (or PYTHONDONTWRITEBYTECODE=1)."""
+    return [sys.executable, "-I", *(["-B"] if sys.flags.dont_write_bytecode else []), "-m", "midstory"]
+
+
 def as_app(monkeypatch, tmp_path):
     py = tmp_path / "Applications" / "Midstory.app" / "Contents" / "Resources" / "python" / "bin" / "python3"
     py.parent.mkdir(parents=True)
@@ -45,7 +50,7 @@ def test_install_writes_the_record_and_the_stamp(env, monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", f"{tools}:/usr/bin")
     assert main(["schedule", "install"]) == 0
     rec = json.loads(scheduler.service_path(env.home).read_text())
-    assert rec["command"] == [sys.executable, "-I", "-m", "midstory"] and rec["interpreter"] == sys.executable
+    assert rec["command"] == _command() and rec["interpreter"] == sys.executable
     assert rec["path"] == f"{tools}:/usr/bin" and rec["claude"] == str(tools / "claude")
     assert rec["owner"] == "cli" and rec["installed"].endswith("+00:00")
     assert stat.S_IMODE(scheduler.service_path(env.home).stat().st_mode) == 0o600
@@ -203,7 +208,7 @@ def test_an_older_unit_without_I_is_still_noticed_when_B_is_on(env, monkeypatch,
 
 def test_install_proves_the_command_with_version_before_writing_anything(env, capsys):
     assert main(["schedule", "install"]) == 0
-    assert env.run.calls[0] == [sys.executable, "-I", "-m", "midstory", "--version"]
+    assert env.run.calls[0] == [*_command(), "--version"]
     assert env.run.calls[1][0] == "launchctl"  # only then the units
 
 
