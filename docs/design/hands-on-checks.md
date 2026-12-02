@@ -305,7 +305,7 @@ Write down: the exact words ___; how it recovered ___
 ### 2.6 An ntfy push
 Set a notification topic (`"$MS" notify`, see `docs/lookout-on-your-phone.md`), make a question wait, and tap the ntfy
 notification. Then do it once more in private mode.
-Should happen: it opens the app on that question. In private mode the link is `midstory://` with no id, and the app only
+Should happen: it opens the app on that question's work order. In private mode the link is `midstory://` with no id, and the app only
 opens.
 Write down: normal mode (yes/no) ___; private mode (yes/no) ___
 
@@ -315,7 +315,7 @@ question left unanswered brings a notice after some hours.
 Write down: badge delay ___; when the notice came ___
 
 ### 2.8 Today, Changes and Status
-Nothing to paste or press. Open the app: each of the three tabs shows "Opening the pages from your Mac…" for a moment, then the
+Nothing to paste or press. Open the app and press TODAY, CHANGES and STATUS in turn: each shows "Opening the pages from your Mac…" for a moment, then the
 page. The app asked the Mac for a one-time page code (60 seconds, once) and its web view redeemed it.
 1. Should happen: all three pages show content with no pairing step.
 2. Run `"$MS" lookout devices --home <home>`. Should happen: the phone is listed, with one line under it ("signed in …", named
@@ -461,6 +461,52 @@ in all three, the watch can't reach a `.ts.net` address on its own and the phone
 Write down, for each try: reached (yes/no) ___; status ___; seconds ___; the error text if not reached ___
 
 Near: ___; Away: ___; Tailscale off: ___
+
+---
+
+## Console look (a real Mac and a real iPhone)
+
+Do these with a temporary home and invented data, after Parts 1 and 2 have paired the Mac window and the phone.
+
+### C.1 The lamps
+With nothing waiting and the timers installed, open the Mac window and the phone.
+Should happen: all four lamps (TIMER, LOOKOUT, CLAUDE, ASKS) are unlit, each with its state ("RUNNING", "ONLINE") still readable,
+and the owl sleeps. Make a question wait (`"$MS" ask live meeting-notes.daily --home <home>`): ASKS turns amber and the owl wakes.
+Then make a lamp go red (remove the timers, or run with no `claude` command on the path).
+Write down: all unlit when well (yes/no) ___; ASKS amber (yes/no) ___; red when wrong (yes/no) ___
+
+### C.2 Page keys, F-keys, Prev and Next
+With two or more questions waiting, press F1 to F9 on the Mac, then press PageDown and PageUp on WAITING.
+Should happen: each F-key opens the page whose key shows that number; PageDown shows the next work order ("Work order 2 of N")
+and PageUp the one before; Prev and Next do the same. On the phone the keys fit in 3 or 4 across with none cut off.
+Write down: F-keys right (yes/no) ___; PageUp and PageDown right (yes/no) ___; no key cut off on the phone (yes/no) ___
+
+### C.3 The colour box
+On WAITING press the `[▒]` box once. Then hold it for a second. Then roll again and open SETUP.
+Should happen: a press gives that job's card new colours and the title bar reads "COLORS" and a code for a moment; the next card
+from the same job has the same colours, on the phone too. Holding it puts the standard colours back. On SETUP, **Reset** on one
+line resets that source and **Reset all** resets every one. No note or setup changes.
+Write down: press worked (yes/no) ___; the phone followed (yes/no) ___; hold worked (yes/no) ___; Reset (yes/no) ___; Reset all (yes/no) ___
+
+### C.4 Light and dark mode
+Switch macOS and the iPhone between light and dark. Check the Mac window and the phone's Safari.
+Should happen: the plates, keys, lamps and desk change with the mode; the screen keeps its DOS blue in both.
+Write down: Mac window (yes/no) ___; Safari (yes/no) ___
+
+### C.5 The iPhone's RECORD and SETTINGS
+In the iPhone app, press RECORD, then close it, then press SETTINGS.
+Should happen: RECORD opens the native recorder and SETTINGS the native settings, each over the console; there is no tab bar.
+Write down: RECORD (yes/no) ___; SETTINGS (yes/no) ___
+
+### C.6 Links
+Put an `https://example.com` link in a note and a `http://` link or other address in another. Tap each in the iPhone app.
+Should happen: the `https://` link opens in Safari; any other link does nothing, and the app stays on the console.
+Write down: https opened Safari (yes/no) ___; the other did nothing (yes/no) ___
+
+### C.7 A notification opens its work order
+Make two questions wait, then tap the ntfy notification for the second.
+Should happen: the app opens on the console at that question's work order. In private mode it opens the console's first page.
+Write down: the right work order (yes/no) ___; private mode (yes/no) ___
 
 ---
 

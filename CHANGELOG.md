@@ -26,6 +26,10 @@ Midstory is pre-release and is not published to a package index. What exists tod
   Commitments run. Spoken words never decide anything.
 - **Sources.** Calendar feeds, transcript folders, Wispr Flow's notetaker, and an audio-file fallback that turns recordings
   into transcripts locally. See [your first hour](docs/first-hour.md).
+- **The console look and card colours.** The Lookout's pages, the Mac window and the iPhone app look like an old control
+  console: four lamps that stay dark while all is well, page keys along the top (F1 to F9), one work order at a time with Prev and
+  Next, and an owl. The `[▒]` box gives a job's cards new colours on every device; holding it, or Setup's list, puts the standard
+  colours back. The iPhone app is one console screen with RECORD and SETTINGS at the top.
 - **Setup without a terminal.** `midstory setup` opens a setup page in your browser, with a first-run page for a new home and
   pages for sources, privacy and jobs. Changes are made from the same computer only.
 - **The Lookout.** A small local web app for answering asks from a desktop or a phone: see

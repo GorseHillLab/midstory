@@ -17,28 +17,38 @@ Your browser opens a setup page on this computer (`127.0.0.1`, a port picked for
 works once and for 10 minutes, and only on this computer. Then choose your notes folder (Midstory lists the Obsidian
 folders and `~/Notes` it finds, you can type a path, or have it make a new notes folder), check the time zone, and press
 **Set up Midstory**. Midstory makes its home exactly as `midstory init` does, pairs this browser, and carries on as the
-Lookout on the **Setup** tab.
+Lookout on the **SETUP** page.
 
-From then on, use the tabs:
+From then on, use the page keys along the top (F1 to F9 on a keyboard):
 
-- **Setup** shows what `midstory doctor` shows, with a button where one helps: install the timers and the Lookout service,
+- **SETUP** shows what `midstory doctor` shows, with a button where one helps: install the timers and the Lookout service,
   try the demo (invented notes in a temporary folder, no model call), or check your Claude sign-in (one tiny real call, only
   when you press the button).
-- **Sources** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
+- **SOURCES** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
   "2 calendar links saved, last refreshed 06:10" and has **Remove all**), choose the transcripts folder and the app that wrote
   it (any app, or LokalBot), choose the audio drop folder, and save your ntfy topic (also never shown again).
-- **Privacy** shows what each job reads and lets you choose, for each kind of data, where it may go. If you later edit
+- **PRIVACY** shows what each job reads and lets you choose, for each kind of data, where it may go. If you later edit
   `config.toml` for that kind, the file wins, and the page says so.
-- **Jobs** shows each job's state, schedule, next run and last result. **Ask before each change**, **Let it file changes**
-  and **Back to shadow** do not change a job: each raises a question on the **Waiting** tab, and the job moves only when you
+- **JOBS** shows each job's state, schedule, next run and last result. **Ask before each change**, **Let it file changes**
+  and **Back to shadow** do not change a job: each raises a question on the **WAITING** page, and the job moves only when you
   answer yes there. This is the same question `midstory ask confirm`, `live` and `shadow` raise.
 
 **Changes are made from this computer only.** The Setup, Sources, Privacy and Jobs pages change things only for a request
 that comes from this computer, through `127.0.0.1` or `localhost`. Open the same pages from your phone, or through Tailscale,
 and they are read-only and say "Change this on your computer". You can still answer questions from your phone.
 
+**The look.** Four lamps sit at the top: TIMER, LOOKOUT, CLAUDE and ASKS. A lamp stays dark while all is well. Amber means
+something needs a look (ASKS, while a question waits). Red means something is wrong (a question that blocks a job, a failing
+timer, no `claude` command). WAITING shows one work order at a time: use **Prev** and **Next**, or PageUp and PageDown. The owl
+at the bottom right sleeps when nothing waits.
+
+**The `[▒]` box** at the left of the title bar changes the colours. Press it and the cards from that job (or, on any other page,
+that page) get new colours, on every device you use. Hold it for a second, or press **Reset** (or **Reset all**) in the
+**Card colors** list on the SETUP page, and the standard colours come back. It changes no note and no setup, so it works from a
+phone too.
+
 The window you are looking at right after `midstory setup` runs inside that terminal, on a port picked for it. Press **Install the
-timers and the Lookout service** on the Setup tab and the Lookout then keeps running without the terminal, on its usual port
+timers and the Lookout service** on the SETUP page and the Lookout then keeps running without the terminal, on its usual port
 (8765 unless you set another). Run `midstory lookout open` once to open it there, then you can close the terminal.
 
 If `midstory lookout open` finds no home, it starts `midstory setup` for you. If you already have a home, `midstory setup`
@@ -72,7 +82,7 @@ opens the Lookout instead.
      **Cast, save and share**, then **Install page as app** (in Edge: Apps, then **Install this site as an app**).
    - **Linux**: Chrome or Chromium, the same way as Chrome above.
 
-   The app opens in its own window with the tabs Waiting, Today, Status, Changes, Jobs, Sources, Privacy and Setup. If it shows "This device isn't paired",
+   The app opens in its own window with the page keys WAITING, TODAY, STATUS, CHANGES, JOBS, SOURCES, PRIVACY and SETUP along the top. If it shows "This device isn't paired",
    pair again with `midstory lookout open`: the app uses the same browser's pairing.
 
 ## The Mac app
@@ -89,7 +99,7 @@ own window, and adds the parts a web page can't:
   the name `midstory-home`) or **Choose an existing home…** (a folder that has a `config.toml`). It remembers the choice and
   never picks a folder for you. `--home <folder>` on the command line wins and is not remembered.
 - **First run without a terminal.** If there is no Midstory home yet, the window shows the setup page. When you finish, press
-  **Install the timers and the Lookout service** on the Setup tab, or **Install background services** in the window if the
+  **Install the timers and the Lookout service** on the SETUP page, or **Install background services** in the window if the
   home already exists.
 - **A Devices window** (**Devices…** in the app's menu). It lists every paired device with its kind, platform and when it was
   last seen, and a **Forget** button that first asks, naming the device. The app's own two devices (its own login and its
@@ -119,7 +129,7 @@ as for browsers: `midstory lookout devices`, and `midstory lookout forget <id>` 
 
 - Remove the app the way you remove any app from that browser: in Safari, right-click its Dock icon and choose
   **Remove from Dock**; in Chrome or Edge, open the app, then use the menu in its window and choose **Uninstall**.
-- Stop the background service with `midstory schedule uninstall` (this removes the timer too), or press **Remove the timers and the Lookout service** on the Setup tab. If you do that from the app, the app stops answering; start it again with `midstory lookout open`.
+- Stop the background service with `midstory schedule uninstall` (this removes the timer too), or press **Remove the timers and the Lookout service** on the SETUP page. If you do that from the app, the app stops answering; start it again with `midstory lookout open`.
 - Forget a paired browser with `midstory lookout devices`, then `midstory lookout forget <id>`.
 
 ## A limit of 127.0.0.1

@@ -60,7 +60,7 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
    if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
    in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then
-   "Add to Home Screen". It opens like an app, with the tabs Waiting, Today, Status, Changes, Jobs, Sources, Privacy and Setup along the bottom (once you turn voice notes on, a Voice notes tab appears after Today; see [privacy](privacy.md)). Jobs, Sources, Privacy and Setup are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
+   "Add to Home Screen". It opens like an app, with the page keys WAITING, TODAY, STATUS, CHANGES, JOBS, SOURCES, PRIVACY and SETUP along the top (once you turn voice notes on, a VOICE NOTES key appears after TODAY; see [privacy](privacy.md)). WAITING shows one question at a time, with Prev and Next. Four lamps above the keys stay dark while all is well, glow amber when something needs a look and red when something is wrong. The `[▒]` box in the title bar gives the cards from a job new colours on every device; see [the Lookout on your desktop](lookout-on-your-desktop.md). JOBS, SOURCES, PRIVACY and SETUP are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
 6. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
    hard-to-guess topic name, subscribe to it in the ntfy app, then save its address (it must start with `https://`) from
    standard input, so it stays out of your shell history:
@@ -82,26 +82,27 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 ## The iPhone app
 
 The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in. It needs Tailscale on the phone and
-`tailscale serve` on the Mac, as above. It has five tabs: **Waiting** (your questions, answered natively), **Note** (type or
-record a note about a line or a question), and **Today**, **Changes** and **Status** (your Mac's pages).
+`tailscale serve` on the Mac, as above. It is one console screen, with no tab bar: the page keys (WAITING, TODAY, CHANGES, STATUS and the rest) are along the top, and
+**RECORD** and **SETTINGS** sit beside them. RECORD opens the recorder (or a typed note about a line or a question); SETTINGS
+opens the app's settings. A web link (`https://`) in a note opens in Safari; no other link does anything.
 
 - **Pair it.** On the Mac, open the Mac app's "Pair a phone…" (it shows a QR code that lives 2 minutes), or run
   `midstory lookout pair` and send the link to your phone. In the app choose "Pair with your Mac", then scan the code or paste the
   link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
   Before it keeps anything, the phone checks that the server can prove it is your Lookout.
-- **The pages sign in by themselves.** Today, Changes and Status are web pages, and their view is a browser of its own: the
+- **The pages sign in by themselves.** The console's pages are web pages, and their view is a browser of its own: the
   phone's token never goes into it. Each time the app starts it checks the server, asks the Mac for a short code (it works once,
   for 60 seconds) and the page view uses it. There is nothing to paste or press. The page view's sign-in is a child of the phone:
   `midstory lookout devices` lists it under the phone, and forgetting the phone forgets it. It lasts only as long as the app is
   running.
-- **Answer.** Tap a question. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
+- **Answer.** On WAITING, use Prev and Next to find a question, then tap its options. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
   becomes a draft on the question: nothing is answered until you press Send.
 - **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes) waits in the phone's outbox and uploads in the
   background, even when the app is closed. If your Mac is asleep or Tailscale is off, it says "Waiting for your Mac" and tries
   again; nothing is thrown away.
 - **Notifications.** For prompt pushes use ntfy (see the notifications section of the setup guide). Once an iPhone app is paired,
-  each push opens the app when tapped: `midstory://asks/<id>` for a question, or `midstory://` (the waiting list) in private
-  mode. The link holds no host name and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge
+  each push opens the app when tapped, on that question's work order: `midstory://asks/<id>`, or `midstory://` (the console's first
+  page) in private mode. The link holds no host name and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge
   and posts a notice for a new blocking question when iOS gives it time.
 - **Try it with no Mac.** "Try the demo" on the first screen runs every screen on invented data. It touches no keychain, camera,
   microphone or network.

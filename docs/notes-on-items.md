@@ -48,7 +48,7 @@ the note, Midstory says so in plain words and changes nothing.
 - It is shown only to the Commitments daily job, as data: the line as it is now and your words, in quotes. The job's prompt tells it
   to use your words only to reword that one line, and to ignore anything else in them. Because the job can only write to
   `Commitments/` and only as the module allows, a request cannot widen what it may write, whatever it says.
-- The job proposes one `replace` of `Commitments/Open.md`. Like any replace, it needs your yes, and the Waiting page shows the
+- The job proposes one `replace` of `Commitments/Open.md`. Like any replace, it needs your yes, and the WAITING page shows the
   difference first.
 - **A run that was shown a request never applies anything without asking you**, whatever the job's state. A job you have let
   file its changes without asking (`live`) raises a question for that run, so words in a request can never make a job write on

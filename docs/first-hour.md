@@ -12,10 +12,10 @@ midstory setup
 ```
 
 It opens a setup page in your browser, on this computer only. Pick your notes folder and press **Set up Midstory**, and you
-are in the Lookout with this browser paired. The **Setup**, **Sources**, **Privacy** and **Jobs** tabs then do what steps 2 to
-9 below do with commands: the checks and the demo (2 and 3), allowing modules (4, on the Waiting tab), the calendar and
+are in the Lookout with this browser paired. The **SETUP**, **SOURCES**, **PRIVACY** and **JOBS** pages (the page keys along the top) then do what steps 2 to
+9 below do with commands: the checks and the demo (2 and 3), allowing modules (4, on the WAITING page), the calendar and
 transcripts (5 and 6), the timers (7) and moving a job on (9). Changes are made from this computer only; from a phone those
-tabs are read-only. See [the Lookout on your desktop](lookout-on-your-desktop.md). The steps below are the terminal path, and
+pages are read-only. See [the Lookout on your desktop](lookout-on-your-desktop.md). The steps below are the terminal path, and
 every one still works.
 
 ## 1. Install and make your home
@@ -180,8 +180,9 @@ This opens a one-time pairing page in your browser (it needs the background serv
 nothing. The first time, a device has to be paired: the page
 shows a **Pair this device** button, and pressing it pairs that browser (one press, within 10 minutes; `midstory lookout open`
 makes a new link, and `midstory lookout pair` prints one instead of opening it).
-Then it has these tabs: Waiting (your
-decisions), Today, Status, Changes, Jobs, Sources, Privacy and Setup. To keep it as an app with its own window and icon, follow
+Then it looks like an old control console: four lamps at the top, and one page key for each page, along the top too (F1 to F9 on
+a keyboard): WAITING (your decisions, one at a time, with Prev and Next), TODAY, STATUS, CHANGES, JOBS, SOURCES, PRIVACY and
+SETUP. A lamp stays dark while all is well, glows amber when something needs a look and red when something is wrong. To keep it as an app with its own window and icon, follow
 [the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
 [the Lookout on your phone](lookout-on-your-phone.md).
 
