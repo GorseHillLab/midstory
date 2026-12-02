@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 from midstory import asks as asks_mod
 from midstory import config as config_mod
+from midstory import devlog
 from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
@@ -194,6 +195,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(code, text.encode("utf-8"), "text/html; charset=utf-8")
 
     def _fail(self, code: int, sentence: str, extra: dict | None = None) -> None:
+        devlog.ui("error-page", f"{code} {self.command} {urlsplit(self.path).path}: {sentence}")
         self._send(code, render.error_page(code, sentence).encode("utf-8"), "text/html; charset=utf-8", extra)
 
     def send_error(self, code, message=None, explain=None):  # plain page, no traceback, same headers
@@ -343,9 +345,12 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _handle(self) -> None:
         self.server.request_started()  # also where a changed version stamp is noticed; this request is still answered
+        devlog.bind(self.server.home)  # dev mode: this thread's page work logs to the home's ui.log
+        self._action = ""
         try:
             self._dispatch()
         finally:
+            devlog.bind(None)
             self.server.request_finished()
 
     def _dispatch(self) -> None:
@@ -453,6 +458,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not self._token_ok(form):
             return self._fail(403, "That page is out of date, so nothing was changed. Go back, reload and try again.")
         whole = urlsplit(self.path).path
+        self._action = whole
+        devlog.ui("action", f"POST {whole} start")
         if whole in pages_setup.ACTIONS:  # every setup action is local-only; asks and undo below are the only exceptions
             return self._setup_action(whole, form)
         if whole == "/note":  # a note on one item is the person's own, undoable change: allowed from a paired phone
@@ -471,6 +478,11 @@ class _Handler(BaseHTTPRequestHandler):
     # ---------------------------------------------------------------- actions
 
     def _done(self, where: str, kind: str, text: str) -> None:
+        # A note's or a voice note's message can quote the person's own words, so its text is not logged.
+        shown = "(text not logged)" if self._action == "/note" or self._action.startswith("/voice/") else text
+        devlog.ui("result", f"{self._action or '-'} {kind} -> {where}: {shown}")
+        if kind == "error":
+            devlog.ui("banner", f"error {shown}")
         self._redirect(f"{where}?m={self.server.put_flash(kind, text)}")
 
     @staticmethod
@@ -586,6 +598,8 @@ class _Handler(BaseHTTPRequestHandler):
                 problems.append(str(exc))
             except Exception:
                 problems.append("The daily note could not be read.")
+        for p in problems:
+            devlog.ui("banner", f"error /today: {p}")
         self._page(200, render.today_page(day, calendar, daily, problems, commitments, commitment_links, daily_links, flash))
 
     @staticmethod

@@ -20,7 +20,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from midstory import setup_actions
+from midstory import devlog, setup_actions
 from midstory.errors import MidstoryError, Refused
 from midstory.lookout import pairing
 from midstory.lookout.render import esc
@@ -276,6 +276,7 @@ class _SetupHandler(BaseHTTPRequestHandler):
             return (form.get(name) or [""])[0].strip()
 
         values = {k: field(k) for k in ("how", "found", "typed", "zone", "home")}
+        devlog.write(self.server.default_home, "ui", "action POST /setup/run start")
         try:
             home = _checked_home(values["home"])
             how = values["how"]
@@ -302,9 +303,12 @@ class _SetupHandler(BaseHTTPRequestHandler):
             if not isinstance(exc, MidstoryError):
                 log.exception("First-run setup failed unexpectedly")
             sentence = str(exc) if isinstance(exc, MidstoryError) else _UNKNOWN
+            devlog.write(self.server.default_home, "ui", f"banner error {sentence}")
+            devlog.write(self.server.default_home, "ui", "result /setup/run error")
             return self._send(200, _form_page(self.server, sentence, values))
         cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
         self.server.handover = home
+        devlog.write(home, "ui", "result /setup/run ok: the home was made and this browser paired")
         # Stop answering here; the caller serves the normal Lookout on this same socket. The redirect below waits in the
         # socket's queue until it does.
         threading.Thread(target=self.server.shutdown, daemon=True).start()

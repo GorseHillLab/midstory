@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import asks, jobstate, notify, overrides, scheduler, setup_actions, status
+from midstory import asks, devlog, jobstate, notify, overrides, scheduler, setup_actions, status
 from midstory import config as config_mod
 from midstory import privacy as privacy_mod
 from midstory.errors import MidstoryError, Refused
@@ -75,6 +75,7 @@ def _local_time(env: Env, when: datetime | None, zone: str) -> str:
 
 
 def _problem(text: str) -> str:
+    devlog.ui("banner", f"error {text}")
     return f'<div class="notice error">{esc(text)}</div>'
 
 
