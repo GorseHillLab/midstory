@@ -16,7 +16,7 @@ struct MidstoryPhoneApp: App {
         .onChange(of: phase) { _, new in
             switch new {
             case .active:
-                Task { await model.refresh(); await model.retryNow() }
+                Task { await model.forgetProof(); await model.refresh(); await model.retryNow() }
             case .background:
                 Self.scheduleRefresh()
             default:

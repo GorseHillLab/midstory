@@ -51,6 +51,10 @@ public actor APIClient {
         serverProven = false
     }
 
+    /// Drops the memory of a passed proof, so the next request that carries the token checks the server again. The app calls it
+    /// whenever it comes back to the foreground: a proof from days ago says nothing about who answers now.
+    public func forgetProof() { serverProven = false }
+
     // MARK: routes
 
     /// `platform` is one of `mac`, `iphone`, `linux`, `other` (the server files anything else under `other`).

@@ -4,6 +4,14 @@ import UserNotifications
 import WebKit
 import MidstoryKit
 
+/// What "Forget this Mac" does with the real parts: the background session and the keychain.
+final class PhoneForgetEffects: PhoneEffects {
+    private let store: TokenStore
+    init(store: TokenStore) { self.store = store }
+    func cancelUploads() async { await BackgroundUploader.shared.cancelAll() }
+    func deleteToken(forAccount account: String) { try? store.deleteToken(forAccount: account) }
+}
+
 struct ClosureUploader: NoteUploading {
     let run: @Sendable (OutboxItem) async -> UploadOutcome
     func upload(_ item: OutboxItem) async -> UploadOutcome { await run(item) }
@@ -125,7 +133,9 @@ final class AppModel: ObservableObject {
     }
 
     func unpair() async {
-        if case .paired(let base) = mode { try? store.deleteToken(forAccount: PhonePairing.account(for: base)) }
+        var base: URL?
+        if case .paired(let current) = mode { base = current }
+        await PhoneForgetting.forget(base: base, effects: PhoneForgetEffects(store: store))
         Prefs.baseURL = nil
         Prefs.pagesPaired = false
         pagesPaired = false
@@ -135,6 +145,9 @@ final class AppModel: ObservableObject {
         mode = .unpaired
         try? await UNUserNotificationCenter.current().setBadgeCount(0)
     }
+
+    /// The app came to the front (or woke in the background): the next request that carries the token checks the server again.
+    func forgetProof() async { await client?.forgetProof() }
 
     func pagesPaired(_ value: Bool) {
         Prefs.pagesPaired = value
@@ -379,6 +392,7 @@ final class AppModel: ObservableObject {
     /// The notification says a number and nothing else (no question text), as private mode does.
     func backgroundRefresh() async {
         guard !isDemo, let client = client else { return }
+        await client.forgetProof()
         if let s = try? await client.summary() {
             summary = s
             await updateBadge(s)

@@ -40,6 +40,10 @@ one item. Linux keeps the browser Lookout.
    and nothing would be written until the person presses Add. That would change brief 5 (a `shown` state before `added`, and
    a button) and add a tap to every spoken detail; the contract text would then need no exception to "decisions are asks".
 6. Still open: somewhere to host the downloads and the update feed. Brief 9 cannot finish without it.
+7. A background upload on the phone gives up after 15 minutes (default; the maintainer may change this). The app checks the
+   server's proof only before it hands a note to the system, and the system keeps the token in a header while it retries, so a
+   short limit sends a stuck note back to the outbox, whose next run checks the proof first. The alternative is no limit, with notes
+   sent by the system for up to 7 days without a fresh check.
 
 ## 0. What was checked while designing
 

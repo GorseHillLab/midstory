@@ -104,3 +104,22 @@ final class PhoneKeychainTests: XCTestCase {
                           BrowserTokenVault.account(forBase: account))
     }
 }
+
+final class RecordingEffects: PhoneEffects {
+    var calls: [String] = []
+    func cancelUploads() async { calls.append("cancel") }
+    func deleteToken(forAccount account: String) { calls.append("delete \(account)") }
+}
+
+final class PhoneForgettingTests: XCTestCase {
+    func testForgettingCancelsUploadsBeforeTheTokenIsDeleted() async {
+        let effects = RecordingEffects()
+        let base = URL(string: "https://mac-example.tail0000.ts.net")!
+        await PhoneForgetting.forget(base: base, effects: effects)
+        XCTAssertEqual(effects.calls, ["cancel", "delete https://mac-example.tail0000.ts.net"])
+    }
+
+    func testTheBackgroundSessionGivesUpAfterFifteenMinutes() {
+        XCTAssertEqual(UploadPolicy.resourceTimeout, 15 * 60)
+    }
+}

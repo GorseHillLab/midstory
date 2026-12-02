@@ -70,6 +70,17 @@ final class APIClientTests: XCTestCase {
         XCTAssertEqual(t.requests.count, 3, "the proof is checked once, not on every call")
     }
 
+    func testForgettingTheProofChecksTheServerAgain() async throws {
+        let t = lookout(token: token) { _ in reply("\(helloJSON)") }
+        let client = try APIClient(base: base, token: token, transport: t)
+        _ = try await client.hello()
+        _ = try await client.hello()
+        XCTAssertEqual(t.requests.filter { $0.url.path == "/api/v1/proof" }.count, 1)
+        await client.forgetProof() // the app came back to the foreground
+        _ = try await client.hello()
+        XCTAssertEqual(t.requests.filter { $0.url.path == "/api/v1/proof" }.count, 2, "the next request checks the proof before the token goes")
+    }
+
     func testWrongProofSendsNoToken() async throws {
         let t = StubTransport { req in
             if req.url.path == "/api/v1/proof" {
