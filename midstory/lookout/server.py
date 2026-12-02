@@ -29,7 +29,7 @@ from midstory import config as config_mod
 from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import pages_notes, pages_setup, pairing, render
+from midstory.lookout import api, pages_notes, pages_setup, pairing, render
 from midstory.ids import is_id, is_run_id
 
 log = logging.getLogger("midstory.lookout")
@@ -233,7 +233,7 @@ class _Handler(BaseHTTPRequestHandler):
                 token = value.strip()
                 break
         try:
-            return pairing.check_device(self.server.home, token, self.server.ctx.now())
+            return pairing.check_cookie(self.server.home, token, self.server.ctx.now())  # a browser device's cookie only
         except OSError:
             return False
 
@@ -329,9 +329,14 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self) -> None:
         try:
-            if not self._host_ok():
-                return self._fail(421, "This address is not one the Lookout answers to.")
             path = urlsplit(self.path).path
+            is_api = path == "/api" or path.startswith("/api/")
+            if not self._host_ok():
+                if is_api:
+                    return api.refuse(self, 421, "This address is not one the Lookout answers to.")
+                return self._fail(421, "This address is not one the Lookout answers to.")
+            if is_api:  # before any cookie check: the API reads bearer tokens only
+                return api.handle(self)
             if self.command == "GET" and path.startswith("/pair/"):
                 return self._pair_page(path[len("/pair/"):])
             if self.command == "POST" and path.startswith("/pair/"):

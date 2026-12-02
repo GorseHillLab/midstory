@@ -1,0 +1,348 @@
+"""The Lookout's JSON API for native apps (`/api/v1/...`), served by the same server as the pages.
+
+Every response is JSON with a `schema` (`midstory.api.<kind>/1`); every error is one plain sentence in `{"error": ...}`.
+The checks run in this order, and each is a refusal before anything is read or changed:
+
+1. `Host` is checked by the server before this module is reached (421).
+2. Any request with an `Origin` header is refused (403): browsers send one, native apps don't.
+3. The route must exist (404) and take that method (405).
+4. Everything but `pair` and `proof` needs `Authorization: Bearer <token>` of a paired `app` device (401). Only the `Bearer`
+   scheme is parsed, cookies are never read here, and `WWW-Authenticate: Basic` is never sent.
+5. A POST must say how long it is (not chunked, 411), within 64 KB (413, before a byte is read), and be `application/json` (415).
+
+Answers and undo go through the functions the pages use (`asks.answer` with its compare-and-set nonce, the apply-ask plan
+check, `Writer.undo`). No route here reaches a setup action. Nothing here logs a token or the `Authorization` header.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+import re
+from datetime import datetime
+from typing import Any, Callable
+
+from midstory import asks as asks_mod
+from midstory import status as status_mod
+from midstory.errors import MidstoryError, Refused
+from midstory.ids import is_id, is_run_id
+from midstory.lookout import pairing
+
+log = logging.getLogger("midstory.lookout")
+
+PREFIX = "/api/v1/"
+API_VERSION = 1
+MAX_BODY = 64 * 1024
+_CHALLENGE = re.compile(r"[A-Za-z0-9_-]{16,128}")
+_CODE = re.compile(r"[A-Za-z0-9_-]{16,128}")
+_UNKNOWN = "Midstory could not do that because of an unexpected problem; check the Midstory log and try again."
+_PERSON_MODULES = ("you", "person")  # the reserved module ids for a change the person made themselves
+
+
+class ApiError(Exception):
+    """Ends a request with a status and one plain sentence."""
+
+    def __init__(self, status: int, sentence: str) -> None:
+        super().__init__(sentence)
+        self.status = status
+        self.sentence = sentence
+
+
+def _schema(kind: str) -> str:
+    return f"midstory.api.{kind}/1"
+
+
+# ------------------------------------------------------------------------------------------------ entry point
+
+
+def refuse(h, status: int, sentence: str) -> None:
+    """A refusal the server makes before routing (a `Host` that is not allowed), still in the API's JSON shape."""
+    h._send(status, json.dumps({"error": sentence}).encode("utf-8"), "application/json; charset=utf-8")
+
+
+def handle(h) -> None:
+    """Answer one request under `/api/`. `h` is the server's request handler (Host is already checked)."""
+    try:
+        status, body = _run(h)
+    except ApiError as exc:
+        status, body = exc.status, {"error": exc.sentence}
+    except (BrokenPipeError, ConnectionResetError):
+        return
+    except Exception:
+        log.exception("The Lookout API hit an unexpected problem")
+        status, body = 500, {"error": "Something went wrong inside the Lookout; check the Midstory log."}
+    h._send(status, json.dumps(body).encode("utf-8"), "application/json; charset=utf-8")
+
+
+def _run(h) -> tuple[int, dict]:
+    if h.headers.get("Origin") is not None:
+        raise ApiError(403, "That request came from a web page, which the API never answers.")
+    path = h.path.split("?", 1)[0]
+    if not path.startswith(PREFIX):
+        raise ApiError(404, "There is nothing at that address.")
+    route, args = _match(path[len(PREFIX):])
+    handler, method, needs_token = ROUTES[route]
+    if h.command != method:
+        raise ApiError(405, f"That address only answers {method}.")
+    device = None
+    if needs_token:
+        device = _bearer_device(h)
+    body: dict = {}
+    if method == "POST":
+        body = _read_json(h)
+    return handler(h, device, body, *args)
+
+
+def _match(rest: str) -> tuple[str, tuple]:
+    parts = rest.split("/")
+    if len(parts) == 1 and parts[0] in ("pair", "proof", "hello", "summary", "asks", "changes"):
+        return parts[0], ()
+    if len(parts) == 3 and parts[0] == "asks" and parts[2] in ("answer", "dismiss"):
+        return f"asks/{parts[2]}", (parts[1],)
+    if len(parts) == 3 and parts[0] == "changes" and parts[2] == "undo":
+        return "changes/undo", (parts[1],)
+    raise ApiError(404, "There is nothing at that address.")
+
+
+def _bearer_device(h) -> dict:
+    """The paired `app` device behind the Bearer token, or a 401. Any other scheme, and every cookie, is ignored."""
+    token = ""
+    parts = (h.headers.get("Authorization") or "").split(None, 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        token = parts[1].strip()
+    device = None
+    if token:
+        try:
+            device = pairing.check_bearer(h.server.home, token, h.server.ctx.now())
+        except OSError:
+            device = None
+    if device is None:
+        raise ApiError(401, "This app isn't paired with this Midstory. Pair it again with a new code.")
+    return device
+
+
+def _read_json(h) -> dict:
+    if h.headers.get("Transfer-Encoding") is not None:
+        raise ApiError(411, "The request must say how long it is; chunked requests are not accepted.")
+    length_text = h.headers.get("Content-Length")
+    if length_text is None or not length_text.isdigit():
+        raise ApiError(411, "The request must say how long it is.")
+    length = int(length_text)
+    if length > MAX_BODY:
+        raise ApiError(413, "That request is too large.")
+    ctype = (h.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+    if ctype != "application/json":
+        raise ApiError(415, "The API only takes application/json.")
+    raw = h.rfile.read(length)
+    if not raw.strip():
+        return {}
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        raise ApiError(400, "That body could not be read as JSON.") from None
+    if not isinstance(data, dict):
+        raise ApiError(400, "The body must be a JSON object.")
+    return data
+
+
+def _text(body: dict, key: str, limit: int, *, required: bool = False) -> str | None:
+    value = body.get(key)
+    if value is None:
+        if required:
+            raise ApiError(400, f"The body needs a \"{key}\".")
+        return None
+    if not isinstance(value, str) or len(value) > limit:
+        raise ApiError(400, f"\"{key}\" must be text of at most {limit} characters.")
+    return value
+
+
+def _sentence_status(exc: BaseException) -> tuple[int, str]:
+    if isinstance(exc, (asks_mod.AskNotOpen, Refused)):
+        return 409, str(exc)
+    if isinstance(exc, MidstoryError):
+        return 400, str(exc)
+    log.exception("An API request failed unexpectedly")
+    return 500, _UNKNOWN
+
+
+# ------------------------------------------------------------------------------------------------ routes
+
+
+def _pair(h, _device, body: dict):
+    code = _text(body, "code", 128, required=True)
+    kind = _text(body, "kind", 10) or "app"
+    if kind not in pairing.KINDS:
+        raise ApiError(400, "A device is either a browser or an app.")
+    if kind == "browser" and not h._is_local():  # a browser token (the Mac app's web view) only goes to this computer
+        raise ApiError(403, "A browser can only be paired from this computer.")
+    name = pairing.clean_name(_text(body, "name", 200) or "") or "App"
+    platform = _text(body, "platform", 20) or "other"
+    if platform not in pairing.PLATFORMS:
+        platform = "other"
+    _text(body, "app_version", 40)
+    if not _CODE.fullmatch(code):
+        raise ApiError(401, "That pairing code was already used or has expired.")
+    try:
+        token = pairing.use_code(h.server.home, code, name, h.server.ctx.now(), kind=kind, platform=platform)
+    except pairing.PairingError as exc:
+        raise ApiError(409, str(exc)) from None
+    except OSError:
+        log.exception("Pairing failed unexpectedly")
+        raise ApiError(500, "Pairing could not be saved; check the Midstory log.") from None
+    if token is None:
+        raise ApiError(401, "That pairing code was already used or has expired.")
+    device_id = hashlib.sha256(token.encode("utf-8")).hexdigest()[:8]
+    import midstory
+
+    return 200, {
+        "schema": _schema("paired"), "token": token, "device_id": device_id,
+        "kernel": getattr(midstory, "__version__", ""), "api": API_VERSION,
+    }
+
+
+def _proof(h, _device, _body):
+    query = h.path.partition("?")[2]
+    values: dict[str, str] = {}
+    for part in query.split("&"):
+        key, _, value = part.partition("=")
+        values.setdefault(key, value)
+    challenge, device_id = values.get("c", ""), values.get("d", "")
+    if not _CHALLENGE.fullmatch(challenge):
+        raise ApiError(400, "Give a challenge of 16 to 128 letters, digits, - or _ as c.")
+    key = pairing.proof_key(h.server.home, device_id)
+    if key is None:
+        raise ApiError(404, "No paired app has that id.")
+    mac = hmac.new(key.encode("ascii"), challenge.encode("ascii"), hashlib.sha256).hexdigest()
+    return 200, {"schema": _schema("proof"), "proof": mac}
+
+
+def proof_for(token: str, challenge: str) -> str:
+    """What an app computes to check the server: HMAC-SHA256 of the challenge, keyed by the hex SHA-256 of its own token."""
+    key = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    return hmac.new(key.encode("ascii"), challenge.encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def _hello(h, device, _body):
+    import midstory
+
+    return 200, {
+        "schema": _schema("hello"), "kernel": getattr(midstory, "__version__", ""), "api": API_VERSION,
+        "device_id": device["id"], "name": device["name"], "local": h._is_local(),
+    }
+
+
+def _iso(when: datetime) -> str:
+    return when.isoformat(timespec="seconds")
+
+
+def _summary(h, _device, _body):
+    home, ctx = h.server.home, h.server.ctx
+    summary = status_mod.summary(home, ctx.jobs(), ctx.now())
+    try:
+        newest = ctx.writer().history(1)
+    except MidstoryError:
+        newest = []
+    return 200, {
+        "schema": _schema("summary"), "waiting": summary.open_asks, "blocking": summary.blockers,
+        "status": status_mod.render_text(summary), "all_well": summary.all_well,
+        "newest_change": _iso(newest[0].at) if newest else None,
+    }
+
+
+def _plan_json(plan) -> dict | None:
+    if plan is None:
+        return None
+    return {"ok": plan[0] == "ok", "diffs": [{"path": path, "diff": diff} for path, diff in plan[1]]}
+
+
+def _asks(h, _device, _body):
+    from midstory.lookout.server import _apply_plan
+
+    home = h.server.home
+    out = []
+    for a in asks_mod.list_open(home, h.server.ctx.now()):
+        out.append({
+            "id": a.id, "nonce": a.nonce, "kind": "card" if a.is_card else "question", "title": a.title, "body": a.body,
+            "options": [{"id": o.id, "label": o.label, "recommended": bool(o.recommended)} for o in a.options],
+            "blocks": a.blocks, "created": a.created, "expires": a.expires, "plan": _plan_json(_apply_plan(home, a)),
+        })
+    return 200, {"schema": _schema("asks"), "asks": out}
+
+
+def _answer(h, device, body: dict, ask_id: str):
+    from midstory.lookout.server import _apply_plan
+
+    home, ctx = h.server.home, h.server.ctx
+    if not is_id(ask_id):
+        raise ApiError(404, "There is nothing at that address.")
+    option = _text(body, "option", 200)
+    text = _text(body, "text", asks_mod.ANSWER_TEXT_MAX)
+    nonce = _text(body, "nonce", 200, required=True)
+    try:
+        ask = asks_mod.get(home, ask_id)
+        if ask is None:
+            raise ApiError(404, "That question is no longer open.")
+        action = ask.action
+        if option and action is not None and action.do == "apply_proposal":
+            runs_it = option == action.on or option in action.params.get("also_on", [])
+            plan = _apply_plan(home, ask)
+            if runs_it and (plan is None or plan[0] != "ok"):
+                raise ApiError(409, "The planned changes for this question could not be shown, so it cannot be approved here.")
+        asks_mod.answer(
+            home, ask_id, option=option or None, text=text if text and text.strip() else None, nonce=nonce,
+            via=f"app-{device['platform']}", handlers=ctx.handlers(), now=ctx.now(),
+        )
+    except ApiError:
+        raise
+    except Exception as exc:
+        raise ApiError(*_sentence_status(exc)) from None
+    return 200, {"schema": _schema("answered"), "id": ask_id}
+
+
+def _dismiss(h, _device, _body, ask_id: str):
+    if not is_id(ask_id):
+        raise ApiError(404, "There is nothing at that address.")
+    try:
+        asks_mod.dismiss(h.server.home, ask_id, h.server.ctx.now())
+    except Exception as exc:
+        raise ApiError(*_sentence_status(exc)) from None
+    return 200, {"schema": _schema("dismissed"), "id": ask_id}
+
+
+def _changes(h, _device, _body):
+    try:
+        history = h.server.ctx.writer().history(20)
+    except MidstoryError as exc:
+        raise ApiError(500, str(exc)) from None
+    undone = {c.undoes for c in history if c.kind == "undo" and c.undoes}
+    out = [{
+        "run_id": c.run_id, "kind": c.kind, "summary": c.summary, "module": c.module, "at": _iso(c.at), "files": len(c.files),
+        "person": c.module in _PERSON_MODULES, "can_undo": c.kind == "apply" and not c.pruned and c.run_id not in undone,
+    } for c in history]
+    return 200, {"schema": _schema("changes"), "changes": out}
+
+
+def _undo(h, _device, _body, run_id: str):
+    if not is_run_id(run_id):
+        raise ApiError(400, "That is not a valid run id.")
+    try:
+        h.server.ctx.writer().undo(run_id)
+    except Exception as exc:
+        raise ApiError(*_sentence_status(exc)) from None
+    return 200, {"schema": _schema("undone"), "run_id": run_id}
+
+
+# route -> (function, method, needs a bearer token). The setup actions are not here and never will be.
+ROUTES: dict[str, tuple[Callable[..., Any], str, bool]] = {
+    "pair": (_pair, "POST", False),
+    "proof": (_proof, "GET", False),
+    "hello": (_hello, "GET", True),
+    "summary": (_summary, "GET", True),
+    "asks": (_asks, "GET", True),
+    "asks/answer": (_answer, "POST", True),
+    "asks/dismiss": (_dismiss, "POST", True),
+    "changes": (_changes, "GET", True),
+    "changes/undo": (_undo, "POST", True),
+}
