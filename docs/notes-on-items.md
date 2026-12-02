@@ -50,10 +50,15 @@ the note, Midstory says so in plain words and changes nothing.
   `Commitments/` and only as the module allows, a request cannot widen what it may write, whatever it says.
 - The job proposes one `replace` of `Commitments/Open.md`. Like any replace, it needs your yes, and the Waiting page shows the
   difference first.
-- **A run that was shown a request never applies anything without asking you**, whatever the job's state. Even a job you have let
-  file its changes without asking (`live`), and even a new job in `shadow`, raises a question for that run, so words in a request
-  can never make a job write on their own. The rule is one function the runner always passes through (`state_for_run`).
-- A request is used once: after a run in which the job answered, it is closed. A dry run does not use it, and a run that failed
+- **A run that was shown a request never applies anything without asking you**, whatever the job's state. A job you have let
+  file its changes without asking (`live`) raises a question for that run, so words in a request can never make a job write on
+  their own. The rule is one function the runner always passes through (`state_for_run`).
+- **A new job in `shadow` asks about that one line only.** If the job proposed a change to just the line you asked about, you get
+  one question for it ("Reword this line in Commitments?") with the difference shown; nothing else the job proposed is asked or
+  applied. Yes changes that line, and you can undo it; either answer closes the request. If the job proposed nothing for that line,
+  or its change also touched other lines, nothing is asked and the request stays open, and Status and the Voice notes page say so.
+  This is an exception to "shadow first" that you decided, limited to the line you asked about.
+- A request is used once: after a run in which the job answered, it is closed. (A `shadow` run keeps it open until you answer the question about that line.) A dry run does not use it, and a run that failed
   keeps it for the next.
 - A request whose line changed before the run is dropped, with a card. A request a week old that no run used is dropped, with a card.
 - Your words are the same kind of data as your answers to a module's questions (`own_answers` in `[privacy]`), because the job

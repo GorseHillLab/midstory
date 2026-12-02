@@ -786,7 +786,7 @@ So:
 3. **A reword is the existing request.** It is read by the Commitments job as data, which holds no write tools. The runner
    adds a rule (brief 4): a run that was shown a reword request never applies anything without an ask, whatever its state. So a
    `live` run can't apply a create or append on the strength of spoken text, and the job's `replace` needs the person's yes with
-   the diff shown. Typed rewords get the same rule.
+   the diff shown. Typed rewords get the same rule. A `shadow` run shown a request asks about that one line only (decision 9).
 4. **A draft reply becomes an answer only after the person has read it** and pressed Send, never from the watch. Until then it
    is not an answer and never reaches `own_answers`.
 5. **Later jobs** treat voice-note text like any untrusted notes, through the `voice_notes` kind.
@@ -870,7 +870,8 @@ with:
 >
 > A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
 > propose a change. A run that was shown a reword request never applies anything without an ask, whatever its state (the runner
-> enforces this, so a `live` run of creates and appends can't slip through, and a `shadow` run can't either); and a `replace`
+> enforces this, so a `live` run of creates and appends can't slip through). A `shadow` run stays `shadow`, except that a change
+> confined to the one requested line becomes an apply ask for that line only (the maintainer's decision of 12-02); and a `replace`
 > always waits for a yes with the diff shown.
 
 ### CONTRACTS.md, section 3
@@ -1089,8 +1090,9 @@ items). The `/note` route calls `itemnotes` as module `you` with `via` set by th
 cards by id and title, and the lines of the two allowed notes (at most 50) with their item ids. The scope stays the two notes
 `pages_notes.allowed_paths` names. `request_reword` keeps `source` and `via` in the request file. `via` is recorded in the
 change record for every person change (`add_detail`, `add_to_today`, `today add`), not only the voice ones. **Runner rule:** a
-run that was shown a reword request never applies anything without an ask, whatever its state (`live` or `shadow`); this is the
-rule section 8 states, and it holds for typed rewords too.
+run that was shown a reword request never applies anything without an ask, whatever its state (a `live` run becomes an `ask` run); a
+`shadow` run stays shadow and asks only about a change confined to the requested line (`midstory/rewordask.py`, the maintainer's
+decision of 12-02). This is the rule section 8 states, and it holds for typed rewords too.
 
 Tests:
 - a detail under a `10.` item, a tab-indented item and a space-indented item each nest correctly; a second detail stacks under
@@ -1104,7 +1106,7 @@ Tests:
 - a change record carries `via` for each of: `today add` from the command line, a card detail, "to today", and a detail through
   `/note`; `/api/v1/changes` shows it;
 - a `live` Commitments run shown a reword request, whose proposal is only creates and appends, still waits for an ask; so does
-  a `shadow` run, and so does a run shown a typed reword. A live run shown no reword request applies as before.
+  a run shown a typed reword. A `shadow` run shown one raises an ask for a one-line change to the requested line only, and nothing else. A live run shown no reword request applies as before.
 
 Done means: the tests pass with `uv run pytest`. Needs no account and no device.
 

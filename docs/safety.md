@@ -80,7 +80,8 @@ words count as text from other people:
   never the held line's own text), or discard it, from the Lookout's Voice notes page or with `midstory voice to-today` and
   `midstory voice discard`.
 - **A reword is a request, not a change.** It is kept for the Commitments job. A run that was shown a request never applies
-  anything without your yes, and the job's one-line `replace` always shows you the difference first.
+  anything without your yes, and the job's one-line `replace` always shows you the difference first. A job still in its trial
+  stage asks about that one line only.
 - **A reply to a question is a draft.** It waits under the question; nothing is answered until you read it and press Send, never
   from the watch.
 - **STOP stops it.** With a `STOP` file in the home, nothing is transcribed or applied; notes wait. Quiet hours hold the notes
