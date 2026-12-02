@@ -137,6 +137,25 @@ def latest_slot(spec: Spec, now: datetime, zone: Union[str, ZoneInfo]) -> dateti
     raise SchedulerError("Could not find a schedule slot.")  # pragma: no cover
 
 
+def next_slot(spec: Spec, after: datetime, zone: Union[str, ZoneInfo]) -> datetime:
+    """The first scheduled moment strictly after `after`, aware, in UTC. Gaps and repeated hours work as in `latest_slot`."""
+    zone = _zone(zone)
+    if after.tzinfo is None:
+        raise SchedulerError("`after` must carry a UTC offset.")
+    after = after.astimezone(UTC)
+    if spec.kind == "hourly":
+        return latest_slot(spec, after, zone) + timedelta(hours=1)
+    day = after.astimezone(zone).date()
+    for ahead in range(0, 16):
+        d = day + timedelta(days=ahead)
+        if spec.kind == "weekly" and d.weekday() != spec.weekday:
+            continue
+        slot = _local_to_utc(d, spec.at, zone)
+        if slot > after:
+            return slot
+    raise SchedulerError("Could not find the next time for this schedule.")  # pragma: no cover
+
+
 def due(
     jobs: dict[str, Spec], state: dict[str, datetime], now: datetime, zone: Union[str, ZoneInfo]
 ) -> list[str]:
