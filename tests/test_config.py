@@ -179,3 +179,21 @@ def test_damaged_overrides_file_is_a_config_error(tmp_path):
     (home / "state" / "overrides.json").write_text("{")
     with pytest.raises(ConfigError, match="state/overrides.json"):
         config.load(home)
+
+
+def test_notify_private_defaults_to_off_and_reads_the_key(tmp_path):
+    assert config.load(write(tmp_path, BASE)).notify_private is False  # an existing home keeps today's behaviour
+    assert config.load(write(tmp_path, BASE + "[notify]\nprivate = true\n")).notify_private is True
+    assert config.load(write(tmp_path, BASE + "[notify]\nprivate = false\n")).notify_private is False
+    with pytest.raises(ConfigError, match="private in .notify."):
+        config.load(write(tmp_path, BASE + '[notify]\nprivate = "yes"\n'))
+    with pytest.raises(ConfigError, match="notify"):
+        config.load(write(tmp_path, BASE + "[notify]\nprivte = true\n"))
+
+
+def test_the_config_init_writes_is_private_for_notifications(tmp_path):
+    from midstory import setup_actions
+
+    text = setup_actions.CONFIG_TEMPLATE.format(schema=config.SCHEMA, root='"/tmp/notes"', zone='"UTC"')
+    assert "[notify]\nprivate = true" in text
+    assert config.load(write(tmp_path, text)).notify_private is True

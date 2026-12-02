@@ -200,7 +200,10 @@ def _tick_alerts(home: Home, now: datetime) -> None:
         return
     summary = status.summary(home.path, job_states(home), now)
     due = status.due_alerts(home.path, status.alerts(summary, now), now)
-    for problem in notify.send_alerts(home.path, due):
+    cfg = home.config
+    shown = f"[{cfg.lookout_host}]" if ":" in cfg.lookout_host else cfg.lookout_host
+    front = f"https://{cfg.lookout_allowed_hosts[0]}/" if cfg.lookout_allowed_hosts else f"http://{shown}:{cfg.lookout_port}/"
+    for problem in notify.send_alerts(home.path, due, private=cfg.notify_private, click=front if cfg.notify_private else None):
         _log(home.path, now, "alerts", MidstoryError(problem))
 
 
@@ -372,6 +375,23 @@ def _transcripts_audio_run(args: argparse.Namespace) -> int:
         print(note)
     if not lines and not notes:
         print("No audio files are waiting.")
+    return 0
+
+
+def _notify_show(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    if home.config.notify_private:
+        print("Private notifications are on: a push says only \"N questions waiting\" or \"Midstory needs a look\", "
+              "and tapping it opens the Lookout's front page.")
+        print("To see titles and details in the push, set private = false under [notify] in config.toml.")
+    else:
+        print("Private notifications are off: a push carries the title and details of what needs you (they pass through the ntfy server).")
+        print("To send only \"N questions waiting\", set private = true under [notify] in config.toml (add the [notify] line if it is missing).")
+    try:
+        saved = notify.read_topic_url(home.path) is not None
+    except MidstoryError:
+        saved = True
+    print("A topic is saved." if saved else "No topic is saved yet; run `midstory notify set` and give the ntfy address on standard input.")
     return 0
 
 
@@ -653,7 +673,8 @@ def register(subparsers) -> None:
     s.set_defaults(func=_transcripts_audio_run)
 
     p = subparsers.add_parser("notify", help="set the phone notification topic", parents=[hp()])
-    sub = p.add_subparsers(dest="notify_command", metavar="action", required=True)
+    sub = p.add_subparsers(dest="notify_command", metavar="action", required=False)
+    p.set_defaults(func=_notify_show)
     s = sub.add_parser("set", help="save the ntfy topic address, read from standard input", parents=[hp()])
     s.set_defaults(func=_notify_set)
     s = sub.add_parser("remove", help="forget the saved ntfy topic address", parents=[hp()])

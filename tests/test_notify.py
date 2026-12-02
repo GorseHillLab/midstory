@@ -82,3 +82,64 @@ def test_failed_send_has_no_url_and_does_not_stop_others(tmp_path):
 
 def test_no_topic_means_nothing_sent(tmp_path):
     assert notify.send_alerts(tmp_path, [alert()], post=lambda *a: pytest.fail("must not send")) == []
+
+
+def test_private_sends_only_a_count_or_a_look_never_the_text(tmp_path):
+    notify.save_topic_url(tmp_path, URL)
+    sent = []
+    alerts = [
+        Alert("needs_you", "needs_you", "Pat Example's tax question", "Details about Example Corp.", 3),
+        Alert("failing", "failing:a", "mail-triage has been failing for 7 hours", "Secret reason."),
+        Alert("critical", "c", "A change to your notes was put back", "Notes/People/Pat Example.md"),
+        Alert("failing", "failing:b", "another job", "more"),
+    ]
+    problems = notify.send_alerts(
+        tmp_path, alerts, private=True, click="https://laptop.example.com/",
+        post=lambda url, title, body, priority, click=None: sent.append((title, body, priority, click)),
+    )
+    assert problems == []
+    assert sent == [
+        ("Midstory", "3 questions waiting", "default", "https://laptop.example.com/"),
+        ("Midstory", "Midstory needs a look", "high", "https://laptop.example.com/"),
+    ]
+    assert "Example" not in repr(sent) and "Secret" not in repr(sent)
+
+
+def test_private_one_question_is_singular(tmp_path):
+    notify.save_topic_url(tmp_path, URL)
+    sent = []
+    notify.send_alerts(tmp_path, [Alert("needs_you", "n", "t", "b", 1)], private=True, post=lambda u, t, b, p, **k: sent.append((b, k)))
+    assert sent == [("1 question waiting", {})]
+
+
+def test_private_failure_message_has_no_alert_text_or_url(tmp_path):
+    notify.save_topic_url(tmp_path, URL)
+
+    def boom(url, *a, **k):
+        raise notify.NotifyError(f"refused {url}")
+
+    problems = notify.send_alerts(tmp_path, [alert(title="Pat Example secret")], private=True, post=boom)
+    assert problems and URL not in " ".join(problems) and "secret" not in " ".join(problems)
+
+
+def test_post_url_adds_a_click_header_only_when_given(monkeypatch):
+    seen = []
+
+    class Resp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class Opener:
+        def open(self, request, timeout=None):
+            seen.append(dict(request.header_items()))
+            return Resp()
+
+    monkeypatch.setattr(notify.urllib.request, "build_opener", lambda *a: Opener())
+    notify.post_url(URL, "Midstory", "1 question waiting", "default", "https://laptop.example.com/")
+    notify.post_url(URL, "Midstory", "1 question waiting", "default")
+    assert seen[0]["Click"] == "https://laptop.example.com/" and "Click" not in seen[1]

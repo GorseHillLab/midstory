@@ -83,7 +83,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def post_url(url: str, title: str, body: str, priority: str) -> None:
+def post_url(url: str, title: str, body: str, priority: str, click: str | None = None) -> None:
     """POST one message to an ntfy topic. Raises NotifyError with a plain sentence that never holds the address."""
     headers = {
         "Title": title.encode("utf-8", "replace").decode("latin-1", "replace"),
@@ -91,6 +91,8 @@ def post_url(url: str, title: str, body: str, priority: str) -> None:
         "Content-Type": "text/plain; charset=utf-8",
         "User-Agent": "midstory-notify",
     }
+    if click:
+        headers["Click"] = click  # what the phone opens when the push is tapped
     request = urllib.request.Request(url, data=body.encode("utf-8"), headers=headers, method="POST")
     opener = urllib.request.build_opener(_NoRedirect)
     try:
@@ -109,13 +111,38 @@ def _oneline(text: str, limit: int) -> str:
     return " ".join(str(text).split())[:limit]
 
 
+PRIVATE_TITLE = "Midstory"
+LOOK = "Midstory needs a look"
+
+
+def questions_text(count: int) -> str:
+    return f"{max(count, 1)} question{'s' if count > 1 else ''} waiting"
+
+
+def private_messages(alerts: Iterable[Alert]) -> list[tuple[str, str]]:
+    """What a private push may say: (text, priority) pairs, from nothing but each alert's kind and the question count.
+    Questions become "N questions waiting"; anything else "Midstory needs a look". Repeats are folded into one push."""
+    alerts = list(alerts)
+    out: list[tuple[str, str]] = []
+    asks = [a for a in alerts if a.kind == "needs_you"]
+    if asks:
+        out.append((questions_text(max(a.count for a in asks)), "default"))
+    rest = [a for a in alerts if a.kind != "needs_you"]
+    if rest:
+        out.append((LOOK, "high" if any(a.kind == "critical" for a in rest) else "default"))
+    return out
+
+
 def send_alerts(
-    home: Path, alerts: Iterable[Alert], *, post: Callable[[str, str, str, str], None] = post_url
+    home: Path, alerts: Iterable[Alert], *, post: Callable[..., None] = post_url, private: bool = False, click: str | None = None
 ) -> list[str]:
     """Send each alert to the saved ntfy topic; `critical` goes with priority high. Returns plain sentences for failures.
 
-    `post(url, title, body, priority)` does the sending. No saved topic means nothing is sent and nothing is reported.
-    A failure on one alert does not stop the others.
+    `post(url, title, body, priority)` does the sending (with `click=` as a fifth argument when `click` is given). No saved
+    topic means nothing is sent and nothing is reported. A failure on one alert does not stop the others.
+
+    When `private`, no alert's own title or text is sent: only "N questions waiting" or "Midstory needs a look", and the
+    tap opens `click` (the Lookout's front page).
     """
     alerts = list(alerts)
     try:
@@ -125,10 +152,19 @@ def send_alerts(
     if url is None or not alerts:
         return []
     problems: list[str] = []
+    extra = {"click": click} if click else {}
+    if private:
+        for text, priority in private_messages(alerts):
+            try:
+                post(url, PRIVATE_TITLE, text, priority, **extra)
+            except Exception as exc:
+                reason = str(exc) if isinstance(exc, NotifyError) else "the notification could not be sent"
+                problems.append(f"A notification (\"{text}\") was not sent: {reason.replace(url, 'the saved address').rstrip('.')}.")
+        return problems
     for alert in alerts:
         priority = "high" if alert.kind == "critical" else "default"
         try:
-            post(url, _oneline(alert.title, 200), str(alert.body)[:4000], priority)
+            post(url, _oneline(alert.title, 200), str(alert.body)[:4000], priority, **extra)
         except Exception as exc:
             reason = str(exc) if isinstance(exc, NotifyError) else "the notification could not be sent"
             reason = reason.replace(url, "the saved address")
