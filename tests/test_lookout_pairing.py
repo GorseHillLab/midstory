@@ -209,3 +209,10 @@ def test_pressing_the_button_from_another_site_is_refused(env):
     status, headers, _ = req(env, "POST", link, paired=False, body="", headers={"Origin": "http://elsewhere.example.com"})
     assert status == 403 and "Set-Cookie" not in headers
     assert pair(env, link)[0] == 303  # the code was not spent by the refused attempt
+
+
+def test_cookie_is_secure_only_when_the_request_came_over_https(env):
+    plain = pair(env, fresh_link(env))[1]["Set-Cookie"]
+    assert "Secure" not in plain.split("; ")
+    over_https = pair(env, fresh_link(env), headers={"X-Forwarded-Proto": "https"})[1]["Set-Cookie"]
+    assert "Secure" in over_https.split("; ")

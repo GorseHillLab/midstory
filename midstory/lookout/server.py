@@ -229,7 +229,14 @@ class _Handler(BaseHTTPRequestHandler):
         if token is None:
             return self._unpaired("That pairing link was already used or has expired.")
         cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
+        if self._came_over_https():
+            cookie += "; Secure"  # never on plain http://127.0.0.1, where browsers would drop it
         self._redirect("/", {"Set-Cookie": cookie})
+
+    def _came_over_https(self) -> bool:
+        """True when the Tailscale proxy says the browser used https (its forwarded-proto header, or the page's own Origin)."""
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        return proto == "https" or urlsplit(self.headers.get("Origin") or "").scheme == "https"
 
     def _client_ip(self) -> str:
         """The address the connection came from, as the socket saw it (never a header). Tests replace this method."""
