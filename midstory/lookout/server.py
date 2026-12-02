@@ -83,10 +83,18 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, addr, handler, *, home: Path, ctx: LookoutContext, allowed_hosts: tuple[str, ...], ipv6: bool) -> None:
+    def __init__(
+        self, addr, handler, *, home: Path, ctx: LookoutContext, allowed_hosts: tuple[str, ...], ipv6: bool, sock: socket.socket | None = None
+    ) -> None:
         if ipv6:
             self.address_family = socket.AF_INET6
-        super().__init__(addr, handler)
+        if sock is None:
+            super().__init__(addr, handler)
+        else:  # first run: take over the socket the setup server was listening on, so the browser's next request is not lost
+            super().__init__(addr, handler, bind_and_activate=False)
+            self.socket.close()
+            self.socket = sock
+            self.server_address = sock.getsockname()[:2]
         self.home = Path(home)
         self.ctx = ctx
         self.token = secrets.token_urlsafe(32)
@@ -537,13 +545,14 @@ def _shadow_runs(home: Path, limit: int = 20) -> list[tuple[str, str, list[tuple
 
 
 def make_server(
-    home: Path, ctx: LookoutContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
+    home: Path, ctx: LookoutContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = (),
+    sock: socket.socket | None = None,
 ) -> ThreadingHTTPServer:
     """Build the Lookout server (not yet serving). Refuses to bind anything but this computer or a Tailscale address."""
     check_bind_address(host)
     ipv6 = ipaddress.ip_address(host).version == 6
     try:
-        return _Server((host, port), _Handler, home=Path(home), ctx=ctx, allowed_hosts=tuple(allowed_hosts), ipv6=ipv6)
+        return _Server((host, port), _Handler, home=Path(home), ctx=ctx, allowed_hosts=tuple(allowed_hosts), ipv6=ipv6, sock=sock)
     except OSError:
         raise LookoutError(f"The Lookout could not listen on {host} port {port}; another program may be using that port.") from None
 

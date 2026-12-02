@@ -21,7 +21,7 @@ from midstory.feeds import audio as audio_feed
 from midstory.feeds import calendar as calendar_feed
 from midstory.feeds import secrets as feed_secrets
 from midstory.feeds import transcripts as transcripts_feed
-from midstory.lookout import pairing
+from midstory.lookout import firstrun, pairing
 from midstory.lookout import server as lookout_server
 from midstory.runner import run_job
 from midstory.storage.fsio import write_atomic
@@ -345,14 +345,18 @@ def _print_pairing_links(home_path, host: str, port: int, allowed: tuple[str, ..
         print(f"From your phone over Tailscale, use your own address instead:\n  https://{allowed[0]}/pair/{code}", flush=True)
 
 
-def _lookout(args: argparse.Namespace) -> int:
-    home = common.open_home(args.home)
-    ctx = lookout_server.LookoutContext(
+def _lookout_context(home: Home) -> lookout_server.LookoutContext:
+    return lookout_server.LookoutContext(
         handlers=home.handlers,
         jobs=lambda: job_states(home),
         writer=home.writer,
         now=lambda: datetime.now(timezone.utc),
     )
+
+
+def _lookout(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    ctx = _lookout_context(home)
     host, port, allowed = _lookout_address(args, home)
     shown = f"[{host}]" if ":" in host else host
     server = lookout_server.make_server(home.path, ctx, host, port, allowed)
@@ -388,20 +392,27 @@ def _lookout_is_up(host: str, port: int) -> bool:
         return False
 
 
+def _open_in_browser(url: str) -> bool:
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    try:
+        return subprocess.run([opener, url], check=False, capture_output=True).returncode == 0
+    except OSError:
+        return False
+
+
 def _lookout_open(args: argparse.Namespace) -> int:
-    home = common.open_home(args.home)
+    try:
+        home = common.open_home(args.home)
+    except common.NoHome:
+        print("There is no Midstory home yet, so first-time setup opens instead.")
+        return _first_run(Path(args.home).expanduser())
     host, port, _allowed = _lookout_address(args, home)
     code = pairing.new_code(home.path)
     shown = f"[{host}]" if ":" in host else host
     if host in ("0.0.0.0", "::", ""):
         shown = "127.0.0.1"
     url = f"http://{shown}:{port}/pair/{code}"
-    opener = "open" if sys.platform == "darwin" else "xdg-open"
-    try:
-        result = subprocess.run([opener, url], check=False, capture_output=True)
-        opened = result.returncode == 0
-    except OSError:
-        opened = False
+    opened = _open_in_browser(url)
     if not opened:
         print(f"Couldn't open a browser. Open this link yourself within 10 minutes (it works once):\n  {url}")
     else:
@@ -410,6 +421,48 @@ def _lookout_open(args: argparse.Namespace) -> int:
         print(f"The Lookout doesn't seem to be running. Start it with: midstory schedule install --home {shlex.quote(str(home.path))}"
               f"\n(or, to run it just for now: midstory lookout --home {shlex.quote(str(home.path))})")
     return 0 if opened else 1
+
+
+def _first_run(home_path: Path, port: int = 0) -> int:
+    """Set Midstory up from the browser: a setup-only server on 127.0.0.1 and a one-time link, then the normal Lookout."""
+    server = firstrun.make_setup_server(home_path, port)
+    url = f"http://127.0.0.1:{server.server_address[1]}/setup/{server.new_code()}"
+    try:
+        if _open_in_browser(url):
+            print("Opened the setup page in your browser. Press Start setting up there; the link works once, for 10 minutes.", flush=True)
+        else:
+            print(f"Couldn't open a browser. Open this link yourself within 10 minutes (it works once):\n  {url}", flush=True)
+        print("Setup runs only on this computer. Press Ctrl-C to stop.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            return 1
+        made = server.handover
+        if made is None:
+            return 1
+        home = common.open_home(made)
+        real = lookout_server.make_server(made, _lookout_context(home), "127.0.0.1", server.server_address[1], (), sock=server.socket)
+    except BaseException:
+        server.server_close()
+        raise
+    print(f"Your Midstory home is ready: {made}", flush=True)
+    print(f"The Lookout is running at http://127.0.0.1:{real.server_address[1]}/ (stop it with Ctrl-C). This browser is paired.", flush=True)
+    print("On the Setup page, install the timers so Midstory keeps running without a terminal.", flush=True)
+    try:
+        real.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        real.server_close()
+    return 0
+
+
+def _setup(args: argparse.Namespace) -> int:
+    home_path = Path(args.home).expanduser()
+    if (home_path / "config.toml").is_file():
+        print(f"There is already a Midstory home at {home_path}; opening the Lookout instead.")
+        return _lookout_open(args)
+    return _first_run(home_path, args.port)
 
 
 def _lookout_devices(args: argparse.Namespace) -> int:
@@ -482,6 +535,14 @@ def register(subparsers) -> None:
     s.set_defaults(func=_notify_set)
     s = sub.add_parser("remove", help="forget the saved ntfy topic address", parents=[hp()])
     s.set_defaults(func=_notify_remove)
+
+    p = subparsers.add_parser(
+        "setup", help="set Midstory up from your browser (no terminal needed after this)", parents=[hp()],
+        description="Open a setup page in your browser: pick your notes folder, then continue in the Lookout.",
+    )
+    p.add_argument("--port", type=int, default=0, help="port for the setup page on this computer (default: any free one)")
+    p.add_argument("--host", default=None, help=argparse.SUPPRESS)
+    p.set_defaults(func=_setup)
 
     p = subparsers.add_parser("lookout", help="start the Lookout, the phone app", parents=[hp()])
     p.add_argument("--host", default=None, help="address to listen on (default: [lookout] host in config.toml, else 127.0.0.1)")
