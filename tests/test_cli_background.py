@@ -14,6 +14,7 @@ from midstory import asks, scheduler
 from midstory.agents import RecordedAdapter
 from midstory.cli import background, main
 from midstory.cli.common import Home
+from midstory.lookout import pairing
 from midstory.lookout import server as lookout_server
 
 JOB = "meeting-notes.daily"
@@ -290,3 +291,90 @@ def test_lookout_builds_its_context_and_prints_a_local_address(env, monkeypatch,
 def test_lookout_refuses_a_public_address(env, capsys):
     assert main(["lookout", "--host", "0.0.0.0", "--port", "0"]) == 1
     assert capsys.readouterr().err.strip()
+
+
+# ------------------------------------------------------------------ the Lookout as a desktop app
+
+
+def test_schedule_install_installs_the_lookout_service_unless_told_not_to(env, monkeypatch, capsys):
+    seen = []
+    monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "launchd")
+    monkeypatch.setattr(scheduler, "install", lambda backend, **kw: seen.append(kw["lookout"]) or [])
+    assert main(["schedule", "install"]) == 0
+    assert "lookout open" in capsys.readouterr().out
+    assert main(["schedule", "install", "--no-lookout"]) == 0
+    assert seen == [True, False]
+
+
+def test_schedule_install_on_cron_says_how_to_start_the_lookout(env, monkeypatch, capsys):
+    monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "cron")
+    monkeypatch.setattr(scheduler, "install", lambda backend, **kw: [])
+    assert main(["schedule", "install"]) == 0
+    out = capsys.readouterr().out
+    assert "cron can't keep the Lookout running" in out and "midstory lookout --home" in out
+    assert main(["schedule", "install", "--no-lookout"]) == 0
+    assert "cron can't" not in capsys.readouterr().out
+
+
+def test_schedule_uninstall_and_check_include_the_lookout(env, monkeypatch):
+    seen = []
+    monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "systemd")
+    monkeypatch.setattr(scheduler, "uninstall", lambda backend, **kw: seen.append(kw["lookout"]) or [])
+    monkeypatch.setattr(scheduler, "check", lambda backend, **kw: seen.append(kw["lookout"]) or [])
+    assert main(["schedule", "uninstall"]) == 0 and main(["schedule", "check"]) == 0
+    assert seen == [True, True]
+
+
+def fake_opener(monkeypatch, returncode=0, up=True):
+    calls = []
+    monkeypatch.setattr(background.subprocess, "run", lambda args, **kw: calls.append(args) or type("R", (), {"returncode": returncode})())
+    monkeypatch.setattr(background, "_lookout_is_up", lambda host, port: up)
+    return calls
+
+
+def test_lookout_open_opens_one_fresh_link_in_the_browser(env, monkeypatch, capsys):
+    calls = fake_opener(monkeypatch)
+    monkeypatch.setattr(background.sys, "platform", "darwin")
+    assert main(["lookout", "open", "--port", "8123"]) == 0
+    (args,) = calls
+    assert args[0] == "open" and len(args) == 2
+    assert args[1].startswith("http://127.0.0.1:8123/pair/")
+    code = args[1].rsplit("/", 1)[1]
+    assert pairing.code_is_open(env.home, code, datetime.now(timezone.utc))
+    assert len(list((env.home / "state").rglob("*"))) >= 1
+    out = capsys.readouterr().out
+    assert "Pair this device" in out and "doesn't seem to be running" not in out
+    assert code not in out  # the link is only printed when the browser could not be opened
+
+
+def test_lookout_open_uses_xdg_open_on_linux_and_makes_exactly_one_code(env, monkeypatch):
+    calls = fake_opener(monkeypatch)
+    monkeypatch.setattr(background.sys, "platform", "linux")
+    made = []
+    real = pairing.new_code
+    monkeypatch.setattr(pairing, "new_code", lambda *a, **k: made.append(1) or real(*a, **k))
+    assert main(["lookout", "open"]) == 0
+    assert calls[0][0] == "xdg-open" and len(made) == 1
+
+
+def test_lookout_open_says_how_to_start_the_lookout_when_it_is_not_running(env, monkeypatch, capsys):
+    fake_opener(monkeypatch, up=False)
+    assert main(["lookout", "open"]) == 0
+    out = capsys.readouterr().out
+    assert "doesn't seem to be running" in out and "midstory schedule install" in out
+
+
+def test_lookout_open_prints_the_link_when_no_browser_opens(env, monkeypatch, capsys):
+    fake_opener(monkeypatch, returncode=1)
+    assert main(["lookout", "open"]) == 1
+    assert "/pair/" in capsys.readouterr().out
+
+
+def test_lookout_open_handles_a_missing_opener(env, monkeypatch, capsys):
+    def boom(args, **kw):
+        raise FileNotFoundError(args[0])
+
+    monkeypatch.setattr(background.subprocess, "run", boom)
+    monkeypatch.setattr(background, "_lookout_is_up", lambda host, port: True)
+    assert main(["lookout", "open"]) == 1
+    assert "/pair/" in capsys.readouterr().out

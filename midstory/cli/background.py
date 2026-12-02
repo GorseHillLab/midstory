@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shlex
+import subprocess
 import sys
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
@@ -204,17 +206,23 @@ def _scheduler_args(home: Home) -> dict:
 
 def _schedule_install(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    written = scheduler.install("auto", **_scheduler_args(home))
+    backend = scheduler.resolve_backend("auto")
+    with_lookout = not args.no_lookout
+    written = scheduler.install("auto", lookout=with_lookout, **_scheduler_args(home))
     print("The timer is installed. It runs `midstory tick` every minute.")
     for w in written:
         print(f"  wrote {w}")
+    if with_lookout and backend == "cron":
+        print(f"cron can't keep the Lookout running, so start it yourself: midstory lookout --home {shlex.quote(str(home.path))}")
+    elif with_lookout:
+        print("The Lookout now runs in the background and starts again after a restart. To open it: midstory lookout open")
     return 0
 
 
 def _schedule_uninstall(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    removed = scheduler.uninstall("auto", **_scheduler_args(home))
-    print("The timer is removed.")
+    removed = scheduler.uninstall("auto", lookout=True, **_scheduler_args(home))
+    print("The timer and the Lookout service are removed." if scheduler.resolve_backend("auto") != "cron" else "The timer is removed.")
     for r in removed:
         print(f"  removed {r}")
     return 0
@@ -222,9 +230,9 @@ def _schedule_uninstall(args: argparse.Namespace) -> int:
 
 def _schedule_check(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    problems = scheduler.check("auto", **_scheduler_args(home))
+    problems = scheduler.check("auto", lookout=True, **_scheduler_args(home))
     if not problems:
-        print("The timer is installed and matches what Midstory writes.")
+        print("The timer and the Lookout service are installed and match what Midstory writes.")
         return 0
     for p in problems:
         print(p)
@@ -399,6 +407,42 @@ def _lookout_pair(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lookout_is_up(host: str, port: int) -> bool:
+    """True when something is listening where the Lookout should be. A plain connect; nothing is sent."""
+    import socket
+
+    target = "::1" if host in ("::", "::1") else "127.0.0.1" if host in ("0.0.0.0", "") else host
+    try:
+        with socket.create_connection((target, port), timeout=1):
+            return True
+    except OSError:
+        return False
+
+
+def _lookout_open(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    host, port, _allowed = _lookout_address(args, home)
+    code = pairing.new_code(home.path)
+    shown = f"[{host}]" if ":" in host else host
+    if host in ("0.0.0.0", "::", ""):
+        shown = "127.0.0.1"
+    url = f"http://{shown}:{port}/pair/{code}"
+    opener = "open" if sys.platform == "darwin" else "xdg-open"
+    try:
+        result = subprocess.run([opener, url], check=False, capture_output=True)
+        opened = result.returncode == 0
+    except OSError:
+        opened = False
+    if not opened:
+        print(f"Couldn't open a browser. Open this link yourself within 10 minutes (it works once):\n  {url}")
+    else:
+        print("Opened the pairing page in your browser. Press Pair this device there; the link works once, for 10 minutes.")
+    if not _lookout_is_up(host, port):
+        print(f"The Lookout doesn't seem to be running. Start it with: midstory schedule install --home {shlex.quote(str(home.path))}"
+              f"\n(or, to run it just for now: midstory lookout --home {shlex.quote(str(home.path))})")
+    return 0 if opened else 1
+
+
 def _lookout_devices(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     devices = pairing.list_devices(home.path)
@@ -429,12 +473,14 @@ def register(subparsers) -> None:
     p = subparsers.add_parser("schedule", help="show or install the job timers", parents=[hp()])
     sub = p.add_subparsers(dest="schedule_command", metavar="action", required=True)
     for name, fn, text in (
-        ("install", _schedule_install, "install the one-minute timer"),
+        ("install", _schedule_install, "install the one-minute timer and the Lookout background service"),
         ("uninstall", _schedule_uninstall, "remove the timer"),
         ("check", _schedule_check, "check the timer is installed and current"),
         ("show", _schedule_show, "list each job, its schedule and its next time"),
     ):
         s = sub.add_parser(name, help=text, parents=[hp()])
+        if name == "install":
+            s.add_argument("--no-lookout", action="store_true", help="install only the timer, not the Lookout background service")
         s.set_defaults(func=fn)
 
     p = subparsers.add_parser("calendar", help="add a private calendar link or refresh the calendar", parents=[hp()])
@@ -474,6 +520,10 @@ def register(subparsers) -> None:
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
     s.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="your Tailscale host name (repeatable)")
     s.set_defaults(func=_lookout_pair)
+    s = sub.add_parser("open", help="open a fresh pairing link in your browser (to use the Lookout as a desktop app)", parents=[hp()])
+    s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
+    s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
+    s.set_defaults(func=_lookout_open)
     s = sub.add_parser("devices", help="list paired devices", parents=[hp()])
     s.set_defaults(func=_lookout_devices)
     s = sub.add_parser("forget", help="unpair a device", parents=[hp()])

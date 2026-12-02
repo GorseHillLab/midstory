@@ -362,10 +362,17 @@ def _check_secrets(home: Path, add) -> None:
 def _check_scheduler(home: Path, add, note) -> None:
     try:
         backend = scheduler.resolve_backend("auto", subprocess.run)
-        problems = scheduler.check(backend, **common.scheduler_args(home, backend), run=subprocess.run)
+        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend), run=subprocess.run)
     except Exception as e:
         add((False, f"The timers couldn't be checked: {e}"))
         return
+    lookout_problems = [p for p in problems if p.startswith("The Lookout service")]
+    problems = [p for p in problems if p not in lookout_problems]
+    if lookout_problems and all(_NOT_INSTALLED.search(p) for p in lookout_problems):
+        note("The Lookout isn't set up to run in the background yet: `midstory schedule install` sets it up.")
+    else:
+        for p in lookout_problems:
+            add((False, p))
     if problems and all(_NOT_INSTALLED.search(p) for p in problems):
         note("The timers aren't installed yet, so jobs only run when you start them: `midstory schedule install` sets them up.")
     elif problems:
@@ -373,6 +380,8 @@ def _check_scheduler(home: Path, add, note) -> None:
             add((False, p))
     else:
         add((True, f"The timers ({backend}) are installed and current."))
+    if not lookout_problems and backend != "cron":
+        add((True, "The Lookout service is installed and running."))
 
 
 _NOT_INSTALLED = re.compile(r"is missing;|has no line for this home;|is not loaded;")

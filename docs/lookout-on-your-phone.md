@@ -38,7 +38,9 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 
 ## Steps
 
-1. **Start the Lookout** on your computer with `midstory lookout`. It listens on `127.0.0.1` port 8765 by default. Open the pairing
+1. **Start the Lookout** on your computer. `midstory schedule install` keeps it running in the background (see
+   [the Lookout on your desktop](lookout-on-your-desktop.md), which also shows how to open it as an app on the computer); or run
+   `midstory lookout` yourself. It listens on `127.0.0.1` port 8765 by default. Open the pairing
    link it prints in a browser on that computer to pair it and see the Lookout.
 2. **Install Tailscale** on the computer and on the phone (tailscale.com/download) and sign in to the same account on both.
 3. **Put the Lookout on your tailnet with HTTPS.** On the computer run:

@@ -388,3 +388,33 @@ def test_doctor_live_fails_when_claude_answers_with_an_error(env, capsys):
     script.write_text(script.read_text().replace("'is_error': False", "'is_error': True"))
     code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
     assert code == 1 and "The test call to Claude failed" in out
+
+
+@needs_git
+def test_doctor_lookout_service_missing_is_a_note_and_not_running_is_a_problem(env, capsys, monkeypatch):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    missing = ["The Lookout service file lookout.plist is missing; run `midstory schedule install` to fix it.",
+               "The Lookout service for this home is not loaded; run `midstory schedule install` to fix it."]
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: missing)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0, out
+    assert "note: The Lookout isn't set up to run in the background yet" in out and "PROBLEM" not in out
+    stopped = ["The Lookout service for this home is installed but not running; run `midstory schedule install` to fix it."]
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: stopped)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 1 and "PROBLEM: The Lookout service for this home is installed but not running" in out
+
+
+@needs_git
+def test_doctor_lookout_service_different_is_a_problem_and_asks_for_the_service(env, capsys, monkeypatch):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    seen = {}
+    diff = ["The Lookout service file lookout.plist is different from what Midstory writes now; run `midstory schedule install` to fix it."]
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: (seen.update(k), diff)[1])
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert seen["lookout"] is True
+    assert code == 1 and "PROBLEM: The Lookout service file lookout.plist is different" in out

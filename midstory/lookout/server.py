@@ -267,16 +267,21 @@ class _Handler(BaseHTTPRequestHandler):
             return self._send(200, (_STATIC / "lookout.css").read_bytes(), "text/css; charset=utf-8")
         if path == "/manifest.webmanifest":
             manifest = {
+                "id": "/",
                 "name": "Midstory",
                 "short_name": "Midstory",
+                "description": "Your Midstory Lookout: what is waiting for your answer.",
                 "start_url": "/",
                 "scope": "/",
                 "display": "standalone",
                 "background_color": "#fafafa",
                 "theme_color": "#2f5fd0",
                 "icons": [
-                    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
-                    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+                    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+                    # The artwork keeps its mark inside the middle 40-60%, so the same tiles are safe to mask.
+                    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable"},
+                    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
                 ],
             }
             return self._send(200, json.dumps(manifest).encode(), "application/manifest+json")
