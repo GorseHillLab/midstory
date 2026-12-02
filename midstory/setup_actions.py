@@ -7,6 +7,7 @@ This module imports no command-line group and nothing from the Lookout at the to
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -18,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import approvals, asks, homegit, notify, scheduler
+from midstory import approvals, asks, homegit, notify, privacy, scheduler
 from midstory import config as config_mod
 from midstory import home as home_mod
 from midstory.cli import common
@@ -409,6 +410,29 @@ def request_job_state(home: Home, job_name: str, state: str, now: datetime | Non
         options=[asks.Option("yes", label), asks.Option("no", "Leave it", True)],
         action=asks.Action("yes", "set_job_state", {"job": job.full_id, "state": state, "prompt_sha256": job.prompt_sha256}),
         dedupe_key=f"job-state:{job.full_id}:{state}:{job.prompt_sha256[:16]}",
+        now=now or datetime.now(timezone.utc),
+    )
+
+
+def request_privacy(home: Home, kind: str, destinations: list[str], now: datetime | None = None) -> asks.Ask:
+    """Raise the privacy question for one kind of data: where it may go (a list of "claude" and "local", empty for nowhere).
+    It carries what config.toml lists for the kind now, like the runner's question, and nothing changes until it is answered yes."""
+    chosen = sorted({d for d in destinations if d in ("claude", "local")})
+    in_file = home.config.privacy_file.get(kind)
+    file_value = None if in_file is None else sorted(in_file)
+    tag = hashlib.sha256(json.dumps([file_value, chosen]).encode()).hexdigest()[:8]
+    name = privacy.kind_name(kind)
+    places = " and ".join(privacy.DESTINATION_NAMES[d] for d in chosen) if chosen else "nowhere"
+    return asks.raise_ask(
+        home.path,
+        module="midstory",
+        title=f"Let {name} go to {places}?"[:79],
+        body=f"You asked for {name} to be allowed to go to {places} and nowhere else. Nothing changes until you say yes.",
+        options=[asks.Option("yes", "Yes, change it"), asks.Option("no", "Leave it", True)],
+        action=asks.Action(
+            "yes", "set_setting", {"setting": "privacy", "kinds": [kind], "destinations": chosen, "file": {kind: file_value}}
+        ),
+        dedupe_key=f"privacy-set:{kind}:{tag}",
         now=now or datetime.now(timezone.utc),
     )
 

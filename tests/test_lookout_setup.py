@@ -388,37 +388,55 @@ def test_privacy_page_shows_the_report_and_each_kind(lk):
     assert page.count('name="dest"') >= 8 and 'value="claude" checked' in page
 
 
-def test_privacy_save_goes_through_the_override_path_an_answer_uses(lk, monkeypatch):
-    spy = []
-    real = overrides.set_override
-    monkeypatch.setattr(overrides, "set_override", lambda *a, **k: (spy.append((a[1:3], k)), real(*a, **k))[1])
-    status, _, page = post(lk, "/privacy/save", {"kind": "transcripts", "dest": ["local"]})
-    assert "Saved: meeting transcripts may go a model on your own computer." in page
-    assert spy[0][0] == ("privacy.transcripts", ["local"]) and spy[0][1]["file_value"] == ["claude"]
+def test_privacy_save_raises_the_privacy_question_and_writes_nothing(lk, monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("a page must never write a privacy override itself")
+
+    monkeypatch.setattr(overrides, "set_override", boom)
+    status, headers, _ = req(lk, "POST", "/privacy/save", body={"kind": "transcripts", "dest": ["local"]})
+    assert status == 303 and headers["Location"].startswith("/?m=")
+    assert "A question is waiting" in req(lk, "GET", headers["Location"])[2]
+    [ask] = open_asks(lk)
+    assert ask["action"]["do"] == "set_setting" and ask["action"]["setting"] == "privacy"
+    assert ask["action"]["kinds"] == ["transcripts"] and ask["action"]["destinations"] == ["local"]
+    assert ask["action"]["file"] == {"transcripts": ["claude"]}  # what config.toml says now
+    assert common.open_home(lk.home).config.allowed_destinations("transcripts") == ("claude",)
+
+
+def test_answering_the_privacy_question_changes_the_setting(lk):
+    req(lk, "POST", "/privacy/save", body={"kind": "transcripts", "dest": ["local"]})
+    [ask] = open_asks(lk)
+    status, _, _ = req(lk, "POST", f"/asks/{ask['id']}/answer", body={"option": "yes", "nonce": ask["nonce"]})
+    assert status == 303
     cfg = common.open_home(lk.home).config
     assert cfg.allowed_destinations("transcripts") == ("local",) and "privacy.transcripts" in cfg.overridden
     assert "Changed by you" in req(lk, "GET", "/privacy")[2]
     # nothing: the kind goes nowhere
-    post(lk, "/privacy/save", {"kind": "transcripts"})
+    req(lk, "POST", "/privacy/save", body={"kind": "transcripts"})
+    [ask] = open_asks(lk)
+    req(lk, "POST", f"/asks/{ask['id']}/answer", body={"option": "yes", "nonce": ask["nonce"]})
     assert common.open_home(lk.home).config.allowed_destinations("transcripts") == ()
 
 
-def test_when_the_file_wins_the_page_says_so(lk):
-    post(lk, "/privacy/save", {"kind": "transcripts", "dest": ["local"]})
+def test_the_privacy_question_is_refused_when_config_toml_changed_meanwhile(lk):
+    req(lk, "POST", "/privacy/save", body={"kind": "transcripts", "dest": ["local"]})
+    [ask] = open_asks(lk)
     config = lk.home / "config.toml"
     config.write_text(config.read_text().replace("transcripts = ['claude']", "transcripts = []"))
-    page = req(lk, "GET", "/privacy")[2]
-    assert "config.toml was edited after" in page
+    req(lk, "POST", f"/asks/{ask['id']}/answer", body={"option": "yes", "nonce": ask["nonce"]})
     assert common.open_home(lk.home).config.allowed_destinations("transcripts") == ()
+    assert "privacy.transcripts" not in common.open_home(lk.home).config.overridden
 
 
 def test_privacy_save_refuses_unknown_kinds_and_places(lk):
     for body in ({"kind": "secrets_of_state", "dest": ["claude"]}, {"kind": "../x", "dest": ["claude"]}, {"kind": "", "dest": ["claude"]}):
         _, _, page = post(lk, "/privacy/save", body)
         assert 'class="notice error"' in page
-    post(lk, "/privacy/save", {"kind": "notes", "dest": ["claude", "the-moon"]})
-    assert common.open_home(lk.home).config.allowed_destinations("notes") == ("claude",)  # the unknown place was dropped
-    assert not (lk.home / "state" / "overrides.json").exists() or "the-moon" not in (lk.home / "state" / "overrides.json").read_text()
+    assert open_asks(lk) == []
+    req(lk, "POST", "/privacy/save", body={"kind": "notes", "dest": ["claude", "the-moon"]})
+    [ask] = open_asks(lk)
+    assert ask["action"]["destinations"] == ["claude"]  # the unknown place was dropped
+    assert "the-moon" not in json.dumps(ask)
 
 
 # ------------------------------------------------------------------------------------------------ setup page

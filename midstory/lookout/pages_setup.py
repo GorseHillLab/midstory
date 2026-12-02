@@ -410,13 +410,8 @@ def act_privacy_save(env: Env, form: dict) -> tuple[str, str, str]:
     if kind not in _known_kinds(home):
         raise Refused("That is not a kind of data Midstory knows about, so nothing was changed.")
     chosen = [d for d in ("claude", "local") if d in form.get("dest", [])]
-    in_file = home.config.privacy_file.get(kind)
-    overrides.set_override(env.home, f"privacy.{kind}", chosen, now=env.now, file_value=None if in_file is None else list(in_file))
-    now_cfg = config_mod.load(env.home)
-    if list(now_cfg.allowed_destinations(kind)) != chosen:
-        return "/privacy", "error", "config.toml says something different for that kind, so the file applies."
-    name = privacy_mod.kind_name(kind)
-    return "/privacy", "ok", f"Saved: {name} may go " + (" and ".join(privacy_mod.DESTINATION_NAMES[d] for d in chosen) if chosen else "nowhere") + "."
+    setup_actions.request_privacy(home, kind, chosen, env.now)
+    return "/", "ok", "A question is waiting below. Answer it to change where this data may go; until then nothing has changed."
 
 
 # ------------------------------------------------------------------------------------------------ jobs
