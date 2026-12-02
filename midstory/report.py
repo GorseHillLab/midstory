@@ -77,7 +77,7 @@ _REL_PATH = re.compile(r"(?<![\w/.<>~-])(?:[\w.~-]+/)+[\w.~-]*\.\w{1,6}\b")
 _NOTE_FILE = re.compile(r"\b[\w'’-]+(?: [\w'’-]+){0,6}\.(?:md|markdown|ics)\b")
 _RUN_ID = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
 _TOKEN = re.compile(r"(?<![\w-])(?:[A-Za-z0-9_-]{20,}|[0-9a-f]{12,})(?![\w-])")
-_QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”")
+_QUOTED = re.compile(r"\"[^\"\n]*\"|“[^”\n]*”|(?<![\w])'[^'\n]*'(?![\w])")
 _CTRL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 
 
@@ -106,6 +106,10 @@ class Scrubber:
         try:
             self.learn(str(path.resolve()), stand_in)
         except OSError:
+            pass
+        try:  # the way doctor writes a path under the home folder
+            self.learn("~/" + path.expanduser().relative_to(Path.home()).as_posix(), stand_in)
+        except (ValueError, RuntimeError):
             pass
 
     def scrub(self, text: str, *, quoted: bool = False) -> str:
@@ -161,6 +165,17 @@ def _config_strings(value: object, out: list[str]) -> None:
             _config_strings(v, out)
 
 
+def _feed_folders(home: Path) -> list[Path]:
+    """The folders named in `state/sources.json` (audio, transcripts and any other path the setup saved). Reads one small file."""
+    try:
+        data = json.loads((home / "state" / "sources.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    found: list[str] = []
+    _config_strings(data, found)
+    return [Path(v) for v in found if v.startswith(("/", "~"))]
+
+
 def build_scrubber(home: Path, notes_root: Path | None, *, folder_names: list[str] = (), module_values: object = None) -> Scrubber:
     """A scrubber that knows this home's private strings. Everything it learns stays in memory; none of it is written."""
     s = Scrubber()
@@ -168,6 +183,9 @@ def build_scrubber(home: Path, notes_root: Path | None, *, folder_names: list[st
     if notes_root is not None:
         s.learn_path(Path(notes_root), "<notes>")
     s.learn_path(Path(home), "<home>")
+    # Every folder a feed is set up to read (audio, transcripts, Wispr): a name with spaces must not be cut at the first space.
+    for folder in _feed_folders(Path(home)):
+        s.learn_path(folder, "<path>")
     s.learn_path(Path.home(), "<path>")
     # People and machines.
     for name in (_safe(getpass.getuser), Path.home().name, os.environ.get("USER"), os.environ.get("LOGNAME")):
@@ -184,6 +202,10 @@ def build_scrubber(home: Path, notes_root: Path | None, *, folder_names: list[st
     # Names of notes and folders, and ask titles, and anything the person typed into config.
     if notes_root is not None:
         for n in _walk_names(Path(notes_root), NOTE_NAME_CAP):
+            s.learn(n, "<note>", minimum=4)
+    # Names of the files the feeds made or read (a transcript's name holds a meeting title).
+    for root in [Path(home) / "feeds", *_feed_folders(Path(home))]:
+        for n in _walk_names(root, NOTE_NAME_CAP):
             s.learn(n, "<note>", minimum=4)
     for n in folder_names:
         s.learn(n.strip("/"), "<folder>", minimum=3)

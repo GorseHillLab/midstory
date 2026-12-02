@@ -208,6 +208,21 @@ def test_a_missing_home_still_gives_a_report(env):
     assert "The home could not be opened" in text and str(env) not in text
 
 
+def test_feed_folders_with_spaces_and_quoted_transcript_names_do_not_reach_the_report(env, capsys):
+    home, notes = seeded(env, capsys)
+    audio = env / "pat-user" / "Documents" / "Calls with Example Corp"
+    audio.mkdir(parents=True)
+    (home / "state" / "sources.json").write_text(json.dumps({"audio_folder": str(audio)}))
+    transcript = "2026-12-01 1400 Acquisition of Example Corp with Sam Sample wispr-1a2b3c4d.txt"
+    with open(home / "logs" / "scheduler.log", "w") as fh:
+        fh.write(f"2026-12-01T01:05:00+00:00 transcripts failed: OSError [Errno 13] '{home}/feeds/transcripts/{transcript}'\n")
+    doctor = [(True, f"Audio files in {audio} are being turned into text.", None),
+              (True, f"Audio files in ~/Documents/Calls with Example Corp are ready.", None)]
+    text = report.build(home, doctor_lines=doctor)
+    for leak in ("Calls with Example Corp", "Acquisition", "Sam Sample", "Example Corp", "1a2b3c4d", "Documents"):
+        assert leak not in text, leak
+
+
 @pytest.mark.parametrize("raw,gone", [
     ("see https://example.org/a?b=c now", "example.org"),
     ("mail bob@example.net please", "bob@example.net"),
@@ -218,6 +233,7 @@ def test_a_missing_home_still_gives_a_report(env):
     ("open Notes/Private Thing.md failed", "Private Thing"),
     ("server nas-example.internal timed out", "nas-example.internal"),
     ('said "Pat Example" twice', "Pat Example"),
+    ("failed on 'Pat Example 1400 call.txt' twice", "Pat Example"),
 ])
 def test_patterns(raw, gone):
     assert gone not in report.Scrubber().scrub(raw, quoted=True)
