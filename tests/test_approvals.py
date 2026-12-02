@@ -123,6 +123,16 @@ def test_widening_update_raises_new_ask(home, tmp_path):
     assert not approvals.is_approved(home, new)
 
 
+def test_dropping_a_narrower_subfolder_leaves_the_update_waiting(home, tmp_path):
+    wide = {"Projects": ["create", "append", "replace"], "Projects/Private": ["append"]}
+    old = load(tmp_path / "a", writes=wide)
+    approvals.review(home, mods(old))
+    approve(home, old)
+    new = load(tmp_path / "b", writes={"Projects": ["create", "append", "replace"]})
+    assert approvals.review(home, mods(new)) == [new.id]
+    assert not approvals.is_approved(home, new)
+
+
 def test_long_body_is_cut_at_a_sentence(home, tmp_path):
     writes = {f"Folder{i}": ["create", "append", "replace"] for i in range(30)}
     m = load(tmp_path / "a", writes=writes)
