@@ -1,0 +1,101 @@
+"""Ask actions (CONTRACTS.md section 5): what answering or expiring an ask does, from the kernel's fixed list.
+
+`handlers(home, modules)` returns the dictionary `asks.answer` and `asks.expire` take. Each handler runs while the writer lock
+is held. A handler that raises leaves the ask open with the reason.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Callable
+
+from midstory import asks, jobstate, runner
+from midstory.errors import PlanStale, ProposalError, Refused
+from midstory.ids import is_run_id
+from midstory.manifest import Module
+from midstory.proposal import Proposal
+from midstory.writer import Writer
+
+Handler = Callable[[asks.Ask, asks.Action], None]
+
+
+def _find_module(modules: dict[str, Module], module_id: str) -> Module:
+    m = modules.get(module_id)
+    if m is None:
+        raise Refused("The module that made this proposal isn't installed any more, so nothing was applied.")
+    return m
+
+
+def _load_proposal(home: Path, run_id: object) -> Proposal:
+    if not is_run_id(run_id):
+        raise Refused("This ask doesn't name a valid run, so nothing was applied.")
+    try:
+        data = json.loads((Path(home) / "runs" / run_id / "proposal.json").read_text(encoding="utf-8"))
+        return Proposal.load(data)
+    except (OSError, ValueError, ProposalError):
+        raise Refused("The saved proposal for this run is missing or unreadable, so nothing was applied.") from None
+
+
+def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime] | None = None) -> dict[str, Handler]:
+    home = Path(home)
+    clock = now or (lambda: datetime.now(timezone.utc))
+
+    def apply_proposal(ask: asks.Ask, action: asks.Action) -> None:
+        run_id = action.params.get("run_id")
+        sha = action.params.get("plan_sha256")
+        proposal = _load_proposal(home, run_id)
+        module = _find_module(modules, proposal.module)
+        try:
+            record = runner.read_record(home, run_id)
+        except (OSError, ValueError):
+            raise Refused("The record of this run is missing, so nothing was applied.") from None
+        if record.get("discarded"):
+            raise Refused("This proposal was discarded, so nothing was applied.")
+        if record.get("applied"):
+            raise Refused("This proposal was already applied.")
+        writer = Writer(home)
+        try:
+            writer.apply_approved(proposal, module.writes, str(sha))
+        except PlanStale:
+            plan = writer.check(proposal, module.writes)
+            if not plan.ok:
+                raise Refused(
+                    "The notes changed since this was proposed and the changes can't be made any more, so nothing was applied."
+                ) from None
+            # Nothing was applied. Keep the new plan on the run and ask again about it.
+            runner.write_json(Path(home) / "runs" / run_id / "plan.json", runner.plan_to_dict(plan))
+            new = runner.raise_apply_ask(home, module, plan, clock(), dedupe_suffix=f":{plan.plan_sha256[:12]}")
+            runner.update_record(home, run_id, plan_sha256=plan.plan_sha256, ask_id=new.id, applied=False)
+            return
+        runner.update_record(home, run_id, applied=True, ask_id=ask.id)
+
+    def discard_proposal(ask: asks.Ask, action: asks.Action) -> None:
+        run_id = action.params.get("run_id")
+        if not is_run_id(run_id):
+            raise Refused("This ask doesn't name a valid run.")
+        try:
+            runner.update_record(home, run_id, discarded=True)
+        except (OSError, ValueError):
+            return  # the record is already gone; there is nothing left to discard
+
+    def set_job_state(ask: asks.Ask, action: asks.Action) -> None:
+        full_id, state = action.params.get("job"), action.params.get("state")
+        found = runner.find_job(modules, full_id) if isinstance(full_id, str) else None
+        if found is None:
+            raise Refused("This ask names a job that isn't installed, so nothing was changed.")
+        if state not in jobstate.STATES:
+            raise Refused("This ask names a state a job can't be in, so nothing was changed.")
+        jobstate.set_state(home, full_id, state, prompt_sha256=found[1].prompt_sha256)
+
+    def not_yet(ask: asks.Ask, action: asks.Action) -> None:
+        raise Refused("This answer can't be applied yet: that part of Midstory isn't built, so nothing was changed and the ask stays open.")
+
+    return {
+        "apply_proposal": apply_proposal,
+        "discard_proposal": discard_proposal,
+        "set_job_state": set_job_state,
+        "set_setting": not_yet,
+        "approve_module_change": not_yet,
+    }

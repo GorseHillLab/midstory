@@ -1,0 +1,142 @@
+"""Ask actions: apply, discard, set job state, and the two that are not built yet."""
+
+from datetime import timedelta
+
+import pytest
+from runner_env import NOW, Env
+
+from midstory import asks, jobstate
+from midstory.actions import handlers
+from midstory.agents import RecordedAdapter
+from midstory.errors import Refused
+from midstory.runner import run_job
+
+MN = "meeting-notes.daily"
+
+
+def propose(env, state="ask", name=MN):
+    env.set_state(name, state)
+    return run_job(env.home, name, modules=env.modules, adapter=RecordedAdapter(env.recorded(name)), now=NOW, cache_dir=env.cache)
+
+
+def apply_ask(env):
+    return next(a for a in env.open_asks() if a["action"] and a["action"]["do"] == "apply_proposal")
+
+
+def answer(env, ask, option, h=None, when=NOW):
+    return asks.answer(env.home, ask["id"], option=option, nonce=ask["nonce"], via="test", handlers=h or handlers(env.home, env.modules), now=when)
+
+
+def test_plan_stale_applies_nothing_and_raises_a_new_ask(tmp_path):
+    env = Env(tmp_path)
+    rec = propose(env)
+    old = apply_ask(env)
+    # The notes change after the person was shown the plan.
+    pat = env.notes / "People/Pat Example.md"
+    pat.write_text(pat.read_text() + "- edited by hand\n")
+    before = env.snapshot()
+    answer(env, old, "yes")
+    assert env.snapshot() == before and not (env.notes / "Meetings/2026-12-01 Budget review.md").exists()
+    assert not (env.home / "changes").exists() or not any((env.home / "changes").iterdir())
+    new = apply_ask(env)
+    assert new["id"] != old["id"] and new["action"]["plan_sha256"] != old["action"]["plan_sha256"]
+    assert new["action"]["run_id"] == rec.run_id and new["dedupe_key"].startswith(f"apply:{rec.run_id}:")
+    stored = env.record(rec.run_id)
+    assert stored["plan_sha256"] == new["action"]["plan_sha256"] and stored["ask_id"] == new["id"] and stored["applied"] is False
+    # Answering the new ask applies the new plan.
+    answer(env, new, "yes")
+    assert (env.notes / "Meetings/2026-12-01 Budget review.md").exists()
+    assert "edited by hand" in pat.read_text() and "2026-12-01 budget review" in pat.read_text()
+    assert env.record(rec.run_id)["applied"] is True
+
+
+def test_plan_that_can_no_longer_be_made_leaves_the_ask_open_with_a_reason(tmp_path):
+    env = Env(tmp_path)
+    propose(env)
+    ask = apply_ask(env)
+    (env.notes / "Meetings" / "2026-12-01 Budget review.md").write_text("someone made this first\n")
+    with pytest.raises(Refused, match="can't be made any more"):
+        answer(env, ask, "yes")
+    still = apply_ask(env)
+    assert still["id"] == ask["id"] and "can't be made" in still["last_error"]
+
+
+def test_no_does_nothing(tmp_path):
+    env = Env(tmp_path)
+    propose(env)
+    ask = apply_ask(env)
+    before = env.snapshot()
+    answer(env, ask, "no")
+    assert env.snapshot() == before and env.open_asks() == [a for a in env.open_asks() if not a["action"]]
+
+
+def test_discard_marks_the_record_and_blocks_a_later_apply(tmp_path):
+    env = Env(tmp_path)
+    rec = propose(env)
+    ask = apply_ask(env)
+    h = handlers(env.home, env.modules)
+    h["discard_proposal"](asks.get(env.home, ask["id"]), asks.Action("yes", "discard_proposal", {"run_id": rec.run_id}))
+    assert env.record(rec.run_id)["discarded"] is True
+    with pytest.raises(Refused, match="discarded"):
+        answer(env, ask, "yes")
+    assert not (env.notes / "Meetings/2026-12-01 Budget review.md").exists()
+
+
+def test_expiry_discards_the_proposal(tmp_path):
+    env = Env(tmp_path)
+    rec = propose(env)
+    closed = asks.expire(env.home, handlers=handlers(env.home, env.modules), now=NOW + timedelta(days=8))
+    assert closed and env.record(rec.run_id)["discarded"] is True
+    assert not (env.notes / "Meetings/2026-12-01 Budget review.md").exists()
+
+
+def test_a_second_apply_of_the_same_run_is_refused(tmp_path):
+    env = Env(tmp_path)
+    propose(env)
+    ask = apply_ask(env)
+    answer(env, ask, "yes")
+    h = handlers(env.home, env.modules)
+    with pytest.raises(Refused, match="already applied"):
+        h["apply_proposal"](None, asks.Action("yes", "apply_proposal", {"run_id": ask["action"]["run_id"], "plan_sha256": ask["action"]["plan_sha256"]}))
+
+
+def test_a_bad_run_id_is_refused_before_touching_any_path(tmp_path):
+    env = Env(tmp_path)
+    h = handlers(env.home, env.modules)
+    for bad in ("../../etc", "", None, "20261202T121503Z-zzzzzzzz"):
+        with pytest.raises(Refused):
+            h["apply_proposal"](None, asks.Action("yes", "apply_proposal", {"run_id": bad, "plan_sha256": "0" * 64}))
+
+
+def job_ask(env, job, state):
+    return asks.raise_ask(
+        env.home, module="meeting-notes", title="Move this job on?", body="It has run quietly so far.",
+        options=[asks.Option("yes", "Yes", True), asks.Option("no", "No")],
+        action=asks.Action("yes", "set_job_state", {"job": job, "state": state}), dedupe_key=f"j:{job}:{state}", now=NOW,
+    )
+
+
+def test_set_job_state_validates_and_writes(tmp_path):
+    env = Env(tmp_path)
+    ask = job_ask(env, MN, "live")
+    asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, env.modules), now=NOW)
+    assert jobstate.get_state(env.home, MN) == "live"
+    assert jobstate.prompt_hash(env.home, MN) == env.modules["meeting-notes"].jobs[0].prompt_sha256
+    for bad_job, bad_state in (("meeting-notes.nope", "live"), (MN, "sudo"), (None, "live")):
+        with pytest.raises(Refused):
+            handlers(env.home, env.modules)["set_job_state"](None, asks.Action("yes", "set_job_state", {"job": bad_job, "state": bad_state}))
+    assert jobstate.get_state(env.home, MN) == "live"
+
+
+@pytest.mark.parametrize("do", ["set_setting", "approve_module_change"])
+def test_not_built_yet_leaves_the_ask_open_with_a_plain_reason(tmp_path, do):
+    env = Env(tmp_path)
+    ask = asks.raise_ask(
+        env.home, module="meeting-notes", title="Allow this?", body="b",
+        options=[asks.Option("yes", "Allow it"), asks.Option("no", "Keep it blocked", True)],
+        action=asks.Action("yes", do, {"setting": "privacy"}), dedupe_key="s1", now=NOW,
+    )
+    with pytest.raises(Refused, match="can't be applied yet"):
+        asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, env.modules), now=NOW)
+    (still,) = env.open_asks()
+    assert still["id"] == ask.id and "can't be applied yet" in still["last_error"]
