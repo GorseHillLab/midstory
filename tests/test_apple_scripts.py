@@ -200,3 +200,52 @@ def test_the_real_bundle_passes_and_sizes_report():
     assert check(BUILD.resolve()).returncode == 0
     res = subprocess.run(["bash", str(SCRIPTS / "sizes.sh"), str(BUILD)], capture_output=True, text=True)
     assert res.returncode == 0 and "both:" in res.stdout and "PATH" in res.stdout
+
+
+def _archive_with_links(path: Path, links, files=()):
+    with tarfile.open(path, "w:gz") as tf:
+        add_file(tf, "python/bin/python3", b"#!/bin/sh\n", 0o755)
+        for name, target in links:
+            info = tarfile.TarInfo(name)
+            info.type = tarfile.SYMTYPE
+            info.linkname = target
+            tf.addfile(info)
+        for name in files:
+            add_file(tf, name, b"x")
+    return path
+
+
+def test_a_chain_of_links_that_climbs_out_is_refused(tmp_path):
+    arc = _archive_with_links(
+        tmp_path / "a.tar.gz",
+        [("python/a/b", ".."), ("python/a/b/c", ".."), ("python/a/b/c/d", "..")],
+    )
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode != 0 and "unsafe member" in res.stderr and list(out.iterdir()) == []
+
+
+def test_a_member_under_an_earlier_link_is_refused(tmp_path):
+    arc = _archive_with_links(tmp_path / "a.tar.gz", [("python/lib/alias", "python3.12")], files=["python/lib/alias/evil.txt"])
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode != 0 and "unsafe member" in res.stderr
+
+
+def test_a_link_whose_target_has_dotdot_inside_the_folder_is_still_refused(tmp_path):
+    arc = _archive_with_links(tmp_path / "a.tar.gz", [("python/bin/x", "../lib/python3.12/os.py")])
+    res, _ = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode != 0 and "unsafe member" in res.stderr
+
+
+def test_a_plain_relative_link_still_builds(tmp_path):
+    arc = _archive_with_links(tmp_path / "b.tar.gz", [("python/bin/py", "python3")], files=["python/lib/python3.12/os.py"])
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode == 0, res.stderr
+
+
+@pytest.mark.parametrize("minor", ["3.12/../..", "3", "4.1", "3.123", "3.1;x", "3.12 ", "3.", "../3.12", "3.1*"])
+def test_a_bad_python_minor_in_the_pin_is_refused(tmp_path, minor):
+    arc = fake_archive(tmp_path / "a.tar.gz")
+    pin = write_pin(tmp_path / "pin", arc)
+    pin.write_text(pin.read_text().replace("python_minor=3.12", f"python_minor={minor}"))
+    res, out = build(tmp_path, arc, pin)
+    assert res.returncode != 0 and "python_minor" in res.stderr and not out.exists()

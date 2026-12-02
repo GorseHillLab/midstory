@@ -37,6 +37,8 @@ want_sha="$(pinval sha256)"; archive_name="$(pinval archive)"; release="$(pinval
 case "$want_sha" in *[!0-9a-f]*|"") die "the pin has no valid sha256" ;; esac
 [ "${#want_sha}" -eq 64 ] || die "the pin has no valid sha256"
 [ -n "$minor" ] || die "the pin has no python_minor"
+minor_re='^3\.[0-9]{1,2}$'  # it goes into rm -rf paths below, so it must be exactly this shape
+[[ "$minor" =~ $minor_re ]] || die "the pin's python_minor is not like 3.12"
 
 sha256_of() {
   if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | cut -d' ' -f1; else sha256sum "$1" | cut -d' ' -f1; fi
@@ -70,18 +72,25 @@ got_sha="$(sha256_of "$from")"
 import posixpath, sys, tarfile
 def bad(p):
     return p.startswith("/") or ".." in p.split("/") or "\\" in p
+links = []  # the names of the links seen so far; nothing may be placed under one (a chain of links can climb out)
 with tarfile.open(sys.argv[1], "r:*") as t:
     for m in t:
         if bad(m.name):
             sys.exit("refusing member %r" % m.name)
         if m.isdev() or m.isfifo():
             sys.exit("refusing device member %r" % m.name)
+        here = posixpath.normpath(m.name)
+        if any(here.startswith(l + "/") for l in links):
+            sys.exit("refusing member %r under a link" % m.name)
         if m.issym() or m.islnk():
+            if bad(m.linkname):
+                sys.exit("refusing link %r -> %r" % (m.name, m.linkname))
             target = m.linkname
             if m.issym():
                 target = posixpath.normpath(posixpath.join(posixpath.dirname(m.name), target))
             if target.startswith("/") or target == ".." or target.startswith("../"):
                 sys.exit("refusing link %r -> %r" % (m.name, m.linkname))
+            links.append(here)
 PYEOF
 
 # 4. Extract into a new empty folder.
