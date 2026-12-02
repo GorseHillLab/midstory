@@ -1,8 +1,8 @@
 import Foundation
 
 // JSON models for the routes of docs/design/native-apps.md, section 2. The models for pair, proof, hello, summary, asks,
-// answer, dismiss, changes and undo match what `midstory/lookout/api.py` sends (the golden files in tests/fixtures/api/ are
-// decoded by the tests). Targets, note and the voice-note models (and `ActionResponse`, used only by the voice-note
+// answer, dismiss, changes, undo, targets and note match what `midstory/lookout/api.py` sends (the golden files in
+// tests/fixtures/api/ are decoded by the tests). The voice-note models (and `ActionResponse`, used only by the voice-note
 // actions) are NOT yet checked against the server.
 
 public enum APIError: Error, Equatable, LocalizedError {
@@ -259,9 +259,11 @@ public struct Change: Decodable, Equatable, Sendable {
     /// True when the person made the change themselves.
     public let person: Bool
     public let canUndo: Bool
+    /// Where a person's change came from (`cli`, `lookout`, `app-iphone`, ...); null for a job's change and older records.
+    public let via: String?
 
     enum CodingKeys: String, CodingKey {
-        case kind, summary, module, at, files, person
+        case kind, summary, module, at, files, person, via
         case runId = "run_id"
         case canUndo = "can_undo"
     }
@@ -273,32 +275,44 @@ public struct ChangesResponse: APIModel {
     public let changes: [Change]
 }
 
+/// `GET /api/v1/targets`: what a note can be tied to. Checked against the server's golden file `targets.json`.
 public struct TargetAsk: Decodable, Equatable, Sendable {
     public let id: String
     public let title: String
-    public let kind: String?
+    /// `question` or `card`.
+    public let kind: String
 }
 
 public struct TargetLine: Decodable, Equatable, Sendable {
     /// `path@` and 8 hex characters.
     public let item: String
-    public let path: String?
+    public let path: String
     public let text: String
+    /// True only for lines of the Commitments list, the one note a reword can change.
+    public let canReword: Bool
+
+    enum CodingKeys: String, CodingKey { case item, path, text; case canReword = "can_reword" }
 }
 
 public struct TargetsResponse: APIModel {
     public static let schemaName = "midstory.api.targets"
     public let schema: String
-    public let asks: [TargetAsk]?
-    public let lines: [TargetLine]?
+    public let asks: [TargetAsk]
+    /// At most 50.
+    public let lines: [TargetLine]
 }
 
+/// `POST /api/v1/note`: a detail is added at once (`run_id` names the change, for undo); a reword is kept as a request
+/// (`kept`) for the next Commitments run. Checked against the server's golden file `note.json`.
 public struct NoteResponse: APIModel {
     public static let schemaName = "midstory.api.note"
     public let schema: String
-    public let state: String?
-    public let change: String?
-    public let message: String?
+    /// `detail` or `reword`.
+    public let intent: String
+    public let runId: String?
+    public let kept: Bool
+
+    enum CodingKeys: String, CodingKey { case schema, intent, kept; case runId = "run_id" }
 }
 
 /// `GET /api/v1/voice-notes/<id>`: its state and, once done, its transcript and change id. Also what the server keeps in

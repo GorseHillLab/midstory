@@ -45,9 +45,12 @@ final class ModelsTests: XCTestCase {
     }
 
     func testTargets() throws {
-        // Not yet checked against the server (see Models.swift).
-        let t = try APICodec.decode(TargetsResponse.self, from: d("{\"schema\":\"midstory.api.targets/1\",\"lines\":[{\"item\":\"Notes/a.md@00ff00ff\",\"text\":\"Call Pat\"}]}"))
-        XCTAssertEqual(t.lines?.first?.text, "Call Pat")
+        let t = try APICodec.decode(TargetsResponse.self, from: d("{\"schema\":\"midstory.api.targets/1\",\"asks\":[],\"lines\":[{\"item\":\"Notes/a.md@00ff00ff\",\"path\":\"Notes/a.md\",\"text\":\"Call Pat\",\"can_reword\":false}]}"))
+        XCTAssertEqual(t.lines.first?.text, "Call Pat")
+        XCTAssertEqual(t.lines.first?.canReword, false)
+        let n = try APICodec.decode(NoteResponse.self, from: d("{\"schema\":\"midstory.api.note/1\",\"intent\":\"reword\",\"run_id\":null,\"kept\":true}"))
+        XCTAssertTrue(n.kept)
+        XCTAssertNil(n.runId)
     }
 
     func testSchemaIsChecked() {
@@ -75,6 +78,8 @@ final class ModelsTests: XCTestCase {
         "dismiss.json": { _ = try APICodec.decode(DismissedResponse.self, from: $0) },
         "changes.json": { _ = try APICodec.decode(ChangesResponse.self, from: $0) },
         "undo.json": { _ = try APICodec.decode(UndoneResponse.self, from: $0) },
+        "note.json": { _ = try APICodec.decode(NoteResponse.self, from: $0) },
+        "targets.json": { _ = try APICodec.decode(TargetsResponse.self, from: $0) },
         // An error body has no schema: it must read as the server's own sentence.
         "error.json": { data in
             let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any]
