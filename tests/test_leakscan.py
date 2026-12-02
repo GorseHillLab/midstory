@@ -385,3 +385,114 @@ def test_pre_push_allowed_identity_name_is_not_a_names_finding(tmp_path, names_f
     code, out, err = run(["--pre-push"], repo, names=names_file, stdin=push_line(sha2))
     assert code == 1 and "names" in rules(out) and "identity" in rules(out), out
     assert_no_term(out, err)
+
+
+# ---- a large names file: same matches as one big alternation, and fast --------------------
+
+def _load_scanner_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("leakscan_under_test", SCANNER)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _invented_terms(count, seed=7):
+    import random
+    rnd = random.Random(seed)
+    cons, vow = "bcdfghjklmnprstvwz", "aeiou"
+
+    def word():
+        return rnd.choice(cons).upper() + "".join(rnd.choice(vow + cons) for _ in range(rnd.randint(4, 9)))
+    return [word() + (" " + word() if i % 2 else "") for i in range(count)]
+
+
+def _write_names(path, terms, extra=()):
+    path.write_text("# invented\n" + "\n".join(list(terms) + list(extra)) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+    return path
+
+
+def _reference_scan(words_lists, text):
+    """The scanner's original matcher: every term in one case-insensitive alternation."""
+    import re
+    import unicodedata
+    sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+    parts = ["(?P<n%d>%s)" % (i, sep.join(re.escape(w) for w in words)) for i, words in enumerate(words_lists)]
+    rx = re.compile(r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts), re.IGNORECASE)
+    text = unicodedata.normalize("NFC", text)
+    seen, out = set(), []
+    for m in rx.finditer(text):
+        idx = int(m.lastgroup[1:])
+        key = (text.count("\n", 0, m.start()) + 1, idx + 1)
+        if key not in seen:
+            seen.add(key)
+            out.append(key)
+    return out
+
+
+def test_large_names_file_matches_like_one_alternation():
+    import random
+    mod = _load_scanner_module()
+    words_lists = [t.split() for t in _invented_terms(2500)]
+    words_lists += [["zq" + "xhandle"], ["+1", "zq" + "xterm"], ["José", "Zq" + "xaccent"],
+                    ["kel" + "vin"], ["Zq" + "x", "Zq" + "xfoo"], ["Zq" + "x"], ["@zq" + "xat"]]
+    names = mod.Names([(w, "c", i + 1) for i, w in enumerate(words_lists)])
+    rnd = random.Random(3)
+    pool = [" ".join(w) for w in rnd.sample(words_lists, 60)]
+    pool += ["zq" + "xhandle", "@zq" + "xat", "+1 zq" + "xterm", "JOSÉ ZQ" + "XACCENT", "K" + "elvin",
+             "zq" + "x", "zq" + "xfoo", "zq" + "xfoos", "xzq" + "x", "zq" + "x_zq" + "xfoo"]
+    glue = [" ", "\n", "\n# ", "-", "_", "  ", ".", ",", "", "x", "\n\n", "\t"]
+    for _ in range(300):
+        text = ""
+        for _ in range(rnd.randint(1, 12)):
+            piece = rnd.choice(pool)
+            piece = rnd.choice([piece, piece.upper(), piece.lower(), piece.swapcase()])
+            text += rnd.choice(glue) + piece
+        got = [(ln, nl) for ln, _c, nl in names.scan(text)]
+        assert got == _reference_scan(words_lists, text), repr(text)
+
+
+def test_large_names_file_cli_planted_term(tmp_path):
+    names = _write_names(tmp_path / "n.txt", _invented_terms(2500), extra=["Zq" + "xplanted Zq" + "xperson"])
+    (tmp_path / "hit.md").write_text("met zq" + "xPLANTED\nZQ" + "XPERSON today\n")
+    (tmp_path / "miss.md").write_text("xzq" + "xplanted zq" + "xpersons zq" + "xplanted2\nzq" + "xplanted\n")
+    code, out, err = run(["--paths", "hit.md", "miss.md"], tmp_path, names=names)
+    assert code == 1, out + err
+    assert "hit.md:1: names: category 'invented' (names file line 2502)" in out, out
+    assert "miss.md" not in out
+    assert "zqx" not in (out + err).lower()
+
+
+def test_blob_cache_gives_same_findings_as_scanning_each_tree(tmp_path):
+    names = _write_names(tmp_path / "n.txt", _invented_terms(300), extra=[TERM_PERSON])
+    repo = make_repo(tmp_path / "r")
+    commit(repo, {"keep.md": "met " + TERM_PERSON + "\n", "b.md": "fine\n"}, "one")
+    commit(repo, {"b.md": "still fine\n"}, "two")
+    c3 = commit(repo, {"b.md": "met " + TERM_PERSON.upper() + "\n"}, "three")
+    stdin = push_line(c3)
+    code, out, err = run(["--pre-push"], repo, names=names, stdin=stdin)
+    assert code == 1, out + err
+    mine = ("keep.md", "b.md")
+    pushed = [l for l in out.splitlines() if l.startswith(mine)]
+    _c, tree_out, _e = run(["--tree", c3], repo, names=names)
+    assert pushed == [l for l in tree_out.splitlines() if l.startswith(mine)] and len(pushed) == 2
+    # a tip listed twice in the hook input is scanned once and reports the same lines
+    _c, out2, _e = run(["--pre-push"], repo, names=names, stdin=stdin + stdin.replace("main", "other"))
+    assert [l for l in out2.splitlines() if l.startswith(mine)] == pushed
+    assert_no_term(out, out2, err)
+
+
+def test_worktree_scan_with_2500_terms_is_fast(tmp_path):
+    import time
+    names = _write_names(tmp_path / "n.txt", _invented_terms(2500))
+    repo = make_repo(tmp_path / "r")
+    body = "".join("Pat Example wrote note %d about Example Corp and the plan for the week.\n" % i
+                   for i in range(40))
+    for i in range(200):
+        (repo / ("note%03d.md" % i)).write_text(body)
+    start = time.monotonic()
+    code, out, err = run(["--worktree"], repo, names=names)
+    elapsed = time.monotonic() - start
+    assert code == 0, out + err
+    assert elapsed < 5, "worktree scan took %.1fs" % elapsed
