@@ -15,6 +15,7 @@ from midstory.cli import common, home_parent
 from midstory.cli.common import Home
 from midstory.cli.jobs import job_states
 from midstory.errors import MidstoryError
+from midstory.feeds import audio as audio_feed
 from midstory.feeds import calendar as calendar_feed
 from midstory.feeds import secrets as feed_secrets
 from midstory.feeds import transcripts as transcripts_feed
@@ -109,11 +110,27 @@ def tick_once(home: Home, now: datetime) -> None:
     if (path / "STOP").exists():
         return
     _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))
+    _guard(path, now, "audio", lambda: _tick_audio(home, now))
     _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
     _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
     _guard(path, now, "jobs", lambda: _tick_jobs(home, now))
     _guard(path, now, "prune", lambda: _tick_prune(home, now))
     _guard(path, now, "alerts", lambda: _tick_alerts(home, now))
+
+
+def _tick_audio(home: Home, now: datetime) -> None:
+    folder = audio_feed.audio_folder(home.path)
+    if folder is None:
+        return
+    settings = audio_feed.read_settings(home.path)
+    audio_feed.run(home.path, folder, settings=settings, limit=settings.get("max_files_per_tick", audio_feed.DEFAULT_PER_TICK), now=now)
+    _sync_audio_transcripts(home.path, now)
+
+
+def _sync_audio_transcripts(home: Path, now: datetime | None = None):
+    """Carry the audio transcripts into the home through the ordinary transcripts sync."""
+    out = audio_feed.output_folder(home)
+    return transcripts_feed.sync_folder(out, home, now=now) if out.is_dir() else None
 
 
 def _tick_transcripts(home: Home, now: datetime) -> None:
@@ -316,6 +333,33 @@ def _transcripts_sync(args: argparse.Namespace) -> int:
     return 0
 
 
+def _transcripts_audio(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    folder = Path(args.path).expanduser().resolve()
+    if not folder.is_dir():
+        raise MidstoryError("That is not a folder; check the path.")
+    _write_json(_sources_path(home.path), {**_read_json(_sources_path(home.path)), "schema": SOURCES_SCHEMA, "audio_folder": str(folder)})
+    print("The audio folder is set. Recordings in it are transcribed on this computer, never sent anywhere and never changed.")
+    print("Do it now with: midstory transcripts audio-run")
+    return 0
+
+
+def _transcripts_audio_run(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    folder = audio_feed.audio_folder(home.path)
+    if folder is None:
+        raise MidstoryError("No audio folder is set; set one with: midstory transcripts audio PATH")
+    r = audio_feed.run(home.path, folder, settings=audio_feed.read_settings(home.path))
+    for line in r.lines:
+        print(line)
+    for note in r.notes:
+        print(note)
+    if not r.lines and not r.notes:
+        print("No audio files are waiting.")
+    _sync_audio_transcripts(home.path)
+    return 0
+
+
 def _notify_set(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     notify.save_topic_url(home.path, sys.stdin.read())
@@ -381,6 +425,12 @@ def register(subparsers) -> None:
     s.set_defaults(func=_transcripts_folder)
     s = sub.add_parser("sync", help="copy new transcripts in now", parents=[hp()])
     s.set_defaults(func=_transcripts_sync)
+
+    s = sub.add_parser("audio", help="set the folder where you drop audio recordings to be transcribed here", parents=[hp()])
+    s.add_argument("path")
+    s.set_defaults(func=_transcripts_audio)
+    s = sub.add_parser("audio-run", help="transcribe the recordings in the audio folder now", parents=[hp()])
+    s.set_defaults(func=_transcripts_audio_run)
 
     p = subparsers.add_parser("notify", help="set the phone notification topic", parents=[hp()])
     sub = p.add_subparsers(dest="notify_command", metavar="action", required=True)

@@ -310,6 +310,11 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         else:
             add((False, f'The time zone "{home.config.zone}" is not valid; set zone in [time] to a name such as "Europe/London".'))
         _check_scheduler(home.path, add, note)
+        from midstory.feeds import audio as audio_feed
+
+        line = audio_feed.doctor_line(home.path)
+        if line is not None:
+            results.append(line)
 
     results.extend(_check_claude(args.live))
     bad = 0
