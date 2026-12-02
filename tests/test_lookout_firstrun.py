@@ -2,6 +2,7 @@
 hand-over to the normal Lookout. Invented data only; the only network is the test's own 127.0.0.1 server."""
 
 import http.client
+import json
 import itertools
 import threading
 import time
@@ -361,6 +362,48 @@ def test_setup_with_a_home_uses_the_configured_port_not_zero(world, monkeypatch,
     monkeypatch.setattr(bg, "_lookout_is_up", lambda host, port: True)
     assert main(["setup"]) == 0
     assert opened and opened[0].startswith("http://127.0.0.1:8123/pair/")
+
+
+def test_setup_app_prints_one_json_line_and_opens_no_browser(world, monkeypatch, capsys):
+    world.server.shutdown()
+    world.server.server_close()
+    started, result, out = [], [], []
+    monkeypatch.setattr(background, "_open_in_browser", lambda url: pytest.fail("the app shows the page itself"))
+    real_make = server_mod.make_server
+    monkeypatch.setattr(server_mod, "make_server", lambda *a, **k: started.append(real_make(*a, **k)) or started[-1])
+    monkeypatch.setattr(setup_actions, "discover_notes_folders", lambda: [world.notes])
+    thread = threading.Thread(target=lambda: result.append(main(["setup", "--app"])), daemon=True)
+    thread.start()
+    deadline = time.time() + 10
+    while not out and time.time() < deadline:
+        text = capsys.readouterr().out
+        if text:
+            out.append(text)
+        time.sleep(0.02)
+    lines = "".join(out).splitlines()
+    assert len(lines) == 1
+    info = json.loads(lines[0])
+    assert set(info) == {"link", "port"}
+    link = urllib.parse.urlsplit(info["link"])
+    assert link.hostname == "127.0.0.1" and link.port == info["port"] and link.path.startswith("/setup/")
+    world.port = info["port"]
+    world.code = link.path.rsplit("/", 1)[1]
+    cookie = start(world)  # the link answers against the running server
+    status, headers, _ = submit(world, cookie)
+    assert status == 303
+    deadline = time.time() + 10
+    while not started and time.time() < deadline:
+        time.sleep(0.02)
+    started[0].shutdown()
+    thread.join(10)
+    assert result == [0]
+
+
+def test_setup_app_with_a_home_prints_no_json_and_exits_1(world, capsys):
+    world.home.mkdir()
+    (world.home / "config.toml").write_text("x")
+    assert main(["setup", "--app"]) == 1
+    assert capsys.readouterr().out == ""
 
 
 def test_the_first_run_page_gives_the_new_home_the_claude_md(world):
