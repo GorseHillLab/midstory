@@ -330,6 +330,12 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         line = audio_feed.doctor_line(home.path)
         if line is not None:
             results.append(line)
+        from midstory.cli import background
+        from midstory.feeds import lokalbot as lokalbot_feed
+        from midstory.feeds import transcripts as transcripts_feed
+
+        if background.transcripts_app(home.path) == lokalbot_feed.APP:
+            results.append(lokalbot_feed.doctor_line(background.transcripts_folder(home.path), transcripts_feed.walk_files))
 
     results.extend(_check_claude(args.live))
     bad = 0
