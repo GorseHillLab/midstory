@@ -227,6 +227,20 @@ def test_names_in_body_across_lines_and_in_file_name(tmp_path, names_file):
     assert_no_term(out, err)
 
 
+def test_names_joined_by_dot_or_nothing(tmp_path, names_file):
+    forms = {"dot.md": "quentin.fakename", "none.md": "quentinfakename", "camel.md": "QuentinFakename",
+             "dotplace.md": "Zorblatt.Farm", "caps.md": "ZORBLATTFARM"}
+    for name, text in forms.items():
+        (tmp_path / name).write_text("see " + text + " here\n")
+    (tmp_path / "ok.md").write_text("quentinfakenamesake and xquentinfakename\n")
+    code, out, err = run(["--paths", "."], tmp_path, names=names_file)
+    assert code == 1
+    for name in forms:
+        assert name + ":1: names" in out, out
+    assert "ok.md" not in out
+    assert_no_term(out, err)
+
+
 def test_names_whole_word_only(tmp_path, names_file):
     (tmp_path / "a.md").write_text("Xquentin fakenamey\n")
     code, out, _ = run(["--paths", "a.md"], tmp_path, names=names_file)
@@ -532,13 +546,19 @@ def _reference_scan(words_lists, text):
     """The scanner's original matcher: every term in one case-insensitive alternation."""
     import re
     import unicodedata
-    sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+    sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-.]{1,3})"
+    orig = list(range(len(words_lists)))
+    words_lists = list(words_lists)
+    for i, words in enumerate(list(words_lists)):   # multi-word terms also match joined with no separator
+        if len(words) >= 2:
+            words_lists.append(["".join(words)])
+            orig.append(i)
     parts = ["(?P<n%d>%s)" % (i, sep.join(re.escape(w) for w in words)) for i, words in enumerate(words_lists)]
     rx = re.compile(r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts), re.IGNORECASE)
     text = unicodedata.normalize("NFC", text)
     seen, out = set(), []
     for m in rx.finditer(text):
-        idx = int(m.lastgroup[1:])
+        idx = orig[int(m.lastgroup[1:])]
         key = (text.count("\n", 0, m.start()) + 1, idx + 1)
         if key not in seen:
             seen.add(key)

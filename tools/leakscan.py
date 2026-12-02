@@ -62,10 +62,17 @@ class Names:
     case-insensitive, whole-word), but terms are grouped by their first word so each word of the scanned text
     is tried against a handful of terms instead of thousands."""
 
-    SEP = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+    SEP = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-.]{1,3})"
 
     def __init__(self, terms):
-        # terms: list of (words, category, names_file_line)
+        # terms: list of (words, category, names_file_line). A term of two or more words is also matched with
+        # no separator at all (FirstLast); that extra form is a pseudo-term pointing back at the real one.
+        terms = list(terms)
+        self.orig = list(range(len(terms)))
+        for i, (words, cat, ln) in enumerate(list(terms)):
+            if len(words) >= 2:
+                terms.append((["".join(words)], cat, ln))
+                self.orig.append(i)
         self.meta = [(cat, ln) for _w, cat, ln in terms]
         self.bodies = [self.SEP.join(re.escape(w) for w in words) for words, _c, _l in terms]
         self.keys = [_ALNUM_RUN.match(words[0]).group(0) for words, _c, _l in terms]
@@ -162,7 +169,7 @@ class Names:
         seen = set()
         for start, _end, idx in self._matches(text):
             line = text.count("\n", 0, start) + 1
-            key = (line, idx)
+            key = (line, self.orig[idx])
             if key in seen:
                 continue
             seen.add(key)
