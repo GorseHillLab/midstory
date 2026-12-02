@@ -99,7 +99,7 @@ def _text_files():
 
 def test_recorded_outputs_are_found():
     assert len(DEMO_RECORDED) == 4
-    assert len(INJECTION_RECORDED) == 5
+    assert len(INJECTION_RECORDED) == 6
 
 
 @pytest.mark.parametrize("path", DEMO_RECORDED + INJECTION_RECORDED, ids=lambda p: p.name)

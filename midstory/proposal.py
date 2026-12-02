@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -193,11 +194,16 @@ def agent_schema() -> dict:
 # ---------------------------------------------------------------- paths
 
 
+def _has_control(text: str, allowed: str = "") -> bool:
+    """True if `text` has a control character (Unicode category Cc: C0, DEL and C1) other than those in `allowed`."""
+    return any(unicodedata.category(c) == "Cc" and c not in allowed for c in text)
+
+
 def path_problem(path: object) -> str | None:
     """Return a plain sentence naming what is wrong with a notes path, or None if the path is acceptable."""
     if not isinstance(path, str) or not path:
         return "A path must be text and not empty."
-    if any(ord(c) < 32 or ord(c) == 127 for c in path):
+    if _has_control(path):
         return f"The path {path!r} has a control character; use plain file names."
     if "\\" in path:
         return f"The path {path!r} has a backslash; separate folders with /."
@@ -220,11 +226,19 @@ def path_problem(path: object) -> str | None:
 
 # ---------------------------------------------------------------- executable content
 
-_FENCE = re.compile(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
+_FENCE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t>]+)*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
+# Fence languages that Obsidian only shows. Anything else is refused: plugins run blocks named for them (dataviewjs, datacorejs,
+# meta-bind-js-view, templater, js-engine, run-*, button ...) and the list of such plugins keeps growing. JavaScript and
+# TypeScript are left off on purpose; a note written by a job can describe code in plain text instead.
+_SAFE_FENCES = frozenset(
+    "text txt plain plaintext markdown md python py bash sh shell zsh console json jsonc yaml yml toml ini csv tsv mermaid diff "
+    "sql css xml html latex tex c cpp java go rust ruby php swift kotlin dataview tasks".split()
+) | {""}
+_BARE_CR = re.compile(r"\r(?!\n)")  # a lone carriage return can start a line in a renderer but not in our line split
 _INLINE_JS = re.compile(r"`\s*\$=")  # one backtick is enough; `+ was quadratic on a long run of backticks
-_IMG_EMBED = re.compile(r"!\[[^\]]*\]\(\s*<?\s*(?:https?:|//)", re.I)
-_IMG_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?")
-_REF_DEF = re.compile(r"^[ \t>]{0,8}\[([^\]]+)\]:\s*<?\s*(\S*)", re.M)
+_IMG_START = re.compile(r"!\[(?!\[[^\]\n]*\]\])")  # an image, not a [[wiki]] embed
+_REMOTE_TARGET = re.compile(r"\]\(\s*<?\s*(?:https?:|//)", re.I)
+_REF_DEF = re.compile(r"^[ \t>]*\[[^\]\n]+\]:\s*<?\s*(\S*)", re.M)
 _BAD_LINK_INLINE = re.compile(r"\]\(\s*<?\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_AUTO = re.compile(r"<\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_ATTR = re.compile(r"\b(?:href|src)\s*=\s*[\"']?\s*(?:file|obsidian|javascript):", re.I)
@@ -286,25 +300,26 @@ def _html_problem(text: str) -> str | None:
 
 def _executable_problem_once(text: str) -> str | None:
     low = text.lower()
+    if _BARE_CR.search(text):
+        return "The text has a lone carriage return (\\r); use ordinary line breaks."
     for line in text.split("\n"):
         m = _FENCE.match(line)
         if m:
             word = m.group(1).lower()
-            if word in ("dataviewjs", "js-engine", "templater") or word.startswith("run-"):
-                return f"The text has a code-running block ({word}); notes written by jobs cannot hold code."
+            if word not in _SAFE_FENCES:
+                return f"The text has a code block tagged {word!r}, which a plugin may run; use a plain tag such as text or python."
     if _INLINE_JS.search(text):
         return "The text has inline Dataview JavaScript; notes written by jobs cannot hold code."
     for tag in _BAD_TAGS:
         if tag in low:
             return f"The text has {tag}, which can run or load code; remove it."
-    if _IMG_EMBED.search(text):
-        return "The text embeds a remote image or file; only local notes can be embedded."
-    defs = {m.group(1).strip().lower(): m.group(2) for m in _REF_DEF.finditer(text)}
-    for m in _IMG_REF.finditer(text):
-        label = (m.group(2) or m.group(1)).strip().lower()
-        if re.match(r"(?:https?:|//)", defs.get(label, ""), re.I):
+    defs = [m.group(1) for m in _REF_DEF.finditer(text)]
+    if _IMG_START.search(text):
+        # Alt text and labels are not parsed (nesting, escapes and spacing differ between renderers): any image in a text
+        # that also has a remote link target or a remote link definition is refused.
+        if _REMOTE_TARGET.search(text) or any(re.match(r"(?:https?:|//)", url, re.I) for url in defs):
             return "The text embeds a remote image or file; only local notes can be embedded."
-    for url in defs.values():
+    for url in defs:
         if re.match(r"(?:file|obsidian|javascript):", url, re.I):
             return "The text has a file:, obsidian: or javascript: link; remove it."
     if _BAD_LINK_INLINE.search(text) or _BAD_LINK_AUTO.search(text) or _BAD_LINK_ATTR.search(text):
@@ -340,6 +355,7 @@ def validate(proposal: Proposal, untrusted: bool = True) -> None:
     p = proposal
     for name in ("schema", "run_id", "module", "summary"):
         _need(isinstance(getattr(p, name), str), f"The proposal's {name} must be text.")
+    _need(not _has_control(p.summary), "The proposal's summary has a control character; use plain text on one line.")
     _need(p.schema == SCHEMA, f'The proposal must have schema "{SCHEMA}".')
     _need(isinstance(p.ops, tuple) and isinstance(p.notes_for_user, tuple) and isinstance(p.sources, tuple),
           "The proposal's ops, notes_for_user and sources must be lists.")
@@ -353,13 +369,15 @@ def validate(proposal: Proposal, untrusted: bool = True) -> None:
         _need(problem is None, f"{label}: {problem}")
         _need(isinstance(o.content, str), f"{label}: content must be text.")
         _need(isinstance(o.why, str), f"{label}: why must be text.")
+        _need(not _has_control(o.content, "\t\n\r"), f"{label}: content has a control character; use plain text.")
+        _need(not _has_control(o.why, "\t\n\r"), f"{label}: why has a control character; use plain text.")
         _need(o.under is None or isinstance(o.under, str), f"{label}: under must be text.")
         _need(isinstance(o.create_if_missing, bool), f"{label}: create_if_missing must be true or false.")
         _need(o.base is None or isinstance(o.base, str), f"{label}: base must be text.")
         if o.under is not None:
             _need(o.op == "append", f"{label}: under is only allowed on append.")
             m = HEADING.match(o.under)
-            _need(m is not None and m.group(2).strip() != "" and not any(ord(c) < 32 for c in o.under),
+            _need(m is not None and m.group(2).strip() != "" and not _has_control(o.under),
                   f'{label}: under must be one heading line such as "## Log".')
         _need(not (o.create_if_missing and o.op != "append"), f"{label}: create_if_missing is only allowed on append.")
         try:
