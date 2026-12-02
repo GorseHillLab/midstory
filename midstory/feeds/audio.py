@@ -182,7 +182,7 @@ def _kill(proc: subprocess.Popen) -> None:
         proc.kill()
 
 
-def _run_engine(engine: Engine, audio: Path, out_dir: Path, timeout: float) -> tuple[bool, str]:
+def run_engine(engine: Engine, audio: Path, out_dir: Path, timeout: float) -> tuple[bool, str]:
     argv = [a.replace("{input}", str(audio)).replace("{output_dir}", str(out_dir)) for a in engine.command]
     try:
         proc = subprocess.Popen(
@@ -205,7 +205,7 @@ def _run_engine(engine: Engine, audio: Path, out_dir: Path, timeout: float) -> t
     return True, ""
 
 
-def _read_output(out_dir: Path) -> tuple[str, str] | str:
+def read_output(out_dir: Path) -> tuple[str, str] | str:
     """(extension, text) from what the engine wrote, or a plain reason string."""
     found: dict[str, Path] = {}
     for p in sorted(out_dir.iterdir()):
@@ -235,6 +235,11 @@ def _read_output(out_dir: Path) -> tuple[str, str] | str:
             return "the transcript was empty"
         return ext, text
     return "the speech-to-text program wrote no transcript"
+
+
+# The names this module had before they were public (kept so nothing that used them breaks).
+_run_engine = run_engine
+_read_output = read_output
 
 
 # ------------------------------------------------------------------ the run
@@ -369,8 +374,8 @@ def _run_locked(home: Path, folder: Path, *, settings: dict | None, limit: int |
         attempts += 1
         with tempfile.TemporaryDirectory(prefix="midstory-audio-") as tmp:
             out_dir = Path(tmp)
-            ok, reason = _run_engine(engine, path, out_dir, timeout if timeout is not None else timeout_for(info.st_size))
-            output = _read_output(out_dir) if ok else reason
+            ok, reason = run_engine(engine, path, out_dir, timeout if timeout is not None else timeout_for(info.st_size))
+            output = read_output(out_dir) if ok else reason
         if isinstance(output, str):
             tries = failed.get("tries", 0) + 1
             state["failed"][sha] = {"source": label, "tries": tries, "reason": output, "last": stamp}
