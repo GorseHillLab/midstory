@@ -30,7 +30,10 @@ phone once and it stays paired. A link works for one press and only for 10 minut
 so a chat app's link preview can't spend it. Treat the link like a password until you have used it: whoever presses the button
 first is the one who gets paired.
 
-- `midstory lookout devices` lists paired devices (name, when paired, last seen and a short id).
+- `midstory lookout devices` lists paired devices (name, when paired, last seen and a short id). Each is a browser or an app,
+  on a Mac, iPhone, Linux or other computer. `--json` prints the same records for other programs (never a cookie or its copy);
+  `midstory lookout pair --json` prints the link and when it expires.
+- Midstory pairs at most 50 devices. At the limit it tells you to forget one first; it never drops an old device by itself.
 - `midstory lookout forget ID` unpairs one at once, for example a lost phone. It works while the Lookout runs.
 
 Midstory keeps only scrambled copies of the link code and the device cookie (in `state/pairing-codes.json` and
@@ -62,6 +65,11 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    hard-to-guess topic name, subscribe to it in the ntfy app, and save its address (it must start with `https://`) in
    `secrets/ntfy.url` inside your Midstory home. The file must be private: `chmod 600 secrets/ntfy.url`. Treat the address like a
    password: anyone who knows it can read your notifications.
+
+   A home made by `midstory init` has `[notify] private = true` in `config.toml`. Then a push says only "3 questions waiting" or
+   "Midstory needs a look", with no title or details (they would pass through the ntfy server), and tapping it opens the
+   Lookout's front page. To see titles and details in the push, set `private = false`. A home made before this setting existed
+   keeps its old pushes until you add the lines. `midstory notify` shows which mode is on.
 
 ## If something does not work
 
