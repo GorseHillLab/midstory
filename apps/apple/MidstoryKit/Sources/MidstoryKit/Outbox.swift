@@ -213,7 +213,10 @@ public final class Outbox {
             case .response(let status, let digest):
                 switch status {
                 case 200, 201:
-                    if digest == item.sha256 {
+                    if digest == nil {
+                        // The Mac said yes without proving it holds these bytes (no receipt): the note stays, and goes again.
+                        backoff(&item, now: now, reason: "Your Mac's reply didn't confirm the recording.")
+                    } else if digest == item.sha256 {
                         item.state = .delivered
                         item.nextAttempt = nil
                         item.lastError = nil

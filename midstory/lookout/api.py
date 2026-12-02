@@ -436,7 +436,7 @@ def _voice_route(h, rest: str) -> tuple[int, dict]:
     device = _bearer_device(h)
     try:
         if action == "":
-            return _voice_put(h, device, note_id) if h.command == "PUT" else _voice_get(h, note_id)
+            return _voice_put(h, device, note_id) if h.command == "PUT" else _voice_get(h, device, note_id)
         body = _read_json(h)
         if action == "send":
             return _voice_send(h, device, body, note_id)
@@ -457,14 +457,25 @@ def _voice_put(h, device: dict, note_id: str) -> tuple[int, dict]:
     )
     if status == 201 or body.get("state") == "received":  # the usual path: start the step now; the tick is the backstop
         voice.start_process(h.server.home)
-    return status, body
+    return status, _with_receipt(h.server.home, device, body)
 
 
-def _voice_get(h, note_id: str) -> tuple[int, dict]:
+def _voice_get(h, device: dict, note_id: str) -> tuple[int, dict]:
     note = voice.load_note(h.server.home, note_id)
     if note is None:
         raise ApiError(404, "There is no voice note with that id.")
-    return 200, voice.public(note)
+    return 200, _with_receipt(h.server.home, device, voice.public(note))
+
+
+def _with_receipt(home, device: dict, body: dict) -> dict:
+    """The note as the API shows it, plus `receipt` for the device that asked: the proof that the Mac holds these exact bytes. The
+    digest itself is never shown (`voice.public`); only a device that holds its token and its own digest can check the receipt."""
+    note = voice.load_note(home, body.get("id", ""))
+    key = pairing.proof_key(home, device["id"])
+    sha = (note or {}).get("body", {}).get("sha256")
+    if key is not None and isinstance(sha, str):
+        body = dict(body, receipt=voice.receipt(key, body["id"], sha))
+    return body
 
 
 def _voice_resolve(h, note_id: str, action: str) -> tuple[int, dict]:

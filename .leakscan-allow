@@ -9,6 +9,7 @@ apps/apple/MidstoryKit/Tests/MidstoryKitTests/APIClientTests.swift web-address  
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/PairingLinkTests.swift tailnet  # invented Tailscale names, including a made-up hostile one the parser must handle
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/PairingLinkTests.swift web-address  # the same invented Tailscale names, as https addresses
 tests/fixtures/proof-vector.json secret  # one HMAC test vector for an invented token, checked by the Python and Swift tests; nothing else lives in this file
+tests/fixtures/receipt-vector.json secret  # one voice-note receipt test vector for an invented token and note, checked by the Python and Swift tests; nothing else lives in this file
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/MacAppTests.swift tailnet  # invented Tailscale names: the QR payload and the pairing-link parser only accept Tailscale hosts
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/MacAppTests.swift web-address  # the same invented Tailscale names, as https addresses
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhoneKeychainTests.swift tailnet  # invented Tailscale names: the phone accepts only Tailscale hosts, so its tests and demo need them

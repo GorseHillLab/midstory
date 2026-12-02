@@ -1,0 +1,7 @@
+{
+  "about": "One voice-note receipt computed by midstory.voice.receipt_for for an invented token and note; the Python and Swift tests both check it.",
+  "token": "tok-example-pat-0001",
+  "id": "b4c7e2q5xk3m6a2d7f4h3j5n2p",
+  "sha256": "229d4f26b212e2412c46d78f06619e9c438d3dc59660514a0c929280c823dd20",
+  "receipt": "45a8ea7bb5cfa9a33bbfffbd2e599bf744e7eed65d612ea3d46eb6242ddb0245"
+}

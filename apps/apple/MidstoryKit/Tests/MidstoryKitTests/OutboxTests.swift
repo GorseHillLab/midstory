@@ -87,7 +87,7 @@ final class OutboxTests: XCTestCase {
         guard case .rejected = o.items[0].state else { return XCTFail() }
         try o.enqueue(id: newID(), sha256: sha, bytes: 10)
         try o.record(id: o.items[1].id, outcome: .response(status: 200, sha256: nil))
-        guard case .rejected = o.items[1].state else { return XCTFail() }
+        XCTAssertEqual(o.items[1].state, .waitingForMac, "a 2xx with no receipt is retried, not rejected")
         XCTAssertTrue(storage.deletedPayloads.isEmpty, "the payload stays until the Mac confirms")
     }
 

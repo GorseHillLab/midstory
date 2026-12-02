@@ -523,7 +523,9 @@ the same problem.
 4. **Phone to Mac.** `PUT /api/v1/voice-notes/<id>`. Every hop is idempotent by id: a second delivery of the same id and bytes is
    a no-op. The same id with different bytes is refused (409).
 5. **Clearing copies.** The watch deletes its copy only after `session(_:didFinish:error:)` reports success. The phone deletes
-   its copy only after the Mac answers 200 or 201 with the matching SHA-256.
+   its copy only after the Mac answers 200 or 201 with a `receipt`: the lowercase hex HMAC-SHA-256 of `"<id>:<sha256>"`, keyed
+   exactly as the proof is (the stored hash of the requesting device's token). The phone works the receipt out from its own
+   token and its own digest, and a reply without a good one is retried, not treated as delivery.
 6. **Status back to the watch.** The phone sends small status updates with `transferUserInfo`: on the phone, on the Mac, added,
    waiting for your yes, held.
 7. **What the watch can attach to.** The phone sends the list of items with `updateApplicationContext` (latest state only, at

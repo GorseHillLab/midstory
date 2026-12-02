@@ -375,11 +375,19 @@ final class AppModel: ObservableObject {
                                                 body: VoiceNoteBody(type: VoiceNoteBody.audioType, bytes: item.bytes, sha256: item.sha256, seconds: record.seconds)),
               let data = try? Data(contentsOf: files.audioFile(item.id)) else { return .unreachable("The recording is missing.") }
         do {
-            let status = try await client.putVoiceNote(meta, body: data, contentType: VoiceNoteBody.audioType)
-            return .response(status: status, sha256: item.sha256)
+            let reply = try await client.putVoiceNoteReply(meta, body: data, contentType: VoiceNoteBody.audioType)
+            return UploadRequest.outcome(status: reply.status, body: reply.body, for: item, token: DemoLookout.token) // the demo's Mac gives a receipt too
         } catch {
             return .unreachable(error.localizedDescription)
         }
+    }
+
+    /// What a finished upload means: delivered only when the Mac's receipt verifies against the token of the Mac the note was sent to
+    /// and the note's own digest. A missing token or receipt is a retry, never a delivery.
+    func uploadOutcome(status: Int, body: Data, item: OutboxItem) -> UploadOutcome {
+        let account = item.mac ?? pairedBase.map { PhonePairing.account(for: $0) }
+        let token = account.flatMap { try? store.token(forAccount: $0) } ?? ""
+        return UploadRequest.outcome(status: status, body: body, for: item, token: token)
     }
 
     func recordUpload(id: String, outcome: UploadOutcome) {

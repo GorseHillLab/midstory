@@ -1,6 +1,7 @@
 """Voice notes (docs/design/native-apps.md, section 5), with a fake speech engine. Invented data only; the only network is
 127.0.0.1 on an ephemeral port; every home and notes folder is temporary."""
 
+import hashlib
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 from apply_env import NOON, put
 from test_lookout import raise_ask
-from test_lookout_api import error_of
+from test_lookout_api import error_of, pair_app
 from voice_env import (  # noqa: F401
     AUDIO, DAILY, DAILY_TEXT, DEVICE, Engine, OPEN, OPEN_TEXT, PAT, SAM, app, call, env, get_note, header_for, headers_only, line_target, meta_for,
     put_note, read, run_voice, set_config, spool, tree, vo,
@@ -691,7 +692,10 @@ def _normal(body, **swaps):
     for placeholder, value in swaps.items():
         if value:
             text = text.replace(value, f"<{placeholder}>")
-    return json.loads(text)
+    out = json.loads(text)
+    if "receipt" in out:  # an HMAC that depends on the random token and note id; its shape is what the phone decodes
+        out["receipt"] = "<receipt>"
+    return out
 
 
 def test_the_voice_routes_match_their_golden_files(vo, golden):
@@ -1019,3 +1023,31 @@ def test_an_upload_is_refused_with_a_sentence_when_the_voice_tag_cannot_be_writt
     status, _, body = put_note(vo, nid, line_target(OPEN, PAT))
     assert status == 500 and "could not make a note of using voice notes" in body["error"]
     assert not (vo.home / "inbox" / "voice" / nid).exists()
+
+
+# ------------------------------------------------------------------ the receipt (the phone deletes its audio only if it verifies)
+
+RECEIPT_VECTOR = json.loads((Path(__file__).parent / "fixtures" / "receipt-vector.json").read_text(encoding="utf-8"))
+
+
+def test_the_receipt_matches_the_shared_vector_that_the_swift_tests_check_too():
+    v = RECEIPT_VECTOR
+    assert voice.receipt_for(v["token"], v["id"], v["sha256"]) == v["receipt"]
+    assert voice.receipt_for(v["token"], v["id"], "0" * 64) != v["receipt"]  # another digest, another receipt
+    assert voice.receipt_for("tok-example-other", v["id"], v["sha256"]) != v["receipt"]  # another token too
+
+
+def test_the_put_and_get_replies_carry_a_receipt_for_the_requesting_device(vo):
+    nid = new_id()
+    status, _, put_body = put_note(vo, nid, line_target(OPEN, PAT))
+    assert status == 201
+    sha = hashlib.sha256(AUDIO).hexdigest()
+    expected = voice.receipt_for(vo.app_token, nid, sha)
+    assert put_body["receipt"] == expected and len(expected) == 64
+    assert "sha256" not in json.dumps(put_body)  # the digest itself is never shown
+    again = put_note(vo, nid, line_target(OPEN, PAT))  # a repeat of the same upload: 200 and the same receipt
+    assert again[0] == 200 and again[2]["receipt"] == expected
+    assert get_note(vo, nid)[2]["receipt"] == expected
+    other = pair_app(vo, name="Second phone")  # a second paired phone gets a receipt keyed with its own token, never the first phone's
+    status, _, theirs = call(vo, "GET", f"/api/v1/voice-notes/{nid}", token=other)
+    assert status == 200 and theirs["receipt"] == voice.receipt_for(other, nid, sha) and theirs["receipt"] != expected

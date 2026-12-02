@@ -18,6 +18,7 @@ import binascii
 import contextlib
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -175,6 +176,18 @@ def list_notes(home: Path) -> list[dict]:
         return []
     found = [n for n in (load_note(home, name) for name in names) if n is not None]
     return sorted(found, key=lambda n: (str(n.get("received", "")), n["id"]))
+
+
+def receipt(token_hash: str, note_id: str, sha256: str) -> str:
+    """The Mac's proof that it stored these bytes: HMAC-SHA256 over `<id>:<sha256>`, keyed exactly as `/api/v1/proof` is (the
+    stored hash of the requesting device's token, as text), lowercase hex. Only the Lookout and the device that holds the token can
+    make it, so a phone that checks it knows the Mac, and not some other answer, has the recording."""
+    return hmac.new(token_hash.encode("ascii"), f"{note_id}:{sha256}".encode("ascii"), hashlib.sha256).hexdigest()
+
+
+def receipt_for(token: str, note_id: str, sha256: str) -> str:
+    """What the app works out from its own token and its own digest (the shared test vector uses it)."""
+    return receipt(hashlib.sha256(token.encode("utf-8")).hexdigest(), note_id, sha256)
 
 
 def public(note: dict) -> dict:

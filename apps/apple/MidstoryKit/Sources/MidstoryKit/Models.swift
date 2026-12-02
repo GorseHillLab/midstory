@@ -353,4 +353,6 @@ public struct VoiceNoteStatus: APIModel {
     public let target: VoiceNoteTarget?
     /// One sentence from the Mac for a `held` or `failed` note (or a try that will be repeated).
     public let reason: String?
+    /// The Mac's proof that it stored these bytes (see `Receipt`), on the answer to an upload and on `GET` of a note.
+    public let receipt: String?
 }

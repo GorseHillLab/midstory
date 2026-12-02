@@ -87,7 +87,7 @@ final class BackgroundUploader: NSObject, URLSessionDataDelegate, URLSessionTask
             guard let item = item else { return }
             let outcome: UploadOutcome
             if let status = status, error == nil || status != 0 {
-                outcome = UploadRequest.outcome(status: status, body: body, for: item)
+                outcome = AppModel.shared.uploadOutcome(status: status, body: body, item: item)
             } else {
                 outcome = .unreachable(error?.localizedDescription ?? "The Mac couldn't be reached.")
             }

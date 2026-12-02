@@ -78,17 +78,67 @@ final class PhoneUploadTests: XCTestCase {
         OutboxItem(id: id, sha256: sha, bytes: 10, created: Date(), state: .sending, attempts: 0, nextAttempt: nil, lastError: nil, stale: false)
     }
 
-    func testOutcomeFromTheLookoutsRecord() {
+    func recordJSON(_ id: String, receipt: String?) -> Data {
+        let r = receipt.map { ",\"receipt\":\"\($0)\"" } ?? ""
+        return Data("{\"schema\":\"midstory.voice-note/1\",\"id\":\"\(id)\",\"state\":\"received\"\(r)}".utf8)
+    }
+
+    func testOutcomeNeedsTheMacsReceipt() {
         let id = VoiceNoteID.make()
-        let body = Data("{\"schema\":\"midstory.voice-note/1\",\"id\":\"\(id)\",\"state\":\"received\"}".utf8)
-        XCTAssertEqual(UploadRequest.outcome(status: 201, body: body, for: item(id)), .response(status: 201, sha256: sha))
-        XCTAssertEqual(UploadRequest.outcome(status: 200, body: body, for: item(id)), .response(status: 200, sha256: sha))
+        let good = recordJSON(id, receipt: Receipt.expected(token: token, id: id, sha256: sha))
+        XCTAssertEqual(UploadRequest.outcome(status: 201, body: good, for: item(id), token: token), .response(status: 201, sha256: sha))
+        XCTAssertEqual(UploadRequest.outcome(status: 200, body: good, for: item(id), token: token), .response(status: 200, sha256: sha))
+        let retry = UploadOutcome.unreachable("Your Mac's reply didn't confirm the recording, so it was kept and will be sent again.")
+        // A 2xx with no receipt (an old Mac, a stand-in): retried, never delivered.
+        XCTAssertEqual(UploadRequest.outcome(status: 200, body: recordJSON(id, receipt: nil), for: item(id), token: token), retry)
+        // A receipt for other bytes, another note or another token does not verify.
+        for bad in [Receipt.expected(token: token, id: id, sha256: String(repeating: "d", count: 64)),
+                    Receipt.expected(token: token, id: VoiceNoteID.make(), sha256: sha),
+                    Receipt.expected(token: "another-token", id: id, sha256: sha), "", "zz"] {
+            XCTAssertEqual(UploadRequest.outcome(status: 200, body: recordJSON(id, receipt: bad), for: item(id), token: token), retry, bad)
+        }
         // Another note's record is not this note's answer.
-        XCTAssertEqual(UploadRequest.outcome(status: 200, body: body, for: item(VoiceNoteID.make())).digest, nil)
+        let other = VoiceNoteID.make()
+        XCTAssertEqual(UploadRequest.outcome(status: 200, body: recordJSON(other, receipt: Receipt.expected(token: token, id: other, sha256: sha)),
+                                             for: item(id), token: token), retry)
         // A page that isn't the Lookout's: try again later, don't call it delivered or refused.
-        XCTAssertEqual(UploadRequest.outcome(status: 200, body: Data("<html>Wi-Fi login</html>".utf8), for: item(id)),
+        XCTAssertEqual(UploadRequest.outcome(status: 200, body: Data("<html>Wi-Fi login</html>".utf8), for: item(id), token: token),
                        .unreachable("The reply didn't come from your Mac."))
-        XCTAssertEqual(UploadRequest.outcome(status: 413, body: Data(), for: item(id)), .response(status: 413, sha256: nil))
+        XCTAssertEqual(UploadRequest.outcome(status: 413, body: Data(), for: item(id), token: token), .response(status: 413, sha256: nil))
+    }
+
+    func testAnOutboxKeepsTheAudioWhenTheReplyHasNoReceipt() throws {
+        let storage = InMemoryOutboxStorage()
+        let o = try Outbox(storage: storage, clock: FakeClock())
+        let id = VoiceNoteID.make()
+        try o.enqueue(id: id, sha256: sha, bytes: 10)
+        try o.record(id: id, outcome: UploadRequest.outcome(status: 200, body: recordJSON(id, receipt: nil), for: o.items[0], token: token))
+        XCTAssertEqual(o.items[0].state, .waitingForMac, "retried, not rejected")
+        XCTAssertTrue(storage.deletedPayloads.isEmpty)
+        let receipt = Receipt.expected(token: token, id: id, sha256: sha)
+        try o.retryNow()
+        try o.record(id: id, outcome: UploadRequest.outcome(status: 200, body: recordJSON(id, receipt: receipt), for: o.items[0], token: token))
+        XCTAssertEqual(o.items[0].state, .delivered)
+        XCTAssertEqual(storage.deletedPayloads, [id])
+    }
+
+    /// One receipt computed by the Lookout's `voice.receipt_for`, kept in tests/fixtures/receipt-vector.json, which
+    /// tests/test_voice.py checks against the Python code; so both sides keep computing the same HMAC.
+    func testReceiptMatchesTheServer() throws {
+        var url = URL(fileURLWithPath: #filePath)
+        var file: URL?
+        for _ in 0..<8 {
+            url.deleteLastPathComponent()
+            let candidate = url.appendingPathComponent("tests/fixtures/receipt-vector.json")
+            if FileManager.default.fileExists(atPath: candidate.path) { file = candidate; break }
+        }
+        guard let file else { throw XCTSkip("tests/fixtures/receipt-vector.json isn't reachable from this checkout") }
+        let v = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: file))
+        let (tok, id, digest, expected) = (v["token"] ?? "", v["id"] ?? "", v["sha256"] ?? "", v["receipt"] ?? "")
+        XCTAssertFalse(expected.isEmpty)
+        XCTAssertEqual(Receipt.expected(token: tok, id: id, sha256: digest), expected)
+        XCTAssertTrue(Receipt.verify(token: tok, id: id, sha256: digest, receipt: expected))
+        XCTAssertFalse(Receipt.verify(token: tok, id: id, sha256: String(repeating: "0", count: 64), receipt: expected))
     }
 
     // MARK: the outbox walk

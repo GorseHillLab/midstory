@@ -82,7 +82,7 @@ final class ModelsTests: XCTestCase {
         "undo.json": { _ = try APICodec.decode(UndoneResponse.self, from: $0) },
         "note.json": { _ = try APICodec.decode(NoteResponse.self, from: $0) },
         "targets.json": { _ = try APICodec.decode(TargetsResponse.self, from: $0) },
-        "voice-note-received.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
+        "voice-note-received.json": { XCTAssertNotNil(try APICodec.decode(VoiceNoteStatus.self, from: $0).receipt, "the upload's reply carries a receipt") },
         "voice-note-added.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
         "voice-note-held.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },
         "voice-note-draft-reply.json": { _ = try APICodec.decode(VoiceNoteStatus.self, from: $0) },

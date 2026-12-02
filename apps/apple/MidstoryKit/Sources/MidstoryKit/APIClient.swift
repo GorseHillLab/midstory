@@ -109,10 +109,15 @@ public actor APIClient {
     /// 200 for the same bytes again.
     @discardableResult
     public func putVoiceNote(_ meta: VoiceNoteMetadata, body: Data, contentType: String) async throws -> Int {
+        try await putVoiceNoteReply(meta, body: body, contentType: contentType).status
+    }
+
+    /// The same upload, with the Mac's whole reply (its record of the note and the `receipt` that proves it holds the bytes).
+    public func putVoiceNoteReply(_ meta: VoiceNoteMetadata, body: Data, contentType: String) async throws -> (status: Int, body: Data) {
         let response = try await send("PUT", "voice-notes/\(try voiceId(meta.id))", query: [],
                                       headers: [voiceNoteMetadataHeader: try meta.headerValue(), "Content-Type": contentType],
                                       body: body, auth: true)
-        return response.status
+        return (response.status, response.body)
     }
 
     public func noteToToday(id: String) async throws -> ActionResponse {

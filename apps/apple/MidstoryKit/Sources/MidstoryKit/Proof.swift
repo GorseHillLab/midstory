@@ -57,3 +57,21 @@ public enum Proof {
         return out
     }
 }
+
+/// The Mac's receipt for a voice note (`midstory.voice.receipt`): lowercase hex HMAC-SHA-256 over `"<id>:<sha256>"`, keyed exactly as
+/// the proof is (the UTF-8 bytes of the hex SHA-256 of the token). The phone computes it from its own token and its own digest, so
+/// a reply that carries the right one can only come from a Lookout that holds this device's token hash and stored these exact bytes.
+public enum Receipt {
+    public static func expected(token: String, id: String, sha256: String) -> String {
+        let key = SymmetricKey(data: Data(Proof.tokenHash(token).utf8))
+        let mac = HMAC<SHA256>.authenticationCode(for: Data("\(id):\(sha256)".utf8), using: key)
+        return mac.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// True only for the right receipt (64 hex characters). Compared in constant time.
+    public static func verify(token: String, id: String, sha256: String, receipt: String?) -> Bool {
+        guard let receipt = receipt, let given = Proof.hexData(receipt) else { return false }
+        let key = SymmetricKey(data: Data(Proof.tokenHash(token).utf8))
+        return HMAC<SHA256>.isValidAuthenticationCode(given, authenticating: Data("\(id):\(sha256)".utf8), using: key)
+    }
+}

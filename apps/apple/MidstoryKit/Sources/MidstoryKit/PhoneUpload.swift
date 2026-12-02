@@ -28,15 +28,19 @@ public enum UploadRequest {
         ], body: nil)
     }
 
-    /// What an upload's answer means for the outbox. The Mac refuses a body whose SHA-256 isn't the one in the header, so a 2xx can
-    /// only follow a matching digest: the item's own digest is passed on, provided the answer is the Lookout's note record with this
-    /// note's id. Anything else with a 2xx (a captive portal's page, say) is treated as "couldn't reach the Mac" and retried.
-    public static func outcome(status: Int, body: Data, for item: OutboxItem) -> UploadOutcome {
+    /// What an upload's answer means for the outbox. A 2xx counts as delivery only when it is the Lookout's record of this note and
+    /// carries a receipt (`Receipt`) that verifies against this phone's own token and the note's own digest: the Mac proves it holds
+    /// the exact bytes. A 2xx without a good receipt (a captive portal's page, an old Mac, a wrong digest) is treated as "couldn't
+    /// confirm with the Mac" and retried; the audio stays.
+    public static func outcome(status: Int, body: Data, for item: OutboxItem, token: String) -> UploadOutcome {
         guard (200..<300).contains(status) else { return .response(status: status, sha256: nil) }
         guard let note = try? APICodec.decode(VoiceNoteStatus.self, from: body) else {
             return .unreachable("The reply didn't come from your Mac.")
         }
-        return .response(status: status, sha256: note.id == item.id ? item.sha256 : nil)
+        guard note.id == item.id, Receipt.verify(token: token, id: item.id, sha256: item.sha256, receipt: note.receipt) else {
+            return .unreachable("Your Mac's reply didn't confirm the recording, so it was kept and will be sent again.")
+        }
+        return .response(status: status, sha256: item.sha256)
     }
 }
 

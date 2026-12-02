@@ -167,6 +167,7 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
             var record: [String: Any] = ["schema": "midstory.voice-note/1", "id": id, "state": "received", "intent": meta.intent.rawValue]
             record["target"] = [meta.target.kind == .line ? "item" : "id": meta.target.reference, "kind": meta.target.kind.rawValue]
             record["_kind"] = meta.target.kind.rawValue
+            record["_sha"] = meta.body.sha256
             notes[id] = record
         }
         return Self.ok(Self.publicNote(notes[id]!), status: existed ? 200 : 201)
@@ -223,7 +224,12 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
          "person": person, "can_undo": canUndo, "via": (via as Any?) ?? NSNull()]
     }
 
-    private static func publicNote(_ n: [String: Any]) -> [String: Any] { n.filter { !$0.key.hasPrefix("_") } }
+    /// What the real Lookout shows: no digest, but a `receipt` the phone can check against its own token and digest.
+    private static func publicNote(_ n: [String: Any]) -> [String: Any] {
+        var out = n.filter { !$0.key.hasPrefix("_") }
+        if let id = n["id"] as? String, let sha = n["_sha"] as? String { out["receipt"] = Receipt.expected(token: token, id: id, sha256: sha) }
+        return out
+    }
 
     private static func ok(_ object: [String: Any], status: Int = 200) -> HTTPResponse {
         let data = (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])) ?? Data("{}".utf8)
