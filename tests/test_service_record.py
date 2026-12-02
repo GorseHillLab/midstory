@@ -192,7 +192,7 @@ def test_dash_B_is_carried_only_when_the_installing_python_has_it(env, monkeypat
 
 def test_an_older_unit_without_I_is_still_noticed_when_B_is_on(env, monkeypatch, capsys):
     assert main(["schedule", "install"]) == 0  # rendered with -I, no -B
-    old = scheduler.render("launchd", home=str(env.home), command=[sys.executable, "-m", "midstory"], path_env=os.environ["PATH"], lookout=True)
+    old = scheduler.render("launchd", home=str(env.home), command=[sys.executable, "-m", "midstory"], path_env=os.environ["PATH"], lookout=True, marker=False)
     for name, text in old.items():
         (common.unit_dir("launchd") / name).write_text(text)
     scheduler.service_path(env.home).unlink()  # compare with this caller's own command, as before a record existed
@@ -223,3 +223,59 @@ def test_install_that_cannot_start_the_command_refuses_too(env, monkeypatch, cap
 
     monkeypatch.setattr(scheduler, "prove_command", functools.partial(scheduler.prove_command, run=boom))
     assert main(["schedule", "install"]) != 0 and "isolated mode" in capsys.readouterr().err
+
+
+# ------------------------------------------------------------------ the stamp comes first; only services watch it
+
+
+def test_install_writes_the_record_and_the_stamp_before_any_unit_is_started(env, monkeypatch):
+    seen = {}
+    real_install = scheduler.install
+
+    def spy(*a, **kw):
+        seen["record"] = scheduler.service_path(env.home).exists()
+        seen["stamp"] = scheduler.stamp_path(env.home).exists()
+        return real_install(*a, **kw)
+
+    monkeypatch.setattr(scheduler, "install", spy)
+    assert main(["schedule", "install"]) == 0
+    assert seen == {"record": True, "stamp": True}
+
+
+def test_a_failed_install_puts_back_the_record_and_stamp_it_found(env, monkeypatch):
+    assert main(["schedule", "install"]) == 0
+    before = (scheduler.service_path(env.home).read_bytes(), scheduler.stamp_path(env.home).read_bytes())
+    monkeypatch.setattr(sys, "executable", sys.executable + "-other")
+    monkeypatch.setattr(scheduler, "prove_command", lambda *a, **kw: None)
+    monkeypatch.setattr(scheduler, "install", lambda *a, **kw: (_ for _ in ()).throw(scheduler.SchedulerError("nope")))
+    with pytest.raises(scheduler.SchedulerError):
+        setup_actions.schedule_install(common.open_home(env.home), take_over=True)
+    assert (scheduler.service_path(env.home).read_bytes(), scheduler.stamp_path(env.home).read_bytes()) == before
+
+
+def test_a_first_install_that_fails_leaves_no_record_or_stamp(env, monkeypatch):
+    monkeypatch.setattr(scheduler, "install", lambda *a, **kw: (_ for _ in ()).throw(scheduler.SchedulerError("nope")))
+    with pytest.raises(scheduler.SchedulerError):
+        setup_actions.schedule_install(common.open_home(env.home))
+    assert not scheduler.service_path(env.home).exists() and not scheduler.stamp_path(env.home).exists()
+
+
+@pytest.mark.parametrize("backend", ["launchd", "systemd", "cron"])
+def test_every_rendered_command_carries_the_service_marker(env, backend):
+    cmd = ["/x/py", "-I", "-m", "midstory"]
+    files = scheduler.render(backend, home=str(env.home), command=cmd, path_env="/usr/bin", lookout=True)
+    assert all("--service" in text for name, text in files.items() if not name.endswith(".timer"))
+    bare = scheduler.render(backend, home=str(env.home), command=cmd, path_env="/usr/bin", lookout=True, marker=False)
+    assert all("--service" not in text for text in bare.values())
+
+
+def test_units_written_before_the_marker_are_told_to_reinstall_once(env, capsys):
+    assert main(["schedule", "install"]) == 0
+    args = common.scheduler_args(env.home, "launchd", installed=True)
+    old = scheduler.render("launchd", home=str(env.home), command=args["command"], path_env=args["path_env"], lookout=True, marker=False)
+    for name, text in old.items():
+        (common.unit_dir("launchd") / name).write_text(text)
+    capsys.readouterr()
+    assert main(["schedule", "check"]) == 1
+    out = capsys.readouterr().out
+    assert "older Midstory" in out and "--service" in out and "isolated mode" in out and "is different from" not in out

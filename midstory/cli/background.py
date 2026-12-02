@@ -68,8 +68,8 @@ class _Updated(MidstoryError):
     """The installed version changed while this run was going (`state/runtime-version`)."""
 
 
-def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object], started: str = "") -> None:
-    if step != "heartbeat" and scheduler.runtime_is_stale(home, started):  # checked between steps; the step in hand has finished
+def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object], started: str | None = "") -> None:
+    if started is not None and step != "heartbeat" and scheduler.runtime_is_stale(home, started):  # checked between steps; the step in hand has finished
         raise _Updated("Midstory was updated; this run stops here and the next one uses the new version")
     try:
         fn()
@@ -91,9 +91,10 @@ def _heartbeat(home: Path, now: datetime) -> None:
     write_atomic(path, (now.astimezone(timezone.utc).isoformat() + "\n").encode(), 0o600)
 
 
-def tick_once(home: Home, now: datetime) -> None:
-    """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises."""
-    started = scheduler.read_stamp(home.path)  # what the stamp said when this run began; a different one later means an update
+def tick_once(home: Home, now: datetime, watch_stamp: bool = True) -> None:
+    """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises. Only a run a service started
+    (`--service`) stops part-way when the version stamp changes; `watch_stamp=False` never does."""
+    started = scheduler.read_stamp(home.path) if watch_stamp else None  # what the stamp said when this run began; a different one later means an update
     try:
         _tick_steps(home, now, started)
     except _Updated as exc:
@@ -128,7 +129,7 @@ def _recover(home: Home, now: datetime) -> None:
         )
 
 
-def _tick_steps(home: Home, now: datetime, started: str = "") -> None:
+def _tick_steps(home: Home, now: datetime, started: str | None = "") -> None:
     path = home.path
 
     def guard(p: Path, n: datetime, step: str, fn: Callable[[], object]) -> None:
@@ -231,7 +232,7 @@ def _tick(args: argparse.Namespace) -> int:
         print(f"midstory tick: {exc}", file=sys.stderr)
         return 0
     try:
-        tick_once(home, datetime.now(timezone.utc))
+        tick_once(home, datetime.now(timezone.utc), watch_stamp=bool(getattr(args, "service", False)))
     except Exception as exc:  # noqa: BLE001 - the timer must never see a failure
         _log(home.path, datetime.now(timezone.utc), "tick", exc)
     return 0
@@ -472,6 +473,7 @@ def _lookout(args: argparse.Namespace) -> int:
     host, port, allowed = _lookout_address(args, home)
     shown = f"[{host}]" if ":" in host else host
     server = lookout_server.make_server(home.path, ctx, host, port, allowed)
+    server.watch_stamp = bool(getattr(args, "service", False))  # only the service's Lookout restarts itself after an update
     port = server.server_address[1]
     print(f"The Lookout is running at http://{shown}:{port}/ (stop it with Ctrl-C).", flush=True)
     print("Only paired devices can use it.", flush=True)
@@ -675,6 +677,7 @@ def register(subparsers) -> None:
     hp = home_parent
 
     p = subparsers.add_parser("tick", help="run what is due now (the timers call this every minute)", parents=[hp()])
+    p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # set by the units `schedule install` writes
     p.set_defaults(func=_tick)
 
     p = subparsers.add_parser("schedule", help="show or install the job timers", parents=[hp()])
@@ -741,6 +744,7 @@ def register(subparsers) -> None:
     p.add_argument("--host", default=None, help="address to listen on (default: [lookout] host in config.toml, else 127.0.0.1)")
     p.add_argument("--port", type=int, default=None, help="port (default: [lookout] port in config.toml, else 8765)")
     p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Lookout may answer to (repeatable)")
+    p.add_argument("--service", action="store_true", help=argparse.SUPPRESS)  # set by the units `schedule install` writes
     p.set_defaults(func=_lookout)
     sub = p.add_subparsers(dest="lookout_command", metavar="action", required=False)
     s = sub.add_parser("pair", help="print a fresh one-time link to pair another device", parents=[hp()])

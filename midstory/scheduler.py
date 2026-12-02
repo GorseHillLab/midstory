@@ -379,25 +379,30 @@ def _names(home) -> tuple[str, str, str, str]:
     return f"midstory.tick.{h}.plist", f"midstory-tick-{h}.service", f"midstory-tick-{h}.timer", f"midstory-tick-{h}"
 
 
-def _cron_line(home: str, command: list[str]) -> str:
-    args = " ".join(shlex.quote(a) for a in [*command, "tick", "--home", home])
+SERVICE_FLAG = "--service"  # on the rendered `tick` and `lookout` commands: only a process a service started watches the version stamp
+
+
+def _cron_line(home: str, command: list[str], marker: bool = True) -> str:
+    args = " ".join(shlex.quote(a) for a in [*command, "tick", "--home", home, *([SERVICE_FLAG] if marker else [])])
     log = shlex.quote(str(Path(home) / "logs" / "tick.log"))
     body = f"* * * * * {args} >> {log} 2>&1".replace("%", "\\%")  # a bare % means a newline in crontab
     return f"{body} # {_names(home)[3]}"
 
 
 def render(
-    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, lookout: bool = False
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, lookout: bool = False, marker: bool = True
 ) -> dict[str, str]:
     """File name -> content. No file I/O (the home path is only resolved to name the unit). With `lookout`, also the unit
-    that keeps the Lookout running (none for cron: a crontab cannot keep a server alive)."""
+    that keeps the Lookout running (none for cron: a crontab cannot keep a server alive). `marker` adds `--service` to the
+    commands (only `check` turns it off, to recognise units an older Midstory wrote)."""
     home = str(home)
+    flag = [SERVICE_FLAG] if marker else []
     plist_name, service, timer, _tag = _names(home)
     if backend == "launchd":
         log = str(Path(home) / "logs" / "tick.log")
         data = {
             "Label": label(home),
-            "ProgramArguments": [*command, "tick", "--home", home],
+            "ProgramArguments": [*command, "tick", "--home", home, *flag],
             "StartInterval": 60,
             "RunAtLoad": False,
             "EnvironmentVariables": {"PATH": path_env},
@@ -409,7 +414,7 @@ def render(
             llog = str(Path(home) / "logs" / "lookout.log")
             ldata = {
                 "Label": lookout_label(home),
-                "ProgramArguments": [*command, "lookout", "--home", home],
+                "ProgramArguments": [*command, "lookout", "--home", home, *flag],
                 "RunAtLoad": True,
                 "KeepAlive": True,
                 "EnvironmentVariables": {"PATH": path_env},
@@ -419,7 +424,7 @@ def render(
             out[f"{lookout_label(home)}.plist"] = plistlib.dumps(ldata).decode("utf-8")
         return out
     if backend == "systemd":
-        exec_start = " ".join(_systemd_quote(a) for a in [*command, "tick", "--home", home])
+        exec_start = " ".join(_systemd_quote(a) for a in [*command, "tick", "--home", home, *flag])
         env = "PATH=" + path_env
         env_line = f"Environment={_systemd_quote(env)}" if any(c in env for c in ' \t"\'\\%$') else f"Environment={env}"
         svc = (
@@ -433,15 +438,15 @@ def render(
         out = {service: svc, timer: tmr}
         if lookout:
             llog = _systemd_quote(str(Path(home) / "logs" / "lookout.log"))
-            lexec = " ".join(_systemd_quote(a) for a in [*command, "lookout", "--home", home])
+            lexec = " ".join(_systemd_quote(a) for a in [*command, "lookout", "--home", home, *flag])
             out[lookout_service(home)] = (
                 "[Unit]\nDescription=Midstory Lookout (the phone and desktop app)\n\n"
-                f"[Service]\nExecStart={lexec}\n{env_line}\nRestart=on-failure\nRestartSec=5\n"
+                f"[Service]\nExecStart={lexec}\n{env_line}\nRestart=always\nRestartSec=5\n"
                 f"StandardOutput=append:{llog}\nStandardError=append:{llog}\n\n[Install]\nWantedBy=default.target\n"
             )
         return out
     if backend == "cron":
-        return {"crontab": _cron_line(home, command) + "\n"}
+        return {"crontab": _cron_line(home, command, marker) + "\n"}
     raise SchedulerError(f'Unknown scheduler backend "{backend}"; use one of: auto, launchd, systemd, cron.')
 
 
@@ -661,6 +666,20 @@ def uninstall(
     return removed
 
 
+_OLDER_NOTICE = (
+    "The timer and the Lookout service were set up by an older Midstory, without isolated mode (`python -I`), which keeps a "
+    "stray file in your folders from shadowing Python's own modules, or without the `--service` mark that says which "
+    "processes should restart after an update; {fix}."
+)
+
+
+def _older_renders(backend: str, home: str, command: list[str], path_env: str, lookout: bool) -> list[dict[str, str]]:
+    """What earlier versions wrote for the same install: without `--service`, and also without `-I` and `-B`."""
+    older = [a for a in command if a not in ("-I", "-B")]
+    variants = [command] + ([older] if older != command else [])
+    return [render(backend, home=home, command=c, path_env=path_env, lookout=lookout, marker=False) for c in variants]
+
+
 def check(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
     lookout: bool = False, verify_interpreter: bool = False,
@@ -686,7 +705,11 @@ def check(
         if not mine:
             problems.append(f"The crontab has no line for this home; {fix}.")
         elif mine != [want]:
-            problems.append(f"The crontab line for this home is different from what Midstory writes now; {fix}.")
+            older = _older_renders(backend, home_s, command, path_env, lookout)
+            if any(mine == [b["crontab"].rstrip("\n")] for b in older):
+                problems.append(_OLDER_NOTICE.format(fix=fix))
+            else:
+                problems.append(f"The crontab line for this home is different from what Midstory writes now; {fix}.")
         return problems
     lookout_names = {lookout_label(home_s) + ".plist", lookout_service(home_s)}
     changed = []
@@ -697,14 +720,10 @@ def check(
             problems.append(f"{who} {p} is missing; {fix}.")
         elif p.read_text(encoding="utf-8") != content:
             changed.append((name, p, who))
-    if changed and "-I" in command:
-        older = [a for a in command if a not in ("-I", "-B")]
-        before = render(backend, home=home_s, command=older, path_env=path_env, lookout=lookout)
-        if all((Path(unit_dir) / n).read_text(encoding="utf-8") == before.get(n) for n, _, _ in changed):
-            problems.append(
-                "The timer and the Lookout service were set up by an older Midstory, without isolated mode (`python -I`), "
-                f"which keeps a stray file in your folders from shadowing Python's own modules; {fix}."
-            )
+    if changed:
+        older = _older_renders(backend, home_s, command, path_env, lookout)
+        if any(all((Path(unit_dir) / n).read_text(encoding="utf-8") == before.get(n) for n, _, _ in changed) for before in older):
+            problems.append(_OLDER_NOTICE.format(fix=fix))
             changed = []
     for _name, p, who in changed:
         problems.append(f"{who} {p} is different from what Midstory writes now; {fix}.")

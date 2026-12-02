@@ -544,7 +544,7 @@ def test_a_stamp_rewritten_during_a_tick_skips_the_later_steps_but_writes_the_he
 
     monkeypatch.setattr(background, "_tick_jobs", jobs)
     monkeypatch.setattr(background, "_tick_prune", lambda home, now: ran.append("prune"))
-    assert main(["tick"]) == 0
+    assert main(["tick", "--service"]) == 0
     assert ran == ["jobs"]
     assert "Midstory was updated" in (env.home / "logs" / "tick.log").read_text()
     assert background.heartbeat_path(env.home).exists()  # still says the timer is alive
@@ -555,3 +555,17 @@ def test_a_tick_changes_nothing_when_there_is_no_stamp(env, monkeypatch):
     monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
     assert not scheduler.stamp_path(env.home).exists()
     assert main(["tick"]) == 0 and ran == ["jobs"]
+
+
+def test_a_hand_run_tick_ignores_a_changed_stamp(env, monkeypatch):
+    ran = []
+    scheduler.write_runtime_stamp(env.home)
+
+    def jobs(home, now):
+        ran.append("jobs")
+        scheduler.stamp_path(env.home).write_text("9.9.9\n/some/newer/python\n")
+
+    monkeypatch.setattr(background, "_tick_jobs", jobs)
+    monkeypatch.setattr(background, "_tick_prune", lambda home, now: ran.append("prune"))
+    assert main(["tick"]) == 0
+    assert ran == ["jobs", "prune"]

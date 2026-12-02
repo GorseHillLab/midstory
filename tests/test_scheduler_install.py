@@ -96,7 +96,7 @@ def test_render_launchd(env):
     assert name == sch.label(env.home) + ".plist"
     p = plistlib.loads(text.encode())
     assert p["Label"] == sch.label(env.home)
-    assert p["ProgramArguments"] == [*CMD, "tick", "--home", str(env.home)]
+    assert p["ProgramArguments"] == [*CMD, "tick", "--home", str(env.home), "--service"]
     assert p["StartInterval"] == 60 and p["RunAtLoad"] is False
     assert p["EnvironmentVariables"] == {"PATH": PATH}
     log = str(env.home / "logs" / "tick.log")
@@ -119,7 +119,7 @@ def test_render_cron_quotes_arguments(env):
     h = sch.unit_hash(env.home)
     assert line.startswith("* * * * * ") and line.endswith(f" # midstory-tick-{h}")
     words = shlex.split(line.split(" # ")[0])
-    assert words[5:] == ["/opt/my tools/midstory", "tick", "--home", str(env.home), ">>", str(env.home / "logs" / "tick.log"), "2>&1"]
+    assert words[5:] == ["/opt/my tools/midstory", "tick", "--home", str(env.home), "--service", ">>", str(env.home / "logs" / "tick.log"), "2>&1"]
 
 
 def test_render_unknown_backend(env):
@@ -244,7 +244,7 @@ def test_render_launchd_lookout_service(env):
     assert set(files) == {sch.label(env.home) + ".plist", sch.lookout_label(env.home) + ".plist"}
     p = plistlib.loads(files[sch.lookout_label(env.home) + ".plist"].encode())
     assert p["Label"] == sch.lookout_label(env.home)
-    assert p["ProgramArguments"] == [*CMD, "lookout", "--home", str(env.home)]
+    assert p["ProgramArguments"] == [*CMD, "lookout", "--home", str(env.home), "--service"]
     assert p["RunAtLoad"] is True and p["KeepAlive"] is True
     assert p["EnvironmentVariables"] == {"PATH": PATH}
     log = str(env.home / "logs" / "lookout.log")
@@ -257,8 +257,8 @@ def test_render_systemd_lookout_service(env):
     h = sch.unit_hash(env.home)
     assert set(files) == {f"midstory-tick-{h}.service", f"midstory-tick-{h}.timer", f"midstory-lookout-{h}.service"}
     svc = files[f"midstory-lookout-{h}.service"]
-    assert f'ExecStart="/opt/tools/midstory" "lookout" "--home" "{env.home}"' in svc
-    assert f"Environment=PATH={PATH}" in svc and "Restart=on-failure" in svc and "WantedBy=default.target" in svc
+    assert f'ExecStart="/opt/tools/midstory" "lookout" "--home" "{env.home}" "--service"' in svc
+    assert f"Environment=PATH={PATH}" in svc and "Restart=always" in svc and "WantedBy=default.target" in svc
     assert f'StandardOutput=append:"{env.home}/logs/lookout.log"' in svc and "Type=oneshot" not in svc
 
 

@@ -121,8 +121,10 @@ class _Server(ThreadingHTTPServer):
             self._stopping.set()
             threading.Thread(target=self.shutdown, daemon=True).start()
 
+    watch_stamp = False  # set by `midstory lookout --service`; a hand-run or first-run server never leaves because a stamp appeared
+
     def _check_stamp(self) -> None:
-        if not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home, self._started_stamp):
+        if self.watch_stamp and not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home, self._started_stamp):
             log.info("Midstory was updated; the Lookout finishes what it is doing and exits so the new version starts.")
             self.request_stop()
 
