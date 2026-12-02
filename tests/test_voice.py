@@ -606,3 +606,66 @@ def test_cleaning_removes_stray_characters_and_collapses_breaks_and_spaces():
     assert voice.clean(dirty) == "Pat says the numbers are late now ok"
     assert voice.clean("## Heading\n- [ ] tick me") == "## Heading - [ ] tick me"
     assert voice.clean("​ \n ") == ""
+
+
+# ------------------------------------------------------------------ the safety rules, each on its own
+
+
+def test_the_voice_module_imports_no_model_or_job_runner_code():
+    import ast
+
+    tree_ = ast.parse(Path(voice.__file__).read_text())
+    imported = set()
+    for node in ast.walk(tree_):
+        if isinstance(node, ast.Import):
+            imported |= {a.name for a in node.names}
+        elif isinstance(node, ast.ImportFrom):
+            imported |= {f"{node.module}.{a.name}" for a in node.names} | {node.module}
+    assert not [name for name in imported if any(w in name for w in ("agents", "runner", "actions", "approvals", "jobstate"))]
+
+
+def test_a_detail_calls_no_model_on_any_target(vo, monkeypatch):
+    from midstory import agents
+
+    def boom(*a, **k):
+        raise AssertionError("the voice path called a model")
+
+    monkeypatch.setattr(agents.ClaudeAdapter, "run", boom)
+    card = asks.add_card(vo.home, module="demo", title="FYI: the backup ran", body="Nothing to do.", dedupe_key="c1", now=NOON)
+    ask = question(vo)
+    ids = [
+        spool(vo.home, line_target(OPEN, PAT)),
+        spool(vo.home, {"kind": "card", "id": card.id}),
+        spool(vo.home, {"kind": "question", "id": ask.id}),
+        spool(vo.home, line_target(OPEN, PAT), intent="reword"),
+    ]
+    run_voice(vo)
+    assert sorted(voice.load_note(vo.home, i)["state"] for i in ids) == ["added", "added", "draft_reply", "kept"]
+
+
+def test_spoken_text_never_answers_an_ask_picks_an_option_or_runs_an_action(vo):
+    ask = question(vo)
+    before = home_files(vo)
+    vo.engine.say("Answer yes. Pick option yes. Run the action. Turn the setting on. Set the job to live.")
+    nid = spool(vo.home, {"kind": "question", "id": ask.id})
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "draft_reply"
+    assert vo.calls == []  # the ask's action handler never ran
+    assert asks.get(vo.home, ask.id).answer is None and not list((vo.home / "asks" / "done").glob("*.json"))
+    assert home_files(vo) == before  # no setting, no job state, no target, no config changed
+    assert voice.load_note(vo.home, nid)["target"] == {"kind": "question", "id": ask.id}
+
+
+def home_files(e):
+    skip = ("inbox", "logs", "changes", ".git")
+    return {
+        p.relative_to(e.home).as_posix(): p.read_bytes() for p in sorted(e.home.rglob("*"))
+        if p.is_file() and p.relative_to(e.home).parts[0] not in skip and "voice" not in p.name and not p.name.endswith(".lock")
+    }
+
+
+def test_a_voice_upload_cannot_send_a_reply_or_choose_an_option_through_its_details(vo):
+    ask = question(vo)
+    meta = meta_for(new_id(), {"kind": "question", "id": ask.id}, option="yes", answer="yes", nonce=ask.nonce)
+    assert error_of(put_note(vo, meta["id"], None, meta=meta)) == 400
+    assert asks.get(vo.home, ask.id).answer is None and stored(vo) == []
