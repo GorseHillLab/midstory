@@ -503,6 +503,22 @@ def _later(spawn, backend: str, commands: list[list[str]]) -> None:
     spawn(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
 
 
+def prove_command(command: list[str], run=subprocess.run, timeout: float = 30) -> None:
+    """Run the exact command the units will run, with `--version`, before anything is written. Services run Python in isolated
+    mode (`-I`), which can't see a `pip install --user` install; better to say so now than to install a timer that never works."""
+    try:
+        res = run([*command, "--version"], capture_output=True, text=True, check=False, timeout=timeout)
+        ok = res.returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        ok = False
+    if not ok:
+        raise SchedulerError(
+            "Nothing was installed: the timers and the Lookout service run Python in isolated mode, which can't see a "
+            "`pip install --user` install, and Midstory did not start that way; install it with `uv tool install midstory` "
+            "or into a virtual environment, then run this again."
+        )
+
+
 def install(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
     lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
@@ -682,7 +698,7 @@ def check(
         elif p.read_text(encoding="utf-8") != content:
             changed.append((name, p, who))
     if changed and "-I" in command:
-        older = [a for a in command if a != "-I"]
+        older = [a for a in command if a not in ("-I", "-B")]
         before = render(backend, home=home_s, command=older, path_env=path_env, lookout=lookout)
         if all((Path(unit_dir) / n).read_text(encoding="utf-8") == before.get(n) for n, _, _ in changed):
             problems.append(

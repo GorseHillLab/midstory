@@ -3,7 +3,9 @@ The OS calls are faked; nothing touches the real launchctl, systemctl or crontab
 
 import functools
 import json
+import os
 import stat
+import subprocess
 import sys
 from types import SimpleNamespace
 
@@ -22,7 +24,7 @@ def env(tmp_path, monkeypatch):
     e = Env(tmp_path)
     e.run = FakeRun()
     monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "launchd")
-    for name in ("install", "check", "uninstall", "restart"):
+    for name in ("install", "check", "uninstall", "restart", "prove_command"):
         monkeypatch.setattr(scheduler, name, functools.partial(getattr(scheduler, name), run=e.run))
     return e
 
@@ -165,3 +167,57 @@ def test_doctor_reports_the_missing_python(env, monkeypatch, tmp_path):
     seen = []
     cli_setup._check_scheduler(env.home, lambda r: seen.append(r), lambda *a: seen.append(("note",) + a))
     assert any(not r[0] and "no longer there" in r[1] and r[2] == "timers" for r in seen if r[0] != "note")
+
+
+# ------------------------------------------------------------------ -B, and proving the command under -I
+
+
+def with_bytecode_flag(monkeypatch, on):
+    monkeypatch.setattr(sys, "flags", SimpleNamespace(dont_write_bytecode=1 if on else 0))
+
+
+@pytest.mark.parametrize("backend", ["launchd", "systemd", "cron"])
+@pytest.mark.parametrize("flag", [True, False])
+def test_dash_B_is_carried_only_when_the_installing_python_has_it(env, monkeypatch, backend, flag):
+    monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: backend)
+    with_bytecode_flag(monkeypatch, flag)
+    args = common.scheduler_args(env.home, backend)
+    assert args["command"] == ([sys.executable, "-I", "-B", "-m", "midstory"] if flag else [sys.executable, "-I", "-m", "midstory"])
+    files = scheduler.render(backend, home=str(env.home), command=args["command"], path_env="/usr/bin", lookout=True)
+    text = "".join(files.values())
+    assert "-I" in text and ("-B" in text) == flag
+
+
+def test_an_older_unit_without_I_is_still_noticed_when_B_is_on(env, monkeypatch, capsys):
+    assert main(["schedule", "install"]) == 0  # rendered with -I, no -B
+    old = scheduler.render("launchd", home=str(env.home), command=[sys.executable, "-m", "midstory"], path_env=os.environ["PATH"], lookout=True)
+    for name, text in old.items():
+        (common.unit_dir("launchd") / name).write_text(text)
+    scheduler.service_path(env.home).unlink()  # compare with this caller's own command, as before a record existed
+    with_bytecode_flag(monkeypatch, True)
+    assert main(["schedule", "check"]) == 1
+    assert "without isolated mode" in capsys.readouterr().out
+
+
+def test_install_proves_the_command_with_version_before_writing_anything(env, capsys):
+    assert main(["schedule", "install"]) == 0
+    assert env.run.calls[0] == [sys.executable, "-I", "-m", "midstory", "--version"]
+    assert env.run.calls[1][0] == "launchctl"  # only then the units
+
+
+def test_install_that_fails_the_proof_writes_nothing_and_says_why(env, monkeypatch, capsys):
+    monkeypatch.setattr(scheduler, "prove_command", functools.partial(scheduler.prove_command, run=lambda a, **k: SimpleNamespace(
+        returncode=1, stdout="", stderr="No module named midstory")))
+    assert main(["schedule", "install"]) != 0
+    err = capsys.readouterr().err
+    assert "isolated mode" in err and "uv tool install" in err
+    assert env.run.calls == [] and not scheduler.service_path(env.home).exists()
+    assert not list(common.unit_dir("launchd").glob("midstory.*"))
+
+
+def test_install_that_cannot_start_the_command_refuses_too(env, monkeypatch, capsys):
+    def boom(a, **k):
+        raise subprocess.TimeoutExpired(a, 1)
+
+    monkeypatch.setattr(scheduler, "prove_command", functools.partial(scheduler.prove_command, run=boom))
+    assert main(["schedule", "install"]) != 0 and "isolated mode" in capsys.readouterr().err
