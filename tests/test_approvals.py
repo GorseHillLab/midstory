@@ -162,3 +162,23 @@ def test_not_now_is_not_asked_again_until_the_module_changes(home, tmp_path):
                                           "Projects": ["append"]})
     approvals.review(home, mods(wider), first_party_root=tmp_path / "pkg")
     assert len(open_asks(home)) == 1
+
+
+def test_a_newer_question_replaces_an_unanswered_older_one(home, tmp_path):
+    from midstory.actions import handlers
+
+    first = load(tmp_path / "a")
+    approvals.review(home, mods(first))
+    [old_ask] = open_asks(home)
+    changed = load(tmp_path / "b", jobs=[{"inputs": ["transcripts", "calendar"]}])  # changed again before anyone answered
+    approvals.review(home, mods(changed))
+    [new_ask] = open_asks(home)  # only the newer question is left to answer
+    assert new_ask.id != old_ask.id and new_ask.action.params["fingerprint"] == manifest.fingerprint(changed)
+    closed = asks.get(home, old_ask.id)
+    assert closed.answer.dismissed and closed.answer.via == "kernel" and closed.answer.option is None
+    asks.answer(home, new_ask.id, option="allow", nonce=new_ask.nonce, via="test", handlers=handlers(home, mods(changed)))
+    assert approvals.is_approved(home, changed)
+    other = load(tmp_path / "c", mid="morning-brief")
+    approvals.review(home, mods(other))  # a question about another module is never touched by a newer one for this module
+    approvals.review(home, mods(load(tmp_path / "d", jobs=[{"inputs": ["transcripts", "notes:People"]}])))
+    assert [a.action.params["module"] for a in open_asks(home)].count(other.id) == 1

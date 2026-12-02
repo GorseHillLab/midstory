@@ -139,6 +139,8 @@ def _raise(home: Path, module: Module, fp: str, old: Module | None, first_party:
         sentences = [f"{name} asks for more than it was allowed before."]
     title = f"Allow {name} to start?" if old is None else f"Allow the update to {name}?"
     key = f"module:{module.id}:{fp[:16]}"
+    # an older question about this module (it changed again before that one was answered) can no longer be allowed: close it
+    asks.withdraw(home, module=ASK_MODULE, key_prefix=f"module:{module.id}:", keep=key, now=now)
     if _declined(home, key):
         return False
     asks.raise_ask(

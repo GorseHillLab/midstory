@@ -589,6 +589,21 @@ def dismiss(home: Path, card_id: str, now: datetime | None = None) -> Ask:
         return done
 
 
+def withdraw(home: Path, *, module: str, key_prefix: str, keep: str, now: datetime | None = None) -> list[str]:
+    """Close, unanswered, the open asks from `module` whose dedupe key starts with `key_prefix`, except the one keyed `keep`:
+    a newer question has replaced them (for example the module changed again before its first question was answered).
+    Nothing is applied. Returns the closed ids."""
+    when = _now(home, now)
+    closed: list[str] = []
+    with writer_lock(home):
+        for ask in _load_open(home):
+            key = ask.dedupe_key or ""
+            if ask.module == module and key.startswith(key_prefix) and key != keep:
+                _close(home, Ask(**{**_fields(ask), "answer": Answer(None, None, _iso(when), "kernel", dismissed=True)}))
+                closed.append(ask.id)
+    return closed
+
+
 def expire(home: Path, *, handlers: Handlers, now: datetime | None = None) -> list[str]:
     """Close every open ask past its expiry as unanswered. Nothing is ever applied by expiry.
 
