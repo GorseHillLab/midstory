@@ -17,6 +17,7 @@ struct WatchRootView: View {
         NavigationStack(path: $path) {
             List {
                 if let why = model.phoneNote { Text(why).font(.footnote).foregroundStyle(.secondary) }
+                if let p = model.outboxProblem { Text(p).font(.footnote).foregroundStyle(.red) }
                 if let m = model.message { Text(m).font(.footnote).foregroundStyle(.secondary) }
                 Section {
                     ForEach(model.items, id: \.reference) { i in
@@ -116,6 +117,7 @@ struct RecordingView: View {
                 Button(role: .destructive) { model.stopRecording(); path = [] } label: { Label("Stop and keep", systemImage: "stop.fill") }
             } else {
                 Button { Task { await model.record(item: item, intent: intent) } } label: { Label("Record", systemImage: "mic.fill") }
+                    .disabled(model.outboxProblem != nil)
             }
         }
         .navigationTitle(intent == .reword ? "Reword" : "Add detail")

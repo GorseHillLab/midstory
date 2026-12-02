@@ -83,6 +83,8 @@ public enum OutboxError: Error, Equatable, LocalizedError {
     case tooLong
     case conflict
     case unknownNote
+    /// The stored list can't be read, so nothing new is accepted (`Outbox.open`).
+    case storageUnreadable
 
     public var errorDescription: String? {
         switch self {
@@ -91,6 +93,7 @@ public enum OutboxError: Error, Equatable, LocalizedError {
         case .tooLong: return "That note is too long to send."
         case .conflict: return "A different note already uses that id."
         case .unknownNote: return "That note isn't in the outbox."
+        case .storageUnreadable: return OutboxProblem.sentence
         }
     }
 }

@@ -40,11 +40,11 @@ struct WatchFiles: Sendable {
 struct FileWatchOutboxStorage: WatchOutboxStorage {
     let files: WatchFiles
 
+    /// A missing file is an empty outbox. A file that is there and can't be read or decoded is an error, and is left alone.
     func load() throws -> [WatchOutboxEntry] {
-        guard let data = try? Data(contentsOf: files.outbox) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([WatchOutboxEntry].self, from: data)
+        return try StoredJSON.read([WatchOutboxEntry].self, at: files.outbox, whenMissing: [], decoder: decoder)
     }
 
     func save(_ entries: [WatchOutboxEntry]) throws {

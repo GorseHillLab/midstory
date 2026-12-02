@@ -67,11 +67,11 @@ struct PhoneFiles: Sendable {
 struct FileOutboxStorage: OutboxStorage {
     let files: PhoneFiles
 
+    /// A missing file is an empty outbox. A file that is there and can't be read or decoded is an error, and is left alone.
     func load() throws -> [OutboxItem] {
-        guard let data = try? Data(contentsOf: files.outbox) else { return [] }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try decoder.decode([OutboxItem].self, from: data)
+        return try StoredJSON.read([OutboxItem].self, at: files.outbox, whenMissing: [], decoder: decoder)
     }
 
     func save(_ items: [OutboxItem]) throws {
@@ -89,12 +89,14 @@ struct FileOutboxStorage: OutboxStorage {
 struct NoteRecordStore {
     let files: PhoneFiles
 
-    func load() -> [String: NoteRecord] {
-        guard let data = try? Data(contentsOf: files.records) else { return [:] }
+    /// Throws when the file is there and can't be read: the caller must not save over it.
+    func loadChecked() throws -> [String: NoteRecord] {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return (try? decoder.decode([String: NoteRecord].self, from: data)) ?? [:]
+        return try StoredJSON.read([String: NoteRecord].self, at: files.records, whenMissing: [:], decoder: decoder)
     }
+
+    func load() -> [String: NoteRecord] { (try? loadChecked()) ?? [:] }
 
     func save(_ records: [String: NoteRecord]) {
         let encoder = JSONEncoder()

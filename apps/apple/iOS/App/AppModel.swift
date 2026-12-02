@@ -39,6 +39,8 @@ final class AppModel: ObservableObject {
     @Published var message: String?
     /// Set when the Mac can't be reached; says why, in a sentence.
     @Published private(set) var offline: String?
+    /// Set when the list of waiting notes can't be read: one sentence, shown, and no new note is recorded until it is fixed.
+    @Published private(set) var outboxProblem: String?
     @Published var busy = false
     @Published var pendingLink: AppLink?
     @Published var pagesPaired = Prefs.pagesPaired
@@ -59,10 +61,12 @@ final class AppModel: ObservableObject {
     var base: URL? { if case .paired(let url) = mode { return url } else if isDemo { return DemoLookout.baseURL } else { return nil } }
 
     private init() {
-        box = (try? Outbox(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
+        let opened = Outbox.open(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))
+        box = opened.outbox
+        outboxProblem = opened.problem
         BackgroundUploader.shared.onFinish = { [weak self] id, outcome in self?.recordUpload(id: id, outcome: outcome) }
         stampLegacy() // before any new pairing changes what "paired" means
-        records = NoteRecordStore(files: files).load() // notes the watch hands over before pairing are kept beside these
+        loadRecords() // notes the watch hands over before pairing are kept beside these
         watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
         if !LaunchOptions.demo { WatchBridge.shared.start() }
         if LaunchOptions.demo {
@@ -82,14 +86,40 @@ final class AppModel: ObservableObject {
         if loaded.values.contains(where: { $0.mac == nil }), known != nil { store.save(loaded.stampingLegacy(mac: known)) }
     }
 
+    /// Opens the stored list of waiting notes and the records beside it. A file that is there and can't be read keeps the app from
+    /// recording new notes (and from saving over it); a missing file is just an empty list.
+    private func openBox() {
+        let opened = Outbox.open(storage: FileOutboxStorage(files: files))
+        box = opened.outbox
+        outboxProblem = opened.problem
+        loadRecords()
+    }
+
+    private func loadRecords() {
+        do {
+            records = try NoteRecordStore(files: files).loadChecked()
+        } catch {
+            records = [:]
+            outboxProblem = OutboxProblem.sentence
+        }
+    }
+
+    /// The app came to the front: if the list couldn't be read before, try once more (a locked phone can read it after unlock).
+    func recheckOutbox() {
+        guard outboxProblem != nil, !isDemo else { return }
+        let activeMac = box.activeMac
+        openBox()
+        box.activeMac = activeMac
+        outbox = box.items
+    }
+
     // MARK: modes
 
     private func connect(base: URL, token: String) {
         store = PhoneKeychainStore()
         files = PhoneFiles.standard(demo: false)
-        box = (try? Outbox(storage: FileOutboxStorage(files: files))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
+        openBox()
         client = try? APIClient(base: base, token: token, transport: URLSessionTransport())
-        records = NoteRecordStore(files: files).load()
         watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
         box.activeMac = PhonePairing.account(for: base)
         outbox = box.items
@@ -107,6 +137,7 @@ final class AppModel: ObservableObject {
         try? FileManager.default.removeItem(at: files.root)
         files = PhoneFiles.standard(demo: true)
         box = (try? Outbox(storage: InMemoryOutboxStorage())) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
+        outboxProblem = nil
         client = try? APIClient(base: DemoLookout.baseURL, token: DemoLookout.token, transport: lookout, requireProof: false)
         records = [:]
         statuses = [:]
@@ -318,6 +349,7 @@ final class AppModel: ObservableObject {
 
     /// A recording is finished: keep it, put it in the outbox and send it.
     func enqueueRecording(file: URL, seconds: Double, target: VoiceNoteTarget, intent: VoiceNoteIntent) async {
+        if let problem = outboxProblem { message = problem; return }
         do {
             let id = VoiceNoteID.make()
             try FileManager.default.createDirectory(at: files.audio, withIntermediateDirectories: true)
@@ -403,7 +435,7 @@ final class AppModel: ObservableObject {
     func sendHeldToThisMac(_ id: String) async {
         try? box.adoptHeld(id: id)
         records[id]?.mac = box.activeMac
-        NoteRecordStore(files: files).save(records)
+        if outboxProblem == nil { NoteRecordStore(files: files).save(records) }
         outbox = box.items
         await syncOutbox()
     }
@@ -411,7 +443,7 @@ final class AppModel: ObservableObject {
     func removeFromOutbox(_ id: String) {
         try? box.remove(id: id)
         records[id] = nil
-        NoteRecordStore(files: files).save(records)
+        if outboxProblem == nil { NoteRecordStore(files: files).save(records) }
         outbox = box.items
     }
 
@@ -479,6 +511,7 @@ final class AppModel: ObservableObject {
 /// all the same, and the Mac decides.
 extension AppModel: @preconcurrency WatchNoteSink {
     func accept(_ m: VoiceNoteMetadata, stagedFile: URL) throws {
+        guard outboxProblem == nil else { throw OutboxError.storageUnreadable } // the file stays staged for the next drain
         if let existing = box.items.first(where: { $0.id == m.id }) {
             guard existing.sha256 == m.body.sha256 else { throw OutboxError.conflict }
             try? FileManager.default.removeItem(at: stagedFile) // a second delivery of the same note

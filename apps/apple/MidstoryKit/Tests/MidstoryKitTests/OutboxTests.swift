@@ -164,6 +164,48 @@ final class OutboxTests: XCTestCase {
         XCTAssertEqual(back, item)
     }
 
+    // MARK: a list that can't be read is not an empty list
+
+    func tempFile(_ name: String = "outbox.json") -> URL {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("midstory-test-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir.appendingPathComponent(name)
+    }
+
+    func testAMissingFileIsAnEmptyListButAnUnreadableOneIsNot() throws {
+        let decoder = JSONDecoder()
+        let missing = tempFile()
+        XCTAssertEqual(try StoredJSON.read([Int].self, at: missing, whenMissing: [], decoder: decoder), [])
+        try Data("[1,2]".utf8).write(to: missing)
+        XCTAssertEqual(try StoredJSON.read([Int].self, at: missing, whenMissing: [], decoder: decoder), [1, 2])
+        let garbled = tempFile()
+        try Data("{ not json, or a newer app's format".utf8).write(to: garbled)
+        XCTAssertThrowsError(try StoredJSON.read([Int].self, at: garbled, whenMissing: [], decoder: decoder)) {
+            XCTAssertEqual($0 as? StoredJSON.ReadError, .unreadable)
+        }
+        XCTAssertEqual(try String(contentsOf: garbled, encoding: .utf8), "{ not json, or a newer app's format", "the file is left alone")
+        let folder = tempFile()
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) // there, but can't be read as a file
+        XCTAssertThrowsError(try StoredJSON.read([Int].self, at: folder, whenMissing: [], decoder: decoder))
+    }
+
+    final class UnreadableStorage: OutboxStorage, @unchecked Sendable {
+        var saves = 0
+        func load() throws -> [OutboxItem] { throw StoredJSON.ReadError.unreadable }
+        func save(_ items: [OutboxItem]) throws { saves += 1 }
+        func deletePayload(id: String) throws { saves += 1 }
+    }
+
+    func testAnOutboxThatCantBeReadSaysSoAndNeverWritesOverTheFile() throws {
+        let storage = UnreadableStorage()
+        let opened = Outbox.open(storage: storage, clock: clock)
+        XCTAssertEqual(opened.problem, OutboxProblem.sentence)
+        XCTAssertTrue(opened.outbox.items.isEmpty)
+        _ = try? opened.outbox.enqueue(id: newID(), sha256: sha, bytes: 10)
+        XCTAssertEqual(storage.saves, 0, "nothing is saved over the unreadable file")
+        XCTAssertNil(Outbox.open(storage: InMemoryOutboxStorage(), clock: clock).problem)
+    }
+
     // MARK: notes made for another Mac
 
     func testNotesMadeForAnotherMacAreHeldNeverSent() throws {

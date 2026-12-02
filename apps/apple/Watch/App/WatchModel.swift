@@ -12,6 +12,8 @@ final class WatchModel: NSObject, ObservableObject {
     @Published private(set) var notes: [WatchOutboxEntry] = []
     @Published private(set) var phoneNote: String?
     @Published var message: String?
+    /// Set when the list of waiting notes can't be read: one sentence, and no new note is recorded until it is fixed.
+    @Published private(set) var outboxProblem: String?
     let recorder = Recorder()
 
     let demo = LaunchOptions.demo
@@ -25,8 +27,9 @@ final class WatchModel: NSObject, ObservableObject {
 
     private override init() {
         files = WatchFiles.standard(demo: LaunchOptions.demo)
-        outbox = (try? WatchOutbox(storage: demo ? InMemoryWatchOutboxStorage() : FileWatchOutboxStorage(files: files)))
-            ?? (try! WatchOutbox(storage: InMemoryWatchOutboxStorage()))
+        let opened = WatchOutbox.open(storage: demo ? InMemoryWatchOutboxStorage() : FileWatchOutboxStorage(files: files))
+        outbox = opened.outbox
+        outboxProblem = opened.problem
         super.init()
         notes = outbox.entries
         if demo {
@@ -44,13 +47,14 @@ final class WatchModel: NSObject, ObservableObject {
     }
 
 
-    var canRecord: Bool { !recorder.isRecording }
+    var canRecord: Bool { !recorder.isRecording && outboxProblem == nil }
 
     // MARK: recording
 
     /// Starts a note about `item`. The id is minted now (128 random bits), and the audio is written straight into the watch's own folder.
     func record(item: WatchItem, intent: WatchIntent) async {
         guard !recorder.isRecording else { return }
+        if let problem = outboxProblem { message = problem; return }
         let id = VoiceNoteID.make()
         currentId = id
         current = (item, intent)
@@ -139,6 +143,11 @@ final class WatchModel: NSObject, ObservableObject {
     /// The app came to the front: anything that failed or never went is handed to the system again, and old notes are marked.
     /// (Not called from the failure callback itself, so a failure that repeats at once can't spin.)
     func foreground() {
+        if outboxProblem != nil, !demo { // a locked watch can read the list after unlock: try once more
+            let opened = WatchOutbox.open(storage: FileWatchOutboxStorage(files: files))
+            outbox = opened.outbox
+            outboxProblem = opened.problem
+        }
         try? outbox.refreshStale()
         notes = outbox.entries
         sendPending()

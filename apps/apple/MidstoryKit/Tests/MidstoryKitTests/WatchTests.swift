@@ -408,4 +408,19 @@ final class WatchInboxTests: XCTestCase {
         XCTAssertEqual(inbox.stagedIDs(), [m.id])
         XCTAssertEqual(inbox.drain(into: sink).queued, [m.id])
     }
+
+    func testAWatchOutboxThatCantBeReadSaysSoAndNeverWritesOverTheFile() {
+        final class Unreadable: WatchOutboxStorage, @unchecked Sendable {
+            var writes = 0
+            func load() throws -> [WatchOutboxEntry] { throw StoredJSON.ReadError.unreadable }
+            func save(_ entries: [WatchOutboxEntry]) throws { writes += 1 }
+            func deleteAudio(id: String) throws { writes += 1 }
+        }
+        let storage = Unreadable()
+        let opened = WatchOutbox.open(storage: storage)
+        XCTAssertEqual(opened.problem, OutboxProblem.sentence)
+        try? opened.outbox.refreshStale()
+        XCTAssertEqual(storage.writes, 0)
+        XCTAssertNil(WatchOutbox.open(storage: InMemoryWatchOutboxStorage()).problem)
+    }
 }

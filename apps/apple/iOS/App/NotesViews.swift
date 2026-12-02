@@ -83,7 +83,9 @@ struct NotesView: View {
                         }
                     }
                     Section("Or say it") {
+                        if let problem = model.outboxProblem { Text(problem).font(.callout).foregroundStyle(.red) }
                         Button { recording = true } label: { Label("Record a note", systemImage: "mic") }
+                            .disabled(model.outboxProblem != nil)
                         Text("Up to 2 minutes. If your Mac is asleep or Tailscale is off, it waits here and goes when it can.")
                             .font(.caption).foregroundStyle(.secondary)
                     }
