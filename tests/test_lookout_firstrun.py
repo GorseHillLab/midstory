@@ -43,7 +43,7 @@ def world(tmp_path, monkeypatch):
     w.server = firstrun.make_setup_server(w.home, now=lambda: CLOCK["now"], discover=lambda: [w.notes, userhome / "Other<b>"])
     w.port = w.server.server_address[1]
     w.code = w.server.new_code()
-    threading.Thread(target=w.server.serve_forever, daemon=True).start()
+    threading.Thread(target=w.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     yield w
     w.server.shutdown()
     w.server.server_close()
@@ -184,7 +184,7 @@ def test_after_the_home_is_made_the_same_port_serves_the_normal_lookout_on_setup
     home = open_home(world.home)
     ctx = LookoutContext(handlers=home.handlers, jobs=lambda: {}, writer=lambda: Writer(world.home), now=lambda: NOW)
     real = make_server(world.home, ctx, "127.0.0.1", world.port, (), sock=world.server.socket)
-    threading.Thread(target=real.serve_forever, daemon=True).start()
+    threading.Thread(target=real.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     try:
         assert real.server_address[1] == world.port
         status, _, page = req(world, "GET", "/setup", headers=device)

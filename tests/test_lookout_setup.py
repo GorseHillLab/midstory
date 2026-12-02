@@ -60,7 +60,7 @@ def lk(tmp_path, monkeypatch):
     e.port = e.server.server_port
     token = pairing.use_code(e.home, pairing.new_code(e.home, NOW), "Test browser", NOW)
     e.cookie = f"{pairing.COOKIE}={token}"
-    threading.Thread(target=e.server.serve_forever, daemon=True).start()
+    threading.Thread(target=e.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
     yield e
     e.server.shutdown()
     e.server.server_close()

@@ -43,7 +43,7 @@ def env(tmp_path):
     e.server = make_server(e.home, ctx, port=0)
     e.port = e.server.server_port
     e.cookie = pairing_cookie(e.home)
-    t = threading.Thread(target=e.server.serve_forever, daemon=True)
+    t = threading.Thread(target=e.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
     t.start()
     yield e
     e.server.shutdown()
