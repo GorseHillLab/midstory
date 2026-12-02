@@ -143,7 +143,10 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
         if params.get("setting") == "privacy":
             # The runner's privacy ask: let each named kind also go to the named destination.
             kinds, dest = params.get("kinds"), params.get("destination")
-            if not isinstance(kinds, list) or not kinds or dest not in ("claude", "local"):
+            exact = params.get("destinations")  # the Privacy page's question: exactly these places (may be none)
+            if isinstance(exact, list) and all(d in ("claude", "local") for d in exact) and isinstance(kinds, list) and kinds:
+                dest = None
+            elif not isinstance(kinds, list) or not kinds or dest not in ("claude", "local"):
                 raise Refused("This ask doesn't say which data may go where, so nothing was changed.")
             cfg = config_mod.load(home)
             asked = params.get("file")  # what config.toml listed for each kind when the question was raised
@@ -159,7 +162,7 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
                         "The stricter setting wins; ask again if you still want to allow it."
                     )
             for kind in kinds:
-                allowed = sorted(set(cfg.allowed_destinations(kind)) | {dest})
+                allowed = sorted(set(exact)) if dest is None else sorted(set(cfg.allowed_destinations(kind)) | {dest})
                 in_file = cfg.privacy_file.get(kind)
                 overrides.set_override(
                     home, f"privacy.{kind}", allowed, now=clock(), file_value=None if in_file is None else list(in_file)

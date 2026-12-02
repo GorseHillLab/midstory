@@ -101,7 +101,7 @@ def setup_page(env: Env, flash) -> str:
 
     parts = [flash_html(flash), _readonly(env)]
     try:
-        lines = cli_setup.collect_doctor(env.home, live=False)
+        lines = cli_setup.collect_doctor(env.home, live=False, cached=True)
     except Exception:
         log.exception("Doctor failed unexpectedly")
         lines = [(False, "The checks could not run; check the Midstory log.", None)]
@@ -164,7 +164,7 @@ def act_timers_install(env: Env, form: dict) -> tuple[str, str, str]:
         return "/setup", "error", problem
     if not setup_actions.schedule_check(home):  # already installed and current: reinstalling would restart this very Lookout
         return "/setup", "ok", "The timers and the Lookout service are already installed and current."
-    backend, written = setup_actions.schedule_install(home, True)
+    backend, written = setup_actions.schedule_install(home, True, defer_lookout=True)
     where = ""
     if home.config.lookout_port != env.port:
         where = (f" The service listens at http://127.0.0.1:{home.config.lookout_port}/ ; this window is on a different address, "
@@ -178,7 +178,7 @@ def act_timers_remove(env: Env, form: dict) -> tuple[str, str, str]:
     home, problem = _opened(env)
     if home is None:
         return "/setup", "error", problem
-    setup_actions.schedule_uninstall(home)
+    setup_actions.schedule_uninstall(home, defer_lookout=True)
     return "/setup", "ok", "The timers and the Lookout service are removed. If this page stops answering, start it with `midstory lookout open`."
 
 
@@ -410,13 +410,8 @@ def act_privacy_save(env: Env, form: dict) -> tuple[str, str, str]:
     if kind not in _known_kinds(home):
         raise Refused("That is not a kind of data Midstory knows about, so nothing was changed.")
     chosen = [d for d in ("claude", "local") if d in form.get("dest", [])]
-    in_file = home.config.privacy_file.get(kind)
-    overrides.set_override(env.home, f"privacy.{kind}", chosen, now=env.now, file_value=None if in_file is None else list(in_file))
-    now_cfg = config_mod.load(env.home)
-    if list(now_cfg.allowed_destinations(kind)) != chosen:
-        return "/privacy", "error", "config.toml says something different for that kind, so the file applies."
-    name = privacy_mod.kind_name(kind)
-    return "/privacy", "ok", f"Saved: {name} may go " + (" and ".join(privacy_mod.DESTINATION_NAMES[d] for d in chosen) if chosen else "nowhere") + "."
+    setup_actions.request_privacy(home, kind, chosen, env.now)
+    return "/", "ok", "A question is waiting below. Answer it to change where this data may go; until then nothing has changed."
 
 
 # ------------------------------------------------------------------------------------------------ jobs

@@ -418,3 +418,68 @@ def test_doctor_lookout_service_different_is_a_problem_and_asks_for_the_service(
     code, out, err = run(capsys, "doctor", "--home", str(home))
     assert seen["lookout"] is True
     assert code == 1 and "PROBLEM: The Lookout service file lookout.plist is different" in out
+
+
+@needs_git
+def test_doctor_live_sets_the_claude_ai_mcp_variable_and_fails_on_tool_calls(env, capsys, monkeypatch):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    seen = {}
+    real = setup_cli.subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "--tools" in cmd:
+            seen["env"] = k.get("env")
+            out = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Bash"}]}}) + "\n"
+            out += json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}"}) + "\n"
+            return setup_cli.subprocess.CompletedProcess(cmd, 0, out, "")
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(setup_cli.subprocess, "run", fake_run)
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert seen["env"]["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
+    assert "The test call to Claude failed" in out
+
+
+def test_claude_version_and_help_are_cached_for_ten_minutes_when_asked(env, monkeypatch):
+    fake_claude(env)
+    monkeypatch.setattr(setup_cli, "_CLAUDE_CACHE", {})
+    calls = []
+    real = setup_cli._run_quiet
+    monkeypatch.setattr(setup_cli, "_run_quiet", lambda cmd, *a, **k: (calls.append(cmd[1]), real(cmd, *a, **k))[1])
+    now = [1000.0]
+    clock = lambda: now[0]
+    first = setup_cli._check_claude(False, cached=True, clock=clock)
+    assert calls == ["--version", "--help"]
+    now[0] += 599
+    assert setup_cli._check_claude(False, cached=True, clock=clock) == first and len(calls) == 2
+    setup_cli._check_claude(False, clock=clock)  # not asking for the cache (the command line, the sign-in button): fresh
+    assert len(calls) == 4
+    now[0] += 2
+    setup_cli._check_claude(False, cached=True, clock=clock)  # past ten minutes since the cached copy
+    assert len(calls) == 6
+
+
+def test_init_gives_the_new_home_the_plugin_claude_md(env, capsys):
+    from midstory.cli.session import plugin_dir
+
+    home = make_home(env, capsys)
+    template = (plugin_dir() / "templates" / "home-CLAUDE.md").read_text(encoding="utf-8")
+    assert (home / "CLAUDE.md").read_text(encoding="utf-8") == template
+
+
+def test_init_never_overwrites_an_existing_claude_md(env, capsys, monkeypatch):
+    from midstory import setup_actions
+
+    seen = {}
+    real = setup_actions._copy_home_claude_md
+
+    def pre_existing(home):
+        (home / "CLAUDE.md").write_text("mine\n", encoding="utf-8")
+        real(home)
+        seen["text"] = (home / "CLAUDE.md").read_text(encoding="utf-8")
+
+    monkeypatch.setattr(setup_actions, "_copy_home_claude_md", pre_existing)
+    make_home(env, capsys)
+    assert seen["text"] == "mine\n"

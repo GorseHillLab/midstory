@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -119,13 +120,32 @@ def _live_call(claude: str) -> subprocess.CompletedProcess:
         cmd = ClaudeAdapter(claude, notes_root=work, home=work).command("haiku", 0.05, {"type": "object"})
         i = cmd.index("--tools")
         cmd[i + 1] = ""  # no tools at all
-        return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60, input="Reply with one word: ready", cwd=work)
+        return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60, input="Reply with one word: ready", cwd=work,
+                              env={**os.environ, "ENABLE_CLAUDEAI_MCP_SERVERS": "false"})
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
 
-def _check_claude(live: bool) -> list[tuple[bool, str]]:
+_CLAUDE_CACHE: dict[str, tuple[float, list[tuple[bool, str]]]] = {}
+CLAUDE_CACHE_SECONDS = 600
+
+
+def _check_claude(live: bool, cached: bool = False, clock=time.monotonic) -> list[tuple[bool, str]]:
+    """`cached` (the Lookout's Setup page) reuses the `claude --version` and `--help` lines for ten minutes in this process."""
     claude = shutil.which("claude")
+    if claude is None:
+        return _claude_static_lines(None)
+    hit = _CLAUDE_CACHE.get(claude) if cached else None
+    if hit is not None and clock() - hit[0] < CLAUDE_CACHE_SECONDS:
+        lines = list(hit[1])
+    else:
+        lines = _claude_static_lines(claude)
+        if cached:
+            _CLAUDE_CACHE[claude] = (clock(), list(lines))
+    return _claude_live_line(claude, lines, live)
+
+
+def _claude_static_lines(claude: str | None) -> list[tuple[bool, str]]:
     if claude is None:
         return [(False, "The `claude` command isn't installed or isn't on your PATH. Install Claude Code from claude.com/claude-code, "
                         "then run `claude` once to sign in.")]
@@ -151,6 +171,12 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
                                "update Claude Code (`claude update`)."))
         else:
             out.append((True, "Claude Code has every option Midstory needs."))
+    return out
+
+
+def _claude_live_line(claude: str, out: list[tuple[bool, str]], live: bool) -> list[tuple[bool, str]]:
+    if not out[0][0]:  # not installed or not running: nothing more to check
+        return out
     if live:
         try:
             r = _live_call(claude)
@@ -159,7 +185,8 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
         except (OSError, subprocess.SubprocessError):
             out.append((False, "The test call to Claude couldn't start; check the install."))
         else:
-            if r.returncode == 0 and parse_stream(r.stdout)[3]:  # Claude's own result says success, not just some output
+            _o, _c, tools_used, succeeded = parse_stream(r.stdout)
+            if r.returncode == 0 and succeeded and not tools_used:  # a success from Claude itself, with no tool calls
                 out.append((True, "The Claude sign-in works (a one-word test call answered)."))
             else:
                 out.append((False, "The test call to Claude failed; run `claude` once in a terminal and sign in."))
@@ -168,7 +195,7 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
     return out
 
 
-def collect_doctor(home_path: Path, live: bool = False) -> list[tuple[bool | None, str, str | None]]:
+def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) -> list[tuple[bool | None, str, str | None]]:
     """Doctor's lines as (status, text, fix): status True ok, False a problem, None a note (waiting on you, not broken); fix names
     the setup page button that helps ("modules", "timers", "lookout"), or None. `midstory doctor` and the Lookout both use this."""
     results: list[tuple[bool | None, str]] = []
@@ -242,7 +269,7 @@ def collect_doctor(home_path: Path, live: bool = False) -> list[tuple[bool | Non
         if background.transcripts_app(home.path) == lokalbot_feed.APP:
             results.append(lokalbot_feed.doctor_line(background.transcripts_folder(home.path), transcripts_feed.walk_files))
 
-    results.extend(_check_claude(live))
+    results.extend(_check_claude(live, cached))
     return [(ok, text, fixes.get(text)) for ok, text in results]
 
 

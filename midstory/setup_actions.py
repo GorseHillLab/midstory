@@ -7,6 +7,7 @@ This module imports no command-line group and nothing from the Lookout at the to
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -18,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import approvals, asks, homegit, notify, scheduler
+from midstory import approvals, asks, homegit, notify, privacy, scheduler
 from midstory import config as config_mod
 from midstory import home as home_mod
 from midstory.cli import common
@@ -222,6 +223,17 @@ def _start_git(home: Path) -> str:
     return "The home keeps a git history of what Midstory changes."
 
 
+def _copy_home_claude_md(home: Path) -> None:
+    """Give a new home the CLAUDE.md template of the Claude Code plugin, unless it already has a CLAUDE.md."""
+    from midstory.cli.session import plugin_dir
+
+    target = home / "CLAUDE.md"
+    template = plugin_dir() / "templates" / "home-CLAUDE.md"
+    if target.exists() or not template.is_file():
+        return
+    target.write_text(template.read_text(encoding="utf-8"), encoding="utf-8")
+
+
 def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: bool, zone: str | None) -> InitResult:
     """Make a Midstory home and connect it to a notes folder: what `midstory init` does after it knows the answers."""
     home = Path(home_folder).expanduser().resolve()
@@ -258,6 +270,7 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
         CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=json.dumps(str(notes)), zone=json.dumps(zone)), encoding="utf-8"
     )
     (home / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
+    _copy_home_claude_md(home)
 
     git_note = _start_git(home)
     opened = open_home(home)
@@ -268,16 +281,16 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
 # ------------------------------------------------------------------ the timers and the Lookout service
 
 
-def schedule_install(home: Home, with_lookout: bool = True) -> tuple[str, list]:
+def schedule_install(home: Home, with_lookout: bool = True, defer_lookout: bool = False) -> tuple[str, list]:
     """Install the one-minute timer (and the Lookout service). Returns the backend and what was written."""
     backend = scheduler.resolve_backend("auto")
-    written = scheduler.install("auto", lookout=with_lookout, **common.scheduler_args(home.path, backend))
+    written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **common.scheduler_args(home.path, backend))
     return backend, list(written)
 
 
-def schedule_uninstall(home: Home) -> tuple[str, list]:
+def schedule_uninstall(home: Home, defer_lookout: bool = False) -> tuple[str, list]:
     backend = scheduler.resolve_backend("auto")
-    removed = scheduler.uninstall("auto", lookout=True, **common.scheduler_args(home.path, backend))
+    removed = scheduler.uninstall("auto", lookout=True, defer_lookout=defer_lookout, **common.scheduler_args(home.path, backend))
     return backend, list(removed)
 
 
@@ -409,6 +422,29 @@ def request_job_state(home: Home, job_name: str, state: str, now: datetime | Non
         options=[asks.Option("yes", label), asks.Option("no", "Leave it", True)],
         action=asks.Action("yes", "set_job_state", {"job": job.full_id, "state": state, "prompt_sha256": job.prompt_sha256}),
         dedupe_key=f"job-state:{job.full_id}:{state}:{job.prompt_sha256[:16]}",
+        now=now or datetime.now(timezone.utc),
+    )
+
+
+def request_privacy(home: Home, kind: str, destinations: list[str], now: datetime | None = None) -> asks.Ask:
+    """Raise the privacy question for one kind of data: where it may go (a list of "claude" and "local", empty for nowhere).
+    It carries what config.toml lists for the kind now, like the runner's question, and nothing changes until it is answered yes."""
+    chosen = sorted({d for d in destinations if d in ("claude", "local")})
+    in_file = home.config.privacy_file.get(kind)
+    file_value = None if in_file is None else sorted(in_file)
+    tag = hashlib.sha256(json.dumps([file_value, chosen]).encode()).hexdigest()[:8]
+    name = privacy.kind_name(kind)
+    places = " and ".join(privacy.DESTINATION_NAMES[d] for d in chosen) if chosen else "nowhere"
+    return asks.raise_ask(
+        home.path,
+        module="midstory",
+        title=f"Let {name} go to {places}?"[:79],
+        body=f"You asked for {name} to be allowed to go to {places} and nowhere else. Nothing changes until you say yes.",
+        options=[asks.Option("yes", "Yes, change it"), asks.Option("no", "Leave it", True)],
+        action=asks.Action(
+            "yes", "set_setting", {"setting": "privacy", "kinds": [kind], "destinations": chosen, "file": {kind: file_value}}
+        ),
+        dedupe_key=f"privacy-set:{kind}:{tag}",
         now=now or datetime.now(timezone.utc),
     )
 

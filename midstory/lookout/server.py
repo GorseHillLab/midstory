@@ -229,7 +229,14 @@ class _Handler(BaseHTTPRequestHandler):
         if token is None:
             return self._unpaired("That pairing link was already used or has expired.")
         cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
+        if self._came_over_https():
+            cookie += "; Secure"  # never on plain http://127.0.0.1, where browsers would drop it
         self._redirect("/", {"Set-Cookie": cookie})
+
+    def _came_over_https(self) -> bool:
+        """True when the Tailscale proxy says the browser used https (its forwarded-proto header, or the page's own Origin)."""
+        proto = (self.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+        return proto == "https" or urlsplit(self.headers.get("Origin") or "").scheme == "https"
 
     def _client_ip(self) -> str:
         """The address the connection came from, as the socket saw it (never a header). Tests replace this method."""
@@ -492,7 +499,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:
-    """For an apply ask: ("ok", [(path, diff)]) when the run's plan.json matches the ask's plan hash, else ("bad", []). None for other asks."""
+    """For an apply ask: ("ok", [(path, diff)]) when the run's plan.json matches the ask's plan hash, ("cut", diffs) when a diff is too long to show whole, else ("bad", []). None for other asks."""
     action = getattr(ask, "action", None)
     if action is None or action.do != "apply_proposal":
         return None
@@ -511,6 +518,8 @@ def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:
             return ("bad", [])
         name = op.get("path")
         diffs.append((name if isinstance(name, str) else "", op["diff"]))
+    if any(render.diff_is_cut(d) for _, d in diffs):
+        return ("cut", diffs)
     return ("ok", diffs)
 
 

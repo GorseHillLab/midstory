@@ -16,6 +16,7 @@ import json
 import os
 import plistlib
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -491,11 +492,23 @@ def _gui() -> str:
     return f"gui/{os.getuid()}"
 
 
+def _later(spawn, backend: str, commands: list[list[str]]) -> None:
+    """Run commands a couple of seconds from now in a child that outlives this process, so a request served by the very
+    service being stopped or restarted can be answered first. Under systemd the child is started by `systemd-run` (a plain child
+    would be killed with the service's control group)."""
+    script = "sleep 2; " + "; ".join(" ".join(shlex.quote(a) for a in c) for c in commands)
+    argv = ["sh", "-c", script]
+    if backend == "systemd" and shutil.which("systemd-run"):
+        argv = ["systemd-run", "--user", "--collect", "--quiet", *argv]
+    spawn(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+
+
 def install(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False,
+    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
 ) -> list[str]:
-    """Write the unit and load it. Safe to run twice. Returns the files written (none for cron)."""
+    """Write the unit and load it. Safe to run twice. Returns the files written (none for cron). The Lookout service is
+    (re)started last; with `defer_lookout` (called from the Lookout itself) that happens in a detached child after a short wait."""
     backend = resolve_backend(backend, run)
     home_s = str(home)
     (Path(home_s) / "logs").mkdir(parents=True, exist_ok=True)
@@ -511,25 +524,36 @@ def install(
         _write_unit(Path(unit_dir) / name, content)
         written.append(str(Path(unit_dir) / name))
     if backend == "launchd":
-        for name, path in zip(files, written):
+        later: list[list[str]] = []
+        for name, path in sorted(zip(files, written), key=lambda p: p[0].startswith(lookout_label(home_s))):  # the Lookout last
             lbl = name[: -len(".plist")]
+            if defer_lookout and lbl == lookout_label(home_s):
+                later = [["launchctl", "bootout", f"{_gui()}/{lbl}"], ["launchctl", "bootstrap", _gui(), path]]
+                continue
             _run(run, ["launchctl", "bootout", f"{_gui()}/{lbl}"])  # an old copy may not be loaded; fine
             _must(_run(run, ["launchctl", "bootstrap", _gui(), path]), "launchctl bootstrap")
+        if later:
+            _later(spawn, backend, later)
     else:
         _must(_run(run, ["systemctl", "--user", "daemon-reload"]), "systemctl daemon-reload")
         _must(_run(run, ["systemctl", "--user", "enable", "--now", timer]), "systemctl enable")
         if lookout:
             # `restart` so a Lookout that is already running picks up a changed unit
             _must(_run(run, ["systemctl", "--user", "enable", lookout_service(home_s)]), "systemctl enable")
-            _must(_run(run, ["systemctl", "--user", "restart", lookout_service(home_s)]), "systemctl restart")
+            if defer_lookout:
+                _later(spawn, backend, [["systemctl", "--user", "restart", lookout_service(home_s)]])
+            else:
+                _must(_run(run, ["systemctl", "--user", "restart", lookout_service(home_s)]), "systemctl restart")
     return written
 
 
 def uninstall(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False,
+    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen,
 ) -> list[str]:
-    """Unload and remove the unit. Returns the files removed."""
+    """Unload and remove the unit. Returns the files removed. The files are removed first and the Lookout service is stopped
+    last; with `defer_lookout` (called from the Lookout itself) that stop happens in a detached child after a short wait, so
+    the request that asked for it is answered."""
     backend = resolve_backend(backend, run)
     home_s = str(home)
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
@@ -540,13 +564,15 @@ def uninstall(
         if keep != lines:
             _crontab_write(run, keep)
         return []
+    lookout_name = lookout_label(home_s) + ".plist" if backend == "launchd" else lookout_service(home_s)
     if backend == "launchd":
         for name in files:
-            _run(run, ["launchctl", "bootout", f"{_gui()}/{name[: -len('.plist')]}"])
+            if name != lookout_name:
+                _run(run, ["launchctl", "bootout", f"{_gui()}/{name[: -len('.plist')]}"])
     else:
         _run(run, ["systemctl", "--user", "disable", "--now", timer])
         if lookout:
-            _run(run, ["systemctl", "--user", "disable", "--now", lookout_service(home_s)])
+            _run(run, ["systemctl", "--user", "disable", lookout_service(home_s)])  # stopped below, after the files are gone
     removed = []
     for name in files:
         p = Path(unit_dir) / name
@@ -555,6 +581,16 @@ def uninstall(
             removed.append(str(p))
     if backend == "systemd":
         _run(run, ["systemctl", "--user", "daemon-reload"])
+    if lookout:
+        stop = (
+            ["launchctl", "bootout", f"{_gui()}/{lookout_label(home_s)}"]
+            if backend == "launchd"
+            else ["systemctl", "--user", "stop", lookout_service(home_s)]
+        )
+        if defer_lookout:
+            _later(spawn, backend, [stop])
+        else:
+            _run(run, stop)
     return removed
 
 

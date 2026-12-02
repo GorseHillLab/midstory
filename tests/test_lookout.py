@@ -401,3 +401,17 @@ def test_manifest_meets_the_install_rules_and_every_page_links_it(env):
     # the manifest and icons stay behind pairing
     for path in ("/manifest.webmanifest", "/icon-192.png", "/icon-512.png"):
         assert req(env, "GET", path, paired=False)[0] == 401
+
+
+def test_long_diff_shows_notice_disables_yes_and_server_refuses_yes(env):
+    sha = "c" * 64
+    ask = raise_apply(env, sha)
+    lines = "".join(f"+line {i}\n" for i in range(3099)) + "+LASTMARK\n"
+    write_plan(env, sha, "--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -0,0 +1,3100 @@\n" + lines)
+    page = req(env, "GET", "/")[2]
+    assert "LASTMARK" not in page
+    assert "more lines not shown" in page
+    assert '<button type="button" disabled>Do it</button>' in page and 'value="yes"' not in page
+    req(env, "POST", f"/asks/{ask.id}/answer", headers=origin(env),
+        body={"token": token(env), "nonce": ask.nonce, "option": "yes"})
+    assert (env.home / "asks" / "open" / f"{ask.id}.json").exists()
