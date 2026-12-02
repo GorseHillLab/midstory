@@ -83,3 +83,11 @@ def test_pair_json_takes_kind_and_ttl_and_revoke(env, capsys):  # noqa: F811
 def test_pair_json_refuses_a_ttl_over_ten_minutes(env, capsys):  # noqa: F811
     assert main(["lookout", "pair", "--json", "--ttl", "601", "--home", str(env.home)]) != 0
     assert "600" in capsys.readouterr().err
+
+
+def test_no_code_starts_with_a_dash_so_revoke_can_take_it(monkeypatch):
+    from midstory.lookout import pairing as pairing_mod
+
+    made = iter(["-starts-with-a-dash-xxxxxxxxxxxxxxx", "fine-code-for-pat-example-xxxxxxxxx"])
+    monkeypatch.setattr(pairing_mod.secrets, "token_urlsafe", lambda n: next(made))
+    assert pairing_mod._fresh_code() == "fine-code-for-pat-example-xxxxxxxxx"

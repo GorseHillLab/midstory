@@ -105,6 +105,15 @@ def _devices_file(home: Path) -> Path:
 # ------------------------------------------------------------------ codes
 
 
+def _fresh_code() -> str:
+    """192 random bits as URL-safe text that never starts with `-`, so `midstory lookout pair --revoke <code>` can't read a code
+    as an option."""
+    while True:
+        code = secrets.token_urlsafe(24)
+        if not code.startswith("-"):
+            return code
+
+
 def new_code(home: Path, now: datetime | None = None, ttl: timedelta | None = None, kind: str | None = None) -> str:
     """A fresh one-time code (at least 128 bits). Only its hash is saved. It lives 10 minutes, or `ttl` (at most 10 minutes;
     a QR code shown on screen uses 2). With `kind` set, the code pairs only that kind of device (browser or app); without it,
@@ -116,7 +125,7 @@ def new_code(home: Path, now: datetime | None = None, ttl: timedelta | None = No
         ttl = CODE_TTL
     if not timedelta(seconds=1) <= ttl <= CODE_TTL:
         raise PairingError("A pairing code can live from 1 second to 10 minutes (600 seconds).")
-    code = secrets.token_urlsafe(24)
+    code = _fresh_code()
     with _locked(home):
         live = [c for c in _read(_codes_file(home), "codes") if (_parse(c.get("expires")) or now) > now]
         live.append({"sha256": _hash(code), "expires": _iso(now + ttl), **({"kind": kind} if kind else {})})
@@ -154,7 +163,7 @@ def new_page_code(home: Path, device_id: str, now: datetime | None = None) -> tu
     live page code of the same device is replaced. Returns the code and when it ends, or None when no such app device is paired
     (it was forgotten). Only the hash is saved."""
     now = _now(now)
-    code = secrets.token_urlsafe(24)
+    code = _fresh_code()
     ends = now + PAGE_CODE_TTL
     with _locked(home):
         parent = _app_by_id(_read(_devices_file(home), "devices"), device_id)
