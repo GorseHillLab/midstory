@@ -50,6 +50,33 @@ def test_plan_stale_applies_nothing_and_raises_a_new_ask(tmp_path):
     assert env.record(rec.run_id)["applied"] is True
 
 
+def test_a_note_changed_during_the_write_discards_the_run_instead_of_asking_again(tmp_path, monkeypatch):
+    from midstory.storage.changes import ChangesMixin
+
+    env = Env(tmp_path)
+    rec = propose(env)
+    ask = apply_ask(env)
+    pat = env.notes / "People/Pat Example.md"
+    real = ChangesMixin._write_target
+    state = {"done": False}
+
+    def edit_then_write(self, run_id, t, entry):
+        if not state["done"]:
+            state["done"] = True
+            pat.write_text(pat.read_text() + "- edited mid-write\n")
+        return real(self, run_id, t, entry)
+
+    monkeypatch.setattr(ChangesMixin, "_write_target", edit_then_write)
+    answer(env, ask, "yes")
+    monkeypatch.undo()
+    assert not (env.notes / "Meetings/2026-12-01 Budget review.md").exists()
+    # No second apply question that could never succeed; the run is discarded and a plain card says what to do.
+    assert not [a for a in env.open_asks() if a["action"] and a["action"]["do"] == "apply_proposal"]
+    assert env.record(rec.run_id)["discarded"] is True
+    cards = [a for a in env.open_asks() if not a["action"]]
+    assert any("run" in c["body"].lower() and "again" in c["body"].lower() for c in cards)
+
+
 def test_plan_that_can_no_longer_be_made_leaves_the_ask_open_with_a_reason(tmp_path):
     env = Env(tmp_path)
     propose(env)

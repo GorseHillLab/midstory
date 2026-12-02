@@ -60,6 +60,22 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
         try:
             writer.apply_approved(proposal, module.writes, str(sha))
         except PlanStale:
+            if (home / "changes" / run_id).exists():
+                # The notes changed during the write itself. The run's change record now exists, so a second ask for
+                # this run could never be applied. Nothing was written: drop the run and say to run the job again.
+                runner.update_record(home, run_id, discarded=True)
+                asks.add_card(
+                    home,
+                    module=module.id,
+                    title=f"{module.name}: your notes changed, so nothing was filed"[:79],
+                    body=(
+                        "A note changed while Midstory was filing these changes, so nothing was changed and this "
+                        "proposal was dropped. Run the job again, or wait for it to run on its schedule."
+                    ),
+                    dedupe_key=f"stale-write:{run_id}",
+                    now=clock(),
+                )
+                return
             plan = writer.check(proposal, module.writes)
             if not plan.ok:
                 raise Refused(
