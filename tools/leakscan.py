@@ -488,16 +488,18 @@ class Scanner:
 
     def scan_file(self, path, data):
         self.scan_path_name(path)
-        if image_kind(data):
-            gps, warn = scan_image(data)
-            if gps:
-                self.add(path, 0, "exif-gps", gps)
-            if warn:
-                self.warnings.append((path, 0, "exif-warn", warn))
+        text = decode_text(data)
+        if text is None:
+            # Not text: its contents cannot be read, so it is refused unless `.leakscan-allow` lists it.
+            if image_kind(data):
+                gps, warn = scan_image(data)
+                if gps:
+                    self.add(path, 0, "exif-gps", gps)
+                if warn:
+                    self.warnings.append((path, 0, "exif-warn", warn))
+            self.add(path, 0, "binary-file",
+                     "binary file whose contents cannot be scanned (list it in %s if it is intended)" % ALLOW_FILE)
             return
-        if b"\x00" in data[:8192]:
-            return  # other binary
-        text = data.decode("utf-8", errors="replace")
         base = path.rsplit("/", 1)[-1]
         for line, rule, detail in scan_text_generic(text, base):
             self.add(path, line, rule, detail)
@@ -507,6 +509,21 @@ class Scanner:
         for line, rule, detail in scan_text_generic(text, ""):
             self.add(label, line, rule, detail)
         self._names_text(label, text)
+
+
+def decode_text(data):
+    """Text of a file, or None if it is binary. UTF-16 that starts with a byte-order mark is decoded."""
+    if data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+        try:
+            return data.decode("utf-16")
+        except UnicodeDecodeError:
+            return None
+    if image_kind(data) or b"\x00" in data[:8192]:
+        return None
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
 
 
 def parse_allow(text, source):

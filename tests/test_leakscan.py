@@ -143,15 +143,41 @@ def test_exif_gps_caught(tmp_path):
     assert code == 1 and "exif-gps" in out
 
 
-def test_exif_without_gps_is_only_a_warning(tmp_path):
+def test_exif_without_gps_is_a_warning_and_the_image_needs_an_allow_entry(tmp_path):
     (tmp_path / "p.jpg").write_bytes(_jpeg(0x0112))
     code, out, _ = run(["--paths", "p.jpg", "--generic-only"], tmp_path)
-    assert code == 0 and "exif-warn" in out
+    assert code == 1 and "binary-file" in rules(out) and "exif-warn" in out
+    (tmp_path / ".leakscan-allow").write_text("p.jpg binary-file  # invented test image\n")
+    code, out, _ = run(["--paths", "p.jpg", "--generic-only"], tmp_path)
+    assert code == 0 and "exif-warn" in out, out
 
 
-def test_plain_binary_skipped(tmp_path):
+def test_binary_file_is_a_finding_unless_allowed(tmp_path):
     (tmp_path / "b.bin").write_bytes(b"\x00\x01" + b"sk-" + b"A" * 30)
     code, out, _ = run(["--paths", "b.bin", "--generic-only"], tmp_path)
+    assert code == 1 and "b.bin:0: binary-file" in out, out
+    (tmp_path / ".leakscan-allow").write_text("b.bin binary-file  # invented fixture\n")
+    code, out, _ = run(["--paths", "b.bin", "--generic-only"], tmp_path)
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("name,data", [
+    ("doc.pdf", b"%PDF-1.4\n1 0 obj\x00\x01\x02"), ("x.zip", b"PK\x03\x04\x00\x00"),
+    ("x.sqlite", b"SQLite format 3\x00" + b"\x00" * 8), ("x.png", b"\x89PNG\r\n\x1a\n" + b"\x00" * 12),
+    ("latin.txt", b"caf\xe9 \xff\xfe"),
+])
+def test_binary_kinds_are_findings(tmp_path, name, data):
+    (tmp_path / name).write_bytes(data)
+    code, out, _ = run(["--paths", name, "--generic-only"], tmp_path)
+    assert code == 1 and "binary-file" in rules(out), out
+
+
+def test_utf16_text_with_bom_is_decoded_and_scanned(tmp_path):
+    (tmp_path / "u.txt").write_bytes(("write to " + BAD_EMAIL + "\n").encode("utf-16"))
+    code, out, _ = run(["--paths", "u.txt", "--generic-only"], tmp_path)
+    assert code == 1 and "email" in rules(out) and "binary-file" not in rules(out), out
+    (tmp_path / "ok.txt").write_bytes("all fine here\n".encode("utf-16-le").join([b"\xff\xfe", b""]))
+    code, out, _ = run(["--paths", "ok.txt", "--generic-only"], tmp_path)
     assert code == 0, out
 
 
