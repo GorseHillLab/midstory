@@ -192,3 +192,60 @@ def test_match_name_rules():
     assert match_name("Pat.md", ["Pat.md", "PAT.md"]) == ["Pat.md", "PAT.md"]
     assert match_name("New.md", ["Old.md"]) == []
     assert match_name("Straße.md", ["STRASSE.md"]) == ["STRASSE.md"]
+
+
+HARDENED_BAD = [
+    "javascript&#58;alert(1)",
+    "&lt;script&gt;alert(1)&lt;/script&gt;",
+    "click JAVASCRIPT:alert(1) now",
+    "see obsidian://open?vault=example",
+    "plain file:///example/notes.md text",
+    "java\nscript:alert(1)",
+    "<div onmouseover=x>hi</div>",
+    "<p style=\"color:red\">hi</p>",
+    '<a href="javascript:alert(1)">x</a>',
+    '<a href="https://example.com" target="_blank">x</a>',
+    '<a href="ftp://example.com">x</a>',
+    '<a href="//example.com">x</a>',
+    "<style>p{}</style>",
+    "<form>x</form>",
+    "<svg></svg>",
+    "<img>",
+    "<iframe></iframe>",
+    "<meta>",
+    "<input>",
+    "<video>",
+]
+
+
+@pytest.mark.parametrize("text", HARDENED_BAD)
+def test_hardened_content_refused(text):
+    bad(prop(create(content=f"Intro\n\n{text}\n")))
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "the file: budget is open",
+        "Tools in Obsidian:\n- Dataview\n- Tasks",
+        "Notes on JavaScript:\nit is a language",
+        "javascript: the language",
+        "obsidian: a note app",
+        "line one<br>line two and <b>bold</b> and <inaudible>",
+        '<a href="https://example.com/x">x</a> and <a href="mailto:pat@example.com">m</a> and <a href="notes/a.md">r</a>',
+        "Use &amp; and &lt;3 freely, and <https://example.com>.",
+    ],
+)
+def test_hardened_prose_stays_allowed(text):
+    validate(prop(create(content=f"Intro\n\n{text}\n")))
+
+
+def test_content_check_is_fast_on_hostile_input():
+    import time
+
+    from midstory.proposal import executable_problem
+
+    for text in ["<a " * 60000, '<a b="' * 20000, "`" * 100000, "![x](" * 30000, "<img " * 30000]:
+        start = time.monotonic()
+        executable_problem(text)
+        assert time.monotonic() - start < 2.0

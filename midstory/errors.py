@@ -17,3 +17,7 @@ class ProposalError(MidstoryError):
 
 class Refused(MidstoryError):
     """A note or an op was refused by the storage layer (identity, policy or state). The message says why."""
+
+
+class PlanStale(MidstoryError):
+    """The notes changed after a plan was checked, so nothing was applied. Check the proposal again for a new plan."""

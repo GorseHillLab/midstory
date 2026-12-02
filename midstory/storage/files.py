@@ -1,7 +1,7 @@
 """Plain-file storage backend: the v0.1 backend for the storage interface (CONTRACTS.md section 2).
 
-Built in this brief: `read`, `list` and `check`, which never change anything on disk.
-Built in the next brief: `apply`, `undo` and `history` (lock, writer claim, journal, quiet hours and kill switches).
+`read`, `list` and `check` never change anything on disk. `apply`, `undo`, `history`, `recover` and `prune` are in
+`changes.py` (lock, writer claim, journal, quiet hours and kill switches).
 
 Path identity: each segment is matched against its folder's listing by NFC and case-folding (`names.match_name`). One match
 uses the name on disk; none means new; two or more are refused. Every existing segment is checked with `lstat`: symlinks,
@@ -15,15 +15,17 @@ import hashlib
 import os
 import re
 import stat
+from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 from midstory.errors import ProposalError, Refused
 from midstory.names import fold, match_name
 from midstory.policy import WritePolicy
-from midstory.proposal import HEADING, Proposal, path_problem, validate
+from midstory.proposal import HEADING, Proposal, executable_problem, path_problem, validate
+from midstory.storage.changes import ChangesMixin
 from midstory.storage import (
-    Change,
     Note,
     Plan,
     PlannedOp,
@@ -161,12 +163,23 @@ def _glob_regex(glob: str) -> re.Pattern:
     return re.compile("".join(out) + r"\Z")
 
 
-class FileStorage(Storage):
-    """Notes as plain Markdown files under the notes root."""
+class FileStorage(ChangesMixin, Storage):
+    """Notes as plain Markdown files under the notes root.
 
-    def __init__(self, notes_root: Path, home: Path) -> None:
+    `lock_timeout` is how long a write waits for the writer lock; `clock` returns the current time with a UTC offset (tests fix it).
+    """
+
+    def __init__(
+        self,
+        notes_root: Path,
+        home: Path,
+        lock_timeout: float = 60.0,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
         self.notes_root = Path(os.path.realpath(notes_root))
         self.home = Path(home)
+        self.lock_timeout = lock_timeout
+        self._clock = clock or (lambda: datetime.now(timezone.utc))
 
     # ------------------------------------------------------------ identity
 
@@ -318,8 +331,15 @@ class FileStorage(Storage):
                     state = self._load(parts, st)
                 before = state.text
                 after = self._apply_op(op, state)
+                if executable_problem(after) and not executable_problem(before):
+                    raise Refused(f"With this change {op.path} would hold code or a risky link; {executable_problem(after)}")
             except Refused as err:
                 refusals.append(Refusal(i, op.path, str(err)))
+                continue
+            except OSError:
+                refusals.append(
+                    Refusal(i, op.path, f"{op.path} could not be read because of a file system error; check its permissions.")
+                )
                 continue
             states[key] = state
             state.text, state.present, state.touched = after, True, True
@@ -370,20 +390,6 @@ class FileStorage(Storage):
         return Plan(
             proposal.run_id, proposal.module, proposal, policy, ops, refs, compute_plan_sha256(proposal, ops, refs), files
         )
-
-    # ------------------------------------------------------------ the next brief
-
-    def apply(self, plan: Plan) -> Change:
-        """Not built yet: the next brief adds the lock, writer claim, re-check, journal, quiet hours and kill switches."""
-        raise NotImplementedError
-
-    def undo(self, run_id: str, force: bool = False) -> Change:
-        """Not built yet: the next brief adds undo from the change record."""
-        raise NotImplementedError
-
-    def history(self, n: int) -> list[Change]:
-        """Not built yet: the next brief adds the change log."""
-        raise NotImplementedError
 
 
 def _block_keep(content: str, eol: str) -> str:

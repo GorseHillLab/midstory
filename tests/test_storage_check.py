@@ -430,3 +430,30 @@ def test_two_case_variants_refused_even_where_the_file_system_cannot_hold_both(e
     monkeypatch.setattr(os, "listdir", lambda p: ["Pat.md", "PAT.md"] if str(p).endswith("People") else real(p))
     plan = fs.check(proposal(op("append", "People/pat.md", "y")), POLICY)
     assert not plan.ok and "differ only by" in reasons(plan)[0]
+
+
+def test_check_split_trick_between_note_and_content(env):
+    notes, home, st = env
+    put(notes, "Daily/b.md", "see <a\n")
+    plan = st.check(proposal(op("append", "Daily/b.md", "onclick=y>")), POLICY)
+    assert not plan.ok and "would hold" in reasons(plan)[0]
+    put(notes, "Daily/e.md", "Tools in Obsidian:\n")
+    assert st.check(proposal(op("append", "Daily/e.md", "- Dataview")), POLICY).ok
+
+
+def test_check_preexisting_problem_does_not_block_other_appends(env):
+    notes, home, st = env
+    put(notes, "Daily/c.md", "old <script>x</script> text\n")
+    assert st.check(proposal(op("append", "Daily/c.md", "fine text")), POLICY).ok
+
+
+def test_check_oserror_becomes_refusal(env, monkeypatch):
+    notes, home, st = env
+    put(notes, "Daily/d.md", "x\n")
+
+    def boom(self, parts):
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(FileStorage, "_read_bytes", boom)
+    plan = st.check(proposal(op("append", "Daily/d.md", "y")), POLICY)
+    assert not plan.ok and "file system error" in reasons(plan)[0]
