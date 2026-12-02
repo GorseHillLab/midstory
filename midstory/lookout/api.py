@@ -25,6 +25,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from midstory import asks as asks_mod
+from midstory import itemnotes
 from midstory import status as status_mod
 from midstory.errors import MidstoryError, Refused
 from midstory.ids import is_id, is_run_id
@@ -97,7 +98,7 @@ def _run(h) -> tuple[int, dict]:
 
 def _match(rest: str) -> tuple[str, tuple]:
     parts = rest.split("/")
-    if len(parts) == 1 and parts[0] in ("pair", "proof", "hello", "summary", "asks", "changes"):
+    if len(parts) == 1 and parts[0] in ("pair", "proof", "hello", "summary", "asks", "changes", "note", "targets"):
         return parts[0], ()
     if len(parts) == 3 and parts[0] == "asks" and parts[2] in ("answer", "dismiss"):
         return f"asks/{parts[2]}", (parts[1],)
@@ -319,7 +320,7 @@ def _changes(h, _device, _body):
     undone = {c.undoes for c in history if c.kind == "undo" and c.undoes}
     out = [{
         "run_id": c.run_id, "kind": c.kind, "summary": c.summary, "module": c.module, "at": _iso(c.at), "files": len(c.files),
-        "person": c.module in _PERSON_MODULES, "can_undo": c.kind == "apply" and not c.pruned and c.run_id not in undone,
+        "person": c.module in _PERSON_MODULES, "via": c.via, "can_undo": c.kind == "apply" and not c.pruned and c.run_id not in undone,
     } for c in history]
     return 200, {"schema": _schema("changes"), "changes": out}
 
@@ -334,6 +335,59 @@ def _undo(h, _device, _body, run_id: str):
     return 200, {"schema": _schema("undone"), "run_id": run_id}
 
 
+MAX_TARGET_LINES = 50
+_INTENTS = ("detail", "reword")
+
+
+def _targets(h, _device, _body):
+    from midstory.lookout import pages_notes
+
+    home, ctx = h.server.home, h.server.ctx
+    open_asks = [
+        {"id": a.id, "kind": "card" if a.is_card else "question", "title": a.title} for a in asks_mod.list_open(home, ctx.now())
+    ]
+    allowed = pages_notes.allowed_paths(pages_notes.today_day(home, ctx.now()))
+    try:
+        found = itemnotes.items_today(ctx.writer(), allowed)
+    except MidstoryError as exc:
+        raise ApiError(500, str(exc)) from None
+    lines = [
+        {"item": it.id, "path": it.path, "text": it.text, "can_reword": it.path == itemnotes.REWORD_PATH}
+        for it in found[:MAX_TARGET_LINES]
+    ]
+    return 200, {"schema": _schema("targets"), "asks": open_asks, "lines": lines}
+
+
+def _note(h, device, body: dict):
+    """Typed text from a paired app, tied to one line: the page form's rule (a detail now, or a kept reword request), as module
+    `you`, with `via` set here from the paired device and never taken from the body."""
+    from midstory.lookout.pages_notes import allowed_paths, today_day
+
+    home, ctx = h.server.home, h.server.ctx
+    ident = _text(body, "item", 600, required=True)
+    intent = _text(body, "intent", 20, required=True)
+    text = _text(body, "text", itemnotes.MAX_TEXT, required=True)
+    if intent not in _INTENTS:
+        raise ApiError(400, "The intent must be \"detail\" or \"reword\".")
+    try:
+        path, _digest = itemnotes.parse_id(ident)
+    except Refused as exc:
+        raise ApiError(400, str(exc)) from None
+    allowed = allowed_paths(today_day(home, ctx.now()))
+    if path not in allowed:
+        raise ApiError(422, "That line is not one Midstory can add a note to today.")
+    via = f"app-{device['platform']}"
+    try:
+        writer = ctx.writer()
+        if intent == "detail":
+            run_id = itemnotes.add_detail(writer, ident, text, allowed, via=via)
+            return 200, {"schema": _schema("note"), "intent": "detail", "run_id": run_id, "kept": False}
+        itemnotes.request_reword(writer, ident, text, allowed, ctx.now(), via=via)
+    except Exception as exc:
+        raise ApiError(*_sentence_status(exc)) from None
+    return 200, {"schema": _schema("note"), "intent": "reword", "run_id": None, "kept": True}
+
+
 # route -> (function, method, needs a bearer token). The setup actions are not here and never will be.
 ROUTES: dict[str, tuple[Callable[..., Any], str, bool]] = {
     "pair": (_pair, "POST", False),
@@ -345,4 +399,6 @@ ROUTES: dict[str, tuple[Callable[..., Any], str, bool]] = {
     "asks/dismiss": (_dismiss, "POST", True),
     "changes": (_changes, "GET", True),
     "changes/undo": (_undo, "POST", True),
+    "note": (_note, "POST", True),
+    "targets": (_targets, "GET", True),
 }

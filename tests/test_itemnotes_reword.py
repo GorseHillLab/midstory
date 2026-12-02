@@ -118,14 +118,15 @@ def test_the_jobs_replace_becomes_an_apply_ask_with_its_diff_and_the_request_is_
     assert "inputs/requests/requests.txt" not in second.seen  # used once
 
 
-def test_a_shadow_run_and_a_dry_run_do_not_use_the_request(env):
+def test_a_dry_run_does_not_use_the_request_and_a_shadow_run_shown_it_asks_and_uses_it(env):
     itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
-    run(env, Fake(reword_op), "shadow")
     run(env, Fake(reword_op), "ask", dry_run=True)
-    assert len(itemnotes.open_requests(env.home)) == 1
+    assert len(itemnotes.open_requests(env.home)) == 1 and not env.open_asks()
+    rec = run(env, Fake(reword_op), "shadow")  # the reword rule: shown a request, even a shadow run waits for the person
+    assert rec.ask_id and not rec.applied and itemnotes.open_requests(env.home) == []
     again = Fake()
     run(env, again, "shadow")
-    assert "inputs/requests/requests.txt" in again.seen
+    assert "inputs/requests/requests.txt" not in again.seen
 
 
 def test_a_failed_agent_run_keeps_the_request(env):

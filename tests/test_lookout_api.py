@@ -344,7 +344,7 @@ def test_no_setup_route_exists(app):
 
 
 def test_no_api_route_calls_a_setup_action():
-    assert set(api.ROUTES) == {"pair", "proof", "hello", "summary", "asks", "asks/answer", "asks/dismiss", "changes", "changes/undo"}
+    assert set(api.ROUTES) == {"pair", "proof", "hello", "summary", "asks", "asks/answer", "asks/dismiss", "changes", "changes/undo", "note", "targets"}
     module_text = inspect.getsource(api)
     for forbidden in ("pages_setup", "setup_actions", "ACTIONS", "firstrun", "config.write", "schedule_install"):
         assert forbidden not in module_text.replace("No route here reaches a setup action", "").replace("setup action", "")

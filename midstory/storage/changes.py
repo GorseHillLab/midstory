@@ -145,6 +145,7 @@ class ChangesMixin:
                 FileChange(f["path"], tuple(f["ops"]), f["hash_before"], f["hash_after"]) for f in rec.get("files", [])
             ),
             pruned=bool(rec.get("pruned", False)),
+            via=rec.get("via") if isinstance(rec.get("via"), str) else None,
         )
 
     # ------------------------------------------------------------ the engine
@@ -171,6 +172,7 @@ class ChangesMixin:
         summary: str,
         targets: list[_Target],
         remove_dirs: list[str] = (),
+        via: str | None = None,
     ) -> Change:
         """Journal, write every target, rollback on any failure, then record. Must hold the writer lock."""
         folder = self._changes / run_id
@@ -214,7 +216,7 @@ class ChangesMixin:
                 self._write_target(run_id, t, entry)
             for rel in reversed(list(remove_dirs)):
                 self._rmdir_if_empty(rel)
-            record = self._save_record(folder, run_id, kind, undoes, module, summary, targets, journal)
+            record = self._save_record(folder, run_id, kind, undoes, module, summary, targets, journal, via)
         except BaseException:
             self._rollback(journal, folder, live=True)
             raise
@@ -226,7 +228,7 @@ class ChangesMixin:
             pass
         return self._change_of(record)
 
-    def _save_record(self, folder, run_id, kind, undoes, module, summary, targets, journal) -> dict:
+    def _save_record(self, folder, run_id, kind, undoes, module, summary, targets, journal, via=None) -> dict:
         """Write `prior/<n>` and then `record.json` (the commit point). Returns the record."""
         (folder / "prior").mkdir(exist_ok=True)
         files = []
@@ -246,6 +248,8 @@ class ChangesMixin:
             "created_dirs": journal["created_dirs"],
             "pruned": False,
         }
+        if via:  # where a person's request came from; left out for every other change, so those records read as before
+            record["via"] = via
         write_atomic(folder / "record.json", self._json_bytes(record), 0o600)
         return record
 
@@ -437,7 +441,7 @@ class ChangesMixin:
         if cfg.in_quiet_hours(self._clock()):
             raise Refused("It is inside the quiet hours set in config.toml, so nothing was applied.")
 
-    def apply(self, plan: Plan) -> Change:
+    def apply(self, plan: Plan, via: str | None = None) -> Change:
         if plan.refusals:
             raise Refused("The plan has refusals, so none of it can be applied; check the proposal again.")
         run_id = plan.run_id
@@ -467,7 +471,7 @@ class ChangesMixin:
                 if prior is not None:
                     mode = stat.S_IMODE(os.lstat(self._full(disk)).st_mode)
                 targets.append(_Target(disk, new, base, prior, tuple(ops_by_file.get(disk, ())), mode))
-            return self._run(run_id, "apply", None, plan.module, plan.proposal.summary, targets)
+            return self._run(run_id, "apply", None, plan.module, plan.proposal.summary, targets, via=via)
 
     # ------------------------------------------------------------ undo
 

@@ -346,6 +346,7 @@ def run_job(
             return rec
         run_dir = staged.run_dir
         rec.staged = staged.counts()
+        state = state_for_run(state, bool(staged.requests))  # the reword rule: every decision below uses this state
 
         rec.model = cfg.model_for(job.model)
         result: AgentResult = adapter.run(job, run_dir, prompt, agent_schema(), rec.model, job.max_minutes, job.max_usd)
@@ -393,6 +394,14 @@ def run_job(
             _persist(home, rec, proposal, plan, log)
             if rec.status == "ok":
                 jobstate.record_success(home, full_id, now, prompt_sha256=job.prompt_sha256)
+
+
+def state_for_run(state: str, reword_shown: bool) -> str:
+    """The state a run acts under. THE reword rule (CONTRACTS.md section 2): a run that was shown a reword request, typed or
+    spoken, never applies anything without an ask, whatever its state. So `live` and `shadow` both become `ask` for that run;
+    the job's own state is unchanged. Every decision after staging (the requests closed, the cards raised, the apply or the ask)
+    uses this value, so there is no path past it."""
+    return "ask" if reword_shown and state in ("live", "shadow") else state
 
 
 def _by_state(home: Path, rec: RunRecord, module: Module, proposal: Proposal, plan: Plan, writer: Writer, state: str, now: datetime) -> None:

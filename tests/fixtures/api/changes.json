@@ -8,7 +8,8 @@
       "module": "meeting-notes",
       "person": false,
       "run_id": "<run>",
-      "summary": "File notes"
+      "summary": "File notes",
+      "via": null
     }
   ],
   "schema": "midstory.api.changes/1"
