@@ -203,6 +203,19 @@ public struct Ask: Decodable, Equatable, Sendable {
     public let expires: String
     /// Only an apply question has a plan; nil otherwise.
     public let plan: AskPlan?
+    /// A spoken draft reply waiting for Send; absent when there is none.
+    public let draft: AskDraft?
+}
+
+/// A voice note's transcript kept as a draft reply to a question. Nothing is answered until the person sends it.
+public struct AskDraft: Decodable, Equatable, Sendable {
+    public let noteId: String
+    public let text: String
+
+    enum CodingKeys: String, CodingKey {
+        case noteId = "note_id"
+        case text
+    }
 }
 
 public struct AsksResponse: APIModel {

@@ -268,12 +268,16 @@ def _asks(h, _device, _body):
 
     home = h.server.home
     out = []
+    drafts = voice.drafts_by_question(home)
     for a in asks_mod.list_open(home, h.server.ctx.now()):
-        out.append({
+        item = {
             "id": a.id, "nonce": a.nonce, "kind": "card" if a.is_card else "question", "title": a.title, "body": a.body,
             "options": [{"id": o.id, "label": o.label, "recommended": bool(o.recommended)} for o in a.options],
             "blocks": a.blocks, "created": a.created, "expires": a.expires, "plan": _plan_json(_apply_plan(home, a)),
-        })
+        }
+        if a.id in drafts:  # a spoken draft reply waiting for Send; absent when there is none
+            item["draft"] = drafts[a.id]
+        out.append(item)
     return 200, {"schema": _schema("asks"), "asks": out}
 
 

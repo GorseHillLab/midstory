@@ -12,6 +12,8 @@ import pytest
 from apply_env import POLICY, op, proposal, put
 from test_lookout import NOON, RUN, asks, env, raise_apply, raise_ask  # noqa: F401
 
+from midstory import voice
+from midstory.ids import new_id
 from midstory.lookout import api, pairing
 from midstory.lookout import server as lookout_server
 
@@ -231,7 +233,13 @@ def normalise(body):
 
 
 def test_the_asks_json_matches_the_golden_file(app, golden):
-    raise_ask(app, title="Move the files?", blocks=True)
+    first = raise_ask(app, title="Move the files?", blocks=True)
+    note_id = new_id()  # a spoken draft reply waiting on that question (the second ask has none, so its `draft` is absent)
+    (app.home / "inbox" / "voice" / note_id).mkdir(parents=True)
+    voice.save_note(app.home, {
+        "schema": voice.SCHEMA, "id": note_id, "state": "draft_reply", "transcript": "Yes, but not before Friday.",
+        "target": {"kind": "question", "id": first.id},
+    })
     sha = "a" * 64
     raise_apply(app, sha)
     lookout_server_plan = f"--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -1 +1,2 @@\n alpha\n+beta\n"
@@ -241,7 +249,9 @@ def test_the_asks_json_matches_the_golden_file(app, golden):
     asks.add_card(app.home, module="demo", title="FYI: the backup ran", body="Nothing to do.", dedupe_key="card-1", now=NOON)
     status, _, body = call(app, "GET", "/api/v1/asks", token=app.app_token)
     assert status == 200
-    golden("api/asks.json", normalise(body))
+    assert body["asks"][0]["draft"] == {"note_id": note_id, "text": "Yes, but not before Friday."}
+    assert [("draft" in a) for a in body["asks"]] == [True, False, False]
+    golden("api/asks.json", json.loads(json.dumps(normalise(body)).replace(note_id, "<note>")))
 
 
 def test_a_wrong_nonce_is_refused_and_the_ask_stays_open(app):

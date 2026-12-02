@@ -761,6 +761,16 @@ def _to_today_locked(home: Path, writer, note_id: str, now: datetime) -> str:
     return run_id
 
 
+def drafts_by_question(home: Path) -> dict[str, dict]:
+    """{question id: {"note_id", "text"}} for the draft replies waiting to be sent (the newest one when a question has several)."""
+    out: dict[str, dict] = {}
+    for note in list_notes(home):  # oldest first, so a later note replaces an earlier one
+        target = note.get("target") or {}
+        if note.get("state") == "draft_reply" and target.get("kind") == "question" and note.get("transcript"):
+            out[target["id"]] = {"note_id": note["id"], "text": note["transcript"]}
+    return out
+
+
 def mark_answered(home: Path, note: dict, now: datetime) -> None:
     """After the person pressed Send and the answer was recorded."""
     _set(home, note, "answered", now)
