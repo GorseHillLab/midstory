@@ -101,16 +101,14 @@ def test_an_unreadable_record_is_ignored(env):
     assert main(["schedule", "install"]) == 0
 
 
-def test_restart_kickstarts_launchd_services_and_refreshes_the_stamp(env, capsys):
+def test_restart_kickstarts_launchd_services(env, capsys):
     assert main(["schedule", "install"]) == 0
-    scheduler.stamp_path(env.home).write_text("0.0.0\n/old/python\n")
     env.run.calls.clear()
     assert main(["schedule", "restart"]) == 0
     h = scheduler.unit_hash(env.home)
     gui = scheduler._gui()
     assert env.run.calls == [["launchctl", "kickstart", "-k", f"{gui}/midstory.tick.{h}"],
                              ["launchctl", "kickstart", "-k", f"{gui}/midstory.lookout.{h}"]]
-    assert scheduler.stamp_path(env.home).read_text() == scheduler.runtime_stamp(sys.executable)
     assert "Restarted" in capsys.readouterr().out
 
 
@@ -122,16 +120,6 @@ def test_restart_uses_systemd_restart(env, monkeypatch):
     h = scheduler.unit_hash(env.home)
     assert env.run.calls == [["systemctl", "--user", "restart", f"midstory-tick-{h}.timer"],
                              ["systemctl", "--user", "restart", f"midstory-lookout-{h}.service"]]
-
-
-def test_restart_from_another_python_leaves_the_stamp_alone(env, monkeypatch, tmp_path, capsys):
-    as_app(monkeypatch, tmp_path)
-    assert main(["schedule", "install"]) == 0
-    before = scheduler.stamp_path(env.home).read_text()
-    monkeypatch.setattr(sys, "executable", "/usr/local/bin/python3")
-    env.run.calls.clear()
-    assert main(["schedule", "restart"]) != 0
-    assert env.run.calls == [] and scheduler.stamp_path(env.home).read_text() == before
 
 
 def test_restart_that_fails_says_so_and_what_to_run(env, monkeypatch, capsys):

@@ -68,8 +68,8 @@ class _Updated(MidstoryError):
     """The installed version changed while this run was going (`state/runtime-version`)."""
 
 
-def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object]) -> None:
-    if step != "heartbeat" and scheduler.runtime_is_stale(home):  # checked between steps; the step in hand has finished
+def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object], started: str = "") -> None:
+    if step != "heartbeat" and scheduler.runtime_is_stale(home, started):  # checked between steps; the step in hand has finished
         raise _Updated("Midstory was updated; this run stops here and the next one uses the new version")
     try:
         fn()
@@ -93,8 +93,9 @@ def _heartbeat(home: Path, now: datetime) -> None:
 
 def tick_once(home: Home, now: datetime) -> None:
     """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises."""
+    started = scheduler.read_stamp(home.path)  # what the stamp said when this run began; a different one later means an update
     try:
-        _tick_steps(home, now)
+        _tick_steps(home, now, started)
     except _Updated as exc:
         try:
             (home.path / "logs").mkdir(parents=True, exist_ok=True)
@@ -127,8 +128,11 @@ def _recover(home: Home, now: datetime) -> None:
         )
 
 
-def _tick_steps(home: Home, now: datetime) -> None:
+def _tick_steps(home: Home, now: datetime, started: str = "") -> None:
     path = home.path
+
+    def guard(p: Path, n: datetime, step: str, fn: Callable[[], object]) -> None:
+        _guard(p, n, step, fn, started)
     handlers: dict = {}
 
     def get_handlers() -> dict:
@@ -136,21 +140,21 @@ def _tick_steps(home: Home, now: datetime) -> None:
         handlers = home.handlers()
         return handlers
 
-    _guard(path, now, "recover", lambda: _recover(home, now))
-    _guard(path, now, "handlers", get_handlers)
-    _guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
-    _guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
+    guard(path, now, "recover", lambda: _recover(home, now))
+    guard(path, now, "handlers", get_handlers)
+    guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
+    guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
     if (path / "STOP").exists():
         return
-    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
-    _guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
-    _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
-    _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
-    _guard(path, now, "jobs", lambda: _tick_jobs(home, now))
-    _guard(path, now, "audio", lambda: _tick_audio(home, now))
-    _guard(path, now, "prune", lambda: _tick_prune(home, now))
-    _guard(path, now, "alerts", lambda: _tick_alerts(home, now))
-    _guard(path, now, "wispr", lambda: _tick_wispr(home, now))
+    guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
+    guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
+    guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
+    guard(path, now, "calendar", lambda: _tick_calendar(home, now))
+    guard(path, now, "jobs", lambda: _tick_jobs(home, now))
+    guard(path, now, "audio", lambda: _tick_audio(home, now))
+    guard(path, now, "prune", lambda: _tick_prune(home, now))
+    guard(path, now, "alerts", lambda: _tick_alerts(home, now))
+    guard(path, now, "wispr", lambda: _tick_wispr(home, now))
 
 
 def _tick_wispr(home: Home, now: datetime) -> None:

@@ -111,6 +111,7 @@ class _Server(ThreadingHTTPServer):
         self._idle = threading.Condition()
         self._stopping = threading.Event()
         self._last_stamp_check = time.monotonic()
+        self._started_stamp = scheduler_mod.read_stamp(self.home)  # read once; a different one later means an update
 
     # ---- leaving cleanly: after an update (the version stamp changed) or on SIGTERM, finish the requests in hand, then stop
 
@@ -121,7 +122,7 @@ class _Server(ThreadingHTTPServer):
             threading.Thread(target=self.shutdown, daemon=True).start()
 
     def _check_stamp(self) -> None:
-        if not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home):
+        if not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home, self._started_stamp):
             log.info("Midstory was updated; the Lookout finishes what it is doing and exits so the new version starts.")
             self.request_stop()
 

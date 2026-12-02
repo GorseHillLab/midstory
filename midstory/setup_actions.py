@@ -358,19 +358,8 @@ def schedule_uninstall(home: Home, defer_lookout: bool = False) -> tuple[str, li
 
 
 def schedule_restart(home: Home) -> tuple[str, list]:
-    """Restart the timer and the Lookout service (after an update). The version stamp is refreshed first, so the new processes
-    do not take themselves for stale. Only the interpreter that installed the services may do that: from another one the
-    stamp would name a Python the services do not run."""
+    """Restart the timer and the Lookout service (after an update). The new processes read the version stamp as it is."""
     backend = scheduler.resolve_backend("auto")
-    record = scheduler.read_service(home.path)
-    if record is not None:
-        installed_with = record["command"][0]
-        if installed_with != sys.executable and os.path.exists(installed_with):
-            raise scheduler.SchedulerError(
-                f"The services for this home run with {installed_with}, not with the Python running this command; restart "
-                f"them with that one, or run `midstory schedule install --take-over` from here."
-            )
-        scheduler.write_runtime_stamp(home.path, installed_with)
     done = scheduler.restart("auto", lookout=True, **common.scheduler_args(home.path, backend, installed=True))
     return backend, list(done)
 

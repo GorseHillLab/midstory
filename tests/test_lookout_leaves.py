@@ -38,8 +38,14 @@ def get(port, path="/"):
     return out
 
 
-def test_it_answers_then_exits_when_the_stamp_names_another_version(lookout):
-    scheduler.write_runtime_stamp(lookout.home)  # this process's own
+def _restamp(lookout):
+    """Make a Lookout whose server read the stamp at start (the fixture made it before any stamp)."""
+    lookout.server._started_stamp = scheduler.read_stamp(lookout.home)
+
+
+def test_it_answers_then_exits_when_the_stamp_changes_while_it_runs(lookout):
+    scheduler.write_runtime_stamp(lookout.home)
+    _restamp(lookout)
     threading.Thread(target=lookout.run, daemon=True).start()
     assert get(lookout.port)[0] == 401  # unpaired, but answered
     assert not lookout.done.wait(0.3)
@@ -48,10 +54,36 @@ def test_it_answers_then_exits_when_the_stamp_names_another_version(lookout):
     assert lookout.done.wait(5)
 
 
+def test_a_stamp_naming_an_older_version_does_not_stop_it(lookout):
+    scheduler.stamp_path(lookout.home).parent.mkdir(parents=True, exist_ok=True)
+    scheduler.stamp_path(lookout.home).write_text("0.0.1\n/old/python\n")
+    server = make_server(lookout.home, lookout.server.ctx, port=0)  # started with that stamp on disk
+    try:
+        done = threading.Event()
+        threading.Thread(target=lambda: (srv.run_until_stopped(server, drain_seconds=5), done.set()), daemon=True).start()
+        for _ in range(4):
+            server._last_stamp_check = -1e9
+            assert get(server.server_port)[0] == 401
+        assert not done.wait(2.5)
+        server.request_stop()
+        assert done.wait(5)
+    finally:
+        server.server_close()
+
+
 def test_an_idle_lookout_notices_too(lookout):
     scheduler.write_runtime_stamp(lookout.home)
+    _restamp(lookout)
     threading.Thread(target=lookout.run, daemon=True).start()
     scheduler.stamp_path(lookout.home).write_text("9.9.9\n/some/newer/python\n")
+    lookout.server._last_stamp_check = -1e9
+    assert lookout.done.wait(5)
+
+
+def test_a_stamp_that_appears_after_start_counts(lookout):
+    threading.Thread(target=lookout.run, daemon=True).start()
+    get(lookout.port)
+    scheduler.write_runtime_stamp(lookout.home)
     lookout.server._last_stamp_check = -1e9
     assert lookout.done.wait(5)
 

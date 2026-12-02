@@ -776,14 +776,20 @@ def write_runtime_stamp(home: Union[str, Path], interpreter: Optional[str] = Non
     _write_private(stamp_path(home), runtime_stamp(interpreter))
 
 
-def runtime_is_stale(home: Union[str, Path]) -> bool:
-    """True when `state/runtime-version` names a different version or interpreter than this process: it should finish what it
-    is doing and exit, so the service manager starts the new one. No stamp, or an unreadable one, is never stale."""
+def read_stamp(home: Union[str, Path]) -> str:
+    """The text of `state/runtime-version`, or "" when it is missing, empty or unreadable. A process reads it once, when it starts."""
     try:
-        written = stamp_path(home).read_text(encoding="utf-8")
-    except OSError:
-        return False
-    return bool(written.strip()) and written != runtime_stamp()
+        return stamp_path(home).read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        return ""
+
+
+def runtime_is_stale(home: Union[str, Path], started: str) -> bool:
+    """True when the stamp on disk is readable, non-empty and different from `started`, what this process read when it began
+    (a stamp that was missing then and has appeared since counts). Then it should finish what it is doing and exit, so the next
+    process is a fresh one. A command-line upgrade that left the stamp alone changes nothing."""
+    now = read_stamp(home)
+    return bool(now.strip()) and now != started
 
 
 def write_service(home: Union[str, Path], command: list[str], path_env: str, now: Optional[datetime] = None) -> dict:

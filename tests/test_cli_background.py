@@ -524,16 +524,28 @@ def test_notify_alone_says_which_mode_is_on_and_how_to_change_it(env, monkeypatc
 # ------------------------------------------------------------------ a tick after an update
 
 
-def test_a_tick_stops_between_steps_when_the_version_stamp_changed(env, monkeypatch):
+def test_a_stamp_naming_an_older_version_lets_a_tick_run_every_step(env, monkeypatch):
     ran = []
     monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
-    scheduler.write_runtime_stamp(env.home)  # this process's own stamp: nothing is stale
+    monkeypatch.setattr(background, "_tick_prune", lambda home, now: ran.append("prune"))
+    scheduler.stamp_path(env.home).parent.mkdir(parents=True, exist_ok=True)
+    scheduler.stamp_path(env.home).write_text("0.0.1\n/old/python\n")
+    assert main(["tick"]) == 0
+    assert ran == ["jobs", "prune"]
+
+
+def test_a_stamp_rewritten_during_a_tick_skips_the_later_steps_but_writes_the_heartbeat(env, monkeypatch):
+    ran = []
+    scheduler.write_runtime_stamp(env.home)
+
+    def jobs(home, now):
+        ran.append("jobs")
+        scheduler.stamp_path(env.home).write_text("9.9.9\n/some/newer/python\n")
+
+    monkeypatch.setattr(background, "_tick_jobs", jobs)
+    monkeypatch.setattr(background, "_tick_prune", lambda home, now: ran.append("prune"))
     assert main(["tick"]) == 0
     assert ran == ["jobs"]
-    scheduler.stamp_path(env.home).write_text("9.9.9\n/some/newer/python\n")
-    ran.clear()
-    assert main(["tick"]) == 0
-    assert ran == []
     assert "Midstory was updated" in (env.home / "logs" / "tick.log").read_text()
     assert background.heartbeat_path(env.home).exists()  # still says the timer is alive
 
