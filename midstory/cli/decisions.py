@@ -87,8 +87,8 @@ def _move(state: str):
             title=f"Move {module.name} {job.id} to {state}?",
             body=body,
             options=[asks.Option("yes", f"Move to {state}"), asks.Option("no", "Leave it", True)],
-            action=asks.Action("yes", "set_job_state", {"job": job.full_id, "state": state}),
-            dedupe_key=f"job-state:{job.full_id}:{state}",
+            action=asks.Action("yes", "set_job_state", {"job": job.full_id, "state": state, "prompt_sha256": job.prompt_sha256}),
+            dedupe_key=f"job-state:{job.full_id}:{state}:{job.prompt_sha256[:16]}",
             now=datetime.now(timezone.utc),
         )
         print(f"A question is waiting in the Hub or with: midstory ask (ask {ask.id[:SHORT]}).")

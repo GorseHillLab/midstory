@@ -167,3 +167,23 @@ def test_a_malformed_action_leaves_the_ask_open_with_a_plain_reason(tmp_path, do
         asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, env.modules), now=NOW)
     (still,) = env.open_asks()
     assert still["id"] == ask.id and still["last_error"]
+
+
+def test_move_to_live_is_refused_if_the_prompt_changed_after_the_ask(tmp_path):
+    env = Env(tmp_path)
+    job = env.modules["meeting-notes"].jobs[0]
+    ask = asks.raise_ask(
+        env.home, module="meeting-notes", title="Move this job on?", body="It has run quietly so far.",
+        options=[asks.Option("yes", "Yes", True), asks.Option("no", "No")],
+        action=asks.Action("yes", "set_job_state", {"job": MN, "state": "live", "prompt_sha256": job.prompt_sha256}),
+        dedupe_key="j:hash", now=NOW,
+    )
+    # The prompt changes after the question was raised (a prompt change alone is not a widening).
+    changed = job.__class__(**{**job.__dict__, "prompt_sha256": "0" * 64})
+    mods = {"meeting-notes": env.modules["meeting-notes"].__class__(**{**env.modules["meeting-notes"].__dict__, "jobs": (changed,)})}
+    with pytest.raises(Refused, match="prompt changed"):
+        asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, mods), now=NOW)
+    assert jobstate.get_state(env.home, MN) != "live"
+    # With the prompt unchanged the same ask works.
+    asks.answer(env.home, ask.id, option="yes", nonce=ask.nonce, via="test", handlers=handlers(env.home, env.modules), now=NOW)
+    assert jobstate.get_state(env.home, MN) == "live"

@@ -107,6 +107,9 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
             raise Refused("This ask names a job that isn't installed, so nothing was changed.")
         if state not in jobstate.STATES:
             raise Refused("This ask names a state a job can't be in, so nothing was changed.")
+        asked = action.params.get("prompt_sha256")
+        if asked is not None and asked != found[1].prompt_sha256:
+            raise Refused("The job's prompt changed after this was asked, so nothing was changed. Ask again to confirm the new prompt.")
         jobstate.set_state(home, full_id, state, prompt_sha256=found[1].prompt_sha256)
 
     def set_setting(ask: asks.Ask, action: asks.Action) -> None:
