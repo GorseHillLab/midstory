@@ -1,0 +1,268 @@
+import Foundation
+
+// The outbox and retry model: pure logic. A clock and storage are behind protocols; nothing here touches the network.
+// Limits are from design section 3 and the table in section 5.
+
+public enum OutboxState: Equatable, Codable, Sendable {
+    /// Waiting to be sent (never tried, or due again).
+    case queued
+    /// An upload is in flight.
+    case sending
+    /// The last try failed in a way that may pass (Mac asleep, Tailscale off, 5xx, 429, 507); the next try is scheduled.
+    case waitingForMac
+    /// The Mac answered 401 or 403: this device must be paired again. No automatic retry.
+    case needsPairing
+    /// The Mac refused the note for good (400, 409, 413) or answered with a different digest. Kept, with the reason.
+    case rejected(String)
+    /// The Mac answered 200 or 201 with the matching SHA-256.
+    case delivered
+}
+
+public struct OutboxItem: Equatable, Codable, Sendable {
+    public var id: String
+    public var sha256: String
+    public var bytes: Int
+    public var created: Date
+    public var state: OutboxState
+    public var attempts: Int
+    public var nextAttempt: Date?
+    public var lastError: String?
+    /// True once the note is more than 7 days old and undelivered: shown as "not delivered", never dropped.
+    public var stale: Bool
+}
+
+public struct OutboxLimits: Equatable, Sendable {
+    public var maxNotesBeforeWarning = 50
+    public var staleAfter: TimeInterval = 7 * 24 * 3600
+    public var maxUploadBytes = VoiceNoteBody.maxBytes
+    public var maxSeconds = VoiceNoteBody.maxSeconds
+    public var maxTextCharacters = 2000
+    public init() {}
+}
+
+public struct RetryPolicy: Equatable, Sendable {
+    public var base: TimeInterval = 15
+    public var cap: TimeInterval = 15 * 60
+    public init(base: TimeInterval = 15, cap: TimeInterval = 15 * 60) {
+        self.base = base
+        self.cap = cap
+    }
+
+    /// Delay after the `attempts`-th failed try (1-based): base, 2x base, 4x base ... up to the cap.
+    public func delay(afterAttempts attempts: Int) -> TimeInterval {
+        let n = max(1, attempts)
+        if n > 20 { return cap }
+        return min(cap, base * pow(2, Double(n - 1)))
+    }
+}
+
+public protocol OutboxStorage: Sendable {
+    func load() throws -> [OutboxItem]
+    func save(_ items: [OutboxItem]) throws
+    /// Removes the audio or text behind a note. Called only after the Mac confirmed it, or when the person deletes it.
+    func deletePayload(id: String) throws
+}
+
+public final class InMemoryOutboxStorage: OutboxStorage, @unchecked Sendable {
+    private let lock = NSLock()
+    private var items: [OutboxItem] = []
+    public private(set) var deletedPayloads: [String] = []
+    public init() {}
+    public func load() throws -> [OutboxItem] { lock.lock(); defer { lock.unlock() }; return items }
+    public func save(_ items: [OutboxItem]) throws { lock.lock(); defer { lock.unlock() }; self.items = items }
+    public func deletePayload(id: String) throws { lock.lock(); defer { lock.unlock() }; deletedPayloads.append(id) }
+}
+
+public enum OutboxError: Error, Equatable, LocalizedError {
+    case badID
+    case tooLarge
+    case tooLong
+    case conflict
+    case unknownNote
+
+    public var errorDescription: String? {
+        switch self {
+        case .badID: return "That isn't a valid note id."
+        case .tooLarge: return "That recording is too large to send (4 MB at most)."
+        case .tooLong: return "That note is too long to send."
+        case .conflict: return "A different note already uses that id."
+        case .unknownNote: return "That note isn't in the outbox."
+        }
+    }
+}
+
+/// The result of one upload, as the transport saw it.
+public enum UploadOutcome: Equatable, Sendable {
+    /// The Mac answered `status`; `sha256` is the digest it reports for the stored bytes, if any.
+    case response(status: Int, sha256: String?)
+    /// No answer at all (offline, timeout, Tailscale off).
+    case unreachable(String)
+}
+
+/// Not thread-safe: call from one actor (the app's outbox owner).
+public final class Outbox {
+    public private(set) var items: [OutboxItem]
+    private let storage: OutboxStorage
+    private let clock: Clock
+    public let limits: OutboxLimits
+    public let retry: RetryPolicy
+
+    public init(storage: OutboxStorage, clock: Clock = SystemClock(), limits: OutboxLimits = OutboxLimits(),
+                retry: RetryPolicy = RetryPolicy()) throws {
+        self.storage = storage
+        self.clock = clock
+        self.limits = limits
+        self.retry = retry
+        self.items = try storage.load()
+        recoverInterrupted()
+        try refreshStale()
+    }
+
+    // MARK: adding
+
+    /// Adds a note. Idempotent by id: the same id and digest returns the existing item; the same id with a different digest is
+    /// refused. Nothing is ever dropped to make room: past 50 notes the outbox only warns (`isOverLimit`).
+    @discardableResult
+    public func enqueue(id: String, sha256: String, bytes: Int, seconds: Double? = nil, textCharacters: Int? = nil) throws -> OutboxItem {
+        guard VoiceNoteID.isValid(id) else { throw OutboxError.badID }
+        if let existing = items.first(where: { $0.id == id }) {
+            guard existing.sha256 == sha256 else { throw OutboxError.conflict }
+            return existing
+        }
+        guard bytes > 0, bytes <= limits.maxUploadBytes else { throw OutboxError.tooLarge }
+        if let s = seconds, s > limits.maxSeconds { throw OutboxError.tooLong }
+        if let t = textCharacters, t > limits.maxTextCharacters { throw OutboxError.tooLong }
+        let item = OutboxItem(id: id, sha256: sha256, bytes: bytes, created: clock.now(), state: .queued, attempts: 0,
+                              nextAttempt: nil, lastError: nil, stale: false)
+        items.append(item)
+        try persist()
+        return item
+    }
+
+    // MARK: sending
+
+    /// Notes to send now: queued, or waiting with the retry time reached. Oldest first.
+    public func due() -> [OutboxItem] {
+        let now = clock.now()
+        return items.filter { item in
+            switch item.state {
+            case .queued: return true
+            case .waitingForMac: return (item.nextAttempt ?? .distantPast) <= now
+            default: return false
+            }
+        }.sorted { $0.created < $1.created }
+    }
+
+    /// The soonest time anything becomes due (for scheduling a background refresh), or nil.
+    public func nextWake() -> Date? {
+        items.filter { $0.state == .waitingForMac }.compactMap(\.nextAttempt).min()
+    }
+
+    public func markSending(id: String) throws {
+        try update(id) { item in
+            guard item.state == .queued || item.state == .waitingForMac else { return }
+            item.state = .sending
+        }
+    }
+
+    /// Records what an upload did. 200 or 201 with the matching digest is the only success; the payload is deleted only then.
+    public func record(id: String, outcome: UploadOutcome) throws {
+        var confirmed = false
+        let now = clock.now()
+        try update(id) { item in
+            if item.state == .delivered { return }
+            switch outcome {
+            case .unreachable(let why):
+                backoff(&item, now: now, reason: why)
+            case .response(let status, let digest):
+                switch status {
+                case 200, 201:
+                    if digest == item.sha256 {
+                        item.state = .delivered
+                        item.nextAttempt = nil
+                        item.lastError = nil
+                        confirmed = true
+                    } else {
+                        item.state = .rejected("The Mac stored different bytes than were sent.")
+                        item.nextAttempt = nil
+                    }
+                case 401, 403:
+                    item.state = .needsPairing
+                    item.nextAttempt = nil
+                    item.lastError = "This device needs to be paired again."
+                case 400, 409, 413:
+                    item.attempts += 1
+                    item.state = .rejected("The Mac refused this note (\(status)).")
+                    item.nextAttempt = nil
+                default:
+                    backoff(&item, now: now, reason: "The Mac answered with status \(status).")
+                }
+            }
+        }
+        if confirmed { try storage.deletePayload(id: id) }
+    }
+
+    private func backoff(_ item: inout OutboxItem, now: Date, reason: String) {
+        item.attempts += 1
+        item.state = .waitingForMac
+        item.nextAttempt = now.addingTimeInterval(retry.delay(afterAttempts: item.attempts))
+        item.lastError = reason
+    }
+
+    /// Foreground, a network change or a background refresh: everything waiting is due now. Does not reset the attempt count, so
+    /// backoff continues if it fails again.
+    public func retryNow() throws {
+        for i in items.indices where items[i].state == .waitingForMac { items[i].nextAttempt = clock.now() }
+        try persist()
+    }
+
+    /// After a new pairing: notes that needed it go back in the queue.
+    public func resumeAfterPairing() throws {
+        for i in items.indices where items[i].state == .needsPairing {
+            items[i].state = .queued
+            items[i].lastError = nil
+        }
+        try persist()
+    }
+
+    /// An upload that was in flight when the app died is queued again; the server's idempotence makes a repeat harmless.
+    private func recoverInterrupted() {
+        for i in items.indices where items[i].state == .sending { items[i].state = .queued }
+    }
+
+    // MARK: limits
+
+    /// Marks undelivered notes older than 7 days. They stay, and show as "not delivered".
+    public func refreshStale() throws {
+        let now = clock.now()
+        for i in items.indices where items[i].state != .delivered {
+            items[i].stale = now.timeIntervalSince(items[i].created) > limits.staleAfter
+        }
+        try persist()
+    }
+
+    public var undeliveredCount: Int { items.filter { $0.state != .delivered }.count }
+    /// More than 50 undelivered notes: the app says so; nothing is dropped.
+    public var isOverLimit: Bool { undeliveredCount > limits.maxNotesBeforeWarning }
+
+    // MARK: removing
+
+    /// Only the person removes an undelivered note. A delivered one can be tidied away.
+    public func remove(id: String) throws {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { throw OutboxError.unknownNote }
+        let wasDelivered = items[i].state == .delivered
+        items.remove(at: i)
+        try persist()
+        if !wasDelivered { try storage.deletePayload(id: id) }
+    }
+
+    // MARK: plumbing
+
+    private func update(_ id: String, _ change: (inout OutboxItem) -> Void) throws {
+        guard let i = items.firstIndex(where: { $0.id == id }) else { throw OutboxError.unknownNote }
+        change(&items[i])
+        try persist()
+    }
+
+    private func persist() throws { try storage.save(items) }
+}

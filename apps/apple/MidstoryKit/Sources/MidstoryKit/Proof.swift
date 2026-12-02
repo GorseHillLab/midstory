@@ -1,0 +1,54 @@
+import Foundation
+import CryptoKit
+
+/// The `proof` check (design, section 2): before sending its token, the app asks `GET /api/v1/proof?c=<challenge>`. The
+/// real Lookout answers with an HMAC of the challenge keyed by the stored token's hash.
+///
+/// GUESSED encoding (the design doesn't say): key = the UTF-8 bytes of the lowercase hex SHA-256 of the token (the exact string
+/// the server stores in `lookout-devices.json`), message = the UTF-8 bytes of the challenge string, answer = lowercase hex
+/// HMAC-SHA-256.
+public enum Proof {
+    public static func makeChallenge() -> String {
+        var generator = SystemRandomNumberGenerator()
+        return (0..<32).map { _ in String(format: "%02x", UInt8.random(in: 0...255, using: &generator)) }.joined()
+    }
+
+    /// The hash the server stores for a token (lowercase hex SHA-256 of its UTF-8 bytes).
+    public static func tokenHash(_ token: String) -> String {
+        SHA256.hash(data: Data(token.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    public static func expectedAnswer(token: String, challenge: String) -> String {
+        let key = SymmetricKey(data: Data(tokenHash(token).utf8))
+        let mac = HMAC<SHA256>.authenticationCode(for: Data(challenge.utf8), using: key)
+        return mac.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// True only when `answer` equals the right HMAC. Compared in constant time; anything that isn't 64 hex characters is refused.
+    public static func verify(token: String, challenge: String, answer: String) -> Bool {
+        guard let given = hexData(answer) else { return false }
+        let key = SymmetricKey(data: Data(tokenHash(token).utf8))
+        return HMAC<SHA256>.isValidAuthenticationCode(given, authenticating: Data(challenge.utf8), using: key)
+    }
+
+    static func hexData(_ s: String) -> Data? {
+        let chars = Array(s.utf8)
+        guard chars.count == 64 else { return nil }
+        var out = Data()
+        func nibble(_ c: UInt8) -> UInt8? {
+            switch c {
+            case 48...57: return c - 48
+            case 97...102: return c - 87
+            case 65...70: return c - 55
+            default: return nil
+            }
+        }
+        var i = 0
+        while i < chars.count {
+            guard let hi = nibble(chars[i]), let lo = nibble(chars[i + 1]) else { return nil }
+            out.append(hi << 4 | lo)
+            i += 2
+        }
+        return out
+    }
+}
