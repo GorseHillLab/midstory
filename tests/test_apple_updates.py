@@ -835,3 +835,14 @@ def test_the_key_scripts_never_name_the_real_account_for_a_test_key():
     text = (SCRIPTS / "make-test-key.sh").read_text()
     assert "account=midstory-test" in text and "account=midstory\n" not in text
     assert "account=midstory\n" in (SCRIPTS / "sparkle-keys.sh").read_text()
+
+
+def test_the_release_docs_use_the_key_scripts_and_a_test_key_for_the_local_update_test():
+    text = (ROOT / "docs" / "releasing.md").read_text()
+    assert "sparkle-keys.sh generate" in text and "sparkle-keys.sh export" in text and "make-test-key.sh" in text
+    assert "Never run a tool from that folder" in text and "Run\n`generate_keys --account midstory` there" not in text
+    test_section = text[text.index("**The local update test"):text.index("3. In the old app choose")]
+    assert "test key" in test_section and "separate test folder" in test_section and "midstory-test" in test_section
+    assert "~/midstory-feed" not in test_section  # the real feed folder is not used for the test
+    for name in ("sparkle-keys.sh", "make-test-key.sh", "sparkle-lib.sh"):
+        assert (SCRIPTS / name).is_file() and os.access(SCRIPTS / name, os.X_OK)

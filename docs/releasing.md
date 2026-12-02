@@ -101,26 +101,38 @@ account are yours. Every value below is invented.
 1. Nothing to build by hand: a release builds its own runtime (below). It needs the network for two things, the pinned Python
    archive (its hash is checked) and the pinned Sparkle package (SwiftPM checks it).
 2. `apps/apple/scripts/release-mac.sh --dry-run` prints every command and changes nothing. It still looks for your team, the
-   certificate and the notary login, and stops with the one step that fixes a missing one.
-3. `apps/apple/scripts/release-mac.sh` does it for real. It builds a fresh runtime from the pinned Python archive into a
+   certificate and the notary login, and stops with the one step that fixes a missing one. It also checks, and reports, that the
+   build would take only what git shows (next step).
+3. `apps/apple/scripts/release-mac.sh` does it for real. Before anything is built it refuses to start unless the checkout is
+   exactly what git shows: `git status --porcelain` must be empty, no ignored file may sit under `apps/apple/Mac`,
+   `apps/apple/MidstoryKit`, `apps/apple/iOS`, `midstory`, `modules` or `demo` (a `__pycache__` folder does not count), and
+   `Signing.local.xcconfig` may hold only comments, blank lines and `DEVELOPMENT_TEAM`, `SPARKLE_FEED_URL` and
+   `SPARKLE_PUBLIC_KEY` settings (an `#include` is refused). Each refusal names what to clean up. Then it builds a fresh runtime from the pinned Python archive into a
    temporary folder and the app into a temporary derived-data folder (the runtime copied in, this tree's package installed), so
-   that nothing left in the reused `apps/apple/build/` folders can be signed and shipped; both folders are removed at the end. It
-   then reads the feed address and public key out of the built app and stops unless the feed is `https`, the key is 32 bytes of
-   base64 and the signing key's public half is that key. It deletes Sparkle's XPC services (the app has no sandbox and never uses
+   that nothing left in the reused `apps/apple/build/` folders can be signed and shipped. It builds, signs, notarizes and staples
+   inside a private temporary folder, and moves the stapled app, the zip and the record into `--out` only at the end; the
+   temporary folders are removed. It then reads the feed address and public key out of the built app and stops unless the feed is
+   `https`, the key is 32 bytes of base64 **and the signing key's public half is that key**. That proof runs on every release with
+   updates on, whether or not `--appcast` is given: the key is the keychain's `midstory` account, or `--ed-key-file FILE`. It deletes Sparkle's XPC services (the app has no sandbox and never uses
    them), signs every nested program, each nested bundle (`.framework`, `.xpc`, `.app`) and then the app with the hardened runtime and a secure timestamp, runs
    `check-signing.sh`, sends the app to Apple and waits, staples the ticket, asks Gatekeeper (`spctl`) whether it will open, and
-   writes `Midstory-<version>.zip` and a short `.build.txt` (version, commit, package hash, team, zip hash; no names) in
-   `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--appcast`, `--ed-key-file`, `--no-updates`.
+   writes `Midstory-<version>.zip` and a short `.build.txt` (version, commit, package hash, team, `updates: on`, the feed address,
+   the public key, zip hash; no names; and `test_overrides: on` if the tests' switch was set) in `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--appcast`, `--ed-key-file`, `--no-updates`.
    `--no-updates` signs and notarizes a build that can never update itself, for the time before there is an update key and a
    feed host. It is accepted only when the app was built with neither `SPARKLE_FEED_URL` nor `SPARKLE_PUBLIC_KEY` set (with
-   either one set, the usual check runs), never with `--appcast`, and the build record says `updates: off`. Do not hand such a
+   either one set, the way forward is to take both out, or to release with updates on so the key is checked), never with
+   `--appcast` or `--ed-key-file`, and the build record says `updates: off`. Do not hand such a
    build out widely: whoever installs it has to fetch every later version by hand.
-   A release ignores `MIDSTORY_RELEASE_BUILD` and the other test stand-ins; they work only with the tests' own switch.
+   A release ignores `MIDSTORY_RELEASE_BUILD` and the other test stand-ins (`MIDSTORY_RUNTIME_PIN`, `PYTHON`,
+   `MIDSTORY_SIGNING_LOCAL` and the rest); they work only with the tests' own switch, `MIDSTORY_TESTING=1`, and the build record
+   says when it was set.
 
 **What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):
 every program in the app, found by what is inside it and not by its name, and every nested bundle, is signed with your team by
 a "Developer ID Application" certificate (an Apple Development signature from the same team fails), has the hardened runtime
-on and a secure timestamp, and passes `codesign --verify --strict --deep --all-architectures`; none can be attached to by a debugger (`get-task-allow`); only the speech engines' interpreter
+on and a secure timestamp, and passes `codesign --verify --strict --deep --all-architectures` against a designated requirement that names more than the
+certificate's label: Apple's root, the Developer ID Certification Authority, a Developer ID Application leaf and your team ID in
+the leaf's organizational unit; none can be attached to by a debugger (`get-task-allow`); only the speech engines' interpreter
 carries `disable-library-validation` (see `apps/apple/Entitlements/entitlements.map`), and nothing carries any other
 entitlement. On the ad hoc build that `build-mac.sh` makes for testing, it fails with a list: no team and no timestamp.
 It does not prove that Apple accepts the app (that is the notarization step) or that the app runs: after a release, run the
@@ -135,21 +147,24 @@ anything, and it asks the person before it installs. The feed must be `https`. *
 feed address exists: the steps below work with a feed served on your own Mac.
 
 **Making the keys, once.** Sparkle's tools come with the pinned package: after the first `apps/apple/scripts/build-mac.sh`
-they are in `apps/apple/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`. Run
-`generate_keys --account midstory` there. The `--account midstory` matters: it keeps this app's key in its own keychain item and
-never in Sparkle's shared default one, and every call the scripts make names it. It makes an EdDSA key pair, keeps the
-**private key in your login keychain** and prints the **public key**. The scripts run Sparkle's tools only when their SHA-256 is
-the one in `apps/apple/scripts/sparkle-tools.pin` (the pinned 2.10.1 package), so a program planted in a build folder never gets the
-key; when the Sparkle pin moves, update that file with it. Then:
+they are in `apps/apple/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`. **Never run a tool from that folder
+yourself:** it is reused between builds and git ignores it, so a program put there would be handed your key. Use
+`apps/apple/scripts/sparkle-keys.sh` instead: it copies the pinned tool into a private temporary folder, checks the **copy's**
+SHA-256 against `apps/apple/scripts/sparkle-tools.pin` (the pinned 2.10.1 package), runs the copy and removes it. Run
+`apps/apple/scripts/sparkle-keys.sh generate`. Every call names the keychain account `midstory`, which keeps this app's key in its
+own keychain item and never in Sparkle's shared default one (`generate_keys --account midstory` is what runs). It makes an EdDSA
+key pair, keeps the **private key in your login keychain** and prints the **public key** (`sparkle-keys.sh public` prints it
+again). When the Sparkle pin moves, update the pin file with it. Then:
 
-- Back the private key up (`generate_keys --account midstory -x FILE` writes it to a file; keep that in a password manager or offline, never in
-  this repo, and never in the feed folder: `make-appcast.sh` refuses a key file inside it). Losing it means nobody can be updated by a build you sign; a stolen one lets someone sign updates as you.
+- Back the private key up: `apps/apple/scripts/sparkle-keys.sh export FILE` writes it (`generate_keys -x`) to a new file that
+  only you can read; it refuses a file that exists, or one inside this checkout. Keep that in a password manager or offline,
+  never in this repo, and never in the feed folder: `make-appcast.sh` refuses a key file inside it. Losing it means nobody can be updated by a build you sign; a stolen one lets someone sign updates as you.
 - A fork makes its own pair and its own feed. A key is never shared between forks.
 - Put the **public** key and the feed address in `apps/apple/Signing.local.xcconfig` (untracked; see the `.example` beside it,
   which shows how to write `https://` in an xcconfig):
 
   ```
-  SPARKLE_PUBLIC_KEY = <what generate_keys printed>
+  SPARKLE_PUBLIC_KEY = <what sparkle-keys.sh printed>
   SPARKLE_FEED_URL = https:/$()/updates.example.com/midstory/appcast.xml
   ```
 
@@ -162,21 +177,35 @@ apps/apple/scripts/release-mac.sh --dry-run --appcast ~/midstory-feed     # prin
 apps/apple/scripts/release-mac.sh --appcast ~/midstory-feed
 ```
 
-After the zip is made it signs the zip with `sign_update` (the key comes from your keychain, which only your machine has; it may
-ask once to allow it), adds the release to `~/midstory-feed/appcast.xml` (version, build, size, signature, minimum macOS; an
-earlier item for the same version and build is replaced; a build number that is not higher than every other item's is refused), signs the feed, and verifies both. `--ed-key-file FILE` uses a key file instead of the
+The release script moves the finished zip and its record into `--out`, then makes the appcast from them. `make-appcast.sh` does
+not trust the folders it is given. If `~/midstory-feed/appcast.xml` exists it first checks the feed's signature with your key and
+stops, saying the published feed was changed by someone else, if it does not verify. It checks the **source** zip's SHA-256
+against the `zip_sha256` line of the build record beside it (or the `--zip-sha256` option, which a zip with no record needs),
+signs that source zip with `sign_update` (the key comes from your keychain, which only your machine has; it may ask once to allow
+it), copies it into the feed folder, checks the copy's hash and verifies its signature, and only then adds the release to
+`appcast.xml` (version, build, size, signature, minimum macOS; an earlier item for the same version and build is replaced; a build
+number that is not higher than every other item's is refused, and so is an item whose own build number is not a number), signs
+the feed, and verifies it. A zip of the same name already in the feed folder with different bytes is not replaced unless you pass
+`--replace`. Every Sparkle tool it runs is a checked private copy, as above. `--ed-key-file FILE` uses a key file instead of the
 keychain. `apps/apple/scripts/make-appcast.sh` does just this step for any zip. The download address in an item is the zip's file
 name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.xml` wherever it is hosted.
 
 **The local update test (hands on; needs a signed build).**
 
-1. Set `SPARKLE_FEED_URL = http:/$()/127.0.0.1:8123/appcast.xml` in `Signing.local.xcconfig`. Plain `http` to `127.0.0.1` is accepted
-   by a **Debug** build only. Build and install an older version (say build 1) into Applications, with background services
-   installed and running.
+   Use a throwaway **test key** and a **separate test folder** for this, never your real key and never the real feed folder.
+1. Make the test key: `apps/apple/scripts/make-test-key.sh`. It uses the pinned `generate_keys` (a checked private copy) with the
+   keychain account `midstory-test`, never `midstory`, writes the private test key to a file in a new private temporary folder
+   and prints the file's path and the test public key. Then set, in `Signing.local.xcconfig`,
+   `SPARKLE_PUBLIC_KEY = <the test public key>` and `SPARKLE_FEED_URL = http:/$()/127.0.0.1:8123/appcast.xml`. Plain `http` to
+   `127.0.0.1` is accepted by a **Debug** build only. Build and install an older version (say build 1) into Applications, with
+   background services installed and running.
 2. Raise the build number and build the newer version the same way (a Debug build with the same settings; the release script
-   builds Release, which refuses plain `http`), zip it (`ditto -c -k --keepParent Midstory.app Midstory-<version>.zip`), and run
-   `apps/apple/scripts/make-appcast.sh --zip ... --dir ~/midstory-feed --version ... --build ...`. Then serve the folder:
-   `apps/apple/scripts/serve-test-feed.sh ~/midstory-feed`.
+   builds Release, which refuses plain `http`), and zip it into a new test folder, not the real feed folder
+   (`ditto -c -k --keepParent Midstory.app ~/midstory-test/Midstory-<version>.zip`). Run
+   `apps/apple/scripts/make-appcast.sh --zip ~/midstory-test/Midstory-<version>.zip --dir ~/midstory-test/feed --version ... --build ... --ed-key-file <the test key file> --zip-sha256 $(shasum -a 256 ~/midstory-test/Midstory-<version>.zip | cut -d' ' -f1)`.
+   Then serve the folder: `apps/apple/scripts/serve-test-feed.sh ~/midstory-test/feed`. When you are done, put your real
+   settings back in `Signing.local.xcconfig` (a release would stop on the `http` feed address), delete the test folders and delete
+   the `midstory-test` item in Keychain Access.
 3. In the old app choose **Check for Updates…**. Watch for: the update is **offered, not installed** until you click; the app
    **quits and relaunches** on the new version; a feed or zip changed by one byte is **refused**; and the services, which were
    running during the update, **move to the new code**.
