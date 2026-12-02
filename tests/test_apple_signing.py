@@ -97,6 +97,7 @@ exit 1
 echo "security $*" >> "$SHIM_LOG"
 case "$1" in
   find-identity) cat "$SHIM_STATE/identities" 2>/dev/null; exit 0 ;;
+  find-certificate) cat "$SHIM_STATE/certs" 2>/dev/null; exit 0 ;;  # `-a -Z -p`: "SHA-1 hash: X", then the PEM
 esac
 exit 99
 """,
@@ -175,8 +176,25 @@ class Env:
     def developer_id(self, team=TEAM):
         return f'  1) {SHA} "Developer ID Application: Pat Example ({team})"\n'
 
-    def development(self):
-        return f'  2) {"B" * 40} "Apple Development: pat@example.com (PERSON1234)"\n'
+    def development(self, team=TEAM, sha="B" * 40, certificate=True):
+        """An Apple Development identity line. Its certificate (an invented one, subject OU = the team) is added to the shim's
+        `find-certificate` answer unless `certificate` is False."""
+        if certificate:
+            with open(self.state / "certs", "a") as f:
+                f.write(f"SHA-1 hash: {sha}\n{self.pem(team)}")
+        return f'  2) {sha} "Apple Development: Pat Example (ZZZZZ99999)"\n'
+
+    def pem(self, team):
+        """A throwaway self-signed certificate for an invented person, with the team as its OU; the key is never kept."""
+        key = self.tmp / "throwaway.key"
+        subject = f"/CN=Apple Development: Pat Example (ZZZZZ99999)/OU={team}/O=Pat Example/C=US"
+        out = subprocess.run(
+            ["openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2",
+             "-keyout", str(key), "-subj", subject],
+            capture_output=True, text=True, check=True,
+        ).stdout
+        key.unlink()
+        return out
 
     def profile(self, name="midstory-notary"):
         with open(self.state / "profiles", "a") as f:
@@ -620,6 +638,47 @@ def test_setup_check_all_present(env):
     assert r.returncode == 0, r.stdout
     assert "MISSING" not in r.stdout and r.stdout.count("OK") == 4
     assert f"team {TEAM}" in r.stdout and "Everything is ready" in r.stdout
+
+
+def item3(r):
+    return r.stdout.split("3. An")[1].split("4. A notarytool")[0]
+
+
+def test_setup_apple_development_certificate_for_the_team_is_ok(env):
+    env.team_file()
+    env.identities(env.development(team="QWERTY1234", sha="C" * 40), env.development())  # another team's first, then this team's
+    r = env.run("signing-setup.sh", "--check")
+    assert "OK       Apple Development: Pat Example (ZZZZZ99999)" in item3(r) and "MISSING" not in item3(r)
+    assert all(c.startswith(("security find-identity", "security find-certificate", "xcrun notarytool history")) for c in env.calls())
+
+
+def test_setup_apple_development_certificate_of_another_team_says_which_team_and_fails(env):
+    env.team_file()
+    env.identities(env.development(team="QWERTY1234"))
+    r = env.run("signing-setup.sh", "--check")
+    assert r.returncode == 1 and "MISSING" in item3(r) and "OK" not in item3(r)
+    assert "for team QWERTY1234, not for ABCDE12345" in item3(r) and "Manage Certificates" in item3(r) and "team ABCDE12345" in item3(r)
+
+
+def test_setup_no_apple_development_certificate_still_fails(env):
+    env.team_file()
+    env.identities(env.developer_id())
+    r = env.run("signing-setup.sh", "--check")
+    assert "MISSING  no such certificate in your keychain" in item3(r) and "Manage Certificates" in item3(r)
+
+
+def test_setup_an_apple_development_certificate_that_cannot_be_read_is_not_ok(env):
+    env.team_file()
+    env.identities(env.development(certificate=False))
+    r = env.run("signing-setup.sh", "--check")
+    assert "MISSING" in item3(r) and "OK" not in item3(r) and "unknown" in item3(r)
+
+
+def test_setup_without_a_team_cannot_check_the_apple_development_team(env):
+    env.identities(env.development(certificate=False))
+    r = env.run("signing-setup.sh", "--check")
+    assert "MISSING  cannot check the team until the team is known" in item3(r) and "OK" not in item3(r)
+    assert not any(c.startswith("security find-certificate") for c in env.calls())
 
 
 def test_setup_writes_the_team_file_from_a_typed_id(env):

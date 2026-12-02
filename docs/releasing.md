@@ -91,7 +91,9 @@ account are yours. Every value below is invented.
    app-specific password (made at account.apple.com) and keeps them in your keychain. They never go in the repo or on a command
    line of ours.
 4. Run `apps/apple/scripts/signing-setup.sh --check`. It says, in order, what is present and what is missing. Everything should
-   say OK.
+   say OK. The *Apple Development* check passes only for a certificate made for your team (the team ID is in the
+   certificate's subject, not in its name); for one from another team it names that team, and Xcode's Manage Certificates,
+   with your team picked, makes one for yours.
 
 **Each release:**
 

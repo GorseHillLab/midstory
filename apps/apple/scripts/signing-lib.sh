@@ -19,7 +19,8 @@ sl_local_team() {
 
 # sl_identity KIND TEAM: the SHA-1 of the first valid keychain identity named "KIND: ... (TEAM)". Read-only.
 # Developer ID Application certificates carry the team ID in the brackets. Apple Development ones carry a personal ID instead,
-# so for those pass an empty TEAM and any Apple Development identity matches.
+# so for those pass an empty TEAM and any Apple Development identity matches; to know the team of an Apple Development
+# certificate, use sl_development_teams below.
 sl_identity() {
   local kind="$1" team="$2" list
   list="$(security find-identity -v -p codesigning 2>/dev/null)" || return 0
@@ -27,6 +28,31 @@ sl_identity() {
     { i = index($0, "\"" kind ": "); if (i == 0) next
       if (team != "" && index($0, "(" team ")\"") == 0) next
       for (j = 1; j <= NF; j++) if ($j ~ /^[0-9A-Fa-f]{40}$/) { print $j; exit } }'
+}
+
+# sl_development_teams: one line per valid "Apple Development" identity in the keychain, "SHA1 TEAM", where TEAM is the OU
+# (organizational unit) in the certificate's subject. That OU is the team ID; the ID in the name's brackets is a personal one,
+# so the name cannot tell which team a certificate is for. TEAM is empty when the certificate cannot be read. Read-only:
+# `security find-identity` and `security find-certificate -a -Z -p` (every certificate as PEM, each after a "SHA-1 hash:" line),
+# and `openssl x509` on the text it prints.
+sl_development_teams() {
+  local sha pem certs ou
+  certs="$(security find-certificate -a -Z -p 2>/dev/null)" || certs=""
+  security find-identity -v -p codesigning 2>/dev/null | awk '
+    { i = index($0, "\"Apple Development: "); if (i == 0) next
+      for (j = 1; j <= NF; j++) if ($j ~ /^[0-9A-Fa-f]{40}$/) { print $j; break } }' | while IFS= read -r sha; do
+    pem="$(printf '%s\n' "$certs" | awk -v sha="$sha" '
+      /^SHA-1 hash:/ { on = (toupper($3) == toupper(sha)); next }
+      on && /-----BEGIN CERTIFICATE-----/ { keep = 1 }
+      on && keep { print }
+      on && /-----END CERTIFICATE-----/ { exit }')"
+    ou=""
+    if [ -n "$pem" ]; then
+      ou="$(printf '%s\n' "$pem" | openssl x509 -noout -subject -nameopt RFC2253 2>/dev/null \
+        | sed 's/^subject=//' | tr ',' '\n' | sed -n 's/^OU=//p' | head -1)"
+    fi
+    printf '%s %s\n' "$sha" "$ou"
+  done
 }
 
 # The name of an identity, for messages: sl_identity_name SHA1.

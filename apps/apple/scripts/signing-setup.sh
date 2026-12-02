@@ -5,8 +5,9 @@
 #   --check             only look and report; never ask and never write.
 #   --notary-profile    the notarytool profile name to look for. Default: midstory-notary.
 # It looks, in this order, at: (1) the local team file apps/apple/Signing.local.xcconfig; (2) a "Developer ID Application"
-# identity for that team; (3) an "Apple Development" identity; (4) a notarytool keychain profile. Everything is read-only
-# (`security find-identity`, and `notarytool history` with the profile: one read-only call to Apple, since newer Xcode keeps
+# identity for that team; (3) an "Apple Development" certificate for that team (its subject's OU is the team ID); (4) a
+# notarytool keychain profile. Everything is read-only
+# (`security find-identity` and `find-certificate -p`, and `notarytool history` with the profile: one read-only call to Apple, since newer Xcode keeps
 # the profile where `security` can't see it). Without --check, and only if the team file is missing, it offers to write it
 # from a team ID you type (10 upper-case letters or digits). It never stores or prints a password and never imports a
 # certificate. Exit status: 0 when everything is present, 1 when something is missing.
@@ -71,10 +72,26 @@ else
 fi
 echo
 
-echo "3. An \"Apple Development\" certificate (runs the iPhone and watch apps from Xcode)"
-id="$(sl_identity "Apple Development" "")"
-if [ -n "$id" ]; then have "$(sl_identity_name "$id")"
-else lack "no such certificate in your keychain" "In Xcode: Settings, Accounts, Manage Certificates, +, Apple Development. (Xcode also makes one the first time you run on a device.)"; fi
+echo "3. An \"Apple Development\" certificate for that team (runs the iPhone and watch apps from Xcode)"
+# The name of an Apple Development certificate carries a personal ID, not the team ID; the team is the OU in its subject.
+if [ -z "$team" ]; then
+  lack "cannot check the team until the team is known (see 1)"
+else
+  found=0; other=""; okid=""
+  while read -r sha ou; do
+    [ -n "$sha" ] || continue
+    found=1
+    if [ "$ou" = "$team" ]; then okid="$sha"; break; fi
+    other="$other ${ou:-unknown}"
+  done < <(sl_development_teams)
+  if [ -n "$okid" ]; then have "$(sl_identity_name "$okid")"
+  elif [ "$found" -eq 0 ]; then
+    lack "no such certificate in your keychain" "In Xcode: Settings, Accounts, Manage Certificates, +, Apple Development. (Xcode also makes one the first time you run on a device.)"
+  else
+    lack "the Apple Development certificate(s) in your keychain are for team${other}, not for $team" \
+         "In Xcode: Settings, Accounts, pick the team $team, Manage Certificates, +, Apple Development."
+  fi
+fi
 echo
 
 echo "4. A notarytool profile called $profile (lets the release script send the app to Apple)"
