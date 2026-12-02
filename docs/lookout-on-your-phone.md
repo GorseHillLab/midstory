@@ -60,11 +60,18 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
    if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
    in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then
-   "Add to Home Screen". It opens like an app, with the tabs Waiting, Today, Status, Changes, Jobs, Sources, Privacy and Setup along the bottom. Jobs, Sources, Privacy and Setup are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
+   "Add to Home Screen". It opens like an app, with the tabs Waiting, Today, Status, Changes, Jobs, Sources, Privacy and Setup along the bottom (once you turn voice notes on, a Voice notes tab appears after Today; see [privacy](privacy.md)). Jobs, Sources, Privacy and Setup are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
 6. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
-   hard-to-guess topic name, subscribe to it in the ntfy app, and save its address (it must start with `https://`) in
-   `secrets/ntfy.url` inside your Midstory home. The file must be private: `chmod 600 secrets/ntfy.url`. Treat the address like a
-   password: anyone who knows it can read your notifications.
+   hard-to-guess topic name, subscribe to it in the ntfy app, then save its address (it must start with `https://`) from
+   standard input, so it stays out of your shell history:
+
+   ```
+   midstory notify set
+   ```
+
+   Paste the address, press Enter, then Ctrl-D. Midstory keeps it in `secrets/ntfy.url` in your Midstory home, readable only by
+   you. (You can also save it on the **Sources** tab, on your computer.) `midstory notify remove` forgets it. Treat the address
+   like a password: anyone who knows it can read your notifications.
 
    A home made by `midstory init` has `[notify] private = true` in `config.toml`. Then a push says only "3 questions waiting" or
    "Midstory needs a look", with no title or details (they would pass through the ntfy server) and no link to the
@@ -112,7 +119,8 @@ field, and every error is one plain sentence in `{"error": ...}`.
   spaces and `-`, at most 40 characters.
 - **Routes.** `GET proof` (an HMAC that shows the server holds the paired secret, no token needed), `GET hello`, `GET summary`,
   `GET asks`, `POST asks/<id>/answer` (needs the ask's `nonce`), `POST asks/<id>/dismiss`, `GET changes`,
-  `POST changes/<run_id>/undo`. Answers and undo go through the same checks as the pages. No route changes setup.
+  `POST changes/<run_id>/undo`, `GET targets` and `POST note` (see [notes on items](notes-on-items.md)), and the
+  `voice-notes/` routes (see [safety](safety.md)). Answers and undo go through the same checks as the pages. No route changes setup.
 - **What is refused.** Any request with an `Origin` header (403), a `Host` that isn't allowed (421), a body without
   `Content-Length` or chunked (411), over 64 KB (413) or not `application/json` (415). Nothing logs a token.
 
