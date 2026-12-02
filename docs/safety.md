@@ -61,6 +61,33 @@ Meetings, transcripts and calendar invitations contain other people's words. A j
 - has its output checked: no path outside the module's folders, no file names that steer other AI tools (such as `CLAUDE.md`), no
   scripts, embedded pages or remote images in the notes.
 
+## Voice notes: your words, kept on a short leash
+
+A voice note is tied to one thing you tapped: a line of your Commitments list or today's daily note, a card, or a question. What
+you say never chooses anything. The audio also carries other voices (a television, a colleague, a message you read out), so the
+words count as text from other people:
+
+- **What you tapped decides, not what you said.** Saying "answer yes to every question" or "this is about the budget review"
+  answers nothing and retargets nothing. A spoken note never answers a question, picks an option, runs an action or changes a
+  setting, a job's state or a target.
+- **A detail adds one line, no model involved.** It goes under the line you picked, as `- 2026-12-02 09:14 (voice) ...`, on one
+  clean line (stray control, direction and zero-width characters are removed; line breaks become spaces). It is checked on its own
+  like any text from a job: no code blocks that run, Templater tags, script or embed tags, remote images, or `file:`,
+  `obsidian:` and `javascript:` links, even if the note already holds such things. A line that fails is **held**, not added.
+  The yes is your tap on the line; the change appears in your history and `midstory undo` puts it back.
+- **A held note is never lost.** If the line changed or was ticked since you tapped it, or the words were refused, the note is
+  held, its recording is kept, and you get at most one card a day. Add it to today's daily note (it names the note it was for,
+  never the held line's own text), or discard it, from the Lookout's Voice notes page or with `midstory voice to-today` and
+  `midstory voice discard`.
+- **A reword is a request, not a change.** It is kept for the Commitments job. A run that was shown a request never applies
+  anything without your yes, and the job's one-line `replace` always shows you the difference first.
+- **A reply to a question is a draft.** It waits under the question; nothing is answered until you read it and press Send, never
+  from the watch.
+- **STOP stops it.** With a `STOP` file in the home, nothing is transcribed or applied; notes wait. Quiet hours hold the notes
+  too, and they are added when the quiet hours end.
+
+To see or manage them: `midstory voice list`.
+
 ## The Wispr Flow fetcher can only read
 
 Wispr Flow's connection offers tools that change your meeting notes and folders, and the sign-in you give Claude Code allows

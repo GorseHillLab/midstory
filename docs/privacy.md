@@ -35,6 +35,26 @@ whether that is allowed. The source uses the same `transcripts` line in `[privac
 With Wispr Flow, Claude reads each transcript twice: once while Midstory fetches it, and once when a job writes notes from it.
 If `transcripts` may not go to Claude, nothing is fetched and you get one question. Wispr Flow's own summary is never kept.
 
+## Voice notes
+
+Voice notes are off until you turn them on (`enabled = true` under `[voice]` in `config.toml`). A recording from a paired phone
+is turned into text on this computer, by the same speech-to-text program as your audio files; the recording is never sent to
+Claude, and the text never goes to the audio feed's transcripts folder.
+
+The words are still text a model may read later, so they get a data kind of their own, `voice_notes`:
+
+- Turning voice notes on adds that kind to the two folders a voice note can write to (`Commitments` and `Daily`), so a job that
+  reads those folders carries it. `voice_notes` is listed nowhere at first, so those jobs are **blocked** until you allow it: add
+  `voice_notes = ["claude"]` to `[privacy]`, or answer the question in the Lookout. The report says what this means: the
+  Commitments job reads this folder, and voice notes there go to Claude when it runs.
+- A spoken request to reword a line is kept for the Commitments job as one of your requests, so the `requests` input carries
+  `voice_notes` too, while voice notes are on and for as long as a spoken request is still open (up to 7 days).
+- With voice notes off, no job's kinds change. Turning them off afterwards leaves the tag on the two folders, because the text
+  is still in your notes.
+
+Recordings stay on this computer for 7 days after a note is done (a held note keeps its recording until you decide), and the
+text of each note for 30 days. Logs record ids, states and sizes, never what was said.
+
 ## Change what is allowed
 
 Open `config.toml` in your home and edit the `[privacy]` lines:
