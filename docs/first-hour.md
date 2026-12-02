@@ -116,8 +116,9 @@ midstory transcripts audio-run
 midstory schedule install
 ```
 
-This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. See what
-runs when:
+This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. It also
+keeps the Lookout (step 8) running in the background (add `--no-lookout` to skip that; on a computer that uses cron there is no
+background service, so start it yourself, see step 8). See what runs when:
 
 ```
 midstory schedule show
@@ -137,14 +138,17 @@ the demo to see what the jobs will do.
 ## 8. Open the Lookout
 
 ```
-midstory lookout
+midstory lookout open
 ```
 
-It prints a one-time pairing link (`http://127.0.0.1:8765/pair/...`). Open that link in a browser on this computer: the first
-time, a device has to be paired: the link shows a **Pair this device** button, and pressing it pairs that browser (one press,
-within 10 minutes; `midstory lookout pair` prints a new link).
+This opens a one-time pairing page in your browser (it needs the background service from step 7; if you skipped it, run
+`midstory lookout` in a spare terminal first and open the link it prints). The first time, a device has to be paired: the page
+shows a **Pair this device** button, and pressing it pairs that browser (one press, within 10 minutes; `midstory lookout open`
+makes a new link, and `midstory lookout pair` prints one instead of opening it).
 Then it has four tabs: Waiting (your
-decisions), Today, Status and Changes. To answer from your phone, follow [the Lookout on your phone](lookout-on-your-phone.md).
+decisions), Today, Status and Changes. To keep it as an app with its own window and icon, follow
+[the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
+[the Lookout on your phone](lookout-on-your-phone.md).
 
 ## 9. Your first decision
 
