@@ -17,6 +17,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -233,6 +234,11 @@ def _read_output(out_dir: Path) -> tuple[str, str] | str:
 # ------------------------------------------------------------------ the run
 
 
+def _plain(text: str) -> str:
+    """A file name for the screen and the state: control characters become a visible `?`."""
+    return "".join("?" if unicodedata.category(c) == "Cc" else c for c in text)
+
+
 def _candidates(folder: Path, result: AudioResult, max_bytes: int, now: datetime) -> list[tuple[str, Path, os.stat_result]]:
     """Regular audio files directly in `folder` that are ready; each skip is a line with its reason."""
     ready = []
@@ -243,7 +249,7 @@ def _candidates(folder: Path, result: AudioResult, max_bytes: int, now: datetime
     for name in names:
         if name.startswith(".") or not name.lower().endswith(EXTENSIONS):
             continue
-        label = name.encode("utf-8", "replace").decode("utf-8")
+        label = _plain(name.encode("utf-8", "replace").decode("utf-8"))
         path = folder / name
         try:
             info = os.lstat(path)
