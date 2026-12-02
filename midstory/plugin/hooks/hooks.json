@@ -1,0 +1,11 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "midstory plugin session-start", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

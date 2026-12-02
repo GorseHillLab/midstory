@@ -21,7 +21,7 @@ from midstory import __version__
 from midstory.errors import MidstoryError
 
 # Group modules under midstory.cli, in help order. Missing ones are skipped.
-GROUPS = ("setup", "jobs", "decisions", "background")
+GROUPS = ("setup", "jobs", "decisions", "background", "session")
 
 PLANNED: dict[str, str] = {
     "init": "make a home folder with config, state, asks and logs",
@@ -38,6 +38,8 @@ PLANNED: dict[str, str] = {
     "transcripts": "choose the transcripts folder or sync it now",
     "lookout": "start the Lookout, the phone app",
     "setup": "set Midstory up from your browser (no terminal needed after this)",
+    "today": "add to today's daily note, or find it",
+    "plugin": "the Claude Code plugin",
 }
 
 

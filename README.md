@@ -37,6 +37,7 @@ midstory ask
 - [What keeps your notes safe](docs/safety.md)
 - [Privacy: what may leave your computer](docs/privacy.md)
 - [The Lookout on your phone](docs/lookout-on-your-phone.md)
+- [The Claude Code plugin](docs/claude-code-plugin.md)
 - [Writing a module](docs/writing-a-module.md)
 - [The design](CONTRACTS.md) and [the plan](ROADMAP.md)
 
