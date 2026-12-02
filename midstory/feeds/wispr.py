@@ -396,8 +396,8 @@ class StreamReader:
     def finish(self, timed_out: bool = False) -> FeedRun:
         e = self.parser.events
         cost = e.final.cost if e.final else 0.0
-        if self.error:
-            return FeedRun(None, "stream_error", self.signin, cost, self.error)
+        if self.error:  # partial events are kept only so a tool violation before the error is still seen
+            return FeedRun(e, "stream_error", self.signin, cost, self.error)
         if self.abort == "needs_signin":
             return FeedRun(e, "needs_signin", "needs_signin", 0.0, "Wispr Flow needs a sign-in.")
         if self.abort:
@@ -527,7 +527,7 @@ class ClaudeFeedAdapter:
             reader.feed(raw.decode("utf-8", errors="replace"))
             if reader.abort or reader.error:
                 break
-        if proc.poll() is None or timed_out or reader.abort or reader.error:
+        if timed_out or reader.abort or reader.error:
             _kill_group(proc)
         else:
             try:
@@ -678,14 +678,20 @@ class TooLong(FetchFailed):
     """The transcript is over the size cap; it is not cut."""
 
 
+def check_calls(events: Events, allowed_name: str) -> None:
+    """Raise ToolViolation if the run called any tool but its one allowed tool (or the output tool), or made a call with a
+    parent. This holds however the run ended: a run that tried a write tool and then died is still a violation."""
+    for c in events.calls:
+        if (c.name != allowed_name and c.name != OUTPUT_TOOL) or c.parent is not None:
+            raise ToolViolation("The run called a tool that was not on its list.")
+
+
 def _check_run(events: Events, allowed_name: str, server: str = SERVER_NAME) -> None:
+    check_calls(events, allowed_name)
     if events.init is None or events.final is None:
         raise FetchFailed("The run had no init or no result.")
     if any(name != server for name in events.init.servers):
         raise FetchFailed("The run loaded a server that was not asked for.")
-    for c in events.calls:
-        if (c.name != allowed_name and c.name != OUTPUT_TOOL) or c.parent is not None:
-            raise ToolViolation("The run called a tool that was not on its list.")
     if not events.final.ok:
         raise FetchFailed("The run did not finish successfully.")
 
@@ -981,7 +987,11 @@ Then reply with the JSON object {{"pages": <the number of calls you made>, "comp
 
 def _log(home: Path, kind: str, outcome: str, run: FeedRun | None, now: datetime) -> None:
     """One line: time, kind of run, outcome, tool names with counts, cost, hook events. Never a title or any content."""
-    tools = Counter(c.name.rsplit("__", 1)[-1] for c in run.events.calls) if run and run.events else Counter()
+    def short(name: str) -> str:  # a name the model made up is model-authored text: never logged
+        tool = name.rsplit("__", 1)[-1]
+        return tool if tool in KNOWN_TOOLS or name == OUTPUT_TOOL else "other"
+
+    tools = Counter(short(c.name) for c in run.events.calls) if run and run.events else Counter()
     called = ",".join(f"{n}x{k}" for n, k in sorted(tools.items())) or "-"
     cost = run.cost if run else 0.0
     hooks = run.events.hook_events if run and run.events else 0
@@ -1079,7 +1089,7 @@ def sync(
         save_state(home, state)
         return report
     try:
-        if run.events is None or run.status in ("unreachable", "stream_error", "timed_out"):
+        if run.events is None or run.status != "ok":
             raise FetchFailed(run.detail or "The listing run failed.")
         listing = list_meetings(run.events, args, server_name)
     except FetchFailed as e:
@@ -1122,9 +1132,16 @@ def sync(
             report.lines.append("Wispr Flow needs you to sign in again.")
             _log(home, "fetch", "needs_signin", run, now)
             break
+        if run.status == "unreachable":  # not the meeting's fault: no try is charged, and no more runs start
+            report.lines.append("Wispr Flow: Claude Code could not reach Wispr Flow.")
+            _log(home, "fetch", "unreachable", run, now)
+            break
         try:
             if run.events is None:
                 raise FetchFailed(run.detail or "The run failed.")
+            check_calls(run.events, full_name(server_name, FETCH_TOOL))  # held however the run ended
+            if run.status != "ok":
+                raise FetchFailed(run.detail or "The run did not finish successfully.")
             text = assemble_transcript(run.events, m.id, PAGE_CHARS, server_name)
             name = file_name(m, zone)
             atomic_write_text(home / "feeds" / "wispr" / name, render_file(m, text, zone))

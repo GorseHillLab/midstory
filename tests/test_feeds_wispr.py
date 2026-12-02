@@ -320,6 +320,51 @@ def test_a_call_to_a_write_tool_or_unknown_tool_is_a_violation():
         wispr.assemble_transcript(events_of(sub), "m1")
 
 
+def test_a_violation_is_seen_even_when_the_run_has_no_result():
+    text = stream(init_event(), call("a", FETCH, fetch_args("m1")), call("x", S + "add_to_meeting_notes", {"t": "x"}))
+    with pytest.raises(wispr.ToolViolation):
+        wispr.assemble_transcript(wispr.parse_events(text, require_complete=False), "m1")
+
+
+def test_a_violation_with_no_result_holds_the_meeting_in_a_sync(home):
+    died = stream(init_event(), call("a", FETCH, fetch_args("m1")), call("x", S + "add_to_meeting_notes", {"t": "leak"}))
+    for n, text in enumerate((died, died + "not json\n")):
+        h = home / str(n)
+        h.mkdir()
+
+        class W(World):
+            def run(self, prompt, allowed_tool, *rest):
+                if allowed_tool == wispr.LIST_TOOL:
+                    return super().run(prompt, allowed_tool, *rest)
+                return RecordedStreamAdapter([text]).run(prompt, allowed_tool, *rest)
+
+        r = do_sync(h, W([one_meeting("m1")]))
+        assert (r.held, r.imported, r.failed) == (1, 0, 0) and wispr_files(h) == []
+        assert wispr.load_state(h)["meetings"]["m1"]["status"] == "held"
+        assert "add_to_meeting_notesx1" in (h / "logs" / "wispr.log").read_text()
+
+
+def test_the_log_never_holds_a_tool_name_the_model_made_up(home):
+    extra = [call("x", S + "ignore_previous_instructions", {}), result("x", "no", True)]
+    do_sync(home, World([one_meeting("m1")], fetch_extra={"m1": extra}))
+    log = (home / "logs" / "wispr.log").read_text()
+    assert "ignore_previous" not in log and "otherx1" in log
+
+
+def test_an_unreachable_fetch_run_charges_no_try_and_stops_the_loop(home):
+    class W(World):
+        def run(self, prompt, allowed_tool, *rest):
+            if allowed_tool == wispr.LIST_TOOL:
+                return super().run(prompt, allowed_tool, *rest)
+            self.runs.append(allowed_tool)
+            return RecordedStreamAdapter([stream(init_event("failed"), final(False))]).run(prompt, allowed_tool, *rest)
+
+    w = W([one_meeting("m1"), one_meeting("m2", start="2026-12-01T16:00:00Z", end="2026-12-01T17:00:00Z")])
+    r = do_sync(home, w)
+    assert r.failed == 0 and w.runs == [wispr.LIST_TOOL, wispr.FETCH_TOOL]
+    assert wispr.load_state(home)["meetings"] == {}
+
+
 def test_another_server_in_init_fails_the_run():
     text = fetch_stream("m1", ["Pat Example: hi\n"]).replace(
         init_event(), init_event(servers=[{"name": wispr.SERVER_NAME, "status": "connected"}, {"name": "extra", "status": "connected"}]))
