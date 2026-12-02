@@ -62,7 +62,7 @@ lists what is waiting for you. Each question shows an id (the first six characte
 midstory ask answer q7k2m9 allow
 ```
 
-(use your own id, and one of the options the question lists). You can answer the same questions in the Hub, see step 8.
+(use your own id, and one of the options the question lists). You can answer the same questions in the Lookout, see step 8.
 
 Allowing a module does not let it write. Its jobs start in **shadow**: they run, and Midstory keeps what they would have done,
 but changes nothing. See [safety](safety.md).
@@ -134,18 +134,20 @@ Jobs are in shadow, so the timers change none of your notes yet.
 Coming: the built-in jobs' prompts are still being written. Until then, a real run gives only a placeholder result, so use
 the demo to see what the jobs will do.
 
-## 8. Open the Hub
+## 8. Open the Lookout
 
 ```
-midstory hub
+midstory lookout
 ```
 
-Open the address it prints (`http://127.0.0.1:8765/`) in a browser on this computer. It has four tabs: Waiting (your
-decisions), Today, Status and Changes. To answer from your phone, follow [the Hub on your phone](hub-on-your-phone.md).
+It prints a one-time pairing link (`http://127.0.0.1:8765/pair/...`). Open that link in a browser on this computer: the first
+time, a device has to be paired, and the link does that (it works once, for 10 minutes; `midstory lookout pair` prints a new one).
+Then it has four tabs: Waiting (your
+decisions), Today, Status and Changes. To answer from your phone, follow [the Lookout on your phone](lookout-on-your-phone.md).
 
 ## 9. Your first decision
 
-When a job in shadow proposes something, you can see it in the Hub as "what it would have done". To let a job act, ask to
+When a job in shadow proposes something, you can see it in the Lookout as "what it would have done". To let a job act, ask to
 move it on:
 
 ```

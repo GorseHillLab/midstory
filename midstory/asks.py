@@ -1,4 +1,4 @@
-"""Asks: one decision each, kept as files in the home, answered from the Hub or the CLI.
+"""Asks: one decision each, kept as files in the home, answered from the Lookout or the CLI.
 
 CONTRACTS.md section 5. One file per ask: `asks/open/<id>.json`; answered, dismissed and expired ones move to
 `asks/done/<id>.json`. Every write is atomic and every state change happens under the writer lock.

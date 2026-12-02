@@ -140,7 +140,7 @@ untrusted if any input is, which in v0.1 is every job.
    tools, no web tools. The runner enforces `max_minutes` by killing the agent's whole process group.
 4. **Output.** The agent's structured result is checked against the agent schema. The runner fills the runner fields, then calls
    `check` with the module's write policy, re-reading the manifest as it is now.
-5. **Then by the job's state:** `shadow` keeps the proposal and its diff for the Hub's "would have done" view and applies nothing,
+5. **Then by the job's state:** `shadow` keeps the proposal and its diff for the Lookout's "would have done" view and applies nothing,
    and never raises an apply ask. `ask` makes the kernel raise one ask to apply it. `live` applies it if every op is `create` or
    `append`, and asks for any `replace`. A new job starts in `shadow`; moving it to `ask` or `live` is a kernel ask. A module update
    that changes a job's prompt moves a `live` job back to `ask` until the user confirms it; the user's own prompt override doesn't.
@@ -194,7 +194,7 @@ help = "Folder where notes on people live"
 - **Widening** means a new folder, a new op on a folder, a new input, a larger model, or a higher `max_usd` or `max_minutes`.
   Installing a module, or an update that widens anything, raises one kernel ask listing the change in plain words; nothing runs
   until it is answered. Proposals already waiting are checked against the manifest as it is when they are applied.
-- Optional `hub.toml` for the module's Hub page (cards and lists drawn from its state). No module code runs in the Hub.
+- Optional `lookout.toml` for the module's Lookout page (cards and lists drawn from its state). No module code runs in the Lookout.
 
 ## 5. Ask (one decision)
 
@@ -223,9 +223,9 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
 ```
 
 - **One decision per ask,** written to the person in plain sentences; `title` under 80 characters, `body` under 600; no file paths,
-  ids or code in either. 2-4 options, exactly one `recommended`. The Hub always offers a free-text reply, and free text never runs an
+  ids or code in either. 2-4 options, exactly one `recommended`. The Lookout always offers a free-text reply, and free text never runs an
   action.
-- `blocks: true` only when a job cannot continue without the answer; blockers sort first in the Hub. An ask with the same
+- `blocks: true` only when a job cannot continue without the answer; blockers sort first in the Lookout. An ask with the same
   `dedupe_key` as an open one is not raised twice.
 - **Actions come from a fixed kernel list:** `apply_proposal`, `discard_proposal`, `set_job_state`, `set_setting`,
   `approve_module_change`. An `apply_proposal` action carries the `plan_sha256` the person was shown; if the plan has changed by the
@@ -233,7 +233,9 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
 - **Answering** is a compare-and-set under the writer lock: it goes through only if `answer` is still null, the `nonce` matches and
   the kernel's clock is before `expires`. A second answer does nothing. The answer records `option`, optional `text`, `at` and
   `via`; the action runs through the writer; the file moves to `done/`. An action that fails leaves the ask open with the reason.
-  The Hub checks each request's origin.
+  The Lookout checks each request's origin, and answers only paired devices: a device is paired once by a one-time link (random,
+  10 minutes, used once, stored only as a hash) that sets a private cookie (stored only as a hash). An apply ask's yes option is refused
+  by the server when its plan can't be shown.
 - **Expired asks** close as unanswered and their proposal is discarded; nothing is applied by default.
 - **Information cards** (from a job's `notes_for_user`, or from status) have no options and no action; they are dismissed, not
   answered.

@@ -1,4 +1,4 @@
-"""Commands that run in the background or set up what feeds them: tick, schedule, calendar, transcripts, hub, notify."""
+"""Commands that run in the background or set up what feeds them: tick, schedule, calendar, transcripts, lookout, notify."""
 
 from __future__ import annotations
 
@@ -19,7 +19,8 @@ from midstory.feeds import audio as audio_feed
 from midstory.feeds import calendar as calendar_feed
 from midstory.feeds import secrets as feed_secrets
 from midstory.feeds import transcripts as transcripts_feed
-from midstory.hub import server as hub_server
+from midstory.lookout import pairing
+from midstory.lookout import server as lookout_server
 from midstory.runner import run_job
 from midstory.storage.fsio import write_atomic
 
@@ -349,29 +350,70 @@ def _notify_set(args: argparse.Namespace) -> int:
     return 0
 
 
-# ------------------------------------------------------------------ hub
+# ------------------------------------------------------------------ lookout
 
 
-def _hub(args: argparse.Namespace) -> int:
+def _lookout_address(args: argparse.Namespace, home) -> tuple[str, int, tuple[str, ...]]:
+    host = args.host if args.host is not None else home.config.lookout_host
+    port = args.port if args.port is not None else home.config.lookout_port
+    allowed = tuple(args.allow_host) if getattr(args, "allow_host", None) else home.config.lookout_allowed_hosts
+    return host, port, allowed
+
+
+def _print_pairing_links(home_path, host: str, port: int, allowed: tuple[str, ...]) -> None:
+    code = pairing.new_code(home_path)
+    shown = f"[{host}]" if ":" in host else host
+    print(f"To pair a device, open this link on it within 10 minutes (it works once):\n  http://{shown}:{port}/pair/{code}", flush=True)
+    if allowed:
+        print(f"From your phone over Tailscale, use your own address instead:\n  https://{allowed[0]}/pair/{code}", flush=True)
+
+
+def _lookout(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    ctx = hub_server.HubContext(
+    ctx = lookout_server.LookoutContext(
         handlers=home.handlers,
         jobs=lambda: job_states(home),
         writer=home.writer,
         now=lambda: datetime.now(timezone.utc),
     )
-    host = args.host if args.host is not None else home.config.hub_host
-    port = args.port if args.port is not None else home.config.hub_port
-    allowed = tuple(args.allow_host) if args.allow_host else home.config.hub_allowed_hosts
+    host, port, allowed = _lookout_address(args, home)
     shown = f"[{host}]" if ":" in host else host
-    server = hub_server.make_server(home.path, ctx, host, port, allowed)
-    print(f"The Hub is running. Open http://{shown}:{server.server_address[1]}/ (stop it with Ctrl-C).", flush=True)
+    server = lookout_server.make_server(home.path, ctx, host, port, allowed)
+    port = server.server_address[1]
+    print(f"The Lookout is running at http://{shown}:{port}/ (stop it with Ctrl-C).", flush=True)
+    print("Only paired devices can use it.", flush=True)
+    _print_pairing_links(home.path, host, port, allowed)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+    return 0
+
+
+def _lookout_pair(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    host, port, allowed = _lookout_address(args, home)
+    _print_pairing_links(home.path, host, port, allowed)
+    return 0
+
+
+def _lookout_devices(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    devices = pairing.list_devices(home.path)
+    if not devices:
+        print("No device is paired. Run: midstory lookout pair")
+        return 0
+    for d in devices:
+        print(f"{d['id']}  {d['label']}  paired {d['paired']}  last seen {d['last_seen']}")
+    return 0
+
+
+def _lookout_forget(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    label = pairing.forget(home.path, args.id)
+    print(f"Unpaired {label or 'that device'}. It can no longer open the Lookout.")
     return 0
 
 
@@ -421,8 +463,19 @@ def register(subparsers) -> None:
     s = sub.add_parser("set", help="save the ntfy topic address, read from standard input", parents=[hp()])
     s.set_defaults(func=_notify_set)
 
-    p = subparsers.add_parser("hub", help="start the Hub, the phone app", parents=[hp()])
-    p.add_argument("--host", default=None, help="address to listen on (default: [hub] host in config.toml, else 127.0.0.1)")
-    p.add_argument("--port", type=int, default=None, help="port (default: [hub] port in config.toml, else 8765)")
-    p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Hub may answer to (repeatable)")
-    p.set_defaults(func=_hub)
+    p = subparsers.add_parser("lookout", help="start the Lookout, the phone app", parents=[hp()])
+    p.add_argument("--host", default=None, help="address to listen on (default: [lookout] host in config.toml, else 127.0.0.1)")
+    p.add_argument("--port", type=int, default=None, help="port (default: [lookout] port in config.toml, else 8765)")
+    p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Lookout may answer to (repeatable)")
+    p.set_defaults(func=_lookout)
+    sub = p.add_subparsers(dest="lookout_command", metavar="action", required=False)
+    s = sub.add_parser("pair", help="print a fresh one-time link to pair another device", parents=[hp()])
+    s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
+    s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
+    s.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="your Tailscale host name (repeatable)")
+    s.set_defaults(func=_lookout_pair)
+    s = sub.add_parser("devices", help="list paired devices", parents=[hp()])
+    s.set_defaults(func=_lookout_devices)
+    s = sub.add_parser("forget", help="unpair a device", parents=[hp()])
+    s.add_argument("id", help="the device id shown by `midstory lookout devices`")
+    s.set_defaults(func=_lookout_forget)

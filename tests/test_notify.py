@@ -11,7 +11,7 @@ from midstory.status import Alert
 URL = "https://ntfy.example.com/pat-example-topic-4f9c"
 
 
-def alert(kind="needs_you", title="Two questions are waiting", body="Open the Hub."):
+def alert(kind="needs_you", title="Two questions are waiting", body="Open the Lookout."):
     return Alert(kind=kind, key="k", title=title, body=body)
 
 

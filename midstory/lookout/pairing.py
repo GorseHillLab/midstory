@@ -1,0 +1,209 @@
+"""Pairing: which phones and browsers may use the Lookout.
+
+A person opens a one-time link printed by `midstory lookout` or `midstory lookout pair`. The link holds a random code, good
+for 10 minutes and for one use. Opening it hands that device a random token in a cookie. Neither the code nor the token is
+ever stored in plain text: `state/pairing-codes.json` and `state/lookout-devices.json` (both mode 600) hold SHA-256 hashes.
+
+The server and the command-line tools are separate processes, so both files are re-read on every use and every change happens
+under an advisory lock (`state/lookout-pairing.lock`).
+"""
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import hmac
+import json
+import os
+import re
+import secrets
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from midstory.errors import MidstoryError
+from midstory.storage.fsio import write_atomic
+
+CODE_TTL = timedelta(minutes=10)
+COOKIE = "midstory_device"
+COOKIE_MAX_AGE = 10 * 365 * 24 * 3600
+_TOUCH_EVERY = timedelta(minutes=1)
+_MAX_DEVICES = 50
+_MAX_CODES = 20
+_ID_MIN = 4
+
+
+class PairingError(MidstoryError):
+    """Pairing or unpairing could not be done. The message is one plain sentence."""
+
+
+def _hash(secret: str) -> str:
+    return hashlib.sha256(secret.encode("utf-8", "replace")).hexdigest()
+
+
+def _now(now: datetime | None) -> datetime:
+    return now if now is not None else datetime.now(timezone.utc)
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _parse(text) -> datetime | None:
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
+
+
+def _state(home: Path) -> Path:
+    folder = Path(home) / "state"
+    folder.mkdir(parents=True, exist_ok=True)
+    return folder
+
+
+@contextmanager
+def _locked(home: Path):
+    fd = os.open(_state(home) / "lookout-pairing.lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(fd)  # closing releases the lock
+
+
+def _read(path: Path, key: str) -> list[dict]:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    items = data.get(key) if isinstance(data, dict) else None
+    return [i for i in items if isinstance(i, dict)] if isinstance(items, list) else []
+
+
+def _write(path: Path, key: str, items: list[dict]) -> None:
+    write_atomic(path, (json.dumps({"schema": 1, key: items}, indent=2) + "\n").encode("utf-8"), 0o600)
+
+
+def _codes_file(home: Path) -> Path:
+    return _state(home) / "pairing-codes.json"
+
+
+def _devices_file(home: Path) -> Path:
+    return _state(home) / "lookout-devices.json"
+
+
+# ------------------------------------------------------------------ codes
+
+
+def new_code(home: Path, now: datetime | None = None) -> str:
+    """A fresh one-time code (at least 128 bits). Only its hash is saved."""
+    now = _now(now)
+    code = secrets.token_urlsafe(24)
+    with _locked(home):
+        live = [c for c in _read(_codes_file(home), "codes") if (_parse(c.get("expires")) or now) > now]
+        live.append({"sha256": _hash(code), "expires": _iso(now + CODE_TTL)})
+        _write(_codes_file(home), "codes", live[-_MAX_CODES:])
+    return code
+
+
+def use_code(home: Path, code: str, label: str, now: datetime | None = None) -> str | None:
+    """Spend a code and pair a device. Returns the device's new token (for its cookie), or None when the code is wrong,
+    already used or expired."""
+    now = _now(now)
+    given = _hash(code)
+    with _locked(home):
+        codes = _read(_codes_file(home), "codes")
+        match = None
+        kept = []
+        for c in codes:
+            same = hmac.compare_digest(str(c.get("sha256", "")), given)
+            expires = _parse(c.get("expires"))
+            if same:
+                match = c
+            elif expires is not None and expires > now:
+                kept.append(c)
+        if match is None:
+            return None
+        _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
+        expires = _parse(match.get("expires"))
+        if expires is None or expires <= now:
+            return None
+        token = secrets.token_urlsafe(32)
+        devices = _read(_devices_file(home), "devices")
+        devices.append({"sha256": _hash(token), "label": label, "paired": _iso(now), "last_seen": _iso(now)})
+        _write(_devices_file(home), "devices", devices[-_MAX_DEVICES:])
+        return token
+
+
+# ------------------------------------------------------------------ devices
+
+
+def check_device(home: Path, token: str, now: datetime | None = None) -> bool:
+    """True when `token` belongs to a paired device. Notes the visit (at most once a minute per device)."""
+    if not token:
+        return False
+    now = _now(now)
+    given = _hash(token)
+    devices = _read(_devices_file(home), "devices")
+    hit = None
+    for d in devices:  # no early exit: every hash is compared
+        if hmac.compare_digest(str(d.get("sha256", "")), given):
+            hit = d
+    if hit is None:
+        return False
+    seen = _parse(hit.get("last_seen"))
+    if seen is None or now - seen >= _TOUCH_EVERY:
+        try:
+            with _locked(home):
+                fresh = _read(_devices_file(home), "devices")
+                for d in fresh:
+                    if hmac.compare_digest(str(d.get("sha256", "")), given):
+                        d["last_seen"] = _iso(now)
+                        _write(_devices_file(home), "devices", fresh)
+                        break
+        except OSError:
+            pass  # not being able to note a visit must not lock the person out
+    return True
+
+
+def device_id(device: dict) -> str:
+    return str(device.get("sha256", ""))[:8]
+
+
+def list_devices(home: Path) -> list[dict]:
+    """Paired devices, oldest first: id, label, paired, last_seen. Never a token or a full hash."""
+    return [
+        {"id": device_id(d), "label": str(d.get("label", "")), "paired": str(d.get("paired", "")), "last_seen": str(d.get("last_seen", ""))}
+        for d in _read(_devices_file(home), "devices")
+    ]
+
+
+def forget(home: Path, short_id: str) -> str:
+    """Unpair the device whose id starts with `short_id`. Returns its label."""
+    short_id = short_id.strip().lower()
+    if len(short_id) < _ID_MIN or not re.fullmatch(r"[0-9a-f]+", short_id):
+        raise PairingError("Give the device id shown by `midstory lookout devices` (at least 4 letters or digits).")
+    with _locked(home):
+        devices = _read(_devices_file(home), "devices")
+        hits = [d for d in devices if str(d.get("sha256", "")).startswith(short_id)]
+        if not hits:
+            raise PairingError("No paired device has that id; run `midstory lookout devices` to see them.")
+        if len(hits) > 1:
+            raise PairingError("More than one device starts with that; give more of the id.")
+        _write(_devices_file(home), "devices", [d for d in devices if d is not hits[0]])
+        return str(hits[0].get("label", ""))
+
+
+def label_from_agent(agent: str | None) -> str:
+    """A short, harmless label for a device from its User-Agent header."""
+    agent = agent or ""
+    os_name = next(
+        (name for key, name in (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Macintosh", "Mac"), ("Windows", "Windows"), ("Linux", "Linux")) if key in agent),
+        "",
+    )
+    browser = next(
+        (name for key, name in (("Edg/", "Edge"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("CriOS/", "Chrome"), ("Safari/", "Safari")) if key in agent),
+        "",
+    )
+    return " ".join(x for x in (browser, "on" if browser and os_name else "", os_name) if x) or "Unknown device"

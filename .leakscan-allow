@@ -1,3 +1,3 @@
 # path rule-id  # reason (names and identity findings can never be allowed)
-midstory/hub/server.py tailnet  # Tailscale's published address ranges, used to refuse any other bind address
-tests/test_hub.py tailnet  # invented tailnet name and addresses inside Tailscale's ranges, for the bind and host tests
+midstory/lookout/server.py tailnet  # Tailscale's published address ranges, used to refuse any other bind address
+tests/test_lookout.py tailnet  # invented tailnet name and addresses inside Tailscale's ranges, for the bind and host tests

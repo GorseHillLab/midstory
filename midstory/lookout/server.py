@@ -1,4 +1,4 @@
-"""The Hub's web server: standard library only, never on the open internet.
+"""The Lookout's web server: standard library only, never on the open internet.
 
 It binds 127.0.0.1 by default; any other address must be a Tailscale address. Every request has its Host header checked
 (DNS rebinding); every POST has its Origin and a per-server form token checked. Answers go through `asks.answer`.
@@ -10,6 +10,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import socket
 import threading
@@ -25,13 +26,13 @@ from midstory import asks as asks_mod
 from midstory import config as config_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.hub import render
+from midstory.lookout import pairing, render
 from midstory.ids import is_id, is_run_id
 
-log = logging.getLogger("midstory.hub")
+log = logging.getLogger("midstory.lookout")
 
 MAX_BODY = 64 * 1024
-GUIDE = "docs/hub-on-your-phone.md"
+GUIDE = "docs/lookout-on-your-phone.md"
 _STATIC = Path(__file__).resolve().parent / "static"
 # Tailscale's published address ranges (allowed for this file in .leakscan-allow).
 _TAILSCALE = (
@@ -47,13 +48,13 @@ CSP = (
 )
 
 
-class HubError(MidstoryError):
-    """The Hub could not start. The message is one plain sentence."""
+class LookoutError(MidstoryError):
+    """The Lookout could not start. The message is one plain sentence."""
 
 
 @dataclass(frozen=True)
-class HubContext:
-    """What the Hub needs from the rest of Midstory, passed in as callables."""
+class LookoutContext:
+    """What the Lookout needs from the rest of Midstory, passed in as callables."""
 
     handlers: Callable[[], dict]  # the ask action table for `asks.answer`
     jobs: Callable[[], dict]  # full job id -> state, for `status.summary`
@@ -69,8 +70,8 @@ def check_bind_address(host: str) -> None:
         ip = None
     if ip is not None and (ip.is_loopback or any(ip in net for net in _TAILSCALE if ip.version == net.version)):
         return
-    raise HubError(
-        "The Hub only listens on this computer or on your Tailscale network, never on the open internet; "
+    raise LookoutError(
+        "The Lookout only listens on this computer or on your Tailscale network, never on the open internet; "
         f"use 127.0.0.1 or your Tailscale address (see {GUIDE})."
     )
 
@@ -79,7 +80,7 @@ class _Server(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, addr, handler, *, home: Path, ctx: HubContext, allowed_hosts: tuple[str, ...], ipv6: bool) -> None:
+    def __init__(self, addr, handler, *, home: Path, ctx: LookoutContext, allowed_hosts: tuple[str, ...], ipv6: bool) -> None:
         if ipv6:
             self.address_family = socket.AF_INET6
         super().__init__(addr, handler)
@@ -139,10 +140,13 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(code, render.error_page(code, sentence).encode("utf-8"), "text/html; charset=utf-8", extra)
 
     def send_error(self, code, message=None, explain=None):  # plain page, no traceback, same headers
-        self._fail(code, "That request is not something the Hub can do.")
+        self._fail(code, "That request is not something the Lookout can do.")
 
-    def _redirect(self, where: str) -> None:
-        self._send(303, b"", "text/plain; charset=utf-8", {"Location": where})
+    def _redirect(self, where: str, extra: dict | None = None) -> None:
+        self._send(303, b"", "text/plain; charset=utf-8", {"Location": where, **(extra or {})})
+
+    def _unpaired(self, sentence: str = "Nothing is shown to a device that hasn't been paired.") -> None:
+        self._send(401, render.unpaired_page(sentence).encode("utf-8"), "text/html; charset=utf-8")
 
     # ---------------------------------------------------------------- checks
 
@@ -162,30 +166,63 @@ class _Handler(BaseHTTPRequestHandler):
             netloc = parts.netloc.lower()
         except ValueError:
             return False
-        # The scheme may be https when a Tailscale proxy fronts the Hub; the host must match the checked Host header.
+        # The scheme may be https when a Tailscale proxy fronts the Lookout; the host must match the checked Host header.
         return parts.scheme in ("http", "https") and bool(netloc) and netloc == host
 
     def _token_ok(self, form: dict) -> bool:
         given = (form.get("token") or [""])[0]
         return hmac.compare_digest(given.encode("utf-8", "replace"), self.server.token.encode())
 
+    def _paired(self) -> bool:
+        token = ""
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == pairing.COOKIE:
+                token = value.strip()
+                break
+        try:
+            return pairing.check_device(self.server.home, token, self.server.ctx.now())
+        except OSError:
+            return False
+
+    def _pair(self, code: str) -> None:
+        """Open a pairing link: spend the code, give this device its cookie."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
+            return self._unpaired("That pairing link isn't valid.")
+        try:
+            token = pairing.use_code(
+                self.server.home, code, pairing.label_from_agent(self.headers.get("User-Agent")), self.server.ctx.now()
+            )
+        except OSError:
+            log.exception("Pairing failed unexpectedly")
+            return self._unpaired("Pairing could not be saved; check the Midstory log.")
+        if token is None:
+            return self._unpaired("That pairing link was already used or has expired.")
+        cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
+        self._redirect("/", {"Set-Cookie": cookie})
+
     # ---------------------------------------------------------------- routing
 
     def _handle(self) -> None:
         try:
             if not self._host_ok():
-                return self._fail(421, "This address is not one the Hub answers to.")
+                return self._fail(421, "This address is not one the Lookout answers to.")
+            path = urlsplit(self.path).path
+            if self.command == "GET" and path.startswith("/pair/"):
+                return self._pair(path[len("/pair/"):])
+            if not self._paired():
+                return self._unpaired()
             if self.command == "GET":
                 return self._get()
             if self.command == "POST":
                 return self._post()
-            return self._fail(405, "The Hub only answers GET and POST.", {"Allow": "GET, POST"})
+            return self._fail(405, "The Lookout only answers GET and POST.", {"Allow": "GET, POST"})
         except (BrokenPipeError, ConnectionResetError):
             return
         except Exception:
-            log.exception("The Hub hit an unexpected problem")
+            log.exception("The Lookout hit an unexpected problem")
             try:
-                self._fail(500, "Something went wrong inside the Hub; check the Midstory log.")
+                self._fail(500, "Something went wrong inside the Lookout; check the Midstory log.")
             except Exception:
                 pass
 
@@ -206,8 +243,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._status()
         if path == "/changes":
             return self._changes(flash)
-        if path == "/static/hub.css":
-            return self._send(200, (_STATIC / "hub.css").read_bytes(), "text/css; charset=utf-8")
+        if path == "/static/lookout.css":
+            return self._send(200, (_STATIC / "lookout.css").read_bytes(), "text/css; charset=utf-8")
         if path == "/manifest.webmanifest":
             manifest = {
                 "name": "Midstory",
@@ -239,7 +276,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(403, "That request did not come from this page, so nothing was changed.")
         ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
         if ctype != "application/x-www-form-urlencoded":
-            return self._fail(415, "The Hub only takes forms.")
+            return self._fail(415, "The Lookout only takes forms.")
         try:
             form = parse_qs(raw.decode("utf-8"), keep_blank_values=True, max_num_fields=20, strict_parsing=False)
         except (UnicodeDecodeError, ValueError):
@@ -271,10 +308,19 @@ class _Handler(BaseHTTPRequestHandler):
                 asks_mod.dismiss(home, ask_id, ctx.now())
                 return self._done("/", "ok", "Dismissed.")
             option = (form.get("option") or [""])[0] or None
+            ask = asks_mod.get(home, ask_id)
+            action = getattr(ask, "action", None)
+            if option is not None and action is not None and action.do == "apply_proposal":
+                runs_it = option == action.on or option in action.params.get("also_on", [])
+                plan = _apply_plan(home, ask)
+                if runs_it and (plan is None or plan[0] != "ok"):
+                    return self._done(
+                        "/", "error", "The planned changes for this question could not be shown, so it cannot be approved here."
+                    )
             text = (form.get("text") or [""])[0]
             nonce = (form.get("nonce") or [""])[0]
             asks_mod.answer(
-                home, ask_id, option=option, text=text if text.strip() else None, nonce=nonce, via="hub",
+                home, ask_id, option=option, text=text if text.strip() else None, nonce=nonce, via="lookout",
                 handlers=ctx.handlers(), now=ctx.now(),
             )
             return self._done("/", "ok", "Done. Your answer was recorded.")
@@ -402,21 +448,21 @@ def _shadow_runs(home: Path, limit: int = 20) -> list[tuple[str, str, list[tuple
 
 
 def make_server(
-    home: Path, ctx: HubContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
+    home: Path, ctx: LookoutContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
 ) -> ThreadingHTTPServer:
-    """Build the Hub server (not yet serving). Refuses to bind anything but this computer or a Tailscale address."""
+    """Build the Lookout server (not yet serving). Refuses to bind anything but this computer or a Tailscale address."""
     check_bind_address(host)
     ipv6 = ipaddress.ip_address(host).version == 6
     try:
         return _Server((host, port), _Handler, home=Path(home), ctx=ctx, allowed_hosts=tuple(allowed_hosts), ipv6=ipv6)
     except OSError:
-        raise HubError(f"The Hub could not listen on {host} port {port}; another program may be using that port.") from None
+        raise LookoutError(f"The Lookout could not listen on {host} port {port}; another program may be using that port.") from None
 
 
 def serve(
-    home: Path, ctx: HubContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
+    home: Path, ctx: LookoutContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
 ) -> None:
-    """Run the Hub until interrupted."""
+    """Run the Lookout until interrupted."""
     server = make_server(home, ctx, host, port, allowed_hosts)
     try:
         server.serve_forever()

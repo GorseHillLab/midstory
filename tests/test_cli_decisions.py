@@ -103,7 +103,7 @@ def test_dismiss_a_card_and_refuse_a_decision(env, capsys):
 
 def test_ask_live_raises_one_ask_and_answering_moves_the_job(env, capsys):
     assert main(["ask", "live", JOB]) == 0
-    assert "waiting in the Hub or with: midstory ask" in capsys.readouterr().out
+    assert "waiting in the Lookout or with: midstory ask" in capsys.readouterr().out
     assert main(["ask", "live", JOB]) == 0  # the same question isn't raised twice
     pending = env.open_asks()
     assert len(pending) == 1 and pending[0]["action"]["do"] == "set_job_state"

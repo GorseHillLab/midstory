@@ -1,4 +1,4 @@
-"""HTML for the Hub's pages. Every piece of text that came from a note, an ask, a card, a run or a feed goes through `esc`;
+"""HTML for the Lookout's pages. Every piece of text that came from a note, an ask, a card, a run or a feed goes through `esc`;
 no raw HTML from any of them is ever put on a page. No inline scripts or styles."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def layout(title: str, here: str, body: str) -> str:
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         f"<title>{esc(title)} - Midstory</title>"
-        '<link rel="stylesheet" href="/static/hub.css">'
+        '<link rel="stylesheet" href="/static/lookout.css">'
         '<link rel="manifest" href="/manifest.webmanifest">'
         '<link rel="apple-touch-icon" href="/icon-180.png">'
         '<meta name="theme-color" content="#2f5fd0">'
@@ -34,6 +34,18 @@ def layout(title: str, here: str, body: str) -> str:
 
 def error_page(code: int, sentence: str) -> str:
     return layout(f"{code}", "", f'<div class="notice error">{esc(sentence)}</div><p><a href="/">Back to Waiting</a></p>')
+
+
+def unpaired_page(sentence: str) -> str:
+    """Shown to any device that has not been paired. Standalone: no tabs, no style sheet, nothing the device could use."""
+    return (
+        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        "<title>Not paired - Midstory</title></head><body><main>"
+        f"<h1>This device isn't paired</h1><p>{esc(sentence)}</p>"
+        "<p>On the computer that runs Midstory, run <code>midstory lookout pair</code>. It prints a link that works once, "
+        "for 10 minutes. Open that link on this device.</p></main></body></html>"
+    )
 
 
 def flash_html(flash: tuple[str, str] | None) -> str:

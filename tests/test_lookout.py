@@ -1,4 +1,4 @@
-"""The Hub: pages, escaping, answering, checks and headers. Invented data only; the only network is 127.0.0.1 on port 0."""
+"""The Lookout: pages, escaping, answering, checks and headers. Invented data only; the only network is 127.0.0.1 on port 0."""
 
 import http.client
 import json
@@ -12,8 +12,8 @@ from apply_env import NOON, POLICY, make_env, op, proposal, put
 
 from midstory import asks
 from midstory.errors import Refused
-from midstory.hub import render
-from midstory.hub.server import HubContext, HubError, make_server
+from midstory.lookout import pairing, render
+from midstory.lookout.server import LookoutContext, LookoutError, make_server
 from midstory.writer import Writer
 
 XSS = "<script>alert(1)</script>"
@@ -39,9 +39,10 @@ def env(tmp_path):
             raise Refused("The notes changed, so nothing was done.")
 
     e.handlers = {"set_setting": handler}
-    ctx = HubContext(handlers=lambda: e.handlers, jobs=lambda: {"notes.daily": "shadow"}, writer=lambda: e.writer, now=lambda: NOON)
+    ctx = LookoutContext(handlers=lambda: e.handlers, jobs=lambda: {"notes.daily": "shadow"}, writer=lambda: e.writer, now=lambda: NOON)
     e.server = make_server(e.home, ctx, port=0)
     e.port = e.server.server_port
+    e.cookie = pairing_cookie(e.home)
     t = threading.Thread(target=e.server.serve_forever, daemon=True)
     t.start()
     yield e
@@ -49,9 +50,17 @@ def env(tmp_path):
     e.server.server_close()
 
 
-def req(e, method, path, *, body=None, headers=None, host=None):
+def pairing_cookie(home):
+    """Pair a device the way a person would (a code, then its link) and return the cookie header value."""
+    token = pairing.use_code(home, pairing.new_code(home, NOON), "Test browser", NOON)
+    return f"{pairing.COOKIE}={token}"
+
+
+def req(e, method, path, *, body=None, headers=None, host=None, paired=True):
     conn = http.client.HTTPConnection("127.0.0.1", e.port, timeout=5)
     h = {"Host": host or f"127.0.0.1:{e.port}"}
+    if paired:
+        h["Cookie"] = e.cookie
     h.update(headers or {})
     data = None
     if body is not None:
@@ -165,7 +174,7 @@ def test_answer_with_token_and_origin_runs_handler_once_and_closes(env):
     assert "Done" in follow(env, resp)[2]
     assert env.calls == [a.id]
     assert asks.list_open(env.home, NOON) == []
-    assert asks.get(env.home, a.id).answer.via == "hub"
+    assert asks.get(env.home, a.id).answer.via == "lookout"
     # the same page cannot be used twice
     again = req(env, "POST", f"/asks/{a.id}/answer", body={"option": "yes", "nonce": a.nonce, "token": token(env)}, headers=origin(env))
     assert "nothing was changed" in follow(env, again)[2] and env.calls == [a.id]
@@ -280,7 +289,7 @@ def test_security_headers_on_every_response(env):
     a = raise_ask(env)
     responses = [
         req(env, "GET", p)
-        for p in ("/", "/today", "/status", "/changes", "/static/hub.css", "/manifest.webmanifest", "/icon-180.png", "/nope")
+        for p in ("/", "/today", "/status", "/changes", "/static/lookout.css", "/manifest.webmanifest", "/icon-180.png", "/nope")
     ]
     responses.append(req(env, "GET", "/", host="evil.example.com"))
     responses.append(req(env, "POST", f"/asks/{a.id}/answer", body={"a": "b"}))
@@ -307,7 +316,7 @@ def test_manifest_and_icon(env):
     assert 'rel="apple-touch-icon"' in req(env, "GET", "/")[2]
     for size in (180, 192, 512):
         raw = http.client.HTTPConnection("127.0.0.1", env.port)
-        raw.request("GET", f"/icon-{size}.png", headers={"Host": f"127.0.0.1:{env.port}"})
+        raw.request("GET", f"/icon-{size}.png", headers={"Host": f"127.0.0.1:{env.port}", "Cookie": env.cookie})
         data = raw.getresponse().read()
         assert data[:8] == b"\x89PNG\r\n\x1a\n"
 
@@ -319,13 +328,13 @@ def test_manifest_and_icon(env):
     ["0.0.0.0", "192.168.1.20", "10.0.0.5", "8.8.8.8", "100.128.0.1", "example.com", "::", "fd7b::1"],
 )
 def test_non_tailscale_bind_refused(env, host):
-    with pytest.raises(HubError) as exc:
+    with pytest.raises(LookoutError) as exc:
         make_server(env.home, env.server.ctx, host=host, port=0)
-    assert "hub-on-your-phone" in str(exc.value)
+    assert "lookout-on-your-phone" in str(exc.value)
 
 
 def test_tailscale_address_passes_the_check_but_may_not_exist_here(env):
-    from midstory.hub.server import check_bind_address
+    from midstory.lookout.server import check_bind_address
 
     for ok in ("127.0.0.1", "::1", "100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1"):
         check_bind_address(ok)
@@ -373,3 +382,4 @@ def test_apply_ask_without_matching_plan_shows_a_sentence_and_disables_yes(env, 
     assert "could not be shown" in page and "sneaky" not in page
     assert '<button type="button" disabled>Do it</button>' in page
     assert 'value="yes"' not in page and 'value="no"' in page
+

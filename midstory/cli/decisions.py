@@ -91,7 +91,7 @@ def _move(state: str):
             dedupe_key=f"job-state:{job.full_id}:{state}:{job.prompt_sha256[:16]}",
             now=datetime.now(timezone.utc),
         )
-        print(f"A question is waiting in the Hub or with: midstory ask (ask {ask.id[:SHORT]}).")
+        print(f"A question is waiting in the Lookout or with: midstory ask (ask {ask.id[:SHORT]}).")
         return 0
 
     return run

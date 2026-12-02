@@ -4,7 +4,7 @@
 
 - Morning brief, meeting notes, commitments.
 - Kernel: config, scheduler, job runner, writer with the storage interface, asks, status.
-- The Hub phone app.
+- The Lookout phone app.
 - Calendar feeds.
 - Transcript sources: any folder of transcripts, with LokalBot first; Wispr Flow; local transcription of audio files.
 - Demo notes.
@@ -33,7 +33,7 @@
 
 0. Setup
 1. Kernel
-2. Hub
+2. Lookout
 3. Modules and sources
 4. Ready for testers
 5. Public release

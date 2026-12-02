@@ -40,7 +40,7 @@ def raise_one(home, **over):
 
 
 def answer(home, a, **over):
-    kw = dict(option="yes", nonce=a.nonce, via="hub", handlers={}, now=T0 + timedelta(hours=1))
+    kw = dict(option="yes", nonce=a.nonce, via="lookout", handlers={}, now=T0 + timedelta(hours=1))
     kw.update(over)
     return asks.answer(home, a.id, **kw)
 
@@ -228,7 +228,7 @@ def test_answer_runs_handler_once_under_lock(home):
 
     done = answer(home, a, handlers={"apply_proposal": handler})
     assert calls == [(a.id, "apply_proposal", RUN)]
-    assert done.answer.option == "yes" and done.answer.via == "hub" and done.answer.at.startswith("2026-12-02T13:00")
+    assert done.answer.option == "yes" and done.answer.via == "lookout" and done.answer.at.startswith("2026-12-02T13:00")
     assert not (home / "asks" / "open" / f"{a.id}.json").exists()
     assert asks.get(home, a.id) == done
     assert json.loads((home / "asks" / "done" / f"{a.id}.json").read_text())["answer"]["option"] == "yes"
@@ -316,7 +316,7 @@ def test_card_dismissed_not_answered(home):
     c = asks.add_card(home, module="status", title="Pat sent the Q3 numbers", body="They are in the inbox.", now=T0)
     assert c.options == () and c.action is None and c.blocks is False and c.expires == "2027-01-01T12:00:00+00:00"
     with pytest.raises(AskError):
-        asks.answer(home, c.id, option=None, text="hi", nonce=c.nonce, via="hub", handlers={}, now=T0)
+        asks.answer(home, c.id, option=None, text="hi", nonce=c.nonce, via="lookout", handlers={}, now=T0)
     done = asks.dismiss(home, c.id, now=T0)
     d = json.loads((home / "asks" / "done" / f"{c.id}.json").read_text())
     assert d["answer"]["dismissed"] is True and d["answer"]["option"] is None and d["answer"]["text"] is None
@@ -384,7 +384,7 @@ def test_outside_ids_refused(home, bad):
     with pytest.raises(AskError):
         asks.get(home, bad)
     with pytest.raises(AskError):
-        asks.answer(home, bad, option="yes", nonce="x", via="hub", handlers={})
+        asks.answer(home, bad, option="yes", nonce="x", via="lookout", handlers={})
     with pytest.raises(AskError):
         asks.dismiss(home, bad)
 
@@ -392,7 +392,7 @@ def test_outside_ids_refused(home, bad):
 def test_unknown_but_valid_id(home):
     assert asks.get(home, new_id()) is None
     with pytest.raises(AskNotOpen):
-        asks.answer(home, new_id(), option="yes", nonce="x", via="hub", handlers={})
+        asks.answer(home, new_id(), option="yes", nonce="x", via="lookout", handlers={})
 
 
 def test_naive_now_refused(home):

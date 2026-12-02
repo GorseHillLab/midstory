@@ -87,7 +87,7 @@ proposal that is waiting is checked again against the module as it is when you a
 ## If something looks wrong
 
 1. Stop it: make the `STOP` file.
-2. Look: `midstory status` shows job states, recent runs and failures. The Changes tab in the Hub lists what was changed.
+2. Look: `midstory status` shows job states, recent runs and failures. The Changes tab in the Lookout lists what was changed.
 3. Undo: `midstory undo` for the newest change, or `midstory undo <run id>` for one you pick.
 4. Check: `midstory doctor`. Your home is a git repository, so `git log` there shows what Midstory recorded.
 5. Tell the project what happened, with invented examples in place of your real notes.
