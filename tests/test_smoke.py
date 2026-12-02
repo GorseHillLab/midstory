@@ -8,7 +8,7 @@ import pytest
 import midstory
 from midstory import cli
 
-COMMANDS = ["init", "doctor", "demo", "undo", "schedule", "hub", "privacy", "status", "ask"]
+COMMANDS = list(cli.PLANNED)
 
 
 def test_version():
@@ -23,7 +23,17 @@ def test_version_flag(capsys):
 
 
 @pytest.mark.parametrize("command", COMMANDS)
-def test_subcommand_is_a_stub(command, capsys):
+def test_every_planned_command_has_help(command, capsys):
+    with pytest.raises(SystemExit) as exc:
+        cli.main([command, "--help"])
+    assert exc.value.code == 0
+    assert command in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("command", COMMANDS)
+def test_unbuilt_command_is_a_stub(command, capsys):
+    if not cli.is_stub(command):
+        pytest.skip("built")
     assert cli.main([command]) == 2
     assert capsys.readouterr().err == f"midstory {command}: not built yet\n"
 
