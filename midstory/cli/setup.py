@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from midstory import approvals, asks, data, homegit, jobstate, privacy, runner, scheduler
 from midstory import config as config_mod
 from midstory import home as home_mod
-from midstory.agents import CLAUDE_FLAGS, ClaudeAdapter, RecordedAdapter
+from midstory.agents import CLAUDE_FLAGS, ClaudeAdapter, RecordedAdapter, parse_stream
 from midstory.cli import common
 from midstory.cli.common import NoHome, open_home
 from midstory.errors import ConfigError, MidstoryError, Refused
@@ -261,7 +261,7 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
         except (OSError, subprocess.SubprocessError):
             out.append((False, "The test call to Claude couldn't start; check the install."))
         else:
-            if r.returncode == 0 and r.stdout.strip():
+            if r.returncode == 0 and parse_stream(r.stdout)[3]:  # Claude's own result says success, not just some output
                 out.append((True, "The Claude sign-in works (a one-word test call answered)."))
             else:
                 out.append((False, "The test call to Claude failed; run `claude` once in a terminal and sign in."))

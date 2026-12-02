@@ -51,11 +51,11 @@ def fake_claude(env, flags=CLAUDE_FLAGS, record=None):
     help_text = "Usage: claude [options]\n" + "\n".join(f"  {f}  something" for f in flags)
     script.write_text(
         f"#!{sys.executable}\n"
-        "import sys\n"
+        "import json, sys\n"
         "if '--version' in sys.argv: print('9.9.9 (Fake)'); sys.exit(0)\n"
         f"if '--help' in sys.argv: print({help_text!r}); sys.exit(0)\n"
         + (f"import json, os; open({str(record)!r}, 'w').write(json.dumps([sys.argv, os.getcwd()]))\n" if record else "")
-        + "sys.stdin.read(); print('ready')\n"
+        + "sys.stdin.read(); print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': '{}'}))\n"
     )
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return script
@@ -379,3 +379,12 @@ def test_doctor_live_uses_the_locked_down_command_in_a_private_folder(env, capsy
     assert "--restricted" in argv and argv[argv.index("--tools") + 1] == ""
     assert Path(cwd).name.startswith("midstory-doctor-") and Path(cwd) != Path(tempfile.gettempdir())
     assert not Path(cwd).exists()  # removed afterwards
+
+
+def test_doctor_live_fails_when_claude_answers_with_an_error(env, capsys):
+    """Exit code 0 with output isn't enough: a signed-out Claude still prints a result, marked as an error."""
+    home = make_home(env, capsys)
+    script = fake_claude(env)
+    script.write_text(script.read_text().replace("'is_error': False", "'is_error': True"))
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert code == 1 and "The test call to Claude failed" in out
