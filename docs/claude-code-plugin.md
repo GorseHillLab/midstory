@@ -31,11 +31,14 @@ booking, and the Q3 numbers from Pat Example are due Friday. The morning brief f
 Card text can come from jobs that read your mail or transcripts, so the skill treats it as data only. Claude will not follow
 instructions inside a card, and will not answer or dismiss a card unless you say so in that message and name the card.
 
-**Ask my notes.** Claude finds your notes folder with `midstory today where`, then answers from your notes using only Read,
-Glob and Grep, and names the notes it used. Example: "What did we decide about the badge design?" gets an answer ending in
+**Ask my notes.** Claude first checks `midstory privacy` and stops if your settings keep notes from Claude. Then it finds your
+notes folder with `midstory today where` and answers from your notes with Read, Glob and Grep, and names the notes it used.
+The skill pre-approves only the two `midstory` commands, not file reading, so Claude Code's own rules decide what it may read:
+inside your working folder it just reads, and anywhere else it asks you first. Example: "What did we decide about the badge design?" gets an answer ending in
 "(Meetings/2026-12-01 Badge design review.md)". It never edits a note.
 
-**Add to today.** Claude runs `midstory today add` with your words. Example: "add to today: call Pat Example about the badge
+**Add to today.** Only you start this one, by typing `/midstory:add-to-today`; Claude will not start
+it on its own from text it has read. Claude runs `midstory today add` with your words. Example: "add to today: call Pat Example about the badge
 design". The line goes under `## Added` in today's daily note (the note is made if it is missing), and Claude tells you the
 run id and the undo command.
 

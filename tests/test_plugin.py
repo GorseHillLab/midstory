@@ -20,7 +20,7 @@ PLUGIN = plugin_dir()
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS = {
     "whats-waiting": {"Bash(midstory ask)", "Bash(midstory status)"},
-    "ask-my-notes": {"Bash(midstory today where)", "Read", "Glob", "Grep"},
+    "ask-my-notes": {"Bash(midstory today where)"},
     "add-to-today": {"Bash(midstory today add *)"},
 }
 
@@ -65,6 +65,23 @@ def test_whats_waiting_treats_card_text_as_data():
     assert "in this turn" in text and "names the card" in text
     # the command allowed is the bare list; the allowing rule never covers answer or dismiss
     assert "Bash(midstory ask *)" not in text and "midstory ask:*" not in text
+
+
+def test_ask_my_notes_pre_approves_no_file_tools_and_checks_privacy():
+    path = PLUGIN / "skills" / "ask-my-notes" / "SKILL.md"
+    fm = frontmatter(path)
+    for tool in ("Read", "Glob", "Grep"):
+        assert tool not in re.findall(r"\w+", fm["allowed-tools"].replace("midstory today where", ""))
+    assert "midstory privacy" in path.read_text()
+
+
+def test_add_to_today_is_only_started_by_the_person():
+    assert frontmatter(PLUGIN / "skills" / "add-to-today" / "SKILL.md")["disable-model-invocation"] == "true"
+
+
+def test_add_to_today_keeps_the_text_in_single_quotes():
+    text = (PLUGIN / "skills" / "add-to-today" / "SKILL.md").read_text()
+    assert "`$(...)`" in text and "single quotes only" in text
 
 
 def test_ask_my_notes_has_no_write_tools():
