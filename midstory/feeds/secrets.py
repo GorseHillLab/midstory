@@ -54,6 +54,8 @@ def add_calendar_url(home: Path, url: str) -> None:
     url = url.strip()
     if not url or any(c.isspace() for c in url) or not url.lower().startswith(("https://", "webcal://")):
         raise FeedError("A calendar link must be one address starting with https:// or webcal://.")
+    if "@" in url.split("://", 1)[1].split("/", 1)[0].split("?", 1)[0]:
+        raise FeedError("A calendar link can't hold a user name or password (user@). Use the private address the calendar app gives you.")
     folder = Path(home) / "secrets"
     if not folder.exists():
         folder.mkdir(parents=True)

@@ -48,20 +48,21 @@ def fetch_url(url: str) -> bytes:
 
 
 def _clean_reason(exc: BaseException, url: str, number: int) -> str:
-    """A short reason with the link (and any web address) removed."""
+    """A fixed sentence for the failure. Never the exception's own text, which can hold the link or its password
+    (Python's own errors quote the address); only our FeedError sentences, which are constants, are passed on."""
     if isinstance(exc, urllib.error.HTTPError):
-        reason = f"the server answered {exc.code}"
-    elif isinstance(exc, (TimeoutError,)):
-        reason = "it took too long to answer"
-    elif isinstance(exc, urllib.error.URLError):
-        reason = "the server could not be reached"
-    else:
-        reason = str(exc) or type(exc).__name__
-    for form in {url, url.replace("webcal://", "https://", 1), url.split("://", 1)[-1]}:
-        if form:
-            reason = reason.replace(form, f"calendar link {number}")
-    reason = re.sub(r"(?i)\b(?:https?|webcal)://\S+", "[address removed]", reason)
-    return " ".join(reason.split())[:200]
+        return f"the server answered {exc.code}"
+    if isinstance(exc, TimeoutError):
+        return "it took too long to answer"
+    if isinstance(exc, urllib.error.URLError):
+        return "the server could not be reached"
+    if isinstance(exc, FeedError):
+        return " ".join(str(exc).split())[:200] if not _mentions_link(str(exc), url) else "the calendar could not be read"
+    return f"an unexpected error ({type(exc).__name__}); check the link"
+
+
+def _mentions_link(text: str, url: str) -> bool:
+    return bool(re.search(r"(?i)(?:https?|webcal)://\S+|@", text)) or url.split("://", 1)[-1] in text
 
 
 def _day_text(day: date, events: list[Event], zone: ZoneInfo) -> str:
