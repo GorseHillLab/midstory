@@ -483,12 +483,23 @@ def _lookout(args: argparse.Namespace) -> int:
 def _lookout_pair(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     host, port, allowed = _lookout_address(args, home)
+    if args.revoke:  # the caller (the Mac app, when the QR view closes) spends a code nobody used
+        gone = pairing.revoke_code(home.path, args.revoke)
+        if args.json:
+            print(json.dumps({"revoked": gone}))
+        else:
+            print("That pairing code can no longer be used." if gone else "No open pairing code matches that.")
+        return 0
     if args.json:
         now = datetime.now(timezone.utc)
-        code = pairing.new_code(home.path, now)
+        ttl = pairing.CODE_TTL if args.ttl is None else timedelta(seconds=args.ttl)
+        code = pairing.new_code(home.path, now, ttl, args.kind)
         shown = f"[{host}]" if ":" in host else host
-        link = f"https://{allowed[0]}/pair/{code}" if allowed else f"http://{shown}:{port}/pair/{code}"
-        print(json.dumps({"link": link, "expires_at": (now + pairing.CODE_TTL).strftime("%Y-%m-%dT%H:%M:%SZ")}))
+        base = f"https://{allowed[0]}" if allowed else f"http://{shown}:{port}"
+        print(json.dumps({
+            "link": f"{base}/pair/{code}", "code": code, "base_url": base, "kind": args.kind,
+            "expires_at": (now + ttl).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }))
         return 0
     _print_pairing_links(home.path, host, port, allowed)
     return 0
@@ -736,7 +747,10 @@ def register(subparsers) -> None:
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
     s.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="your Tailscale host name (repeatable)")
-    s.add_argument("--json", action="store_true", help='print {"link": ..., "expires_at": ...} instead of text (for apps)')
+    s.add_argument("--json", action="store_true", help='print {"link", "code", "base_url", "kind", "expires_at"} instead of text (for apps)')
+    s.add_argument("--kind", choices=("browser", "app"), default="browser", help="what the code will pair (with --json; default browser)")
+    s.add_argument("--ttl", type=int, default=None, metavar="SECONDS", help="how long the code lives, at most 600 (with --json; a QR view uses 120)")
+    s.add_argument("--revoke", default=None, metavar="CODE", help="make an unused code stop working (the code, or its link)")
     s.set_defaults(func=_lookout_pair)
     s = sub.add_parser("open", help="open a fresh pairing link in your browser (to use the Lookout as a desktop app)", parents=[hp()])
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")

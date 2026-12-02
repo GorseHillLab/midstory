@@ -1,0 +1,15 @@
+{
+  "changes": [
+    {
+      "at": "2026-12-02T12:00:00+00:00",
+      "can_undo": true,
+      "files": 1,
+      "kind": "apply",
+      "module": "meeting-notes",
+      "person": false,
+      "run_id": "<run>",
+      "summary": "File notes"
+    }
+  ],
+  "schema": "midstory.api.changes/1"
+}

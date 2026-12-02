@@ -99,15 +99,35 @@ def _devices_file(home: Path) -> Path:
 # ------------------------------------------------------------------ codes
 
 
-def new_code(home: Path, now: datetime | None = None) -> str:
-    """A fresh one-time code (at least 128 bits). Only its hash is saved."""
+def new_code(home: Path, now: datetime | None = None, ttl: timedelta | None = None, kind: str | None = None) -> str:
+    """A fresh one-time code (at least 128 bits). Only its hash is saved. It lives 10 minutes, or `ttl` (at most 10 minutes;
+    a QR code shown on screen uses 2). With `kind` set, the code pairs only that kind of device (browser or app); without it,
+    either."""
     now = _now(now)
+    if kind is not None and kind not in KINDS:
+        raise PairingError("A device is either a browser or an app.")
+    if ttl is None:
+        ttl = CODE_TTL
+    if not timedelta(seconds=1) <= ttl <= CODE_TTL:
+        raise PairingError("A pairing code can live from 1 second to 10 minutes (600 seconds).")
     code = secrets.token_urlsafe(24)
     with _locked(home):
         live = [c for c in _read(_codes_file(home), "codes") if (_parse(c.get("expires")) or now) > now]
-        live.append({"sha256": _hash(code), "expires": _iso(now + CODE_TTL)})
+        live.append({"sha256": _hash(code), "expires": _iso(now + ttl), **({"kind": kind} if kind else {})})
         _write(_codes_file(home), "codes", live[-_MAX_CODES:])
     return code
+
+
+def revoke_code(home: Path, code: str) -> bool:
+    """Spend a code without pairing anyone (the QR view closed). True when it was there. Accepts the bare code or a full link."""
+    given = _hash(str(code).strip().rstrip("/").rsplit("/", 1)[-1])
+    with _locked(home):
+        codes = _read(_codes_file(home), "codes")
+        kept = [c for c in codes if not hmac.compare_digest(str(c.get("sha256", "")), given)]
+        if len(kept) == len(codes):
+            return False
+        _write(_codes_file(home), "codes", kept)
+        return True
 
 
 def code_is_open(home: Path, code: str, now: datetime | None = None) -> bool:
@@ -124,8 +144,10 @@ def code_is_open(home: Path, code: str, now: datetime | None = None) -> bool:
 
 
 def clean_name(text: object) -> str:
-    """A device name for display: printable characters only, whitespace squeezed, at most 40 characters."""
-    return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())[:_NAME_MAX]
+    """A device name for display: letters, digits, spaces and `-` only (anything else is dropped, whitespace becomes one space),
+    at most 40 characters."""
+    kept = "".join(" " if c.isspace() else c for c in str(text or "") if c.isalnum() or c == "-" or c.isspace())
+    return " ".join(kept.split())[:_NAME_MAX].strip()
 
 
 def platform_from_agent(agent: str | None) -> str:
@@ -165,13 +187,14 @@ def use_code(
                 match = c
             elif expires is not None and expires > now:
                 kept.append(c)
-        if match is None:
+        if match is None or match.get("kind", kind) != kind:  # a code made for one kind of device pairs no other, and is not spent
             return None
         expires = _parse(match.get("expires"))
         devices = _read(_devices_file(home), "devices")
         if expires is not None and expires > now and len(devices) >= _MAX_DEVICES:
             raise PairingError(
-                f"Midstory already has {len(devices)} device{'' if len(devices) == 1 else 's'} paired; forget one first (`midstory lookout devices`)."
+                f"Midstory already has {len(devices)} device{'' if len(devices) == 1 else 's'} paired. "
+                "Forget a device first (`midstory lookout devices`)."
             )
         _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
         if expires is None or expires <= now:
@@ -189,10 +212,12 @@ def use_code(
 # ------------------------------------------------------------------ devices
 
 
-def check_device(home: Path, token: str, now: datetime | None = None) -> bool:
-    """True when `token` belongs to a paired device. Notes the visit (at most once a minute per device)."""
+def authenticate(home: Path, token: str, kind: str | None = None, now: datetime | None = None) -> dict | None:
+    """The paired device that owns `token`, as `list_devices` shows it (never the hash), or None. With `kind` set, only a device
+    of that kind counts: a browser's cookie is no bearer token and an app's bearer token is no cookie. Notes the visit (at
+    most once a minute per device)."""
     if not token:
-        return False
+        return None
     now = _now(now)
     given = _hash(token)
     devices = _read(_devices_file(home), "devices")
@@ -201,7 +226,9 @@ def check_device(home: Path, token: str, now: datetime | None = None) -> bool:
         if hmac.compare_digest(str(d.get("sha256", "")), given):
             hit = d
     if hit is None:
-        return False
+        return None
+    if kind is not None and _kind_of(hit) != kind:
+        return None
     seen = _parse(hit.get("last_seen"))
     if seen is None or now - seen >= _TOUCH_EVERY:
         try:
@@ -214,7 +241,38 @@ def check_device(home: Path, token: str, now: datetime | None = None) -> bool:
                         break
         except OSError:
             pass  # not being able to note a visit must not lock the person out
-    return True
+    return _listed(hit)
+
+
+def check_device(home: Path, token: str, now: datetime | None = None, kind: str | None = None) -> bool:
+    """True when `token` belongs to a paired device (of `kind`, when given)."""
+    return authenticate(home, token, kind, now) is not None
+
+
+def check_cookie(home: Path, token: str, now: datetime | None = None) -> bool:
+    """A page's cookie: only a `browser` device's token counts."""
+    return check_device(home, token, now, "browser")
+
+
+def check_bearer(home: Path, token: str, now: datetime | None = None) -> dict | None:
+    """The API's bearer token: only an `app` device's token counts. Returns the device record."""
+    return authenticate(home, token, "app", now)
+
+
+def proof_key(home: Path, short_id: str) -> str | None:
+    """The stored hash of the `app` device with this id: the key for `/api/v1/proof`. Only the real Lookout and an app that holds
+    the token (and so can hash it) know it. Never shown to anyone."""
+    short_id = str(short_id).strip().lower()
+    if len(short_id) != 8 or not re.fullmatch(r"[0-9a-f]+", short_id):
+        return None
+    for d in _read(_devices_file(home), "devices"):
+        if str(d.get("sha256", "")).startswith(short_id) and _kind_of(d) == "app":
+            return str(d["sha256"])
+    return None
+
+
+def _kind_of(d: dict) -> str:
+    return d["kind"] if d.get("kind") in KINDS else "browser"
 
 
 def device_id(device: dict) -> str:
@@ -224,16 +282,17 @@ def device_id(device: dict) -> str:
 def list_devices(home: Path) -> list[dict]:
     """Paired devices, oldest first: id, label, name, kind, platform, paired, last_seen. Never a token or a full hash.
     Records from before kind and platform existed read as a browser on "other"."""
-    out = []
-    for d in _read(_devices_file(home), "devices"):
-        label = str(d.get("label", ""))
-        kind, platform = d.get("kind"), d.get("platform")
-        out.append({
-            "id": device_id(d), "label": label, "name": clean_name(d.get("name", label)),
-            "kind": kind if kind in KINDS else "browser", "platform": platform if platform in PLATFORMS else "other",
-            "paired": str(d.get("paired", "")), "last_seen": str(d.get("last_seen", "")),
-        })
-    return out
+    return [_listed(d) for d in _read(_devices_file(home), "devices")]
+
+
+def _listed(d: dict) -> dict:
+    label = str(d.get("label", ""))
+    platform = d.get("platform")
+    return {
+        "id": device_id(d), "label": label, "name": clean_name(d.get("name", label)),
+        "kind": _kind_of(d), "platform": platform if platform in PLATFORMS else "other",
+        "paired": str(d.get("paired", "")), "last_seen": str(d.get("last_seen", "")),
+    }
 
 
 def forget(home: Path, short_id: str) -> str:

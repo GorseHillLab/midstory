@@ -1,0 +1,71 @@
+{
+  "asks": [
+    {
+      "blocks": true,
+      "body": "Body text.",
+      "created": "2026-12-02T12:00:00+00:00",
+      "expires": "2026-12-09T12:00:00+00:00",
+      "id": "<id>",
+      "kind": "question",
+      "nonce": "<nonce>",
+      "options": [
+        {
+          "id": "yes",
+          "label": "Do it",
+          "recommended": true
+        },
+        {
+          "id": "no",
+          "label": "Not now",
+          "recommended": false
+        }
+      ],
+      "plan": null,
+      "title": "Move the files?"
+    },
+    {
+      "blocks": false,
+      "body": "One change.",
+      "created": "2026-12-02T12:00:00+00:00",
+      "expires": "2026-12-09T12:00:00+00:00",
+      "id": "<id>",
+      "kind": "question",
+      "nonce": "<nonce>",
+      "options": [
+        {
+          "id": "yes",
+          "label": "Do it",
+          "recommended": true
+        },
+        {
+          "id": "no",
+          "label": "Not now",
+          "recommended": false
+        }
+      ],
+      "plan": {
+        "diffs": [
+          {
+            "diff": "--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -1 +1,2 @@\n alpha\n+beta\n",
+            "path": "Daily/a.md"
+          }
+        ],
+        "ok": true
+      },
+      "title": "File 1 change?"
+    },
+    {
+      "blocks": false,
+      "body": "Nothing to do.",
+      "created": "2026-12-02T12:00:00+00:00",
+      "expires": "2027-01-01T12:00:00+00:00",
+      "id": "<id>",
+      "kind": "card",
+      "nonce": "<nonce>",
+      "options": [],
+      "plan": null,
+      "title": "FYI: the backup ran"
+    }
+  ],
+  "schema": "midstory.api.asks/1"
+}
