@@ -1,0 +1,50 @@
+{
+  "summary": "File 2 meeting notes from 2026-12-01 and link them from the 2026-12-02 daily note, with a log line for Pat Example",
+  "ops": [
+    {
+      "op": "create",
+      "path": "Meetings/2026-12-01 Budget review.md",
+      "content": "---\ndate: 2026-12-01\nattendees: [\"[[Pat Example]]\", \"[[Sam Sample]]\", \"[[Alex Placeholder]]\", \"[[Jordan Test]]\"]\ntags: [meeting]\n---\n\n# 2026-12-01 Budget review\n\nSource: budget-review.vtt\n\n## Decisions\n\n- Contingency held at ten percent; [[Pat Example]] notes the reason in the budget sheet.\n- Main hall for the launch day only; Room 2 for the second day.\n- Print size decided next Tuesday after [[Alex Placeholder]] checks with the partners.\n- No speaker bookings for the second day until the agenda is final.\n\n## Follow-ups\n\n- [[Pat Example]] to send the Q3 numbers by Friday, 2026-12-04, and copy [[Sam Sample]].\n- [[Sam Sample]] to get a new catering quote this week and update the venue total.\n- [[Alex Placeholder]] to ask the partners about the eight-page brochure and send both versions.\n- [[Alex Placeholder]] to draft the timeline from the provisional venue dates.\n",
+      "why": "transcript budget-review.vtt"
+    },
+    {
+      "op": "create",
+      "path": "Meetings/2026-12-01 Weekly planning.md",
+      "content": "---\ndate: 2026-12-01\nattendees: [\"[[Pat Example]]\", \"[[Sam Sample]]\", \"[[Alex Placeholder]]\", \"[[Jordan Test]]\"]\ntags: [meeting]\n---\n\n# 2026-12-01 Weekly planning\n\nSource: weekly-planning.md\n\n## Decisions\n\n- No speaker bookings for the second day until the agenda is final.\n- The printer order waits until the print size is checked.\n- The badge design goes to review; [[Sam Sample]] comments by Thursday.\n\n## Follow-ups\n\n- [[Jordan Test]] to add the new registration person to the launch channel and send the onboarding notes.\n- [[Alex Placeholder]] to add a one-line registration count to the weekly update.\n- [[Pat Example]] to send the Q3 numbers by Friday, 2026-12-04.\n",
+      "why": "transcript weekly-planning.md"
+    },
+    {
+      "op": "append",
+      "path": "Daily/2026-12-02.md",
+      "under": "## Meetings",
+      "create_if_missing": true,
+      "content": "- [[2026-12-01 Budget review]]",
+      "why": "link the budget review from the daily note"
+    },
+    {
+      "op": "append",
+      "path": "Daily/2026-12-02.md",
+      "under": "## Meetings",
+      "create_if_missing": true,
+      "content": "- [[2026-12-01 Weekly planning]]",
+      "why": "link the weekly planning from the daily note"
+    },
+    {
+      "op": "append",
+      "path": "People/Pat Example.md",
+      "under": "## Log",
+      "content": "- 2026-12-01 budget review: contingency agreed at ten percent; owes the Q3 numbers by Friday 2026-12-04 ([[2026-12-01 Budget review]])",
+      "why": "transcript budget-review.vtt"
+    }
+  ],
+  "notes_for_user": [
+    {
+      "title": "Q3 numbers due Friday 4 December",
+      "body": "Pat Example agreed to send the Q3 numbers for the Example Corp launch forecast by Friday, 2026-12-04. Sam Sample asked to be copied."
+    }
+  ],
+  "sources": [
+    {"kind": "transcripts", "ref": "budget-review.vtt"},
+    {"kind": "transcripts", "ref": "weekly-planning.md"}
+  ]
+}
