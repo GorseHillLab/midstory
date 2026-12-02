@@ -215,6 +215,28 @@ EMAIL_RE = re.compile(
     r"(?<![\w.%+\-])([A-Za-z0-9][A-Za-z0-9._%+\-]*)@"
     r"([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})")
 
+# ssh/scp/rsync/sftp destinations (`user@host`, host with no dot), and scp-style `user@host:path` anywhere
+SSH_LINE_RE = re.compile(r"(?<![\w\-])(?:ssh|scp|sftp|rsync|mosh)(?![\w\-])")
+DEST_RE = re.compile(r"(?<![\w.%+\-])([A-Za-z0-9_][\w.\-]*)@([A-Za-z0-9][\w\-]*)(?![\w.@\-])")
+SCP_RE = re.compile(r"(?<![\w.%+\-])([A-Za-z0-9_][\w.\-]*)@([A-Za-z0-9][\w\-]*):(?=[~/.]|[\w\-]+/)")
+DEST_USER_OK = {"user", "username", "you", "me", "name", "yourname", "your-name", "someone", "foo", "bar", "alice",
+                "bob", "pat", "dev"}
+DEST_HOST_OK = {"host", "hostname", "server", "remote", "example", "localhost", "yourhost", "your-host",
+                "yourserver", "your-server", "myserver", "my-server", "machine", "box", "remotehost", "remote-host"}
+# names that end like a home network's: foo.local, foo.lan, foo.internal, foo.home.arpa
+LOCALNET_RE = re.compile(
+    r"(?<![\w.\-@/])((?:[A-Za-z0-9][A-Za-z0-9\-]*\.)+(?:local|lan|internal|home\.arpa))(?![\w\-]|\.\w)",
+    re.IGNORECASE)
+LOCALNET_OK_FIRST = {"threading", "self", "cls", "this", "os", "sys", "ctx", "args", "kwargs", "claude", "settings", "env",
+                     "config", "example", "test", "tests", "foo", "bar", "name", "host", "hostname", "server"}
+# default machine names: a first name before MacBook, iMac, iPhone and the like, or a Windows DESKTOP-/LAPTOP- name
+MACHINE_RE = re.compile(
+    r"(?<![\w])([A-Za-z0-9][A-Za-z0-9]*)-(?:MacBook|iMac|Mac-?mini|Mac-?Studio|Mac-?Pro|iPhone|iPad|ThinkPad|Surface)"
+    r"(?![A-Za-z])[\w\-]*"
+    r"|(?<![\w])([A-Z][A-Za-z]+)['\u2019]s[ \t]+(?:MacBook|iMac|Mac[ \t]+mini|Mac[ \t]+Studio|iPhone|iPad)(?![A-Za-z])"
+    r"|(?<![\w])(?:DESKTOP|LAPTOP)-[A-Z0-9]{7}(?![\w])")
+MACHINE_OK_FIRST = {"your", "my", "the", "example", "name", "hostname", "user", "foo", "apple", "a", "an"}
+
 PRIVKEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
 TOKEN_RES = [
     ("sk-ant-", re.compile(r"(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_\-]{8,}")),
@@ -295,6 +317,24 @@ def scan_line(line, basename):
         for m in EMAIL_RE.finditer(line):
             if not email_ok(m.group(1), m.group(2)):
                 out.append(("email", "email address %s" % m.group(0)))
+        dests = list(SCP_RE.finditer(line))
+        if SSH_LINE_RE.search(line):
+            dests += list(DEST_RE.finditer(line))
+        for m in dests:   # dotted hosts are the email rule's business
+            if m.group(1).lower() in DEST_USER_OK or m.group(2).lower() in DEST_HOST_OK:
+                continue
+            out.append(("ssh-target", "login target %s" % m.group(0)))
+    if "." in line:
+        for m in LOCALNET_RE.finditer(line):
+            first = m.group(1).split(".", 1)[0].lower()
+            if first in LOCALNET_OK_FIRST or "example" in m.group(1).lower():
+                continue
+            out.append(("local-host", "home-network host name %s" % m.group(1)))
+    for m in MACHINE_RE.finditer(line):
+        first = (m.group(1) or m.group(2) or "").lower()
+        if first in MACHINE_OK_FIRST:
+            continue
+        out.append(("machine-name", "machine name %s" % m.group(0)))
     if basename.lower() not in LOCK_NAMES:
         if "-----BEGIN" in line and PRIVKEY_RE.search(line):
             out.append(("secret", "private key block"))

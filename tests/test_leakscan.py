@@ -73,6 +73,16 @@ PLANTS = {
     "phone-intl": ("call " + "+44 " + "20 7946 " + "0958", "phone"),
     "street-lane": ("lives at " + "42 " + "Birch " + "Lane", "street-address"),
     "street-road": ("lives at " + "9 " + "Cedar " + "Road", "street-address"),
+    "ssh-target": ("run " + "ssh " + "pat" + "ty@" + "buildbox", "ssh-target"),
+    "scp-target": ("scp f.txt " + "pat" + "ty@" + "nas:/srv/x", "ssh-target"),
+    "rsync-target": ("rsync -a d/ " + "pat" + "ty@" + "nas2:~/d", "ssh-target"),
+    "dot-local": ("open " + "pats-mini" + "." + "local", "local-host"),
+    "dot-lan": ("open " + "nas" + "." + "lan" + " now", "local-host"),
+    "dot-internal": ("open " + "db1" + "." + "internal", "local-host"),
+    "dot-home-arpa": ("open " + "tv" + "." + "home" + "." + "arpa", "local-host"),
+    "mac-machine": ("host " + "Pat" + "-MacBook" + "-Pro", "machine-name"),
+    "mac-possessive": ("on " + "Pat" + "\u2019s " + "MacBook", "machine-name"),
+    "win-machine": ("host " + "DESK" + "TOP-" + "AB12CD3", "machine-name"),
     "session-line": (SESSION, "session-link"),
     "session-url": ("https://claude.ai/" + "code/session_" + "01abc", "session-link"),
 }
@@ -108,6 +118,8 @@ PLACEHOLDER_OK = "\n".join([
     "released 2026-12-01 at 10:30:45, v1.2.3, 2026-12-01T10:00:00+01:00",
     "100 Main St", "7 Example Way", "3 Elm Street", "5 Maple Ave", "1 Oak Rd", "2 Sample Dr",
     "Step 3 then 4 days", "call 555-" + "0142 or " + "(212) " + "555-" + "0100",
+    "ssh user@host", "scp a.txt you@server:/tmp/x", "ssh -p 22 user@example.com", "see notes.local.md and CLAUDE.local",
+    "threading.local()", "Apple's iPhone and your-MacBook-Pro", "foo@bar baz without a command",
     "",
 ])
 
