@@ -58,3 +58,10 @@ def test_nfc_and_case_variants_of_folder_names():
 
 def test_empty_policy_allows_nothing():
     assert not WritePolicy.from_writes("m", {}).allows("a/b.md", "create")
+
+
+def test_deepest_is_public():
+    p = WritePolicy.from_writes("m", {"Daily": ["create", "append"], "Daily/Private": ["append"]})
+    assert p.deepest("Daily/Private/a.md") == frozenset({"append"})
+    assert p.deepest("Daily/a.md") == frozenset({"create", "append"})
+    assert p.deepest("Other/a.md") is None
