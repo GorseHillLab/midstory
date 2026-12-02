@@ -13,35 +13,51 @@ struct PairView: View {
     @State private var scanning = false
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    Text("On your Mac, open Midstory and choose “Pair a phone…”. Then scan the code, or send yourself the link and paste it here.")
-                        .font(.callout).foregroundStyle(.secondary)
+        ZStack {
+            Console.steel2.ignoresSafeArea()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Plate(text: "Pair", size: 20)
+                        Spacer()
+                        Button("CANCEL") { isPresented = false }.buttonStyle(PushbuttonStyle(minHeight: 40)).frame(width: 110)
+                    }
+                    DOSScreen(bar: "PAIR WITH YOUR MAC") {
+                        Text("On your Mac, open Midstory and choose “Pair a phone…”. Then scan the code, or send yourself the link and paste it here.")
+                            .foregroundStyle(Console.screenDim)
+                        DOSDialog(title: "Scan") {
+                            Button { scanning = true } label: { Label("Scan the QR code", systemImage: "qrcode.viewfinder") }
+                                .buttonStyle(DOSButtonStyle(def: true))
+                        }
+                        DOSDialog(title: "Or paste the link") {
+                            TextField("https://…/pair/…", text: $text, axis: .vertical)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...4)
+                                .foregroundStyle(.white).tint(Console.screenAcc)
+                                .padding(6).background(Color.black)
+                            HStack(spacing: 14) {
+                                Button("Paste") { text = UIPasteboard.general.string ?? text }.buttonStyle(DOSButtonStyle(quiet: true))
+                                Button("Continue") { check(text) }.buttonStyle(DOSButtonStyle(def: true))
+                                    .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                            }
+                        }
+                        if let problem = problem { Text(problem).foregroundStyle(Console.screenAcc) }
+                    }
                 }
-                Section("Scan") {
-                    Button { scanning = true } label: { Label("Scan the QR code", systemImage: "qrcode.viewfinder") }
-                }
-                Section("Or paste the link") {
-                    TextField("https://…/pair/…", text: $text, axis: .vertical)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...4)
-                    Button("Paste from the clipboard") { text = UIPasteboard.general.string ?? text }
-                    Button("Continue") { check(text) }.disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if let problem = problem { Section { Text(problem).foregroundStyle(.red) } }
+                .padding(14)
+                .frame(maxWidth: 560)
+                .background(Console.steel, in: RoundedRectangle(cornerRadius: 4))
+                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Console.edge, lineWidth: 1))
+                .padding(12)
             }
-            .navigationTitle("Pair with your Mac")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { isPresented = false } } }
-            .sheet(isPresented: $scanning) { ScanSheet(isPresented: $scanning) { check($0) } }
-            .alert("Pair this phone?", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { p in
-                Button("Pair with \(p.host)") {
-                    Task { await model.confirm(p); if model.mode != .unpaired { isPresented = false } }
-                }
-                Button("Cancel", role: .cancel) {}
-            } message: { p in
-                Text(p.message(replacing: model.pairedBase))
+        }
+        .sheet(isPresented: $scanning) { ScanSheet(isPresented: $scanning) { check($0) } }
+        .alert("Pair this phone?", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { p in
+            Button("Pair with \(p.host)") {
+                Task { await model.confirm(p); if model.mode != .unpaired { isPresented = false } }
             }
+            Button("Cancel", role: .cancel) {}
+        } message: { p in
+            Text(p.message(replacing: model.pairedBase))
         }
     }
 

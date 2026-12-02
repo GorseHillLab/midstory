@@ -6,7 +6,7 @@ import MidstoryKit
 /// The phone's page sign-in, once per launch. The pages know a browser by a cookie only the Lookout can set, so the app asks the Mac
 /// for a one-time page code (with its bearer token, after the server's proof), and a web view of its own posts that code to the
 /// Mac's `/pair/<code>` route. The Mac answers with a session cookie for a child of this app's device. The cookie lives in a
-/// non-persistent data store shared by the three page tabs: it ends with the app's process, nothing is written to disk, and the
+/// non-persistent data store shared by every page the web view opens: it ends with the app's process, nothing is written to disk, and the
 /// app never reads it. The bearer token is never in a web view.
 @MainActor
 final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
@@ -76,14 +76,21 @@ final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
     }
 }
 
-/// A `WKWebView` limited to the exact origin of the paired Lookout (`NavigationPolicy`): another host, another port or a user name in a
-/// link goes to Safari instead, and `file:`, `javascript:` and the like go nowhere. The app's bearer token is never in it. The pages know
-/// a browser by a session cookie of its own (a `browser`-kind child of this app's device, signed in by `PagesSession`), which only the
-/// Lookout can set and which the app never reads. In demo mode the view loads local pages made from invented data and can go
-/// nowhere else.
+
+/// A `WKWebView` limited to the exact origin of the paired Lookout (`ConsoleNavigation`): another origin, `file:`, `javascript:` and
+/// the like are refused, and `/app/record` and `/app/settings` are cancelled and handed to the app's own sheets. The app's bearer
+/// token is never in it. The pages know a browser by a session cookie of its own (a `browser`-kind child of this app's device,
+/// signed in by `PagesSession`), which only the Lookout can set and which the app never reads. In demo mode the view loads local pages
+/// made from invented data and can go nowhere else.
 @MainActor
 final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
+    /// True once the loaded page carries its own link to `/app/record` (the console's header keys), so the app's strip can go.
+    @Published private(set) var pageHasKeys = false
+    /// Set when a page could not be loaded: one sentence.
+    @Published private(set) var failure: String?
+    var onNative: (ConsoleNavigation.Native) -> Void = { _ in }
+    var onPullToRefresh: () async -> Void = {}
     private var allowed: Origin?
     private var demo = false
 
@@ -96,45 +103,86 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
+        webView.backgroundColor = UIColor(Console.steel2)
+        webView.scrollView.backgroundColor = UIColor(Console.steel2)
+        webView.allowsBackForwardNavigationGestures = true
+        let refresh = UIRefreshControl()
+        refresh.addAction(UIAction { [weak self, weak refresh] _ in
+            Task { @MainActor in
+                await self?.onPullToRefresh()
+                refresh?.endRefreshing()
+            }
+        }, for: .valueChanged)
+        webView.scrollView.refreshControl = refresh
     }
 
-    func loadDemo(html: String) {
+    /// Shows the demo's local page for a Lookout path.
+    func loadDemo(path: String, changes: [Change], status: String) {
         demo = true
         allowed = nil
-        webView.loadHTMLString(html, baseURL: nil)
+        failure = nil
+        pageHasKeys = false
+        let screen = DemoPages.Screen(rawValue: ConsoleNavigation.demoScreenName(forPath: path)) ?? .today
+        webView.loadHTMLString(DemoPages.html(screen, changes: changes, status: status), baseURL: nil)
     }
 
-    /// Loads a page of the Lookout.
-    func load(_ url: URL) {
+    /// Loads a path of the Lookout (`/`, `/?ask=<id>`, `/status`).
+    func load(path: String, base: URL) {
         demo = false
-        guard let origin = Origin(url), NavigationPolicy.decide(url, allowed: origin) == .allow else { return }
+        failure = nil
+        guard let origin = Origin(base), let url = URL(string: path, relativeTo: base)?.absoluteURL,
+              ConsoleNavigation.decide(url, allowed: origin) == .load else { return }
         allowed = origin
         webView.load(URLRequest(url: url))
     }
 
-    private func route(_ url: URL?) -> Bool {
-        if demo { return url?.absoluteString.lowercased() == "about:blank" }
-        guard let allowed = allowed else { return false }
-        switch NavigationPolicy.decide(url, allowed: allowed) {
-        case .allow: return true
-        case .openInBrowser:
-            if let url = url, url.scheme?.lowercased() == "https" { UIApplication.shared.open(url) }
-            return false
-        case .block: return false
-        }
+    /// Loads the page on screen again (or the Lookout's front page when nothing has loaded).
+    func reloadCurrent(base: URL) {
+        if !demo, webView.url != nil, webView.url?.scheme != nil, let allowed = allowed,
+           ConsoleNavigation.decide(webView.url, allowed: allowed) == .load { webView.reload() } else { load(path: "/", base: base) }
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
-        decisionHandler(route(navigationAction.request.url) ? .allow : .cancel)
+        let url = navigationAction.request.url
+        if demo {
+            decisionHandler(url?.absoluteString.lowercased() == "about:blank" ? .allow : .cancel)
+            return
+        }
+        guard let allowed = allowed else { decisionHandler(.cancel); return }
+        switch ConsoleNavigation.decide(url, allowed: allowed) {
+        case .load: decisionHandler(.allow)
+        case .native(let piece):
+            decisionHandler(.cancel)
+            onNative(piece)
+        case .refuse: decisionHandler(.cancel)
+        }
     }
 
-    /// A link that wants a new window: never a new web view; an https address goes to Safari.
-    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
-                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if !demo, let url = navigationAction.request.url, url.scheme?.lowercased() == "https" { UIApplication.shared.open(url) }
-        return nil
+    /// Looks for the console's own header keys after each load. The script runs in an isolated content world, never the page's.
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard !demo else { return }
+        webView.evaluateJavaScript(ConsoleNavigation.pageHasKeysScript, in: nil, in: .defaultClient) { [weak self] result in
+            if case .success(let value) = result, let has = value as? Bool { self?.pageHasKeys = has } else { self?.pageHasKeys = false }
+        }
     }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        fail(error)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        fail(error)
+    }
+
+    private func fail(_ error: Error) {
+        if (error as NSError).code == NSURLErrorCancelled { return } // a refused or intercepted navigation is not a failure
+        failure = "The Mac couldn't be reached to show this page."
+    }
+
+    /// A link that wants a new window: never a new web view, and nothing is opened.
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? { nil }
 }
 
 struct WebHost: UIViewRepresentable {
@@ -143,55 +191,115 @@ struct WebHost: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
-struct WebScreen: View {
+/// The whole app, once paired: the Lookout's console in one web view, with nothing at the bottom. Until the loaded page carries
+/// its own RECORD and SETTINGS keys, a slim strip at the top gives them.
+struct ConsoleView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var session = PagesSession.shared
-    let screen: DemoPages.Screen
+    /// A Lookout path to open (set by a link or a launch option); cleared once it has been loaded.
+    @Binding var path: String?
+    var openNative: (ConsoleNavigation.Native) -> Void
     @StateObject private var controller = WebController()
 
-    private var title: String { screen.rawValue.capitalized }
+    private var ready: Bool { model.isDemo || session.state == .ready }
 
     var body: some View {
-        NavigationStack {
+        VStack(spacing: 0) {
+            if !controller.pageHasKeys && ready { ConsoleStrip(waiting: model.summary?.waiting ?? 0, openNative: openNative) }
             content
-                .navigationTitle(title)
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbar {
-                    if !model.isDemo && session.state == .ready {
-                        ToolbarItem(placement: .topBarTrailing) { Button { Task { await reload() } } label: { Image(systemName: "arrow.clockwise") } }
-                    }
-                }
         }
-        .task { if !model.isDemo { await session.signIn(model: model) } }
+        .background(Console.steel2.ignoresSafeArea())
+        .task {
+            controller.onNative = openNative
+            controller.onPullToRefresh = { await refresh() }
+            if !model.isDemo { await session.signIn(model: model) }
+            await model.refresh()
+        }
+        .task(id: LoadKey(ready: ready, path: path)) {
+            guard ready, let base = model.base, let p = path else { return }
+            if model.isDemo {
+                controller.loadDemo(path: p, changes: model.changes, status: model.demo?.summaryStatus ?? "")
+            } else {
+                controller.load(path: p, base: base)
+            }
+            path = nil
+        }
     }
+
+    private struct LoadKey: Equatable { let ready: Bool; let path: String? }
 
     @ViewBuilder private var content: some View {
-        if model.isDemo {
-            WebHost(controller: controller)
-                .task(id: model.changes.map(\.runId).joined() + model.changes.map { "\($0.canUndo)" }.joined()) {
-                    controller.loadDemo(html: DemoPages.html(screen, changes: model.changes, status: model.demo?.summaryStatus ?? ""))
-                }
-        } else if session.state == .ready {
-            WebHost(controller: controller).task { await reload(signIn: false) }
-        } else if case .failed(let why) = session.state {
-            Form {
-                Section {
-                    Text("Today, Changes and Status are pages from your Mac. They couldn't be opened just now.").font(.callout)
-                    Text(why).font(.callout).foregroundStyle(.red)
-                    Button("Try again") { Task { await session.signIn(model: model, force: true) } }
-                }
-                if model.offline != nil { Section { Text(model.offline ?? "").font(.caption) } }
+        if case .failed(let why) = session.state, !model.isDemo {
+            ConsoleErrorView(headline: "The console couldn't be opened.", why: why, offline: model.offline) {
+                Task { await session.signIn(model: model, force: true); if path == nil { path = "/" } }
             }
+        } else if let why = controller.failure, !model.isDemo {
+            ConsoleErrorView(headline: "That page couldn't be opened.", why: why, offline: model.offline) { Task { await refresh() } }
+        } else if ready {
+            WebHost(controller: controller)
         } else {
-            ProgressView("Opening the pages from your Mac…")
+            ConsolePanel {
+                DOSScreen(bar: "MIDSTORY") { Text("Opening the console from your Mac…") }
+            }
+            .accessibilityLabel("Opening the console from your Mac")
         }
     }
 
-    /// Loads the page. The refresh button signs in again first, so a session the Mac has forgotten is replaced.
-    private func reload(signIn: Bool = true) async {
+    /// Pull down: sign in again (a session the Mac has forgotten is replaced), then load the page again.
+    private func refresh() async {
         guard let base = model.base else { return }
-        if signIn { await session.signIn(model: model, force: true) }
-        guard session.state == .ready else { return }
-        controller.load(base.appendingPathComponent(screen.rawValue))
+        if model.isDemo { await model.refresh(); return }
+        if !model.isDemo {
+            await session.signIn(model: model, force: true)
+            guard session.state == .ready else { return }
+        }
+        await model.refresh()
+        controller.reloadCurrent(base: base)
+    }
+}
+
+/// The slim header strip until the Lookout's own page has RECORD and SETTINGS keys: grey-green panel, a black MIDSTORY plate and two
+/// square pushbuttons.
+struct ConsoleStrip: View {
+    let waiting: Int
+    let openNative: (ConsoleNavigation.Native) -> Void
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Plate(text: "Midstory", size: 17)
+                .accessibilityLabel(waiting > 0 ? "Midstory, \(waiting) waiting" : "Midstory")
+            Spacer(minLength: 0)
+            Button("RECORD") { openNative(.record) }
+                .buttonStyle(PushbuttonStyle(lit: true, minHeight: 40)).frame(width: 110)
+                .accessibilityLabel("Record a voice note")
+            Button("SETTINGS") { openNative(.settings) }
+                .buttonStyle(PushbuttonStyle(minHeight: 40)).frame(width: 110)
+                .accessibilityLabel("Settings")
+        }
+        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
+        .background(Console.steel)
+        .overlay(alignment: .bottom) { Rectangle().fill(Console.edge).frame(height: 1) }
+    }
+}
+
+/// A page that couldn't open: a DOS dialog with the reason and a green Try again button.
+struct ConsoleErrorView: View {
+    let headline: String
+    let why: String
+    let offline: String?
+    let retry: () -> Void
+
+    var body: some View {
+        ConsolePanel(title: "Midstory") {
+            DOSScreen(bar: "ERROR") {
+                DOSDialog(title: "Not opened") {
+                    Text(headline)
+                    Text(why)
+                    if let offline = offline { Text(offline).font(Console.mono(.footnote)) }
+                    HStack { Spacer(); Button("Try again", action: retry).buttonStyle(DOSButtonStyle(def: true)); Spacer() }
+                }
+            }
+            Spacer(minLength: 0)
+        }
     }
 }

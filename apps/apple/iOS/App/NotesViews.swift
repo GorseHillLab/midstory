@@ -26,6 +26,7 @@ private enum NoteTarget: Hashable {
 
 struct NotesView: View {
     @ObservedObject var model: AppModel
+    var onDone: (() -> Void)? = nil
     @State private var chosen: NoteTarget?
     @State private var intent: VoiceNoteIntent = .detail
     @State private var text = ""
@@ -48,7 +49,7 @@ struct NotesView: View {
                 if let why = model.offline { Section { Label(why, systemImage: "wifi.exclamationmark").font(.callout) } }
                 Section("What is it about?") {
                     if targets.isEmpty {
-                        Text("Nothing to tie a note to yet. Pull down on Waiting to look again.").foregroundStyle(.secondary)
+                        Text("Nothing to tie a note to yet. Pull down to look again.").foregroundStyle(.secondary)
                     }
                     ForEach(targets, id: \.self) { t in
                         Button {
@@ -95,8 +96,12 @@ struct NotesView: View {
                 outboxSection
                 recentSection
             }
-            .navigationTitle("Note")
+            .consoleForm()
+            .navigationTitle("Record a note")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { if let onDone = onDone { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } } }
             .refreshable { await model.refresh(); await model.retryNow() }
+            .task { await model.refresh() }
         }
         .sheet(isPresented: $recording) {
             if let t = current {

@@ -1,13 +1,14 @@
 import SwiftUI
 import MidstoryKit
 
-enum PhoneTab: String, Hashable { case waiting, notes, today, changes, status }
-
+/// The app: the Lookout's console in one web view with its page keys at the top and nothing at the bottom. The recorder and Settings
+/// open as sheets (the page's RECORD and SETTINGS keys, or the app's own strip until the page has them).
 struct RootView: View {
     @ObservedObject var model: AppModel
-    @State private var tab: PhoneTab = PhoneTab(rawValue: LaunchOptions.screen ?? "") ?? .waiting
-    @State private var path: [String] = []
+    /// The Lookout path to load next (a launch option or a `midstory://` link).
+    @State private var path: String? = ConsoleNavigation.path(forLaunchScreen: LaunchOptions.screen) ?? "/"
     @State private var showSettings = LaunchOptions.screen == "settings"
+    @State private var showRecord = LaunchOptions.screen == "notes"
     @State private var showPair = LaunchOptions.screen == "pair"
 
     var body: some View {
@@ -15,53 +16,33 @@ struct RootView: View {
             if model.mode == .unpaired {
                 WelcomeView(model: model, showPair: $showPair)
             } else {
-                tabs
+                ConsoleView(model: model, path: $path) { piece in
+                    switch piece {
+                    case .record: showRecord = true
+                    case .settings: showSettings = true
+                    }
+                }
+                .sheet(isPresented: $showRecord) { NotesView(model: model, onDone: { showRecord = false }) }
+                .sheet(isPresented: $showSettings) { SettingsView(model: model, isPresented: $showSettings, showPair: $showPair) }
             }
         }
         .sheet(isPresented: $showPair) { PairView(model: model, isPresented: $showPair) }
         .alert("Midstory", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(model.message ?? "") }
-        .task { if LaunchOptions.screen == "ask" { path = [DemoLookout.applyId] } }
         .onChange(of: model.pendingLink) { _, link in handle(link) }
-        .onChange(of: model.mode) { _, _ in handle(model.pendingLink) }
-    }
-
-    private var tabs: some View {
-        TabView(selection: $tab) {
-            WaitingView(model: model, path: $path, showSettings: $showSettings)
-                .tabItem { Label("Waiting", systemImage: "tray") }
-                .badge(model.summary?.waiting ?? 0)
-                .tag(PhoneTab.waiting)
-            NotesView(model: model)
-                .tabItem { Label("Note", systemImage: "mic") }
-                .tag(PhoneTab.notes)
-            WebScreen(model: model, screen: .today)
-                .tabItem { Label("Today", systemImage: "sun.max") }
-                .tag(PhoneTab.today)
-            WebScreen(model: model, screen: .changes)
-                .tabItem { Label("Changes", systemImage: "clock.arrow.circlepath") }
-                .tag(PhoneTab.changes)
-            WebScreen(model: model, screen: .status)
-                .tabItem { Label("Status", systemImage: "waveform.path.ecg") }
-                .tag(PhoneTab.status)
+        .onChange(of: model.mode) { _, mode in
+            if mode != .unpaired, path == nil { path = "/" } // a new console view loads the front page
+            handle(model.pendingLink)
         }
-        .sheet(isPresented: $showSettings) { SettingsView(model: model, isPresented: $showSettings, showPair: $showPair) }
-        .task { await model.refresh() }
     }
 
-    /// `midstory://asks/<id>` opens that question; `midstory://` opens the waiting list. A link for a question that is gone opens the list.
+    /// `midstory://asks/<id>` loads `/?ask=<id>`; `midstory://` loads `/`.
     private func handle(_ link: AppLink?) {
         guard let link = link, model.mode != .unpaired else { return }
-        tab = .waiting
-        switch link {
-        case .waitingList: path = []
-        case .ask(let id):
-            Task {
-                await model.refresh()
-                path = model.ask(id) != nil ? [id] : []
-            }
-        }
+        path = ConsoleNavigation.path(for: link)
+        showRecord = false
+        showSettings = false
         model.pendingLink = nil
     }
 }
@@ -71,18 +52,18 @@ struct WelcomeView: View {
     @Binding var showPair: Bool
 
     var body: some View {
-        VStack(spacing: 18) {
-            Spacer()
-            Image(systemName: "tray.full").font(.system(size: 56)).foregroundStyle(.tint)
-            Text("Midstory").font(.largeTitle.bold())
-            Text("Answer your questions and add notes from your phone. Midstory runs on your own Mac; this app only talks to it, over Tailscale.")
-                .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            Button { showPair = true } label: { Text("Pair with your Mac").frame(maxWidth: .infinity) }
-                .buttonStyle(.borderedProminent).controlSize(.large)
-            Button { model.enterDemo() } label: { Text("Try the demo (no Mac needed)").frame(maxWidth: .infinity) }
-                .buttonStyle(.bordered).controlSize(.large)
-            Spacer()
+        ConsolePanel(title: "Midstory") {
+            DOSScreen(bar: "MIDSTORY") {
+                DOSDialog(title: "Welcome") {
+                    Text("Answer your questions and add notes from your phone.")
+                    Text("Midstory runs on your own Mac; this app only talks to it, over Tailscale.")
+                }
+            }
+            Button("PAIR WITH YOUR MAC") { showPair = true }
+                .buttonStyle(PushbuttonStyle(lit: true))
+            Button("TRY THE DEMO (NO MAC NEEDED)") { model.enterDemo() }
+                .buttonStyle(PushbuttonStyle())
+            Spacer(minLength: 0)
         }
-        .padding(28)
     }
 }

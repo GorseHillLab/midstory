@@ -1,0 +1,65 @@
+import Foundation
+
+/// How the iPhone app's one web view of the Lookout treats a navigation, and where a `midstory://` link opens in it.
+/// Pure logic, so it can be tested without a web view.
+public enum ConsoleNavigation {
+    /// A piece the app does natively and opens as a sheet.
+    public enum Native: Equatable, Sendable { case record, settings }
+
+    public enum Decision: Equatable, Sendable {
+        /// Load it in the web view (same origin as the Lookout).
+        case load
+        /// Cancel the navigation and open the native piece.
+        case native(Native)
+        /// Cancel it: another origin, or a scheme that is not http or https. The web view never leaves the Lookout.
+        case refuse
+    }
+
+    public static let recordPath = "/app/record"
+    public static let settingsPath = "/app/settings"
+
+    public static func decide(_ url: URL?, allowed: Origin) -> Decision {
+        guard let url = url else { return .refuse }
+        if url.absoluteString.lowercased() == "about:blank" { return .load }
+        guard let origin = Origin(url), origin == allowed else { return .refuse }
+        switch url.path.lowercased() {
+        case recordPath, recordPath + "/": return .native(.record)
+        case settingsPath, settingsPath + "/": return .native(.settings)
+        default: return .load
+        }
+    }
+
+    /// The Lookout path a link opens: `midstory://asks/<id>` is `/?ask=<id>`; `midstory://` is `/`. An id that is not 26 base32
+    /// characters maps to `/`.
+    public static func path(for link: AppLink?) -> String {
+        if case .ask(let id)? = link, VoiceNoteID.isValid(id) { return "/?ask=\(id)" }
+        return "/"
+    }
+
+    /// A raw URL: one `AppLink` refuses (a bad id, a stray query, another scheme) maps to `/`.
+    public static func path(for url: URL) -> String { path(for: AppLink.parse(url)) }
+
+    /// Script run (in an isolated content world) after each load: true when the page has its own link to the native recorder, so the
+    /// app's header strip can go.
+    public static let pageHasKeysScript = "document.querySelector('a[href$=\"\(recordPath)\"]') !== null"
+
+    /// The demo has no Lookout: it shows the local page that matches a path.
+    public static func demoScreenName(forPath path: String) -> String {
+        let first = path.split(separator: "?").first.map(String.init) ?? path
+        switch first.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() {
+        case "changes": return "changes"
+        case "status": return "status"
+        default: return "today"
+        }
+    }
+
+    /// The Lookout path a `--screen` launch option opens (screenshots and tests), or nil when the screen is a native one.
+    public static func path(forLaunchScreen name: String?) -> String? {
+        switch name {
+        case "waiting": return "/"
+        case "today", "changes", "status": return "/" + (name ?? "")
+        case "ask": return "/?ask=\(DemoLookout.applyId)"
+        default: return nil
+        }
+    }
+}

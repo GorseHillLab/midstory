@@ -1316,13 +1316,17 @@ notice. **Needs the Apple account.**
 Files:
 - `apps/apple/iOS/`:
   - pairing by QR scan and by pasted link, showing the host first and accepting only `.ts.net` hosts, with the `proof` check;
-  - a native Waiting list with answering, and the diff shown for apply asks;
+  - **the console, no tab bar** (maintainer's decision of 12-02): one full-screen web view of the Lookout from `/`, its page keys at the
+    top and nothing at the bottom. Waiting, Today, Changes and Status are the console's pages; the native Waiting list is retired. The
+    web view cancels `/app/record` and `/app/settings` and opens the native recorder and Settings as sheets; until the page carries a
+    link to `/app/record`, a slim strip (MIDSTORY plate, RECORD and SETTINGS pushbuttons) stands in. Another origin or scheme is
+    refused. `midstory://asks/<id>` loads `/?ask=<id>`, `midstory://` loads `/`. Native screens use the console look (`ConsoleStyle.swift`);
   - draft replies with Send (never from the watch's path);
   - notes recorded or typed on the phone (typed through `POST /api/v1/note`, recorded through the voice upload);
   - the outbox and background uploads;
   - `BGAppRefreshTask` for the badge;
   - the `midstory://asks/<id>` link;
-  - Today, Changes and Status through a `WKWebView` limited to the exact origin, with its own browser-kind token;
+  - the pages through a `WKWebView` limited to the exact origin, with its own browser-kind token;
   - **a demo mode with invented data and no Mac, for App Review**;
 - `MidstoryKit` additions;
 - `midstory/notify.py` (the one Python part): each ntfy message gets the click link `midstory://asks/<id>`, and private mode's
