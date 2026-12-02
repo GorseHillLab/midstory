@@ -1,0 +1,11 @@
+name: leakscan
+on:
+  push:
+  pull_request:
+jobs:
+  leakscan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan the committed tree (generic rules only; the names file is private)
+        run: python3 tools/leakscan.py --tree HEAD --generic-only --no-identity

@@ -1,0 +1,8 @@
+#!/bin/sh
+# Blocks a push that would publish real-world identifying data. Never bypass with --no-verify.
+root=$(git rev-parse --show-toplevel) || exit 1
+cd "$root" || exit 1
+if ! python3 tools/leakscan.py --pre-push; then
+  echo "push blocked by leakscan: fix the content it lists (or ask); never use --no-verify." >&2
+  exit 1
+fi

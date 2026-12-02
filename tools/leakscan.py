@@ -1,0 +1,701 @@
+#!/usr/bin/env python3
+"""leakscan: stop anything that identifies a real person, employer, account, house or
+machine from entering this repository. Standard library only; runs on Python 3.9+.
+
+Modes (exactly one):
+  --pre-push        read git's pre-push stdin; scan the tree of each pushed commit plus the
+                    message, author and committer of every commit the remote lacks
+  --tree [REV]      scan a committed tree (default HEAD)
+  --worktree        scan tracked and untracked-not-ignored files on disk
+  --paths FILE...   scan the given files (directories are walked)
+
+Flags:
+  --generic-only    skip the private names file (for CI)
+  --no-identity     skip the commit author/committer email check (for CI)
+
+Exit codes: 0 clean, 1 findings, 2 error.
+
+Output: one line per finding, `path:line: rule-id: detail`, then a count. Names-file terms
+are never printed: a names finding shows the path, line, category and names-file line only.
+
+Exceptions for generic rules live in a tracked `.leakscan-allow` file, one entry per line:
+`path rule-id  # reason` (path may be a glob). Names findings cannot be allowed.
+"""
+import argparse
+import fnmatch
+import os
+import re
+import struct
+import subprocess
+import sys
+import unicodedata
+
+ALLOW_FILE = ".leakscan-allow"
+DEFAULT_NAMES = os.path.join("~", ".config", "midstory-dev", "names.txt")
+ZERO_SHA = "0" * 40
+
+
+class ScanError(Exception):
+    """A problem that stops the scan (exit 2). Messages must never contain a names-file term."""
+
+
+# --------------------------------------------------------------------------- names
+
+class Names:
+    def __init__(self, terms):
+        # terms: list of (words, category, names_file_line)
+        self.meta = [(cat, ln) for _w, cat, ln in terms]
+        sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-]{1,3})"
+        parts = []
+        for i, (words, _c, _l) in enumerate(terms):
+            body = sep.join(re.escape(w) for w in words)
+            parts.append("(?P<n%d>%s)" % (i, body))
+        pat = r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts)
+        try:
+            self.rx = re.compile(pat, re.IGNORECASE)
+        except re.error:
+            raise ScanError("could not compile the names file into a pattern")
+
+    def redact(self, text):
+        """Return text with every match replaced by [name] (for printing paths safely)."""
+        return self.rx.sub("[name]", unicodedata.normalize("NFC", text))
+
+    def scan(self, text):
+        """Yield (line, category, names_file_line) for each match. Never yields the term."""
+        text = unicodedata.normalize("NFC", text)
+        seen = set()
+        for m in self.rx.finditer(text):
+            idx = int(m.lastgroup[1:])
+            line = text.count("\n", 0, m.start()) + 1
+            key = (line, idx)
+            if key in seen:
+                continue
+            seen.add(key)
+            cat, nl = self.meta[idx]
+            yield line, cat, nl
+
+
+def load_names(path):
+    path = os.path.expanduser(path)
+    try:
+        st = os.stat(path)
+    except OSError:
+        raise ScanError("names file not found or unreadable: %s (use --generic-only to skip it)" % path)
+    if not os.path.isfile(path):
+        raise ScanError("names file is not a regular file: %s" % path)
+    if st.st_mode & 0o077:
+        raise ScanError("names file is readable by group or others; run: chmod 600 %s" % path)
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            raw_lines = fh.read().splitlines()
+    except (OSError, UnicodeDecodeError):
+        raise ScanError("names file could not be read as UTF-8 text: %s" % path)
+    terms = []
+    cat = "uncategorised"
+    for n, raw in enumerate(raw_lines, 1):
+        s = raw.strip()
+        if not s:
+            continue
+        if s.startswith("#"):
+            cat = s.lstrip("#").strip() or "uncategorised"
+            continue
+        s = unicodedata.normalize("NFC", s)
+        words = [w for w in re.split(r"[\s_\-]+", s) if w]
+        if words:
+            terms.append((words, cat, n))
+    if not terms:
+        raise ScanError("names file has no terms: %s (an empty file would scan nothing)" % path)
+    return Names(terms)
+
+
+# --------------------------------------------------------------------------- generic rules
+
+HOME_RE = re.compile(r"(?<![\w.\-])/(?:Users|home)/([^/\s\"'`<>:;,)\]}]*)")
+HOME_OK = {"you", "user", "me", "example", "name", "username", "yourname", "your-name"}
+
+DOTTED_RE = re.compile(r"(?<![\w.])((?:\d{1,3}\.){3}\d{1,3})(?![\w]|\.\d)")
+TSNET_RE = re.compile(r"(?<![\w.\-])(?:[A-Za-z0-9\-]+\.)+ts\.net(?![\w\-])", re.IGNORECASE)
+
+EMAIL_RE = re.compile(
+    r"(?<![\w.%+\-])([A-Za-z0-9][A-Za-z0-9._%+\-]*)@"
+    r"([A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,})")
+
+PRIVKEY_RE = re.compile(r"-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----")
+TOKEN_RES = [
+    ("sk-ant-", re.compile(r"(?<![A-Za-z0-9])sk-ant-[A-Za-z0-9_\-]{8,}")),
+    ("sk-", re.compile(r"(?<![A-Za-z0-9])sk-[A-Za-z0-9_\-]{20,}")),
+    ("ghp_", re.compile(r"(?<![A-Za-z0-9])ghp_[A-Za-z0-9]{16,}")),
+    ("gho_", re.compile(r"(?<![A-Za-z0-9])gho_[A-Za-z0-9]{16,}")),
+    ("github_pat_", re.compile(r"(?<![A-Za-z0-9])github_pat_[A-Za-z0-9_]{16,}")),
+    ("xox", re.compile(r"(?<![A-Za-z0-9])xox[abpr]-[A-Za-z0-9\-]{10,}")),
+    ("AKIA", re.compile(r"(?<![A-Za-z0-9])AKIA[0-9A-Z]{16}(?![A-Za-z0-9])")),
+    ("AIza", re.compile(r"(?<![A-Za-z0-9])AIza[0-9A-Za-z_\-]{30,}")),
+]
+HEX_RE = re.compile(r"(?<![0-9A-Za-z])[0-9a-fA-F]{40,}(?![0-9A-Za-z])")
+B64_RE = re.compile(r"(?<![A-Za-z0-9+/_\-=])[A-Za-z0-9+/_\-]{60,}={0,2}(?![A-Za-z0-9+/_\-])")
+HASH_PREFIXES = ("sha256:", "sha512:", "sha256-", "sha384-", "sha512-", "sha256=", "sha512=")
+LOCK_NAMES = {"uv.lock", "poetry.lock", "package-lock.json", "cargo.lock", "pipfile.lock",
+              "yarn.lock", "pnpm-lock.yaml"}
+
+PHONE_NA_RE = re.compile(
+    r"(?<![\w.\-+/])(?:\+?1[ .\-])?(?:\([2-9]\d{2}\)[ .\-]?|[2-9]\d{2}[ .\-])\d{3}[ .\-]\d{4}"
+    r"(?![\w\-]|\.\d)")
+PHONE_INTL_RE = re.compile(r"(?<![\w+])\+\d{1,3}(?:[ .\-]?\(?\d{1,4}\)?){2,5}(?![\w])")
+
+STREET_RE = re.compile(
+    r"(?<![\w$#.,/\-])(\d{1,6})[ \t]+((?:[A-Z][A-Za-z'\-]*[ \t]+){1,3}?)"
+    r"(?i:(St|Street|Rd|Road|Ave|Avenue|Lane|Ln|Dr|Drive|Blvd|Boulevard|Way|Ct|Court|Hwy|Highway))\b")
+STREET_OK = {"example", "main", "elm", "maple", "oak", "sample"}
+
+SESSION_LINE_RE = re.compile(r"^[ \t>*\-]*Claude-Session:", re.IGNORECASE)
+SESSION_URL_RE = re.compile(r"claude\.ai/code/session_", re.IGNORECASE)
+
+
+def mask(s):
+    return "%s...(%d chars)" % (s[:4], len(s))
+
+
+def email_ok(local, domain):
+    d = domain.lower()
+    for ok in ("example.com", "example.org", "example.net"):
+        if d == ok or d.endswith("." + ok):
+            return True
+    if d == "users.noreply.github.com" or d.endswith(".users.noreply.github.com"):
+        return True
+    return d == "anthropic.com" and local.lower() == "noreply"
+
+
+def classify_ip(text):
+    try:
+        a, b, _c, _d = [int(x) for x in text.split(".")]
+    except ValueError:
+        return None
+    if any(int(x) > 255 for x in text.split(".")):
+        return None
+    if a == 100 and 64 <= b <= 127:
+        return "tailnet (CGNAT 100.64/10) address"
+    if a == 10 or (a == 172 and 16 <= b <= 31) or (a == 192 and b == 168):
+        return "private network address"
+    return None
+
+
+def scan_line(line, basename):
+    """Return a list of (rule, detail) for one line of text."""
+    out = []
+    if "/" in line:
+        for m in HOME_RE.finditer(line):
+            who = m.group(1)
+            low = who.lower()
+            if not who or low in HOME_OK or who[0] in "<$.{%~" or who.startswith("..."):
+                continue
+            out.append(("home-path", "home folder path %s" % m.group(0)))
+    if "." in line:
+        for m in TSNET_RE.finditer(line):
+            out.append(("tailnet", "tailnet name %s" % m.group(0)))
+        for m in DOTTED_RE.finditer(line):
+            kind = classify_ip(m.group(1))
+            if kind:
+                out.append(("tailnet", "%s %s" % (kind, m.group(1))))
+    if "@" in line:
+        for m in EMAIL_RE.finditer(line):
+            if not email_ok(m.group(1), m.group(2)):
+                out.append(("email", "email address %s" % m.group(0)))
+    if basename.lower() not in LOCK_NAMES:
+        if "-----BEGIN" in line and PRIVKEY_RE.search(line):
+            out.append(("secret", "private key block"))
+        for label, rx in TOKEN_RES:
+            for m in rx.finditer(line):
+                out.append(("secret", "token shape %s (%s)" % (label, mask(m.group(0)))))
+        if len(line) >= 40:
+            for m in HEX_RE.finditer(line):
+                pre = line[max(0, m.start() - 8):m.start()].lower()
+                if pre.endswith(HASH_PREFIXES):
+                    continue
+                out.append(("secret", "long hex string (%s)" % mask(m.group(0))))
+            for m in B64_RE.finditer(line):
+                s = m.group(0)
+                pre = line[max(0, m.start() - 8):m.start()].lower()
+                if pre.endswith(HASH_PREFIXES):
+                    continue
+                if (re.search(r"[A-Z]", s) and re.search(r"[a-z]", s) and re.search(r"\d", s)
+                        and not HEX_RE.fullmatch(s)):
+                    out.append(("secret", "long base64-like string (%s)" % mask(s)))
+    for m in PHONE_NA_RE.finditer(line):
+        digits = re.sub(r"\D", "", m.group(0))
+        if digits[-7:-4] == "555" and digits[-4:-2] == "01":
+            continue  # the fictional 555-01xx block is reserved for invented numbers
+        out.append(("phone", "phone number %s" % m.group(0)))
+    if "+" in line:
+        for m in PHONE_INTL_RE.finditer(line):
+            n = len(re.sub(r"\D", "", m.group(0)))
+            if 8 <= n <= 15:
+                out.append(("phone", "phone number %s" % m.group(0)))
+    if any(ch.isdigit() for ch in line):
+        for m in STREET_RE.finditer(line):
+            words = set(w.lower() for w in re.findall(r"[A-Za-z']+", m.group(2)))
+            if words & STREET_OK:
+                continue
+            out.append(("street-address", "street address %s" % m.group(0)))
+    if "laude" in line or "LAUDE" in line or "ession" in line:
+        if SESSION_LINE_RE.match(line):
+            out.append(("session-link", "Claude-Session line"))
+        if SESSION_URL_RE.search(line):
+            out.append(("session-link", "Claude session URL"))
+    return out
+
+
+def scan_text_generic(text, basename):
+    """Yield (line_no, rule, detail)."""
+    for i, line in enumerate(text.split("\n"), 1):
+        if len(line) < 6:
+            continue
+        for rule, detail in scan_line(line, basename):
+            yield i, rule, detail
+
+
+# --------------------------------------------------------------------------- images
+
+def _u16(buf, off, bo):
+    return struct.unpack_from(bo + "H", buf, off)[0]
+
+
+def _u32(buf, off, bo):
+    return struct.unpack_from(bo + "I", buf, off)[0]
+
+
+def tiff_flags(buf, off):
+    """Parse a TIFF/EXIF block at buf[off:]. Return (has_exif_ifd_or_gps, has_gps). May raise."""
+    hdr = bytes(buf[off:off + 2])
+    if hdr == b"II":
+        bo = "<"
+    elif hdr == b"MM":
+        bo = ">"
+    else:
+        raise ValueError("no TIFF header")
+    if _u16(buf, off + 2, bo) != 42:
+        raise ValueError("bad TIFF magic")
+    ifd = off + _u32(buf, off + 4, bo)
+    n = _u16(buf, ifd, bo)
+    gps = exif = False
+    for i in range(min(n, 4096)):
+        tag = _u16(buf, ifd + 2 + 12 * i, bo)
+        if tag == 0x8825:
+            gps = True
+        elif tag == 0x8769:
+            exif = True
+    return exif or gps, gps
+
+
+def find_tiff_blocks(data):
+    """Return list of offsets of EXIF TIFF blocks in an image, or [] if none."""
+    offs = []
+    if data[:2] == b"\xff\xd8":  # JPEG
+        i = 2
+        while i + 4 <= len(data) and data[i] == 0xFF:
+            marker = data[i + 1]
+            if marker == 0xFF:
+                i += 1
+                continue
+            if marker in (0xD8, 0x01) or 0xD0 <= marker <= 0xD7:
+                i += 2
+                continue
+            if marker == 0xDA:
+                break
+            seglen = struct.unpack_from(">H", data, i + 2)[0]
+            if marker == 0xE1 and data[i + 4:i + 10] == b"Exif\x00\x00":
+                offs.append(i + 10)
+            i += 2 + seglen
+    elif data[:8] == b"\x89PNG\r\n\x1a\n":
+        i = 8
+        while i + 8 <= len(data):
+            ln = struct.unpack_from(">I", data, i)[0]
+            typ = data[i + 4:i + 8]
+            if typ == b"eXIf":
+                start = i + 8
+                if data[start:start + 6] == b"Exif\x00\x00":
+                    start += 6
+                offs.append(start)
+            if typ == b"IEND":
+                break
+            i += 12 + ln
+    elif data[:4] in (b"II*\x00", b"MM\x00*"):  # TIFF
+        offs.append(0)
+    elif data[4:8] == b"ftyp":  # HEIC / HEIF
+        j = data.find(b"Exif\x00\x00")
+        while j != -1 and not offs:
+            for k in range(j + 6, min(j + 40, len(data) - 4)):
+                if data[k:k + 4] in (b"II*\x00", b"MM\x00*"):
+                    offs.append(k)
+                    break
+            j = data.find(b"Exif\x00\x00", j + 6)
+    return offs
+
+
+def image_kind(data):
+    if data[:2] == b"\xff\xd8" or data[:8] == b"\x89PNG\r\n\x1a\n" \
+            or data[:4] in (b"II*\x00", b"MM\x00*"):
+        return True
+    return data[4:8] == b"ftyp" and data[8:12] in (
+        b"heic", b"heix", b"hevc", b"hevx", b"mif1", b"msf1", b"heim", b"heis")
+
+
+def scan_image(data):
+    """Return (gps_detail or None, exif_warning or None)."""
+    if b"GPSLatitude" in data or b"GPSLongitude" in data:
+        return "GPS metadata (XMP)", None
+    try:
+        blocks = find_tiff_blocks(data)
+    except (struct.error, IndexError):
+        return "image metadata could not be parsed", None
+    has_exif = False
+    for off in blocks:
+        try:
+            _ex, gps = tiff_flags(data, off)
+        except (ValueError, struct.error):
+            return "EXIF block could not be parsed", None
+        if gps:
+            return "GPS location in EXIF", None
+        has_exif = True
+    if has_exif:
+        return None, "image carries EXIF metadata (strip it before committing)"
+    return None, None
+
+
+# --------------------------------------------------------------------------- scanning core
+
+class Scanner:
+    def __init__(self, names):
+        self.names = names
+        self.findings = []   # (path, line, rule, detail)
+        self.warnings = []
+        self.display = {}    # path -> printable path, when the path itself holds a names term
+
+    def shown(self, path):
+        return self.display.get(path, path)
+
+    def add(self, path, line, rule, detail):
+        self.findings.append((path, line, rule, detail))
+
+    def _names_text(self, path, text, line_offset=0):
+        if self.names is None:
+            return
+        for line, cat, nl in self.names.scan(text):
+            self.add(path, line + line_offset, "names", "category '%s' (names file line %d)" % (cat, nl))
+
+    def scan_path_name(self, path):
+        base = path.rsplit("/", 1)[-1]
+        for _i, rule, detail in scan_text_generic(path, base):
+            self.add(path, 0, rule, detail + " (in file name)")
+        if self.names is not None:
+            for _l, cat, nl in self.names.scan(path):
+                self.add(path, 0, "names", "category '%s' (names file line %d) (in file name)" % (cat, nl))
+                self.display[path] = self.names.redact(path)
+
+    def scan_file(self, path, data):
+        self.scan_path_name(path)
+        if image_kind(data):
+            gps, warn = scan_image(data)
+            if gps:
+                self.add(path, 0, "exif-gps", gps)
+            if warn:
+                self.warnings.append((path, 0, "exif-warn", warn))
+            return
+        if b"\x00" in data[:8192]:
+            return  # other binary
+        text = data.decode("utf-8", errors="replace")
+        base = path.rsplit("/", 1)[-1]
+        for line, rule, detail in scan_text_generic(text, base):
+            self.add(path, line, rule, detail)
+        self._names_text(path, text)
+
+    def scan_message(self, label, text):
+        for line, rule, detail in scan_text_generic(text, ""):
+            self.add(label, line, rule, detail)
+        self._names_text(label, text)
+
+
+def parse_allow(text, source):
+    """Return (entries, problems). entries: list of (pattern, rule)."""
+    entries, problems = [], []
+    for n, raw in enumerate(text.split("\n"), 1):
+        body = raw.split("#", 1)[0].strip()
+        if not body:
+            continue
+        parts = body.split()
+        if len(parts) != 2:
+            problems.append((source, n, "allow-file", "expected `path rule-id  # reason`; entry ignored"))
+            continue
+        if parts[1] in ("names", "identity"):
+            problems.append((source, n, "allow-file", "%s findings cannot be allowed; entry ignored" % parts[1]))
+            continue
+        entries.append((parts[0], parts[1]))
+    return entries, problems
+
+
+def apply_allow(findings, entries):
+    if not entries:
+        return findings
+    keep = []
+    for f in findings:
+        path, _l, rule, _d = f
+        if rule in ("names", "identity", "allow-file"):
+            keep.append(f)
+            continue
+        if any(r == rule and (p == path or fnmatch.fnmatchcase(path, p)) for p, r in entries):
+            continue
+        keep.append(f)
+    return keep
+
+
+# --------------------------------------------------------------------------- git helpers
+
+def git(args, cwd=None, check=True, input_bytes=None):
+    try:
+        p = subprocess.run(["git"] + args, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                           input=input_bytes)
+    except OSError:
+        raise ScanError("git is not available")
+    if check and p.returncode != 0:
+        msg = p.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ScanError("git %s failed: %s" % (args[0], msg[0] if msg else "unknown error"))
+    return p
+
+
+def dec(b):
+    return b.decode("utf-8", errors="replace")
+
+
+class CatFile:
+    def __init__(self):
+        self.p = subprocess.Popen(["git", "cat-file", "--batch"], stdin=subprocess.PIPE,
+                                  stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+    def read(self, sha):
+        self.p.stdin.write(sha.encode() + b"\n")
+        self.p.stdin.flush()
+        head = self.p.stdout.readline().split()
+        if len(head) != 3:
+            raise ScanError("object %s not found" % sha)
+        size = int(head[2])
+        data = self.p.stdout.read(size)
+        self.p.stdout.read(1)
+        return data
+
+    def close(self):
+        try:
+            self.p.stdin.close()
+            self.p.wait(timeout=10)
+        except Exception:
+            self.p.kill()
+
+
+def scan_tree(scanner, rev, cat, seen):
+    """Scan the tree of `rev`. Returns allow entries for that tree."""
+    out = git(["ls-tree", "-r", "-z", "--full-tree", rev]).stdout
+    entries = []
+    for rec in out.split(b"\x00"):
+        if not rec:
+            continue
+        meta, _, path = rec.partition(b"\t")
+        mode, typ, sha = dec(meta).split()
+        if typ != "blob":
+            continue
+        entries.append((mode, sha, dec(path)))
+    allow, problems = [], []
+    for _mode, sha, path in entries:
+        if path == ALLOW_FILE:
+            allow, problems = parse_allow(dec(cat.read(sha)), ALLOW_FILE)
+    for mode, sha, path in entries:
+        key = (sha, path)
+        if key in seen:
+            continue
+        seen.add(key)
+        scanner.scan_file(path, cat.read(sha))
+    return allow, problems
+
+
+# --------------------------------------------------------------------------- modes
+
+def allowed_emails():
+    p = git(["config", "--get-all", "leakscan.allowedEmail"], check=False)
+    return set(l.strip().lower() for l in dec(p.stdout).splitlines() if l.strip())
+
+
+def run_pre_push(scanner, check_identity):
+    lines = [l.split() for l in sys.stdin.read().splitlines() if l.strip()]
+    allowed = None
+    if check_identity:
+        allowed = allowed_emails()
+    if check_identity and not allowed:
+        scanner.add("git-config", 0, "identity",
+                    "leakscan.allowedEmail is empty; run tools/dev-setup.sh")
+    cat = CatFile()
+    seen = set()
+    all_allow = []
+    problems = []
+    seen_commits = set()
+    try:
+        for parts in lines:
+            if len(parts) < 4:
+                raise ScanError("unexpected pre-push input line")
+            _lref, lsha, _rref, rsha = parts[:4]
+            if lsha == ZERO_SHA:
+                continue  # deleting a ref pushes nothing
+            a, pr = scan_tree(scanner, lsha, cat, seen)
+            all_allow += a
+            problems += pr
+            excl = ["--remotes"]
+            if rsha != ZERO_SHA and git(["cat-file", "-e", rsha + "^{commit}"], check=False).returncode == 0:
+                excl.append(rsha)
+            fmt = "%H%n%an%n%ae%n%cn%n%ce%n%B"
+            log = git(["log", "-z", "--format=" + fmt, lsha, "--not"] + excl).stdout
+            for rec in log.split(b"\x00"):
+                rec = rec.lstrip(b"\n")
+                if not rec.strip():
+                    continue
+                f = dec(rec).split("\n", 5)
+                while len(f) < 6:
+                    f.append("")
+                sha, an, ae, cn, ce, msg = f
+                if sha in seen_commits:
+                    continue
+                seen_commits.add(sha)
+                tag = "commit-" + sha[:12]
+                scanner.scan_message(tag + "/message", msg)
+                for who, nm, em in (("author", an, ae), ("committer", cn, ce)):
+                    if scanner.names is not None:
+                        for _l, c, nl in scanner.names.scan("%s <%s>" % (nm, em)):
+                            scanner.add("%s/%s" % (tag, who), 0, "names",
+                                        "category '%s' (names file line %d)" % (c, nl))
+                    if check_identity and allowed and em.strip().lower() not in allowed:
+                        scanner.add("%s/%s" % (tag, who), 0, "identity",
+                                    "%s email %s is not in leakscan.allowedEmail" % (who, em))
+    finally:
+        cat.close()
+    return all_allow, problems
+
+
+def run_tree(scanner, rev):
+    cat = CatFile()
+    try:
+        return scan_tree(scanner, rev, cat, set())
+    finally:
+        cat.close()
+
+
+def repo_root():
+    p = git(["rev-parse", "--show-toplevel"], check=False)
+    if p.returncode != 0:
+        return None
+    return dec(p.stdout).strip()
+
+
+def read_disk_allow(root):
+    path = os.path.join(root, ALLOW_FILE)
+    if not os.path.isfile(path):
+        return [], []
+    with open(path, "rb") as fh:
+        return parse_allow(dec(fh.read()), ALLOW_FILE)
+
+
+def scan_disk_file(scanner, shown, full):
+    try:
+        if os.path.islink(full) or not os.path.isfile(full):
+            scanner.scan_path_name(shown)
+            return
+        with open(full, "rb") as fh:
+            data = fh.read()
+    except OSError:
+        raise ScanError("cannot read %s" % shown)
+    scanner.scan_file(shown, data)
+
+
+def run_worktree(scanner):
+    root = repo_root()
+    if root is None:
+        raise ScanError("--worktree needs a git repository")
+    out = git(["ls-files", "-z", "--cached", "--others", "--exclude-standard"], cwd=root).stdout
+    for rel in sorted(set(dec(p) for p in out.split(b"\x00") if p)):
+        scan_disk_file(scanner, rel, os.path.join(root, rel))
+    return read_disk_allow(root)
+
+
+def run_paths(scanner, paths):
+    root = repo_root() or os.getcwd()
+    for p in paths:
+        if os.path.isdir(p):
+            for dp, dns, fns in os.walk(p):
+                dns[:] = [d for d in dns if d != ".git"]
+                for fn in fns:
+                    _shown(scanner, os.path.join(dp, fn), root)
+        elif os.path.exists(p):
+            _shown(scanner, p, root)
+        else:
+            raise ScanError("no such file: %s" % p)
+    return read_disk_allow(root)
+
+
+def _shown(scanner, full, root):
+    rel = os.path.relpath(os.path.realpath(full), os.path.realpath(root))
+    if rel.startswith(".."):
+        rel = full
+    scan_disk_file(scanner, rel.replace(os.sep, "/"), full)
+
+
+# --------------------------------------------------------------------------- main
+
+def build_parser():
+    ap = argparse.ArgumentParser(prog="leakscan", description="Block real-world identifying data from the repo.")
+    g = ap.add_mutually_exclusive_group(required=True)
+    g.add_argument("--pre-push", action="store_true", help="scan what a push would publish (git stdin)")
+    g.add_argument("--tree", nargs="?", const="HEAD", metavar="REV", help="scan a committed tree (default HEAD)")
+    g.add_argument("--worktree", action="store_true", help="scan tracked and untracked-not-ignored files")
+    g.add_argument("--paths", nargs="+", metavar="FILE", help="scan these files")
+    ap.add_argument("--generic-only", action="store_true", help="skip the private names file")
+    ap.add_argument("--no-identity", action="store_true", help="skip the commit email check")
+    ap.add_argument("hook_args", nargs="*", help=argparse.SUPPRESS)
+    return ap
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    names = None
+    if not args.generic_only:
+        names = load_names(os.environ.get("MIDSTORY_NAMES_FILE") or DEFAULT_NAMES)
+    scanner = Scanner(names)
+    if args.pre_push:
+        allow, problems = run_pre_push(scanner, not args.no_identity)
+    elif args.tree is not None:
+        allow, problems = run_tree(scanner, args.tree)
+    elif args.worktree:
+        allow, problems = run_worktree(scanner)
+    else:
+        allow, problems = run_paths(scanner, args.paths)
+    findings = apply_allow(scanner.findings, allow) + problems
+    seen, uniq = set(), []
+    for f in findings:
+        if f not in seen:
+            seen.add(f)
+            uniq.append(f)
+    for path, line, rule, detail in uniq:
+        print("%s:%d: %s: %s" % (scanner.shown(path), line, rule, detail))
+    for path, line, rule, detail in scanner.warnings:
+        print("%s:%d: %s: %s (warning)" % (scanner.shown(path), line, rule, detail))
+    if uniq:
+        print("leakscan: %d finding(s)" % len(uniq))
+        return 1
+    print("leakscan: clean" + (" (%d warning(s))" % len(scanner.warnings) if scanner.warnings else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except ScanError as e:
+        print("leakscan: error: %s" % e, file=sys.stderr)
+        sys.exit(2)
+    except BrokenPipeError:
+        sys.exit(2)
+    except Exception as e:  # fail closed, and never echo content that might hold a name
+        print("leakscan: internal error (%s)" % type(e).__name__, file=sys.stderr)
+        sys.exit(2)
