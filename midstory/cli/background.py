@@ -1,0 +1,406 @@
+"""Commands that run in the background or set up what feeds them: tick, schedule, calendar, transcripts, hub, notify."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import Callable
+
+from midstory import approvals, asks, notify, scheduler, status
+from midstory.cli import common, home_parent
+from midstory.cli.common import Home
+from midstory.cli.jobs import job_states
+from midstory.errors import MidstoryError
+from midstory.feeds import calendar as calendar_feed
+from midstory.feeds import secrets as feed_secrets
+from midstory.feeds import transcripts as transcripts_feed
+from midstory.hub import server as hub_server
+from midstory.runner import run_job
+from midstory.storage.fsio import write_atomic
+
+CALENDAR_EVERY = timedelta(minutes=30)
+SOURCES_SCHEMA = "midstory.sources/1"
+FEEDS_SCHEMA = "midstory.feeds-state/1"
+
+
+# ------------------------------------------------------------------ small state files
+
+
+def _read_json(path: Path) -> dict:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _write_json(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_atomic(path, (json.dumps(data, indent=2, sort_keys=True) + "\n").encode("utf-8"))
+
+
+def _feeds_path(home: Path) -> Path:
+    return home / "state" / "feeds.json"
+
+
+def _sources_path(home: Path) -> Path:
+    return home / "state" / "sources.json"
+
+
+def _feeds_time(home: Path, key: str) -> datetime | None:
+    try:
+        when = datetime.fromisoformat(str(_read_json(_feeds_path(home)).get(key)))
+    except ValueError:
+        return None
+    return when if when.tzinfo is not None else None
+
+
+def _set_feeds_time(home: Path, key: str, when: datetime) -> None:
+    data = _read_json(_feeds_path(home))
+    data["schema"] = FEEDS_SCHEMA
+    data[key] = when.isoformat()
+    _write_json(_feeds_path(home), data)
+
+
+def transcripts_folder(home: Path) -> Path | None:
+    value = _read_json(_sources_path(home)).get("transcripts_folder")
+    return Path(value) if isinstance(value, str) and value else None
+
+
+# ------------------------------------------------------------------ tick
+
+
+def _log(home: Path, now: datetime, step: str, exc: BaseException) -> None:
+    """One plain line per failed step. Only a Midstory sentence is kept; any other error is named by its type."""
+    text = str(exc) if isinstance(exc, MidstoryError) else "an unexpected problem"
+    line = " ".join(f"{step} failed: {text} ({type(exc).__name__})".split())
+    try:
+        (home / "logs").mkdir(parents=True, exist_ok=True)
+        with open(home / "logs" / "tick.log", "a", encoding="utf-8") as fh:
+            fh.write(f"{now.isoformat()} {line}\n")
+    except OSError:
+        pass
+
+
+def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object]) -> None:
+    try:
+        fn()
+    except Exception as exc:  # noqa: BLE001 - one failing step must not stop the others
+        _log(home, now, step, exc)
+
+
+def tick_once(home: Home, now: datetime) -> None:
+    """Everything the minute timer does. Never raises."""
+    path = home.path
+    handlers: dict = {}
+
+    def get_handlers() -> dict:
+        nonlocal handlers
+        handlers = home.handlers()
+        return handlers
+
+    _guard(path, now, "recover", lambda: home.writer().recover())
+    _guard(path, now, "handlers", get_handlers)
+    _guard(path, now, "expire", lambda: asks.expire(path, handlers=handlers, now=now))
+    if (path / "STOP").exists():
+        return
+    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))
+    _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
+    _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
+    _guard(path, now, "jobs", lambda: _tick_jobs(home, now))
+    _guard(path, now, "prune", lambda: _tick_prune(home, now))
+    _guard(path, now, "alerts", lambda: _tick_alerts(home, now))
+
+
+def _tick_transcripts(home: Home, now: datetime) -> None:
+    folder = transcripts_folder(home.path)
+    if folder is not None:
+        transcripts_feed.sync_folder(folder, home.path, now=now)
+
+
+def _tick_calendar(home: Home, now: datetime) -> None:
+    if not feed_secrets.read_calendar_urls(home.path):
+        return
+    last = _feeds_time(home.path, "calendar_refreshed")
+    if last is not None and now - last <= CALENDAR_EVERY:
+        return
+    _set_feeds_time(home.path, "calendar_refreshed", now)  # before, so a slow or failing link is not retried every minute
+    for problem in calendar_feed.refresh(home.path, now=now):
+        _log(home.path, now, "calendar", MidstoryError(problem))
+
+
+def _defaults(home: Home) -> dict[str, str]:
+    return {j.full_id: j.schedule for m in home.modules.values() for j in m.jobs}
+
+
+def _tick_jobs(home: Home, now: datetime) -> None:
+    adapter = home.adapter()
+
+    def run(full_id: str) -> None:
+        run_job(home.path, full_id, modules=home.modules, adapter=adapter, now=now)
+
+    scheduler.tick(home.path, defaults=_defaults(home), run_job=run, now=now)
+
+
+def _tick_prune(home: Home, now: datetime) -> None:
+    last = _feeds_time(home.path, "pruned")
+    if last is not None and now - last < timedelta(days=1):
+        return
+    home.writer().prune(now)
+    _set_feeds_time(home.path, "pruned", now)
+
+
+def _tick_alerts(home: Home, now: datetime) -> None:
+    if notify.read_topic_url(home.path) is None:
+        return
+    summary = status.summary(home.path, job_states(home), now)
+    due = status.due_alerts(home.path, status.alerts(summary, now), now)
+    for problem in notify.send_alerts(home.path, due):
+        _log(home.path, now, "alerts", MidstoryError(problem))
+
+
+def _tick(args: argparse.Namespace) -> int:
+    try:
+        home = common.open_home(args.home)
+    except MidstoryError as exc:
+        print(f"midstory tick: {exc}", file=sys.stderr)
+        return 0
+    try:
+        tick_once(home, datetime.now(timezone.utc))
+    except Exception as exc:  # noqa: BLE001 - the timer must never see a failure
+        _log(home.path, datetime.now(timezone.utc), "tick", exc)
+    return 0
+
+
+# ------------------------------------------------------------------ schedule
+
+
+def _unit_dir(backend: str) -> Path:
+    if backend == "launchd":
+        return Path.home() / "Library" / "LaunchAgents"
+    return Path.home() / ".config" / "systemd" / "user"
+
+
+def _scheduler_args(home: Home) -> dict:
+    backend = scheduler.resolve_backend("auto")
+    return dict(
+        home=home.path,
+        command=[sys.executable, "-m", "midstory"],
+        path_env=os.environ.get("PATH", ""),
+        unit_dir=_unit_dir(backend),
+    )
+
+
+def _schedule_install(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    written = scheduler.install("auto", **_scheduler_args(home))
+    print("The timer is installed. It runs `midstory tick` every minute.")
+    for w in written:
+        print(f"  wrote {w}")
+    return 0
+
+
+def _schedule_uninstall(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    removed = scheduler.uninstall("auto", **_scheduler_args(home))
+    print("The timer is removed.")
+    for r in removed:
+        print(f"  removed {r}")
+    return 0
+
+
+def _schedule_check(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    problems = scheduler.check("auto", **_scheduler_args(home))
+    if not problems:
+        print("The timer is installed and matches what Midstory writes.")
+        return 0
+    for p in problems:
+        print(p)
+    return 1
+
+
+def next_slot(spec: scheduler.Spec, now: datetime, zone: str) -> datetime:
+    """The first slot after `now`."""
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo(zone)
+    now = now.astimezone(timezone.utc)
+    if spec.kind == "hourly":
+        return scheduler.latest_slot(spec, now, tz) + timedelta(hours=1)
+    local_day = now.astimezone(tz).date()
+    for ahead in range(0, 16):
+        day = local_day + timedelta(days=ahead)
+        if spec.kind == "weekly" and day.weekday() != spec.weekday:
+            continue
+        slot = scheduler._local_to_utc(day, spec.at or time(0, 0), tz)
+        if slot > now:
+            return slot
+    raise scheduler.SchedulerError("Could not find the next time for this schedule.")
+
+
+def _schedule_show(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    specs = scheduler.load_schedule(home.path, _defaults(home))
+    names = {j.full_id: f"{m.name} / {j.id}" for m in home.modules.values() for j in m.jobs}
+    now = datetime.now(timezone.utc)
+    zone = home.config.zone
+    from zoneinfo import ZoneInfo
+
+    if not names:
+        print("No module has a job yet.")
+    for full_id in sorted(names):
+        spec = specs.get(full_id)
+        if spec is None:
+            print(f"{full_id}: switched off")
+            continue
+        text = home.modules[full_id.partition(".")[0]]
+        sched = next(j.schedule for j in text.jobs if j.full_id == full_id)
+        override = _read_override(home.path, full_id)
+        nxt = next_slot(spec, now, zone).astimezone(ZoneInfo(zone))
+        print(f"{full_id}: {override or sched}; next {nxt.strftime('%Y-%m-%d %H:%M')} ({zone})")
+    return 0
+
+
+def _read_override(home: Path, full_id: str) -> str | None:
+    """The schedule.toml text for a job, if the person set one."""
+    try:
+        import tomllib
+    except ModuleNotFoundError:  # pragma: no cover
+        import tomli as tomllib  # type: ignore[no-redef]
+    try:
+        data = tomllib.loads((home / "schedule.toml").read_text(encoding="utf-8"))
+        value = data.get("jobs", {}).get(full_id, {}).get("schedule")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return value if isinstance(value, str) else None
+
+
+# ------------------------------------------------------------------ calendar, transcripts, notify
+
+
+def _calendar_add(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    feed_secrets.add_calendar_url(home.path, sys.stdin.read())
+    n = len(feed_secrets.read_calendar_urls(home.path))
+    print(f"Saved. You now have {n} calendar link{'' if n == 1 else 's'}. Refresh with: midstory calendar refresh")
+    return 0
+
+
+def _calendar_refresh(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    now = datetime.now(timezone.utc)
+    problems = calendar_feed.refresh(home.path, now=now)
+    _set_feeds_time(home.path, "calendar_refreshed", now)
+    if not problems:
+        print("The calendar is up to date.")
+        return 0
+    for p in problems:
+        print(p)
+    return 1
+
+
+def _transcripts_folder(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    folder = Path(args.path).expanduser().resolve()
+    if not folder.is_dir():
+        raise MidstoryError("That is not a folder; check the path.")
+    _write_json(_sources_path(home.path), {**_read_json(_sources_path(home.path)), "schema": SOURCES_SCHEMA, "transcripts_folder": str(folder)})
+    print(f"The transcripts folder is set. Copy them in now with: midstory transcripts sync")
+    return 0
+
+
+def _transcripts_sync(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    folder = transcripts_folder(home.path)
+    if folder is None:
+        raise MidstoryError("No transcripts folder is set; set one with: midstory transcripts folder PATH")
+    r = transcripts_feed.sync_folder(folder, home.path)
+    print(f"Transcripts: {len(r.new)} new, {len(r.changed)} changed, {len(r.unchanged)} unchanged, {len(r.skipped)} skipped.")
+    for name, reason in r.skipped:
+        print(f"  skipped {name}: {reason}")
+    for note in r.notes:
+        print(f"  {note}")
+    return 0
+
+
+def _notify_set(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    notify.save_topic_url(home.path, sys.stdin.read())
+    print("Saved. Midstory will send alerts to that topic.")
+    return 0
+
+
+# ------------------------------------------------------------------ hub
+
+
+def _hub(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    ctx = hub_server.HubContext(
+        handlers=home.handlers,
+        jobs=lambda: job_states(home),
+        writer=home.writer,
+        now=lambda: datetime.now(timezone.utc),
+    )
+    host = args.host
+    shown = f"[{host}]" if ":" in host else host
+    server = hub_server.make_server(home.path, ctx, host, args.port, tuple(args.allow_host))
+    print(f"The Hub is running. Open http://{shown}:{server.server_address[1]}/ (stop it with Ctrl-C).", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+    return 0
+
+
+# ------------------------------------------------------------------ registration
+
+
+def register(subparsers) -> None:
+    hp = home_parent
+
+    p = subparsers.add_parser("tick", help="run what is due now (the timers call this every minute)", parents=[hp()])
+    p.set_defaults(func=_tick)
+
+    p = subparsers.add_parser("schedule", help="show or install the job timers", parents=[hp()])
+    sub = p.add_subparsers(dest="schedule_command", metavar="action", required=True)
+    for name, fn, text in (
+        ("install", _schedule_install, "install the one-minute timer"),
+        ("uninstall", _schedule_uninstall, "remove the timer"),
+        ("check", _schedule_check, "check the timer is installed and current"),
+        ("show", _schedule_show, "list each job, its schedule and its next time"),
+    ):
+        s = sub.add_parser(name, help=text, parents=[hp()])
+        s.set_defaults(func=fn)
+
+    p = subparsers.add_parser("calendar", help="add a private calendar link or refresh the calendar", parents=[hp()])
+    sub = p.add_subparsers(dest="calendar_command", metavar="action", required=True)
+    s = sub.add_parser("add", help="add a calendar link, read from standard input", parents=[hp()])
+    s.set_defaults(func=_calendar_add)
+    s = sub.add_parser("refresh", help="fetch the calendar now", parents=[hp()])
+    s.set_defaults(func=_calendar_refresh)
+
+    p = subparsers.add_parser("transcripts", help="choose the transcripts folder or sync it now", parents=[hp()])
+    sub = p.add_subparsers(dest="transcripts_command", metavar="action", required=True)
+    s = sub.add_parser("folder", help="set the transcripts folder", parents=[hp()])
+    s.add_argument("path")
+    s.set_defaults(func=_transcripts_folder)
+    s = sub.add_parser("sync", help="copy new transcripts in now", parents=[hp()])
+    s.set_defaults(func=_transcripts_sync)
+
+    p = subparsers.add_parser("notify", help="set the phone notification topic", parents=[hp()])
+    sub = p.add_subparsers(dest="notify_command", metavar="action", required=True)
+    s = sub.add_parser("set", help="save the ntfy topic address, read from standard input", parents=[hp()])
+    s.set_defaults(func=_notify_set)
+
+    p = subparsers.add_parser("hub", help="start the Hub, the phone app", parents=[hp()])
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Hub may answer to (repeatable)")
+    p.set_defaults(func=_hub)
