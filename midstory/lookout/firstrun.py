@@ -294,7 +294,7 @@ class _SetupHandler(BaseHTTPRequestHandler):
             now = self.server.now()
             agent = self.headers.get("User-Agent")
             token = pairing.use_code(
-                home, pairing.new_code(home, now), pairing.label_from_agent(agent), now,
+                home, pairing.new_code(home, now), setup_device_name(agent), now,
                 platform=pairing.platform_from_agent(agent),
             )
             if token is None:  # a brand-new code, spent at once: cannot happen unless the state folder was broken
@@ -313,6 +313,14 @@ class _SetupHandler(BaseHTTPRequestHandler):
         # socket's queue until it does.
         threading.Thread(target=self.server.shutdown, daemon=True).start()
         return self._send(303, b"", "text/plain", [("Location", "/setup"), ("Set-Cookie", cookie)])
+
+
+def setup_device_name(agent: str | None) -> str:
+    """The name the first-run page's browser gets in the device list: "Midstory setup page - Mac". The Mac app pairs its own two
+    devices after this and cannot tell which browser pairing is its web view's, so the page says what it is instead of
+    looking like a second computer."""
+    label = pairing.label_from_agent(agent)
+    return pairing.clean_name("Midstory setup page" + ("" if label == "Unknown device" else f" - {label}"))
 
 
 def _checked_home(text: str) -> Path:

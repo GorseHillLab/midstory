@@ -413,3 +413,19 @@ def test_the_first_run_page_gives_the_new_home_the_claude_md(world):
     assert submit(world, cookie)[0] == 303
     template = (plugin_dir() / "templates" / "home-CLAUDE.md").read_text(encoding="utf-8")
     assert (world.home / "CLAUDE.md").read_text(encoding="utf-8") == template
+
+
+def test_the_setup_pages_browser_is_named_for_what_it_is_not_as_a_second_computer(world):
+    cookie = start(world)
+    submit(world, cookie)
+    names = [d["name"] for d in pairing.list_devices(world.home)]
+    assert len(names) == 1 and names[0].startswith("Midstory setup page")
+
+
+def test_setup_device_names():
+    from midstory.lookout.firstrun import setup_device_name
+
+    mac = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko)"
+    assert setup_device_name(mac) == "Midstory setup page - Mac"
+    assert setup_device_name("Mozilla/5.0 (X11; Linux x86_64) Firefox/120.0") == "Midstory setup page - Firefox on Linux"
+    assert setup_device_name(None) == "Midstory setup page"
