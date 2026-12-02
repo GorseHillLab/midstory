@@ -64,14 +64,14 @@ final class AppModel: ObservableObject {
     @Published var busy = false
     /// The result of "Remove background services", shown in the window where the services page is (no second alert).
     @Published var removalNote: String? {
-        didSet { if removalNote != oldValue, let n = removalNote { AppLog.log(.ui, "window note (services removed): \(n)") } }
+        didSet { if removalNote != oldValue, removalNote != nil { AppLog.log(.ui, "window note (services removed) shown; its text is not logged") } }
     }
     @Published var devices: DevicesState = .loading {
         didSet { if devices != oldValue { AppLog.log(.ui, "devices window: \(devices.logText)") } }
     }
     /// A one-line problem or result for the Devices window (for example "that device was forgotten").
     @Published var devicesNote: String? {
-        didSet { if devicesNote != oldValue, let n = devicesNote { AppLog.log(.ui, "banner (devices): \(n)") } }
+        didSet { if devicesNote != oldValue, devicesNote != nil { AppLog.log(.ui, "banner (devices) shown; its text is not logged (it can name a device)") } }
     }
     /// Set when the QR view should close by itself (a phone paired).
     @Published var closeQR = false
@@ -692,9 +692,15 @@ final class AppModel: ObservableObject {
             await loadDevices()
             return
         }
-        guard Dialogs.confirm(row.forgetQuestion, detail: row.forgetDetail, ok: "Forget") else { return }
-        AppLog.log(.pairing, "forgetting device \(row.id)")
+        let ask = NSAlert()
+        ask.messageText = row.forgetQuestion
+        ask.informativeText = row.forgetDetail
+        ask.addButton(withTitle: "Forget")
+        ask.addButton(withTitle: "Cancel")
+        guard Dialogs.runLogged(ask, logText: "forget a device?") == .alertFirstButtonReturn else { return }  // the question names the device
+        AppLog.log(.pairing, "forgetting a device")
         let r = await Runner.run(commands.forget(deviceId: row.id))
+        AppLog.log(.pairing, r.status == 0 ? "forgot a device" : "could not forget a device (exit \(r.status))", error: r.status != 0)
         devicesNote = r.status == 0 ? "Forgot “\(row.name)”." : (r.text.isEmpty ? "Midstory could not forget that device." : r.text)
         await loadDevices()
     }

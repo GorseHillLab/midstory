@@ -98,7 +98,7 @@ extension QRState {
         case .paired: return "a device paired"
         case .needsTailscale: return "says the phone can't reach this Mac (needs Tailscale)"
         case .expired: return "code ran out"
-        case .failed(let why): return "failed: \(why)"
+        case .failed: return "failed (the message is not logged)"
         }
     }
 }
@@ -109,21 +109,23 @@ extension DevicesState {
         switch self {
         case .loading: return "loading"
         case .rows(let rows): return "\(rows.count) devices"
-        case .failed(let why): return "failed: \(why)"
+        case .failed: return "failed (the message is not logged)"
         }
     }
 }
 
 extension Dialogs {
-    /// Runs an alert and logs its title, text and buttons, then the button chosen.
+    /// Runs an alert and logs its title, text and buttons, then the button chosen. An alert that can quote a person's own words
+    /// (a device's name) passes `logText`, a sentence that is safe by construction: that is all the log gets of it.
     @MainActor
-    static func runLogged(_ a: NSAlert) -> NSApplication.ModalResponse {
+    static func runLogged(_ a: NSAlert, logText: String? = nil) -> NSApplication.ModalResponse {
         let buttons = a.buttons.map(\.title)
-        AppLog.log(.ui, "alert shown: \(a.messageText) | \(a.informativeText) | buttons: \(buttons.joined(separator: ", "))")
+        let what = logText ?? "\(a.messageText) | \(a.informativeText)"
+        AppLog.log(.ui, "alert shown: \(what) | buttons: \(buttons.joined(separator: ", "))")
         NSApp.activate(ignoringOtherApps: true)
         let response = a.runModal()
         let index = Int(response.rawValue) - Int(NSApplication.ModalResponse.alertFirstButtonReturn.rawValue)
-        AppLog.log(.ui, "alert answered: \(a.messageText) -> \(buttons.indices.contains(index) ? buttons[index] : "closed")")
+        AppLog.log(.ui, "alert answered: \(logText ?? a.messageText) -> \(buttons.indices.contains(index) ? buttons[index] : "closed")")
         return response
     }
 }

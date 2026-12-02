@@ -51,7 +51,7 @@ enum Runner {
         if r.status == 0 {
             AppLog.log(.services, "ran `\(c.label)`: ok")
         } else {
-            let err = String(r.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+            let err = String(r.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(200))
             AppLog.log(.services, "ran `\(c.label)`: exit \(r.status)\(r.timedOut ? " (timed out)" : "")\(err.isEmpty ? "" : "; stderr: \(err)")", error: true)
         }
         return r
