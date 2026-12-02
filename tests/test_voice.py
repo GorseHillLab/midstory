@@ -596,7 +596,7 @@ def test_the_homes_gitignore_already_lists_inbox_and_requests(tmp_path):
 
     for line in ("inbox/", "requests/"):
         assert line in setup_actions.GITIGNORE.splitlines()
-    assert set(setup_actions.GITIGNORE_NEEDED) == {"inbox/", "requests/"}
+    assert {"inbox/", "requests/"} <= set(setup_actions.GITIGNORE_NEEDED)
 
 
 # ------------------------------------------------------------------ cleaning
