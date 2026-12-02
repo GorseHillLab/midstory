@@ -2,7 +2,7 @@
 # Build, sign, check, notarize and zip the Mac app. For the maintainer, at the Mac, with a Developer ID certificate.
 #
 # Usage: release-mac.sh [--dry-run] [--team ID] [--notary-profile NAME] [--out DIR] [--no-profile-check]
-#                       [--appcast DIR [--ed-key-file FILE] | --no-updates]
+#                       [--appcast DIR] [--ed-key-file FILE] [--no-updates]
 #   --dry-run          print every command it would run and change nothing (it still reads the team file and the keychain's
 #                      list of identities, and stops on a missing one, as the real run would).
 #   --team ID          the Apple team ID. Default: DEVELOPMENT_TEAM in apps/apple/Signing.local.xcconfig (signing-setup.sh makes it).
@@ -11,10 +11,22 @@
 #   --no-profile-check do not check the notary profile first (the check is one read-only `notarytool history` call to Apple).
 #   --appcast DIR      after the zip, sign it with Sparkle's sign_update and add it to DIR/appcast.xml (make-appcast.sh; the zip is
 #                      copied there too). With no --ed-key-file the key comes from your keychain (made once by generate_keys).
-#   --ed-key-file FILE a file holding the private EdDSA key, for the appcast step (tests; or a key kept outside the keychain).
+#   --ed-key-file FILE a file holding the private EdDSA key (tests; or a key kept outside the keychain). It is the key the app's
+#                      public key is checked against, and the one the appcast step signs with. Without it the key comes from the
+#                      keychain's `midstory` account.
 #   --no-updates       sign and notarize a build that can never update itself, before there is an update key and a feed host. It
-#                      is accepted only when the built app has no feed address and no public key at all (with either one set, the
-#                      usual check runs and stops on a bad one), never with --appcast, and the build record says "updates: off".
+#                      is accepted only when the built app has no feed address and no public key at all (with either one set,
+#                      the full check below runs instead, so the way out is the update key, not this flag), never with --appcast or
+#                      --ed-key-file, and the build record says "updates: off".
+# Every release with updates on proves that the signing key's public half is the app's public key (make-appcast.sh --check-app):
+# a well-formed key that matches nothing is refused. The build record then says "updates: on", the feed address and the public key.
+# Before anything is built it refuses to start unless the checkout is exactly what git shows: `git status --porcelain` empty, no
+# ignored file under apps/apple/Mac, MidstoryKit, iOS, midstory, modules or demo (a __pycache__ folder does not count), and
+# Signing.local.xcconfig holding nothing but comments and DEVELOPMENT_TEAM, SPARKLE_FEED_URL and SPARKLE_PUBLIC_KEY settings. The
+# dry run checks and reports these too. The test overrides (MIDSTORY_RUNTIME_PIN, PYTHON, MIDSTORY_SIGNING_LOCAL, and the stand-in
+# scripts) are dropped unless MIDSTORY_TESTING=1 is set, and the record says "test_overrides: on" when it was.
+# Everything is built, signed, notarized and stapled inside a private temporary folder; the stapled app, the zip and the record
+# are moved into --out only at the end.
 # Steps: build a fresh runtime from the pinned Python archive (build-runtime.sh, its hash checked) into a temporary folder, and the
 # Release app into a temporary derived-data folder (build-mac.sh: the runtime copied in, this tree's wheel installed), so that nothing
 # left in the reused, git-ignored apps/apple/build folders can be signed and shipped (both temporary folders are removed at the end;
@@ -24,15 +36,20 @@
 # "Developer ID Application" identity for the team in the keychain (read-only); sign every nested Mach-O file, then the app, with
 # `--options runtime --timestamp` and the entitlements in Entitlements/entitlements.map; check-signing.sh; zip for Apple and
 # `notarytool submit --wait`; `stapler staple`; `spctl --assess`; the final zip (`ditto -c -k --keepParent`); and a short build
-# record beside it (version, commit, package hash, team, zip hash).
+# record beside it (version, commit, package hash, team, updates, zip hash).
 # It never imports or creates a certificate, never changes a keychain or its search list, and never passes
 # -allowProvisioningUpdates. A missing team, identity or profile stops it before anything changes, naming the step that fixes it.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+# The test overrides count only with the test switch. Without it they are dropped here, before the library reads them.
+testing=0; [ "${MIDSTORY_TESTING:-}" != "1" ] || testing=1
+if [ "$testing" -eq 0 ]; then unset MIDSTORY_RUNTIME_PIN PYTHON MIDSTORY_SIGNING_LOCAL MIDSTORY_REPO_ROOT; fi
 # shellcheck source=signing-lib.sh
 . "$here/signing-lib.sh"
 apple="$sl_apple"
+repo="$(cd "$apple/../.." && pwd -P)"
+[ "$testing" -eq 0 ] || repo="${MIDSTORY_REPO_ROOT:-$repo}"   # tests point this at a temporary git repository
 
 die() { echo "release-mac: $*" >&2; exit 1; }
 
@@ -49,15 +66,35 @@ while [ $# -gt 0 ]; do
     --appcast) [ $# -ge 2 ] || die "--appcast needs a folder"; appcast="$2"; shift 2 ;;
     --ed-key-file) [ $# -ge 2 ] || die "--ed-key-file needs a file"; edkey="$2"; shift 2 ;;
     --no-updates) noupdates=1; shift ;;
-    -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n '2,45p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
 
-[ -z "$edkey" ] || [ -n "$appcast" ] || die "--ed-key-file only goes with --appcast"
 [ "$noupdates" -eq 0 ] || [ -z "$appcast" ] || die "--no-updates makes a build that cannot update, so it does not go with --appcast"
+[ "$noupdates" -eq 0 ] || [ -z "$edkey" ] || die "--no-updates makes a build that cannot update, so it has no signing key to check and does not go with --ed-key-file"
 [ -z "$edkey" ] || [ -f "$edkey" ] || die "no key file at $edkey"
 edargs=(); [ -z "$edkey" ] || edargs=(--ed-key-file "$edkey")
+
+# ---- before anything is built: the inputs git does not show --------------------------------------------------------------------
+# The build takes whatever is in the tree. A release must be exactly what git shows: nothing changed, nothing untracked, no ignored
+# file in a folder the build reads, and no setting in the local signing file beyond the team and the update settings.
+inputs_ok() {
+  local st ign bad
+  git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$repo is not a git checkout, so what the build would take cannot be checked"
+  st="$(git -C "$repo" status --porcelain)" || die "git status failed"
+  [ -z "$st" ] || die "the tree is not clean, so the build would take files git does not show as committed. Commit, stash or delete these (git status --porcelain):
+$(printf '%s\n' "$st" | head -10)"
+  ign="$(git -C "$repo" ls-files --others --ignored --exclude-standard -- apps/apple/Mac apps/apple/MidstoryKit apps/apple/iOS midstory modules demo | grep -Ev '(^|/)__pycache__/' | head -10 || true)"
+  [ -z "$ign" ] || die "ignored files sit in folders the build reads, so the build would take files git never shows. Delete them (git clean -fdX on those folders, after looking at the list):
+$ign"
+  if [ -f "$sl_local_file" ]; then
+    bad="$(grep -nEv '^[[:space:]]*($|//|(DEVELOPMENT_TEAM|SPARKLE_FEED_URL|SPARKLE_PUBLIC_KEY)[[:space:]]*=)' "$sl_local_file" | cut -d: -f1 | head -10 | tr '\n' ' ' || true)"
+    [ -z "$bad" ] || die "$(basename "$sl_local_file") holds more than a release may take (line(s) $bad). Only comments, blank lines and DEVELOPMENT_TEAM, SPARKLE_FEED_URL and SPARKLE_PUBLIC_KEY settings are allowed, and an #include is not. Take the other lines out for the release."
+  fi
+  echo "Inputs: the tree is clean, no ignored file in the folders the build reads, and $(basename "$sl_local_file") holds only the team and update settings"
+}
+inputs_ok
 
 # ---- before anything changes: the team, the identity and the profile ----------------------------------------------------
 setup="apps/apple/scripts/signing-setup.sh"
@@ -84,22 +121,23 @@ build_script="$here/build-mac.sh"; runtime_script="$here/build-runtime.sh"
 if [ "${MIDSTORY_TESTING:-}" = "1" ]; then
   build_script="${MIDSTORY_RELEASE_BUILD:-$build_script}"; runtime_script="${MIDSTORY_RELEASE_RUNTIME:-$runtime_script}"
 fi
-app="$out/Midstory.app"
 tmp=""
 if [ "$dry" -eq 1 ]; then
   echo "Dry run: nothing below is run, and nothing is created or changed."
 else
-  mkdir -p "$out"
-  out="$(cd "$out" && pwd -P)"
-  app="$out/Midstory.app"
   tmp="$(mktemp -d "${TMPDIR:-/tmp}/midstory-release.XXXXXX")"
+  tmp="$(cd "$tmp" && pwd -P)"
   trap 'rm -rf "$tmp"' EXIT
 fi
 work="${tmp:-<a temporary folder>}"
+# Build, sign, notarize and staple in the private temporary folder; only the finished files are moved into --out, at the end.
+stage="$work/stage"
+app="$stage/Midstory.app"
+[ "$dry" -eq 1 ] || mkdir -p "$stage"
 
-echo "1. Build, from the pinned archive and in new temporary folders"
+echo "1. Build, from the pinned archive and in new temporary folders (the app is built and signed in $stage)"
 step "$runtime_script" --out "$work/runtime"
-step "$build_script" --out "$out" --runtime "$work/runtime" --derived "$work/DerivedData"
+step "$build_script" --out "$stage" --runtime "$work/runtime" --derived "$work/DerivedData"
 if [ "$dry" -eq 0 ]; then [ -d "$app" ] || die "the build made no $app"; fi
 
 echo "1b. The app's update feed and public key, and the signing key"
@@ -109,7 +147,7 @@ if [ -z "${MIDSTORY_SPARKLE_BIN:-}" ] && [ -d "$work/DerivedData/SourcePackages/
 fi
 if [ "$noupdates" -eq 1 ]; then
   # Updates off: allowed only for an app built with no feed address and no public key. A half-set or wrong pair is not waved
-  # through here; drop --no-updates and the check below names what is wrong.
+  # through here.
   if [ "$dry" -eq 1 ]; then
     say plutil -extract SUFeedURL raw "$app/Contents/Info.plist"
     say plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist"
@@ -117,13 +155,12 @@ if [ "$noupdates" -eq 1 ]; then
     feedurl="$(plutil -extract SUFeedURL raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || feedurl=""
     pubkey="$(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || pubkey=""
     [ -z "$feedurl" ] && [ -z "$pubkey" ] \
-      || die "--no-updates is only for an app built with no update feed and no public key, and this one has one set (SPARKLE_FEED_URL or SPARKLE_PUBLIC_KEY in Signing.local.xcconfig). Remove them, or drop --no-updates so they are checked."
+      || die "--no-updates is only for an app built with no update feed and no public key, and this one has one set (SPARKLE_FEED_URL or SPARKLE_PUBLIC_KEY in Signing.local.xcconfig). Take both out of that file and build again, or release with updates on, which proves the update signing key matches the app's key."
   fi
   echo "Updates are OFF in this build: it will never check for or install an update. Do not hand it out widely."
-elif [ -n "$appcast" ]; then
-  step "$here/make-appcast.sh" --check-app "$app" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
 else
-  step "$here/make-appcast.sh" --check-app "$app" --plist-only
+  # Updates on (the default): the feed is https, the key is well formed, and the signing key's public half IS the app's key.
+  step "$here/make-appcast.sh" --check-app "$app" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
 fi
 
 echo "2. Sign, nested files first, then the app"
@@ -176,20 +213,25 @@ step xcrun stapler staple "$app"
 step xcrun stapler validate "$app"
 step spctl --assess --type execute --verbose=4 "$app"
 
-echo "6. Zip and record"
+echo "6. Zip and record (in the temporary folder)"
 if [ "$dry" -eq 1 ]; then
   version="<version>"
 else
   version="$(plutil -extract CFBundleShortVersionString raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || version="unknown"
 fi
-zip="$out/Midstory-$version.zip"
-record="$out/Midstory-$version.build.txt"
+zip="$stage/Midstory-$version.zip"
+record="$stage/Midstory-$version.build.txt"
+final_zip="$out/Midstory-$version.zip"; final_record="$out/Midstory-$version.build.txt"
 step ditto -c -k --keepParent "$app" "$zip"
 if [ "$dry" -eq 1 ]; then
-  echo "+ write $record (version, commit, package hash, team, zip hash$([ "$noupdates" -eq 0 ] || echo ', updates: off'))"
+  echo "+ write $record (version, commit, package hash, team, $([ "$noupdates" -eq 0 ] && echo 'updates: on, feed, public_key' || echo 'updates: off')$([ "$testing" -eq 0 ] || echo ', test_overrides: on'), zip hash)"
+  echo "7. Move the stapled app, the zip and the record into $out"
+  say mv "$app" "$out/Midstory.app"
+  say mv "$zip" "$final_zip"
+  say mv "$record" "$final_record"
   if [ -n "$appcast" ]; then
-    echo "7. Appcast"
-    say "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "<version>" --build "<build>" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
+    echo "8. Appcast"
+    say "$here/make-appcast.sh" --zip "$final_zip" --dir "$appcast" --version "<version>" --build "<build>" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
   fi
   echo "Dry run done: nothing was changed."
   exit 0
@@ -198,22 +240,43 @@ fi
 sha_tool() { if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$@"; else sha256sum "$@"; fi; }
 stamp="$app/Contents/Resources/midstory-build.json"
 jget() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$stamp" 2>/dev/null | head -1; }
+build_number="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || build_number=""
+minos="$(plutil -extract LSMinimumSystemVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || minos="14.0"
 {
   echo "Midstory $version (Mac, Developer ID, notarized)"
   echo "commit: $(jget commit)"
   echo "package_sha256: $(jget package_sha256)"
   echo "team: $team"
-  [ "$noupdates" -eq 0 ] || echo "updates: off"
+  if [ "$noupdates" -eq 0 ]; then
+    echo "updates: on"
+    echo "feed: $(plutil -extract SUFeedURL raw -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+    echo "public_key: $(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist" 2>/dev/null || true)"
+  else
+    echo "updates: off"
+  fi
+  [ "$testing" -eq 0 ] || echo "test_overrides: on"
   echo "zip: $(basename "$zip")"
   echo "zip_sha256: $(sha_tool "$zip" | cut -d' ' -f1)"
 } >"$record"
-echo "Done: $zip"
+
+echo "7. Move the stapled app, the zip and the record into $out"
+mkdir -p "$out"
+out="$(cd "$out" && pwd -P)"
+final_app="$out/Midstory.app"; final_zip="$out/Midstory-$version.zip"; final_record="$out/Midstory-$version.build.txt"
+if [ -e "$final_app" ]; then
+  # Only an old copy of this app is replaced.
+  [ -f "$final_app/Contents/Info.plist" ] && [ -x "$final_app/Contents/MacOS/Midstory" ] || die "$final_app exists and is not a Midstory app; not replacing it. The finished build is still in $stage until this script ends; move it by hand."
+  rm -rf "$final_app"
+fi
+mv "$app" "$final_app"
+mv "$zip" "$final_zip"
+mv "$record" "$final_record"
+echo "Done: $final_zip"
 [ "$noupdates" -eq 0 ] || echo "Updates are off in this build."
-echo "Record: $record"
+echo "Record: $final_record"
 
 if [ -n "$appcast" ]; then
-  echo "7. Appcast"
-  build_number="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || die "the app has no CFBundleVersion"
-  minos="$(plutil -extract LSMinimumSystemVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || minos="14.0"
-  step "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "$version" --build "$build_number" --min-os "$minos" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
+  echo "8. Appcast"
+  [ -n "$build_number" ] || die "the app has no CFBundleVersion"
+  step "$here/make-appcast.sh" --zip "$final_zip" --dir "$appcast" --version "$version" --build "$build_number" --min-os "$minos" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
 fi

@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
 # Shared by release-mac.sh, check-signing.sh and signing-setup.sh. Meant to be sourced, not run.
 # Everything here only reads: the team file, the keychain's list of signing identities, and files in an app.
-# Environment (for the tests): MIDSTORY_SIGNING_LOCAL, the local team file to read instead of apps/apple/Signing.local.xcconfig.
+# Environment (for the tests): MIDSTORY_SIGNING_LOCAL, the local team file to read instead of apps/apple/Signing.local.xcconfig;
+# honoured only when MIDSTORY_TESTING=1 is also set.
 
 sl_here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 sl_apple="$(cd "$sl_here/.." && pwd -P)"
 sl_map="$sl_apple/Entitlements/entitlements.map"
-sl_local_file="${MIDSTORY_SIGNING_LOCAL:-$sl_apple/Signing.local.xcconfig}"
+sl_local_file="$sl_apple/Signing.local.xcconfig"
+[ "${MIDSTORY_TESTING:-}" != "1" ] || sl_local_file="${MIDSTORY_SIGNING_LOCAL:-$sl_local_file}"
 
 # 10 upper-case letters or digits.
 sl_valid_team() { [[ "$1" =~ ^[A-Z0-9]{10}$ ]]; }

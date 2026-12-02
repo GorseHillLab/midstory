@@ -67,12 +67,12 @@ b64_is_32_bytes() { [ -n "$1" ] && [ "$(printf '%s' "$1" | base64 -d 2>/dev/null
 # The public half (base64) of a key file. The file holds the private key's 32-byte seed in base64 (an older export appends the
 # public half, 64 bytes; the seed is the first 32 either way).
 public_from_key_file() {
-  command -v openssl >/dev/null 2>&1 && command -v xxd >/dev/null 2>&1 || { echo "make-appcast: openssl and xxd are needed to read the key file" >&2; return 1; }
+  command -v openssl >/dev/null 2>&1 || { echo "make-appcast: openssl is needed to read the key file" >&2; return 1; }
   local seed
   seed="$(tr -d '[:space:]' <"$1" | base64 -d 2>/dev/null | head -c 32 | od -An -v -tx1 | tr -d ' \n')"
   [ "${#seed}" -eq 64 ] || { echo "make-appcast: $1 is not a Sparkle private key file" >&2; return 1; }
   # An Ed25519 private key in PKCS#8 is this fixed 16-byte prefix and the seed.
-  printf '302e020100300506032b657004220420%s' "$seed" | xxd -r -p | openssl pkey -inform DER -pubout -outform DER 2>/dev/null | tail -c 32 | base64
+  printf "$(printf '302e020100300506032b657004220420%s' "$seed" | sed 's/../\\x&/g')" | openssl pkey -inform DER -pubout -outform DER 2>/dev/null | tail -c 32 | base64
 }
 
 # check_app APP: the built app's feed settings, and that the signing key matches the public key inside it.

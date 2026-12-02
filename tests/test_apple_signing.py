@@ -57,6 +57,11 @@ def dv(team=TEAM, runtime=True, timestamp=True, adhoc=False, authority="Develope
     return text.replace("@TEAM@", team or "")
 
 
+def state_key(path: Path) -> str:
+    """The name the codesign shim keeps a path's invented state under: a short hash of the path as the script passes it."""
+    return hashlib.sha1(str(path.resolve()).encode()).hexdigest()
+
+
 def ents(*keys):
     body = "".join(f"\t<key>{k}</key>\n\t<true/>\n" for k in keys)
     return (
@@ -69,7 +74,7 @@ SHIMS = {
     "codesign": r"""#!/bin/bash
 echo "codesign $*" >> "$SHIM_LOG"
 last="${@: -1}"
-key="$(printf '%s' "$last" | tr '/' '_')"
+key="$(printf '%s' "$last" | shasum | cut -c1-40)"
 mode=d; want_ents=0; ents_file=""; prev=""
 for a in "$@"; do
   [ "$a" = "--verify" ] && mode=verify
@@ -168,6 +173,33 @@ class Env:
             "HOME": str(self.tmp / "home"),
         }
         self.env.pop("SHIM_NOTARY", None)
+        # the invented signing key (a Sparkle key file: the seed in base64) and a temporary git repository to release from
+        self.keyfile = self.tmp / "keys" / "update.key"
+        self.keyfile.parent.mkdir()
+        self.keyfile.write_text(base64.b64encode(SEED).decode() + "\n")
+        self.repo = self.make_repo(self.tmp / "repo")
+        self.env["MIDSTORY_REPO_ROOT"] = str(self.repo)
+
+    def git(self, repo: Path, *args):
+        return subprocess.run(
+            ["git", "-c", "user.name=Pat Example", "-c", "user.email=pat@example.com", "-c", "commit.gpgsign=false", "-C", str(repo), *args],
+            capture_output=True, text=True, check=True, env={**os.environ, "HOME": str(self.tmp)},
+        ).stdout
+
+    def make_repo(self, repo: Path, scripts: bool = False) -> Path:
+        """A clean temporary git repository with the folders a release checks. With scripts=True it also holds a copy of the
+        scripts, so that they find the repository, the local file and the real entitlements map by their own position."""
+        for d in ("apps/apple/Mac", "apps/apple/MidstoryKit", "apps/apple/iOS", "midstory", "modules", "demo"):
+            (repo / d).mkdir(parents=True)
+            (repo / d / "keep.txt").write_text("invented\n")
+        (repo / ".gitignore").write_text("__pycache__/\n*.ignored\napps/apple/Signing.local.xcconfig\n")
+        if scripts:
+            shutil.copytree(SCRIPTS, repo / "apps/apple/scripts", ignore=shutil.ignore_patterns("__pycache__"))
+            shutil.copytree(APPLE / "Entitlements", repo / "apps/apple/Entitlements")
+        self.git(repo, "init", "-q")
+        self.git(repo, "add", "-A")
+        self.git(repo, "commit", "-q", "-m", "invented")
+        return repo
 
     # the keychain
     def identities(self, *lines):
@@ -205,7 +237,7 @@ class Env:
 
     # a fake signed state for one file
     def signed(self, path: Path, dvtext=None, entitlements=None):
-        key = str(path.resolve()).replace("/", "_")
+        key = state_key(path)
         (self.state / f"{key}.dv").write_text(dvtext if dvtext is not None else dv())
         if entitlements is not None:
             (self.state / f"{key}.ents").write_text(entitlements)
@@ -215,9 +247,23 @@ class Env:
     def calls(self):
         return self.log.read_text().splitlines()
 
-    def run(self, script, *args, stdin="", extra_env=None):
+    def isolated(self) -> Path:
+        """A copy of the scripts inside a clean temporary git repository, with the team file where the scripts look for it by
+        themselves (the overrides are off without the test switch). Returns its scripts folder."""
+        repo = self.make_repo(self.tmp / "iso", scripts=True)
+        (repo / "apps/apple/Signing.local.xcconfig").write_text(f"DEVELOPMENT_TEAM = {TEAM}\n")
+        return repo / "apps/apple/scripts"
+
+    def release(self, *args, extra_env=None, scripts=SCRIPTS):
+        """release-mac.sh with the invented signing key (the one the invented built app's public key is the half of)."""
+        args = list(map(str, args))
+        if "--no-updates" not in args and "--ed-key-file" not in args:
+            args += ["--ed-key-file", str(self.keyfile)]
+        return self.run("release-mac.sh", *args, extra_env=extra_env, scripts=scripts)
+
+    def run(self, script, *args, stdin="", extra_env=None, scripts=SCRIPTS):
         return subprocess.run(
-            ["bash", str(SCRIPTS / script), *map(str, args)],
+            ["bash", str(scripts / script), *map(str, args)],
             env={**self.env, **(extra_env or {})},
             input=stdin,
             capture_output=True,
@@ -232,7 +278,17 @@ def env(tmp_path):
     return Env(tmp_path)
 
 
-PUBKEY = base64.b64encode(bytes(range(32))).decode()  # an invented public key: 32 bytes
+def public_half(seed: bytes) -> str:
+    """The base64 public half of an Ed25519 key with this 32-byte seed (what Sparkle calls SUPublicEDKey), made with openssl."""
+    der = bytes.fromhex("302e020100300506032b657004220420") + seed
+    pub = subprocess.run(["openssl", "pkey", "-inform", "DER", "-pubout", "-outform", "DER"], input=der, capture_output=True).stdout
+    return base64.b64encode(pub[-32:]).decode() if len(pub) >= 32 else base64.b64encode(bytes(range(32))).decode()
+
+
+SEED = bytes(range(32))  # an invented, throwaway private key: its seed is never a real key
+OTHER_SEED = bytes(range(1, 33))
+PUBKEY = public_half(SEED)  # the public half of SEED, which is what the invented built app carries
+OTHER_PUBKEY = public_half(OTHER_SEED)
 FEED = "https://updates.example.com/appcast.xml"
 NESTED = {  # a release bundle's nested code: Sparkle's framework with an Updater.app and XPC services, and an app XPC service
     "Contents/Frameworks/Sparkle.framework/Versions/B/Sparkle": MACHO,
@@ -382,7 +438,7 @@ def run_bad(env, mutate):
 
 def test_check_signing_unsigned_file(env):
     def m(app):
-        key = str((app / "Contents/Resources/runtime/lib/libpython3.12.dylib").resolve()).replace("/", "_")
+        key = state_key(app / "Contents/Resources/runtime/lib/libpython3.12.dylib")
         (env.state / f"{key}.dv").unlink()
 
     problems = run_bad(env, m)
@@ -491,13 +547,25 @@ def fake_build(env: Env, pubkey: str | None = PUBKEY, nested: bool = False, feed
     return script
 
 
+def unstaged(env: Env, calls: list, out: Path) -> list:
+    """The recorded calls with the temporary build folder's app path replaced by the app's final place in OUT: a release builds
+    and signs in a private temporary folder and moves the finished app into OUT at the end."""
+    stage = next(c for c in calls if c.startswith("build ")).split("--out ", 1)[1].split(" ")[0]
+    assert stage != str(out) and "midstory-release." in stage
+    return [c.replace(stage + "/Midstory.app", str((out / "Midstory.app").resolve())) for c in c_list(calls)]
+
+
+def c_list(calls):
+    return list(calls)
+
+
 def test_release_dry_run_prints_everything_and_changes_nothing(env):
     ready(env)
     out = env.tmp / "out"
     out.mkdir()
     app = make_app(out)
     before = tree_hash(out)
-    r = env.run("release-mac.sh", "--dry-run", "--out", out)
+    r = env.release("--dry-run", "--out", out)
     assert r.returncode == 0, r.stdout + r.stderr
     assert tree_hash(out) == before
     assert sorted(p.name for p in out.iterdir()) == ["Midstory.app"] and app.is_dir()
@@ -523,30 +591,30 @@ def test_release_dry_run_prints_everything_and_changes_nothing(env):
 def test_release_dry_run_does_not_create_the_output_folder(env):
     ready(env)
     out = env.tmp / "never-made"
-    assert env.run("release-mac.sh", "--dry-run", "--out", out).returncode == 0
+    assert env.release("--dry-run", "--out", out).returncode == 0
     assert not out.exists()
 
 
 def test_release_stops_before_anything_changes_when_something_is_missing(env):
     out = env.tmp / "out"
     # no team
-    r = env.run("release-mac.sh", "--out", out)
+    r = env.release("--out", out)
     assert r.returncode == 1 and "no team ID" in r.stderr and "signing-setup.sh" in r.stderr
     # team, but no identity
     env.team_file()
     env.identities(env.development())
-    r = env.run("release-mac.sh", "--out", out)
+    r = env.release("--out", out)
     assert r.returncode == 1 and f"no \"Developer ID Application\" identity for team {TEAM}" in r.stderr
     # an identity for another team does not count
     env.identities(env.developer_id("ZZZZZ99999"))
-    assert env.run("release-mac.sh", "--out", out).returncode == 1
+    assert env.release("--out", out).returncode == 1
     # identity, but no profile
     env.identities(env.developer_id())
-    r = env.run("release-mac.sh", "--out", out)
+    r = env.release("--out", out)
     assert r.returncode == 1 and "xcrun notarytool store-credentials midstory-notary" in r.stderr
     assert "screen may be locked" in r.stderr  # a locked screen hides a sign-in that exists; say so before "make it"
     # a bad team
-    assert env.run("release-mac.sh", "--team", "abc", "--out", out).returncode == 1
+    assert env.release("--team", "abc", "--out", out).returncode == 1
     assert not out.exists()
     assert not any(c.startswith(("codesign", "xcrun", "ditto", "spctl", "build")) and not c.startswith("xcrun notarytool history") for c in env.calls())
 
@@ -555,7 +623,7 @@ def test_release_team_option_beats_the_file_and_profile_option_is_used(env):
     env.identities(env.developer_id("QWERTY1234"))
     env.profile("other-profile")
     env.team_file("ABCDE12345")
-    r = env.run("release-mac.sh", "--dry-run", "--team", "QWERTY1234", "--notary-profile", "other-profile", "--out", env.tmp / "o")
+    r = env.release("--dry-run", "--team", "QWERTY1234", "--notary-profile", "other-profile", "--out", env.tmp / "o")
     assert r.returncode == 0, r.stderr
     assert "--keychain-profile other-profile" in r.stdout
 
@@ -563,9 +631,9 @@ def test_release_team_option_beats_the_file_and_profile_option_is_used(env):
 def test_release_signs_inside_out_checks_notarizes_and_zips(env):
     ready(env)
     out = env.tmp / "out"
-    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env))})
+    r = env.release("--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env))})
     assert r.returncode == 0, r.stdout + r.stderr
-    calls = env.calls()
+    calls = unstaged(env, env.calls(), out)
     sign = [c for c in calls if c.startswith("codesign") and "--sign" in c]
     app = (out / "Midstory.app").resolve()
     # every Mach-O file, then the app last
@@ -587,7 +655,7 @@ def test_release_signs_inside_out_checks_notarizes_and_zips(env):
     check = first("codesign -dvvv")
     assert last_sign < check < first("ditto -c -k --keepParent") < first("xcrun notarytool submit") < first("xcrun stapler staple")
     assert first("xcrun stapler staple") < first("spctl --assess")
-    assert calls[-1].startswith("ditto -c -k --keepParent")  # the final zip is made after stapling
+    assert max(i for i, c in enumerate(calls) if c.startswith("ditto -c -k --keepParent")) > first("xcrun stapler staple")  # the final zip is made after stapling
     # outputs
     zip_ = out / "Midstory-0.1.0.zip"
     record = out / "Midstory-0.1.0.build.txt"
@@ -603,8 +671,8 @@ def test_release_signs_inside_out_checks_notarizes_and_zips(env):
 
 def test_release_stops_when_apple_does_not_accept(env):
     ready(env)
-    r = env.run(
-        "release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "SHIM_NOTARY": "Invalid"}
+    r = env.release(
+        "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "SHIM_NOTARY": "Invalid"}
     )
     assert r.returncode == 1 and "did not accept" in r.stderr
     assert not any(c.startswith("xcrun stapler") for c in env.calls())
@@ -612,7 +680,7 @@ def test_release_stops_when_apple_does_not_accept(env):
 
 def test_release_stops_when_the_signing_check_fails(env):
     ready(env)
-    r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "SHIM_TEAM": "ZZZZZ99999"})
+    r = env.release("--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "SHIM_TEAM": "ZZZZZ99999"})
     assert r.returncode == 1 and "PROBLEM" in r.stdout
     assert not any(c.startswith("xcrun") and not c.startswith("xcrun notarytool history") for c in env.calls())
 
@@ -728,7 +796,7 @@ def test_check_signing_verifies_not_only_describes(env):
     assert env.run("check-signing.sh", app, "--team", TEAM).returncode == 0
     assert any(c.startswith("codesign --verify --strict --deep --all-architectures ") for c in env.calls())
     # a signature whose sealed files do not verify fails, though describing it looks fine
-    (env.state / (str((app / "Contents/MacOS/Midstory").resolve()).replace("/", "_") + ".verifyfail")).write_text("")
+    (env.state / (state_key(app / "Contents/MacOS/Midstory") + ".verifyfail")).write_text("")
     r = env.run("check-signing.sh", app, "--team", TEAM)
     assert r.returncode == 1
     assert "PROBLEM: Contents/MacOS/Midstory: codesign --verify failed: a sealed resource is missing or invalid" in r.stdout
@@ -763,7 +831,7 @@ def test_check_signing_covers_nested_bundles(env):
     for rel in ("Sparkle.framework", "Updater.app", "Installer.xpc", "Helper.xpc", "Tools.framework"):
         assert re.search(rf"codesign -dvvv \S*{rel}$", looked, re.M), rel
     # an unsigned bundle (its files signed, its own seal missing) is a problem
-    key = str(nested_bundles(app)[0].resolve()).replace("/", "_")
+    key = state_key(nested_bundles(app)[0])
     (env.state / f"{key}.dv").unlink()
     r = env.run("check-signing.sh", app, "--team", TEAM)
     assert r.returncode == 1 and ": not signed" in r.stdout
@@ -772,10 +840,10 @@ def test_check_signing_covers_nested_bundles(env):
 def test_release_signs_every_nested_bundle_after_its_files_and_the_app_last(env):
     ready(env)
     out = env.tmp / "out"
-    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, nested=True))})
+    r = env.release("--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, nested=True))})
     assert r.returncode == 0, r.stdout + r.stderr
     app = (out / "Midstory.app").resolve()
-    sign = [c.split(f"--sign {SHA} ", 1)[1] for c in env.calls() if c.startswith("codesign") and "--sign" in c]
+    sign = [c.split(f"--sign {SHA} ", 1)[1] for c in unstaged(env, env.calls(), out) if c.startswith("codesign") and "--sign" in c]
     files = [str(p) for p in macho_files(app)]
     bundles = [str(b) for b in nested_bundles(app)]
     assert len(bundles) >= 4 and not any("XPCServices/Installer.xpc" in b for b in bundles)  # Sparkle's services are gone
@@ -794,7 +862,7 @@ def test_release_signs_every_nested_bundle_after_its_files_and_the_app_last(env)
 def test_release_removes_sparkles_xpc_services_before_signing(env):
     ready(env)
     out = env.tmp / "out"
-    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, nested=True))})
+    r = env.release("--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, nested=True))})
     assert r.returncode == 0, r.stdout + r.stderr
     fw = out / "Midstory.app/Contents/Frameworks/Sparkle.framework"
     assert not list(fw.rglob("*.xpc")) and not (fw / "Versions/B/XPCServices").exists() and not os.path.lexists(fw / "XPCServices")
@@ -812,7 +880,7 @@ def test_release_builds_from_new_temporary_folders_and_removes_them(env):
     out = env.tmp / "out"
     tmp_root = env.tmp / "tmproot"
     tmp_root.mkdir()
-    r = env.run("release-mac.sh", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "TMPDIR": str(tmp_root)})
+    r = env.release("--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "TMPDIR": str(tmp_root)})
     assert r.returncode == 0, r.stdout + r.stderr
     calls = env.calls()
     runtime_call = next(c for c in calls if c.startswith("runtime-build "))
@@ -838,14 +906,14 @@ def test_release_cleans_up_when_the_build_fails(env):
     bad = env.tmp / "bad-build.sh"
     bad.write_text("#!/bin/bash\nexit 3\n")
     bad.chmod(0o755)
-    r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(bad), "TMPDIR": str(tmp_root)})
+    r = env.release("--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(bad), "TMPDIR": str(tmp_root)})
     assert r.returncode != 0 and not list(tmp_root.iterdir())
     assert not any(c.startswith("codesign") for c in env.calls())
 
 
 def test_release_no_longer_takes_a_runtime_folder(env):
     ready(env)
-    r = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", "--runtime", env.tmp)
+    r = env.release("--dry-run", "--out", env.tmp / "o", "--runtime", env.tmp)
     assert r.returncode == 1 and "builds its own runtime" in r.stderr
 
 
@@ -853,7 +921,7 @@ def test_release_dry_run_prints_the_fresh_build_and_creates_no_folder(env):
     ready(env)
     tmp_root = env.tmp / "tmproot"
     tmp_root.mkdir()
-    r = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", extra_env={"TMPDIR": str(tmp_root), "MIDSTORY_TESTING": ""})
+    r = env.release("--dry-run", "--out", env.tmp / "o", extra_env={"TMPDIR": str(tmp_root), "MIDSTORY_TESTING": ""}, scripts=env.isolated())
     assert r.returncode == 0, r.stderr
     assert "build-runtime.sh --out" in r.stdout and "temporary" in r.stdout and "/runtime" in r.stdout
     assert "--derived" in r.stdout and "DerivedData" in r.stdout and "--runtime" in r.stdout
@@ -866,18 +934,21 @@ def test_release_ignores_the_build_override_unless_the_test_switch_is_set(env):
     ready(env)
     stand_in = fake_build(env)
     # a dry run only prints; it shows which scripts a real run would use
-    on = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_RELEASE_BUILD": str(stand_in)})
+    on = env.release("--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_RELEASE_BUILD": str(stand_in)})
     assert str(stand_in) in on.stdout
     for switch in ("", "0", "yes"):
-        off = env.run("release-mac.sh", "--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_RELEASE_BUILD": str(stand_in), "MIDSTORY_TESTING": switch})
-        assert str(stand_in) not in off.stdout and str(SCRIPTS / "build-mac.sh") in off.stdout
-        assert str(env.bin / "fake-runtime.sh") not in off.stdout and str(SCRIPTS / "build-runtime.sh") in off.stdout
+        iso = env.isolated()
+        off = env.release("--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_RELEASE_BUILD": str(stand_in), "MIDSTORY_TESTING": switch}, scripts=iso)
+        assert off.returncode == 0, off.stdout + off.stderr
+        assert str(stand_in) not in off.stdout and str(iso / "build-mac.sh") in off.stdout
+        assert str(env.bin / "fake-runtime.sh") not in off.stdout and str(iso / "build-runtime.sh") in off.stdout
+        shutil.rmtree(env.tmp / "iso")
 
 
 def test_release_stops_on_a_built_app_with_an_unusable_key(env):
     ready(env)
     for pubkey in ("", "not base64!", base64.b64encode(b"short").decode()):
-        r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey))})
+        r = env.release("--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey))})
         assert r.returncode == 1 and "SUPublicEDKey" in r.stderr, pubkey
         assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
 
@@ -887,10 +958,10 @@ def test_release_without_updates_signs_an_app_with_no_feed_and_no_key(env):
     out = env.tmp / "out"
     for feed, pubkey in (("", ""), (None, None)):  # the settings unset (empty strings in Info.plist), or the keys absent
         shutil.rmtree(out, ignore_errors=True)
-        r = env.run("release-mac.sh", "--no-updates", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey, feed=feed))})
+        r = env.release("--no-updates", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey, feed=feed))})
         assert r.returncode == 0, r.stdout + r.stderr
         assert "Updates are OFF" in r.stdout and "Updates are off in this build." in r.stdout
-        calls = env.calls()
+        calls = unstaged(env, env.calls(), out)
         assert not any("make-appcast" in c for c in calls)
         assert any(c.startswith("codesign") and c.endswith(f"--sign {SHA} {(out / 'Midstory.app').resolve()}") for c in calls)
         assert any(c.startswith("xcrun notarytool submit") for c in calls) and any(c.startswith("xcrun stapler staple") for c in calls)
@@ -900,7 +971,7 @@ def test_release_without_updates_signs_an_app_with_no_feed_and_no_key(env):
 def test_release_without_updates_refuses_an_app_with_a_feed_or_a_key(env):
     ready(env)
     for feed, pubkey in ((FEED, PUBKEY), (FEED, ""), ("", PUBKEY), ("http://127.0.0.1:8123/appcast.xml", None)):
-        r = env.run("release-mac.sh", "--no-updates", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey, feed=feed))})
+        r = env.release("--no-updates", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey, feed=feed))})
         assert r.returncode == 1 and "--no-updates is only for an app built with no update feed" in r.stderr, (feed, pubkey)
         assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
 
@@ -909,7 +980,7 @@ def test_release_without_updates_does_not_go_with_an_appcast(env):
     ready(env)
     for extra in (["--appcast", str(env.tmp / "feed")], ["--appcast", str(env.tmp / "feed"), "--ed-key-file", str(env.tmp / "k")]):
         (env.tmp / "k").write_text("invented\n")
-        r = env.run("release-mac.sh", "--no-updates", *extra, "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env))})
+        r = env.release("--no-updates", *extra, "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env))})
         assert r.returncode == 1 and "does not go with --appcast" in r.stderr
         assert not (env.tmp / "out").exists() and not (env.tmp / "feed").exists()
         assert not any(c.startswith(("build", "codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
@@ -917,7 +988,190 @@ def test_release_without_updates_does_not_go_with_an_appcast(env):
 
 def test_release_without_updates_dry_run_says_so_and_changes_nothing(env):
     ready(env)
-    r = env.run("release-mac.sh", "--dry-run", "--no-updates", "--out", env.tmp / "o")
+    r = env.release("--dry-run", "--no-updates", "--out", env.tmp / "o")
     assert r.returncode == 0, r.stdout + r.stderr
     assert "Updates are OFF" in r.stdout and "updates: off" in r.stdout and "make-appcast.sh" not in r.stdout
     assert not (env.tmp / "o").exists()
+
+
+# ---- the re-check's release fixes --------------------------------------------------------------------------------------------
+
+
+def stand_in(env, **kw):
+    return {"MIDSTORY_RELEASE_BUILD": str(fake_build(env, **kw))}
+
+
+def no_work_done(env):
+    return not any(c.startswith(("build", "runtime-build", "codesign", "ditto", "xcrun", "spctl")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+
+
+def test_release_refuses_a_well_formed_key_that_is_not_the_signing_keys_public_half(env):
+    """A plain release (updates on, no --appcast) proves the signing key's public half is the app's key. A key that is well
+    formed but is not that half is refused before anything is signed or sent to Apple."""
+    ready(env)
+    r = env.release("--out", env.tmp / "out", extra_env=stand_in(env, pubkey=OTHER_PUBKEY))
+    assert r.returncode == 1 and "does not match the SUPublicEDKey" in r.stderr
+    assert not (env.tmp / "out").exists()
+    assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+
+
+def test_release_with_updates_on_needs_a_key_to_check_against(env):
+    # no --ed-key-file and no Sparkle tool for the keychain: the key cannot be proved, so the release stops
+    ready(env)
+    r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env=stand_in(env))
+    assert r.returncode == 1 and "generate_keys" in r.stderr
+    assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+
+
+def test_release_never_uses_the_plist_only_check(env):
+    assert "--plist-only" not in (SCRIPTS / "release-mac.sh").read_text()
+    ready(env)
+    r = env.release("--dry-run", "--out", env.tmp / "o")
+    assert "--check-app" in r.stdout and "--plist-only" not in r.stdout and f"--ed-key-file {env.keyfile}" in r.stdout
+
+
+def test_release_record_says_updates_on_the_feed_the_key_and_the_test_switch(env):
+    ready(env)
+    out = env.tmp / "out"
+    r = env.release("--out", out, extra_env=stand_in(env))
+    assert r.returncode == 0, r.stdout + r.stderr
+    text = (out / "Midstory-0.1.0.build.txt").read_text()
+    assert "updates: on\n" in text and f"feed: {FEED}\n" in text and f"public_key: {PUBKEY}\n" in text
+    assert "test_overrides: on\n" in text  # the test switch was set for this run
+    assert "updates: off" not in text
+    assert base64.b64encode(SEED).decode() not in text + r.stdout  # the private key is never written out
+
+
+def test_release_without_updates_record_and_refusal(env):
+    ready(env)
+    out = env.tmp / "out"
+    assert env.release("--no-updates", "--out", out, extra_env=stand_in(env, pubkey=None, feed=None)).returncode == 0
+    text = (out / "Midstory-0.1.0.build.txt").read_text()
+    assert "updates: off\n" in text and "feed:" not in text and "public_key:" not in text
+    r = env.release("--no-updates", "--out", env.tmp / "o2", extra_env=stand_in(env))
+    assert r.returncode == 1 and "is only for an app built with no update feed" in r.stderr
+    assert "drop --no-updates" not in r.stderr and "proves the update signing key" in r.stderr
+
+
+def test_release_without_updates_does_not_go_with_a_key_file(env):
+    ready(env)
+    r = env.release("--no-updates", "--ed-key-file", env.keyfile, "--out", env.tmp / "o", extra_env=stand_in(env))
+    assert r.returncode == 1 and "does not go with --ed-key-file" in r.stderr and not (env.tmp / "o").exists()
+
+
+def test_release_builds_signs_and_staples_in_the_temporary_folder_and_moves_only_the_results(env):
+    ready(env)
+    out = env.tmp / "out"
+    tmp_root = env.tmp / "tmproot"
+    tmp_root.mkdir()
+    r = env.release("--out", out, extra_env={**stand_in(env), "TMPDIR": str(tmp_root)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = env.calls()
+    stage = next(c for c in calls if c.startswith("build ")).split("--out ", 1)[1].split(" ")[0]
+    assert stage.startswith(str(tmp_root.resolve())) and stage.endswith("/stage")
+    work = [c for c in calls if c.startswith(("codesign", "ditto", "xcrun stapler", "spctl"))]
+    assert work and all(str(out.resolve()) not in c for c in work), "nothing is signed, stapled or zipped inside --out"
+    assert sorted(p.name for p in out.iterdir()) == ["Midstory-0.1.0.build.txt", "Midstory-0.1.0.zip", "Midstory.app"]
+    # a failed notarization leaves --out unmade
+    shutil.rmtree(out)
+    r = env.release("--out", out, extra_env={**stand_in(env), "SHIM_NOTARY": "Invalid"})
+    assert r.returncode == 1 and not out.exists()
+
+
+def test_release_replaces_only_an_old_midstory_app_in_out(env):
+    ready(env)
+    out = env.tmp / "out"
+    (out / "Midstory.app").mkdir(parents=True)
+    (out / "Midstory.app" / "keep.txt").write_text("not an app\n")
+    r = env.release("--out", out, extra_env=stand_in(env))
+    assert r.returncode == 1 and "not a Midstory app" in r.stderr and (out / "Midstory.app" / "keep.txt").exists()
+
+
+# the inputs git does not show
+
+
+def refused(env, dry=False):
+    args = (["--dry-run"] if dry else []) + ["--out", env.tmp / "out"]
+    r = env.release(*args, extra_env=stand_in(env))
+    assert r.returncode == 1, r.stdout + r.stderr
+    assert not (env.tmp / "out").exists() and no_work_done(env)
+    return r.stderr
+
+
+@pytest.mark.parametrize("dry", [False, True])
+def test_release_refuses_a_tree_that_git_shows_as_changed_or_untracked(env, dry):
+    ready(env)
+    (env.repo / "midstory" / "keep.txt").write_text("changed\n")
+    err = refused(env, dry)
+    assert "tree is not clean" in err and "midstory/keep.txt" in err
+    env.git(env.repo, "checkout", "--", ".")
+    (env.repo / "apps/apple/Mac/New.swift").write_text("// untracked\n")
+    err = refused(env, dry)
+    assert "tree is not clean" in err and "apps/apple/Mac/New.swift" in err
+
+
+@pytest.mark.parametrize("dry", [False, True])
+@pytest.mark.parametrize("where", ["apps/apple/Mac", "apps/apple/MidstoryKit", "apps/apple/iOS", "midstory", "modules", "demo"])
+def test_release_refuses_an_ignored_file_in_a_folder_the_build_reads(env, where, dry):
+    ready(env)
+    (env.repo / where / "stale.ignored").write_text("left over\n")
+    assert env.git(env.repo, "status", "--porcelain") == ""  # git shows nothing; that is the point
+    err = refused(env, dry)
+    assert "ignored files" in err and f"{where}/stale.ignored" in err
+
+
+def test_release_allows_bytecode_caches_and_ignored_files_elsewhere(env):
+    ready(env)
+    (env.repo / "midstory" / "__pycache__").mkdir()
+    (env.repo / "midstory" / "__pycache__" / "x.cpython-312.pyc").write_bytes(b"\0")
+    (env.repo / "docs").mkdir()
+    (env.repo / "docs" / "scratch.ignored").write_text("not read by the build\n")
+    r = env.release("--dry-run", "--out", env.tmp / "o")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Inputs: the tree is clean" in r.stdout
+
+
+@pytest.mark.parametrize("dry", [False, True])
+@pytest.mark.parametrize(
+    "line",
+    ['#include "Other.xcconfig"', "CODE_SIGN_IDENTITY = -", "OTHER_LDFLAGS = -Wl,-x", "DEVELOPMENT_TEAM[sdk=macosx*] = ABCDE12345", '#include? "Local.xcconfig"'],
+)
+def test_release_refuses_a_local_signing_file_with_anything_else_in_it(env, line, dry):
+    ready(env)
+    env.local.write_text(f"// invented\nDEVELOPMENT_TEAM = {TEAM}\n\n{line}\n")
+    err = refused(env, dry)
+    assert "Signing.local.xcconfig holds more than a release may take" in err and "line(s) 4" in err
+
+
+def test_release_takes_a_local_signing_file_with_comments_the_team_and_the_update_settings(env):
+    ready(env)
+    env.local.write_text(
+        f"// the team\nDEVELOPMENT_TEAM = {TEAM}\n\n  SPARKLE_PUBLIC_KEY = {PUBKEY}\nSPARKLE_FEED_URL = https:/$()/updates.example.com/appcast.xml\n"
+    )
+    r = env.release("--dry-run", "--out", env.tmp / "o")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Inputs: the tree is clean, no ignored file in the folders the build reads" in r.stdout
+
+
+# the test overrides
+
+
+def test_release_drops_the_test_overrides_without_the_switch(env):
+    iso = env.isolated()
+    other = env.tmp / "other.xcconfig"
+    other.write_text("DEVELOPMENT_TEAM = QWERTY1234\n")
+    env.identities(env.developer_id(), env.developer_id("QWERTY1234"))
+    env.profile()
+    # the switch off: MIDSTORY_SIGNING_LOCAL is ignored, so the team comes from the file beside the scripts
+    r = env.release("--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_TESTING": "", "MIDSTORY_SIGNING_LOCAL": str(other)}, scripts=iso)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert f"Team {TEAM}," in r.stdout
+    # the switch on: it is honoured
+    r = env.release("--dry-run", "--out", env.tmp / "o", extra_env={"MIDSTORY_SIGNING_LOCAL": str(other)}, scripts=iso)
+    assert "Team QWERTY1234," in r.stdout
+
+
+def test_release_unsets_the_test_overrides_before_the_library_reads_them():
+    text = (SCRIPTS / "release-mac.sh").read_text()
+    assert "unset MIDSTORY_RUNTIME_PIN PYTHON MIDSTORY_SIGNING_LOCAL" in text
+    assert text.index("unset MIDSTORY_RUNTIME_PIN") < text.index('. "$here/signing-lib.sh"')
