@@ -93,6 +93,35 @@ final class PhonePairingTests: XCTestCase {
         XCTAssertNil(t.requests.compactMap { $0.header("Authorization") }.first)
     }
 
+    func testAnyFailureOfTheProofStepGivesTheSameMessage() async throws {
+        let token = "tok-example-pat-9999"
+        let failures: [@Sendable (HTTPRequest) throws -> HTTPResponse] = [
+            { req in
+                if req.url.path == "/api/v1/proof" { return reply(404, "{\"error\":\"no\"}") }
+                return reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"\(token)\",\"device_id\":\"\(Proof.deviceId(token: token))\",\"kernel\":\"0.1\",\"api\":1}")
+            },
+            { req in
+                if req.url.path == "/api/v1/proof" { return reply("not json") }
+                return reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"\(token)\",\"device_id\":\"\(Proof.deviceId(token: token))\",\"kernel\":\"0.1\",\"api\":1}")
+            },
+            { req in
+                if req.url.path == "/api/v1/proof" { throw URLError(.networkConnectionLost) }
+                return reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"\(token)\",\"device_id\":\"\(Proof.deviceId(token: token))\",\"kernel\":\"0.1\",\"api\":1}")
+            },
+        ]
+        for handler in failures {
+            let store = MemoryTokenStore()
+            let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+            do {
+                _ = try await PhonePairing.pair(prompt, transport: StubTransport(handler), store: store, deviceName: "Example phone", appVersion: "0.1.0")
+                XCTFail("should not pair")
+            } catch let error as APIError {
+                XCTAssertEqual(error, .pairingNotProven)
+            }
+            XCTAssertEqual(store.count, 0)
+        }
+    }
+
     func testThePromptSaysItReplacesTheCurrentMacAndShowsBothTailnets() throws {
         let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
         let fresh = prompt.message(replacing: nil)

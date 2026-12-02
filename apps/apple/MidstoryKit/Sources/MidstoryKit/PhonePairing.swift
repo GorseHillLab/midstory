@@ -55,7 +55,8 @@ public enum PhonePairing {
         let anonymous = try APIClient(base: prompt.base, transport: transport)
         let paired = try await anonymous.pair(code: prompt.code, name: deviceName, platform: "iphone", appVersion: appVersion)
         let client = try APIClient(base: prompt.base, token: paired.token, transport: transport)
-        do { try await client.proveServer() } catch APIError.serverNotProven { throw APIError.pairingNotProven }
+        // Whatever goes wrong here (a refused proof, a 404, bad JSON, a dropped connection) the code is already spent: one message.
+        do { try await client.proveServer() } catch { throw APIError.pairingNotProven }
         try store.saveToken(paired.token, forAccount: account(for: prompt.base))
         return PairedPhone(base: prompt.base, deviceId: paired.deviceId, kernel: paired.kernel)
     }
