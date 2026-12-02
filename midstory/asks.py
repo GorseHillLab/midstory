@@ -252,6 +252,9 @@ def _check_action(action: Any, options: tuple) -> Action:
         raise AskError("The action's parameters must be a dictionary with text keys.")
     if any(k in ("on", "do") for k in action.params):
         raise AskError("An action parameter can't be called on or do.")
+    also = action.params.get("also_on", [])
+    if not isinstance(also, list) or not {o.id for o in options} >= set(also):
+        raise AskError("also_on must list option ids of this ask.")
     try:
         json.dumps(action.params)
     except (TypeError, ValueError):
@@ -548,13 +551,13 @@ def answer(
             raise AskError("That is not one of this ask's options.")
         text = text if text and text.strip() else None
 
-        if option is not None and ask.action is not None and option == ask.action.on:
+        if option is not None and ask.action is not None and (option == ask.action.on or option in ask.action.params.get("also_on", [])):
             handler = handlers.get(ask.action.do) if handlers else None
             if handler is None:
                 _record_error(home, ask, "Midstory can't carry out this choice yet because nothing is set up to do it.")
                 raise AskError("Midstory can't carry out this choice yet because nothing is set up to do it.")
             try:
-                handler(ask, ask.action)
+                handler(ask, Action(on=option, do=ask.action.do, params=ask.action.params))  # `on` is the option chosen
             except Exception as e:
                 _record_error(home, ask, _failure_reason(e))
                 raise

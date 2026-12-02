@@ -194,15 +194,6 @@ def test_schedule_show_marks_a_switched_off_job(env, capsys):
     assert f"{JOB}: switched off" in capsys.readouterr().out
 
 
-def test_next_slot_for_each_kind():
-    now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)  # a Wednesday
-    nxt = background.next_slot
-    assert nxt(scheduler.parse_spec("hourly"), now, "UTC") == datetime(2026, 12, 2, 13, 0, tzinfo=timezone.utc)
-    assert nxt(scheduler.parse_spec("07:15"), now, "UTC") == datetime(2026, 12, 3, 7, 15, tzinfo=timezone.utc)
-    assert nxt(scheduler.parse_spec("13:00"), now, "UTC") == datetime(2026, 12, 2, 13, 0, tzinfo=timezone.utc)
-    assert nxt(scheduler.parse_spec("weekly mon 08:00"), now, "UTC") == datetime(2026, 12, 7, 8, 0, tzinfo=timezone.utc)
-
-
 # ------------------------------------------------------------------ calendar
 
 

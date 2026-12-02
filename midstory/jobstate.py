@@ -7,7 +7,7 @@ successful run started. A job never seen is in `shadow`. Writes are atomic and h
 from __future__ import annotations
 
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from midstory.errors import Refused
@@ -68,6 +68,8 @@ def set_state(home: Path, full_id: str, state: str, *, prompt_sha256: str | None
     with writer_lock(home):
         jobs = _load(home)
         e = _entry(jobs, full_id)
+        if state == "shadow" and e.get("state") != "shadow":
+            e["shadow_since"] = datetime.now(timezone.utc).isoformat()  # when it entered shadow; offers count a week from here
         e["state"] = state
         if not keep_hash:
             e["prompt_sha256"] = prompt_sha256
@@ -93,7 +95,20 @@ def record_success(home: Path, full_id: str, started: datetime) -> None:
     with writer_lock(home):
         jobs = _load(home)
         e = _entry(jobs, full_id)
-        e.setdefault("state", "shadow")
+        if e.setdefault("state", "shadow") == "shadow":
+            e.setdefault("shadow_since", started.isoformat())  # an old file without it counts from the first run seen
         e["last_success"] = started.isoformat()
         jobs[full_id] = e
         _save(home, jobs)
+
+
+def shadow_since(home: Path, full_id: str) -> datetime | None:
+    """When the job entered shadow, or None if that was not recorded (an older state file)."""
+    value = _entry(_load(home), full_id).get("shadow_since")
+    if not isinstance(value, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(value)
+    except ValueError:
+        return None
+    return dt if dt.tzinfo is not None and dt.utcoffset() is not None else None

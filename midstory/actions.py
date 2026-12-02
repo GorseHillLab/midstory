@@ -83,6 +83,9 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
 
     def set_job_state(ask: asks.Ask, action: asks.Action) -> None:
         full_id, state = action.params.get("job"), action.params.get("state")
+        by_option = action.params.get("states")  # an ask whose options choose the state: {"ask": "ask", "live": "live"}
+        if isinstance(by_option, dict):
+            state = by_option.get(action.on)
         found = runner.find_job(modules, full_id) if isinstance(full_id, str) else None
         if found is None:
             raise Refused("This ask names a job that isn't installed, so nothing was changed.")
