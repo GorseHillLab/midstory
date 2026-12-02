@@ -682,3 +682,114 @@ def check(
                 "or read logs/lookout.log in the home to see why it stopped."
             )
     return problems
+
+
+# ---------------------------------------------------------------- who installed the services, and which version runs
+
+SERVICE_SCHEMA = "midstory.service/1"
+TAKE_OVER = "--take-over"
+
+
+def service_path(home: Union[str, Path]) -> Path:
+    return Path(home) / "state" / "service.json"
+
+
+def stamp_path(home: Union[str, Path]) -> Path:
+    return Path(home) / "state" / "runtime-version"
+
+
+def owner_of(interpreter: str) -> str:
+    """`app` when the interpreter sits inside a `.app` bundle (the Mac app's own Python), else `cli`."""
+    return "app" if any(part.lower().endswith(".app") for part in Path(interpreter).parts) else "cli"
+
+
+def read_service(home: Union[str, Path]) -> Optional[dict]:
+    """The record `schedule install` wrote, or None when there is none or it can't be read."""
+    try:
+        data = json.loads(service_path(home).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or data.get("schema") != SERVICE_SCHEMA:
+        return None
+    cmd = data.get("command")
+    if not (isinstance(cmd, list) and cmd and all(isinstance(a, str) for a in cmd)) or not isinstance(data.get("path"), str):
+        return None
+    return data
+
+
+def _write_private(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".svc-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def runtime_stamp(interpreter: Optional[str] = None) -> str:
+    """The package version plus the interpreter path: what a running process compares with the file on disk."""
+    from midstory import __version__
+
+    return f"{__version__}\n{interpreter or sys.executable}\n"
+
+
+def write_runtime_stamp(home: Union[str, Path], interpreter: Optional[str] = None) -> None:
+    _write_private(stamp_path(home), runtime_stamp(interpreter))
+
+
+def runtime_is_stale(home: Union[str, Path]) -> bool:
+    """True when `state/runtime-version` names a different version or interpreter than this process: it should finish what it
+    is doing and exit, so the service manager starts the new one. No stamp, or an unreadable one, is never stale."""
+    try:
+        written = stamp_path(home).read_text(encoding="utf-8")
+    except OSError:
+        return False
+    return bool(written.strip()) and written != runtime_stamp()
+
+
+def write_service(home: Union[str, Path], command: list[str], path_env: str, now: Optional[datetime] = None) -> dict:
+    """Record what was installed, and stamp the version. Called by `schedule install` once the units are loaded."""
+    record = {
+        "schema": SERVICE_SCHEMA,
+        "owner": owner_of(command[0]),
+        "interpreter": command[0],
+        "command": list(command),
+        "path": path_env,
+        "claude": shutil.which("claude", path=path_env),
+        "installed": (now or datetime.now(UTC)).astimezone(UTC).isoformat(timespec="seconds"),
+    }
+    _write_private(service_path(home), json.dumps(record, indent=2) + "\n")
+    write_runtime_stamp(home, command[0])
+    return record
+
+
+def forget_service(home: Union[str, Path]) -> None:
+    for p in (service_path(home), stamp_path(home)):
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            pass
+
+
+def refuse_other_owner(home: Union[str, Path], command: list[str], take_over: bool = False) -> None:
+    """`schedule install` by a different owner than the recorded one refuses, naming who owns it now. An owner whose interpreter
+    is gone (the app was put in the Trash) no longer holds it."""
+    record = read_service(home)
+    if record is None or take_over:
+        return
+    mine = owner_of(command[0])
+    theirs = record.get("owner") if record.get("owner") in ("app", "cli") else owner_of(record["command"][0])
+    if mine == theirs or not os.path.exists(record["command"][0]):
+        return
+    who = "the Midstory app" if theirs == "app" else "the command line (`midstory schedule install`)"
+    raise SchedulerError(
+        f"The timers and the Lookout service for this home belong to {who}, installed with {record['command'][0]}. "
+        f"Installing from here would replace them; to do that anyway, add {TAKE_OVER}."
+    )

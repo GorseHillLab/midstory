@@ -289,7 +289,7 @@ def _scheduler_lines(home: Path) -> list[str]:
 
     try:
         backend = scheduler.resolve_backend("auto", subprocess.run)
-        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend), run=subprocess.run)
+        problems = scheduler.check(backend, lookout=True, **common.scheduler_args(home, backend, installed=True), run=subprocess.run)
     except Exception:  # noqa: BLE001
         return ["Backend: could not be found or checked", "Timers: unknown", "Lookout service: unknown"]
     lookout = [p for p in problems if p.startswith("The Lookout service")]

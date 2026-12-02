@@ -329,10 +329,15 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
 # ------------------------------------------------------------------ the timers and the Lookout service
 
 
-def schedule_install(home: Home, with_lookout: bool = True, defer_lookout: bool = False) -> tuple[str, list]:
-    """Install the one-minute timer (and the Lookout service). Returns the backend and what was written."""
+def schedule_install(home: Home, with_lookout: bool = True, defer_lookout: bool = False, take_over: bool = False) -> tuple[str, list]:
+    """Install the one-minute timer (and the Lookout service), then record what was installed (`state/service.json`) and stamp the
+    version. Refuses when another owner (the app, or the command line) installed it, unless `take_over`. Returns the backend and
+    what was written."""
     backend = scheduler.resolve_backend("auto")
-    written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **common.scheduler_args(home.path, backend))
+    args = common.scheduler_args(home.path, backend)
+    scheduler.refuse_other_owner(home.path, args["command"], take_over)
+    written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **args)
+    scheduler.write_service(home.path, args["command"], args["path_env"])
     return backend, list(written)
 
 
@@ -344,7 +349,7 @@ def schedule_uninstall(home: Home, defer_lookout: bool = False) -> tuple[str, li
 
 def schedule_check(home: Home) -> list[str]:
     backend = scheduler.resolve_backend("auto")
-    return list(scheduler.check("auto", lookout=True, **common.scheduler_args(home.path, backend)))
+    return list(scheduler.check("auto", lookout=True, **common.scheduler_args(home.path, backend, installed=True)))
 
 
 # ------------------------------------------------------------------ calendar links, ntfy topic

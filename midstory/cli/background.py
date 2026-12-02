@@ -228,6 +228,7 @@ def _schedule_install(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     with_lookout = not args.no_lookout
     if args.dry_run:
+        scheduler.refuse_other_owner(home.path, _scheduler_args(home)["command"], args.take_over)
         backend, where, commands = scheduler.describe_install("auto", lookout=with_lookout, **_scheduler_args(home))
         print(f"Dry run: nothing is written and nothing is run. With the {backend} scheduler, `midstory schedule install` would "
               "write these:")
@@ -237,9 +238,11 @@ def _schedule_install(args: argparse.Namespace) -> int:
         print("\nand then run these commands, in this order:")
         for c in commands:
             print("  " + " ".join(shlex.quote(a) for a in c))
+        print(f"\nIt would also record what it installed in {scheduler.service_path(home.path)} and stamp the version in "
+              f"{scheduler.stamp_path(home.path)}.")
         print("\nTo do it for real, run the same command without --dry-run.")
         return 0
-    backend, written = setup_actions.schedule_install(home, with_lookout)
+    backend, written = setup_actions.schedule_install(home, with_lookout, take_over=args.take_over)
     print("The timer is installed. It runs `midstory tick` every minute.")
     for w in written:
         print(f"  wrote {w}")
@@ -612,6 +615,7 @@ def register(subparsers) -> None:
         s = sub.add_parser(name, help=text, parents=[hp()])
         if name == "install":
             s.add_argument("--no-lookout", action="store_true", help="install only the timer, not the Lookout background service")
+            s.add_argument("--take-over", action="store_true", help="replace timers that the Mac app (or another install) set up for this home")
             s.add_argument("--dry-run", action="store_true", help="print the files and commands it would use, and change nothing")
         s.set_defaults(func=fn)
 
