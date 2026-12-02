@@ -134,11 +134,11 @@ def test_monthly_second_tuesday_and_monthday():
 
 def test_yearly_and_bymonth():
     data = cal(
-        "UID:a\nDTSTART;VALUE=DATE:20250314\nRRULE:FREQ=YEARLY;COUNT=5\nSUMMARY:Birthday",
+        "UID:a\nDTSTART;VALUE=DATE:20250602\nRRULE:FREQ=YEARLY;COUNT=5\nSUMMARY:Yearly review",
         "UID:b\nDTSTART:20260105T090000Z\nRRULE:FREQ=YEARLY;BYMONTH=3,9;BYDAY=1MO\nSUMMARY:Twice",
     )
     got = run(data, (2026, 1, 1), (2028, 1, 1))
-    assert [(e.start.year, e.start.month, e.start.day) for e in got if e.summary == "Birthday"] == [(2026, 3, 14), (2027, 3, 14)]
+    assert [(e.start.year, e.start.month, e.start.day) for e in got if e.summary == "Yearly review"] == [(2026, 6, 2), (2027, 6, 2)]
     assert [(e.start.year, e.start.month, e.start.day) for e in got if e.summary == "Twice"] == [
         (2026, 3, 2), (2026, 9, 7), (2027, 3, 1), (2027, 9, 6)]
 

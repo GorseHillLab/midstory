@@ -31,14 +31,14 @@ final class WatchNoteFormatTests: XCTestCase {
 
     func testMetadataDictionaryRoundTripsAndIsAPropertyList() throws {
         let m = try meta(intent: .reword)
-        let zone = TimeZone(secondsFromGMT: -5 * 3600)!
+        let zone = TimeZone(secondsFromGMT: 9 * 3600)!
         let dict = m.watchDictionary(timeZone: zone)
         // `transferFile` only takes a property list: it must survive serialisation, as the system does it.
         let data = try PropertyListSerialization.data(fromPropertyList: dict, format: .binary, options: 0)
         let back = try PropertyListSerialization.propertyList(from: data, format: nil) as! [String: Any]
         let again = try VoiceNoteMetadata(watchDictionary: back)
         XCTAssertEqual(again, m)
-        XCTAssertTrue((dict["made"] as? String)?.hasSuffix("-05:00") == true)
+        XCTAssertTrue((dict["made"] as? String)?.hasSuffix("+09:00") == true)
         XCTAssertEqual(dict["kind"] as? String, "line")
         XCTAssertEqual(dict["intent"] as? String, "reword")
         // Small: far under what WatchConnectivity allows, and well under the 4 KB header.
