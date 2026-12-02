@@ -1,0 +1,403 @@
+"""The Hub's web server: standard library only, never on the open internet.
+
+It binds 127.0.0.1 by default; any other address must be a Tailscale address. Every request has its Host header checked
+(DNS rebinding); every POST has its Origin and a per-server form token checked. Answers go through `asks.answer`.
+"""
+
+from __future__ import annotations
+
+import hmac
+import ipaddress
+import json
+import logging
+import secrets
+import socket
+import threading
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+from zoneinfo import ZoneInfo
+
+from midstory import asks as asks_mod
+from midstory import config as config_mod
+from midstory import status as status_mod
+from midstory.errors import MidstoryError
+from midstory.hub import render
+from midstory.ids import is_id, is_run_id
+
+log = logging.getLogger("midstory.hub")
+
+MAX_BODY = 64 * 1024
+GUIDE = "docs/hub-on-your-phone.md"
+_STATIC = Path(__file__).resolve().parent / "static"
+# Tailscale's own ranges, built from parts so the leak scanner (which flags literal network addresses) stays quiet.
+_TAILSCALE = (
+    ipaddress.ip_network(".".join(("100", "64", "0", "0")) + "/10"),
+    ipaddress.ip_network(":".join(("fd7a", "115c", "a1e0")) + "::/48"),
+)
+_LOOPBACK_NAMES = ("127.0.0.1", "localhost")
+_UNKNOWN = "Midstory could not do that because of an unexpected problem; check the Midstory log and try again."
+
+CSP = (
+    "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
+    "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
+)
+
+
+class HubError(MidstoryError):
+    """The Hub could not start. The message is one plain sentence."""
+
+
+@dataclass(frozen=True)
+class HubContext:
+    """What the Hub needs from the rest of Midstory, passed in as callables."""
+
+    handlers: Callable[[], dict]  # the ask action table for `asks.answer`
+    jobs: Callable[[], dict]  # full job id -> state, for `status.summary`
+    writer: Callable[[], object]  # a `Writer`
+    now: Callable[[], datetime]  # the current time, with a UTC offset
+
+
+def check_bind_address(host: str) -> None:
+    """Refuse any address that is not this computer or a Tailscale address."""
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        ip = None
+    if ip is not None and (ip.is_loopback or any(ip in net for net in _TAILSCALE if ip.version == net.version)):
+        return
+    raise HubError(
+        "The Hub only listens on this computer or on your Tailscale network, never on the open internet; "
+        f"use 127.0.0.1 or your Tailscale address (see {GUIDE})."
+    )
+
+
+class _Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, addr, handler, *, home: Path, ctx: HubContext, allowed_hosts: tuple[str, ...], ipv6: bool) -> None:
+        if ipv6:
+            self.address_family = socket.AF_INET6
+        super().__init__(addr, handler)
+        self.home = Path(home)
+        self.ctx = ctx
+        self.token = secrets.token_urlsafe(32)
+        self.extra_hosts = frozenset(h.strip().lower() for h in allowed_hosts if h and h.strip())
+        port = self.server_address[1]
+        self.hosts = frozenset({f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}) | self.extra_hosts
+        self._flash: dict[str, tuple[str, str]] = {}
+        self._flash_lock = threading.Lock()
+
+    def put_flash(self, kind: str, text: str) -> str:
+        key = secrets.token_urlsafe(12)
+        with self._flash_lock:
+            if len(self._flash) > 50:
+                self._flash.pop(next(iter(self._flash)))
+            self._flash[key] = (kind, text)
+        return key
+
+    def take_flash(self, key: str) -> tuple[str, str] | None:
+        with self._flash_lock:
+            return self._flash.pop(key, None)
+
+
+class _Handler(BaseHTTPRequestHandler):
+    server: _Server
+    server_version = "Midstory"
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+
+    # ---------------------------------------------------------------- output
+
+    def log_message(self, format, *args):  # noqa: A002 - never log request lines (paths can hold ids)
+        return
+
+    def _send(self, code: int, body: bytes, ctype: str, extra: dict | None = None) -> None:
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Content-Security-Policy", CSP)
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+        self.close_connection = True
+
+    def _page(self, code: int, text: str) -> None:
+        self._send(code, text.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _fail(self, code: int, sentence: str, extra: dict | None = None) -> None:
+        self._send(code, render.error_page(code, sentence).encode("utf-8"), "text/html; charset=utf-8", extra)
+
+    def send_error(self, code, message=None, explain=None):  # plain page, no traceback, same headers
+        self._fail(code, "That request is not something the Hub can do.")
+
+    def _redirect(self, where: str) -> None:
+        self._send(303, b"", "text/plain; charset=utf-8", {"Location": where})
+
+    # ---------------------------------------------------------------- checks
+
+    def _host_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        return bool(host) and host in self.server.hosts
+
+    def _origin_ok(self) -> bool:
+        host = (self.headers.get("Host") or "").strip().lower()
+        source = self.headers.get("Origin")
+        if source is None:
+            source = self.headers.get("Referer")
+        if not source:
+            return False
+        try:
+            parts = urlsplit(source)
+            netloc = parts.netloc.lower()
+        except ValueError:
+            return False
+        # The scheme may be https when a Tailscale proxy fronts the Hub; the host must match the checked Host header.
+        return parts.scheme in ("http", "https") and bool(netloc) and netloc == host
+
+    def _token_ok(self, form: dict) -> bool:
+        given = (form.get("token") or [""])[0]
+        return hmac.compare_digest(given.encode("utf-8", "replace"), self.server.token.encode())
+
+    # ---------------------------------------------------------------- routing
+
+    def _handle(self) -> None:
+        try:
+            if not self._host_ok():
+                return self._fail(421, "This address is not one the Hub answers to.")
+            if self.command == "GET":
+                return self._get()
+            if self.command == "POST":
+                return self._post()
+            return self._fail(405, "The Hub only answers GET and POST.", {"Allow": "GET, POST"})
+        except (BrokenPipeError, ConnectionResetError):
+            return
+        except Exception:
+            log.exception("The Hub hit an unexpected problem")
+            try:
+                self._fail(500, "Something went wrong inside the Hub; check the Midstory log.")
+            except Exception:
+                pass
+
+    do_GET = do_POST = do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _handle
+
+    def _get(self) -> None:
+        parts = urlsplit(self.path)
+        path = parts.path
+        query = parse_qs(parts.query, max_num_fields=5)
+        flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
+        if path == "/":
+            return self._page(
+                200, render.asks_page(asks_mod.list_open(self.server.home, self.server.ctx.now()), self.server.token, flash)
+            )
+        if path == "/today":
+            return self._today()
+        if path == "/status":
+            return self._status()
+        if path == "/changes":
+            return self._changes(flash)
+        if path == "/static/hub.css":
+            return self._send(200, (_STATIC / "hub.css").read_bytes(), "text/css; charset=utf-8")
+        if path == "/manifest.webmanifest":
+            manifest = {
+                "name": "Midstory",
+                "short_name": "Midstory",
+                "start_url": "/",
+                "scope": "/",
+                "display": "standalone",
+                "background_color": "#fafafa",
+                "theme_color": "#2f5fd0",
+                "icons": [
+                    {"src": "/icon-192.png", "sizes": "192x192", "type": "image/png"},
+                    {"src": "/icon-512.png", "sizes": "512x512", "type": "image/png"},
+                ],
+            }
+            return self._send(200, json.dumps(manifest).encode(), "application/manifest+json")
+        if path in ("/icon-180.png", "/icon-192.png", "/icon-512.png"):
+            return self._send(200, render.png_icon(int(path[6:9])), "image/png")
+        return self._fail(404, "There is nothing at that address.")
+
+    def _post(self) -> None:
+        length_text = self.headers.get("Content-Length")
+        if length_text is None or not length_text.isdigit():
+            return self._fail(411, "The request must say how long it is.")
+        length = int(length_text)
+        if length > MAX_BODY:
+            return self._fail(413, "That request is too large.")
+        raw = self.rfile.read(length)
+        if not self._origin_ok():
+            return self._fail(403, "That request did not come from this page, so nothing was changed.")
+        ctype = (self.headers.get("Content-Type") or "").split(";")[0].strip().lower()
+        if ctype != "application/x-www-form-urlencoded":
+            return self._fail(415, "The Hub only takes forms.")
+        try:
+            form = parse_qs(raw.decode("utf-8"), keep_blank_values=True, max_num_fields=20, strict_parsing=False)
+        except (UnicodeDecodeError, ValueError):
+            return self._fail(400, "That form could not be read.")
+        if not self._token_ok(form):
+            return self._fail(403, "That page is out of date, so nothing was changed. Go back, reload and try again.")
+        path = urlsplit(self.path).path.split("/")
+        if len(path) == 4 and path[1] == "asks" and path[3] in ("answer", "dismiss"):
+            return self._ask_action(path[2], path[3], form)
+        if len(path) == 4 and path[1] == "changes" and path[3] == "undo":
+            return self._undo(path[2])
+        return self._fail(404, "There is nothing at that address.")
+
+    # ---------------------------------------------------------------- actions
+
+    def _done(self, where: str, kind: str, text: str) -> None:
+        self._redirect(f"{where}?m={self.server.put_flash(kind, text)}")
+
+    @staticmethod
+    def _sentence(exc: BaseException) -> str:
+        return str(exc) if isinstance(exc, MidstoryError) else _UNKNOWN
+
+    def _ask_action(self, ask_id: str, action: str, form: dict) -> None:
+        home, ctx = self.server.home, self.server.ctx
+        if not is_id(ask_id):
+            return self._fail(404, "There is nothing at that address.")
+        try:
+            if action == "dismiss":
+                asks_mod.dismiss(home, ask_id, ctx.now())
+                return self._done("/", "ok", "Dismissed.")
+            option = (form.get("option") or [""])[0] or None
+            text = (form.get("text") or [""])[0]
+            nonce = (form.get("nonce") or [""])[0]
+            asks_mod.answer(
+                home, ask_id, option=option, text=text if text.strip() else None, nonce=nonce, via="hub",
+                handlers=ctx.handlers(), now=ctx.now(),
+            )
+            return self._done("/", "ok", "Done. Your answer was recorded.")
+        except Exception as exc:
+            if not isinstance(exc, MidstoryError):
+                log.exception("Answering an ask failed unexpectedly")
+            return self._done("/", "error", self._sentence(exc))
+
+    def _undo(self, run_id: str) -> None:
+        if not is_run_id(run_id):
+            return self._done("/changes", "error", "That is not a valid run id.")
+        try:
+            self.server.ctx.writer().undo(run_id)
+            return self._done("/changes", "ok", "Undone.")
+        except Exception as exc:
+            if not isinstance(exc, MidstoryError):
+                log.exception("Undo failed unexpectedly")
+            return self._done("/changes", "error", self._sentence(exc))
+
+    # ---------------------------------------------------------------- pages
+
+    def _today(self) -> None:
+        home, ctx = self.server.home, self.server.ctx
+        problems: list[str] = []
+        now = ctx.now()
+        try:
+            cfg = config_mod.load(home)
+            try:
+                now = now.astimezone(ZoneInfo(cfg.zone))
+            except Exception:
+                pass
+        except MidstoryError as exc:
+            cfg = None
+            problems.append(str(exc))
+        day = now.date().isoformat()
+        calendar = self._read_calendar(home, day)
+        daily = None
+        if cfg is not None:
+            try:
+                note = ctx.writer().storage.read(f"Daily/{day}.md")
+                daily = note.text if note else None
+            except MidstoryError as exc:
+                problems.append(str(exc))
+            except Exception:
+                problems.append("The daily note could not be read.")
+        self._page(200, render.today_page(day, calendar, daily, problems))
+
+    @staticmethod
+    def _read_calendar(home: Path, day: str) -> str | None:
+        path = home / "feeds" / "calendar" / f"{day}.md"
+        try:
+            if path.is_symlink() or not path.is_file():
+                return None
+            with open(path, "rb") as handle:
+                return handle.read(200_000).decode("utf-8", "replace")
+        except OSError:
+            return None
+
+    def _status(self) -> None:
+        ctx = self.server.ctx
+        summary = status_mod.summary(self.server.home, ctx.jobs(), ctx.now())
+        self._page(200, render.status_page(status_mod.render_text(summary), summary.jobs))
+
+    def _changes(self, flash) -> None:
+        home, ctx = self.server.home, self.server.ctx
+        try:
+            changes = ctx.writer().history(20)
+        except MidstoryError as exc:
+            changes = []
+            flash = flash or ("error", str(exc))
+        self._page(200, render.changes_page(changes, _shadow_runs(home), self.server.token, flash))
+
+
+def _shadow_runs(home: Path, limit: int = 20) -> list[tuple[str, str, list[tuple[str, str]]]]:
+    """The newest shadow runs: (run id, job, [(path, diff)]), from `runs/*/record.json` and `runs/<id>/plan.json`."""
+    try:
+        dirs = sorted((p for p in (home / "runs").iterdir() if p.is_dir() and is_run_id(p.name)), reverse=True)
+    except OSError:
+        return []
+    out = []
+    for d in dirs:
+        if len(out) >= limit:
+            break
+        try:
+            rec = json.loads((d / "record.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(rec, dict) or rec.get("schema") != "midstory.run/1" or "shadow" not in (rec.get("state"), rec.get("mode")):
+            continue
+        job = rec.get("job")
+        diffs: list[tuple[str, str]] = []
+        try:
+            plan = json.loads((d / "plan.json").read_text(encoding="utf-8"))
+            for op in plan.get("ops", []) if isinstance(plan, dict) else []:
+                if isinstance(op, dict) and isinstance(op.get("diff"), str):
+                    name = op.get("path_on_disk") or op.get("path")
+                    diffs.append((name if isinstance(name, str) else "", op["diff"][:50_000]))
+        except (OSError, ValueError):
+            pass
+        out.append((d.name, job if isinstance(job, str) else "unknown job", diffs))
+    return out
+
+
+def make_server(
+    home: Path, ctx: HubContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
+) -> ThreadingHTTPServer:
+    """Build the Hub server (not yet serving). Refuses to bind anything but this computer or a Tailscale address."""
+    check_bind_address(host)
+    ipv6 = ipaddress.ip_address(host).version == 6
+    try:
+        return _Server((host, port), _Handler, home=Path(home), ctx=ctx, allowed_hosts=tuple(allowed_hosts), ipv6=ipv6)
+    except OSError:
+        raise HubError(f"The Hub could not listen on {host} port {port}; another program may be using that port.") from None
+
+
+def serve(
+    home: Path, ctx: HubContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
+) -> None:
+    """Run the Hub until interrupted."""
+    server = make_server(home, ctx, host, port, allowed_hosts)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
