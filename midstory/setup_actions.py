@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import approvals, asks, homegit, notify, privacy, scheduler
+from midstory import approvals, asks, homegit, notify, overrides, privacy, scheduler
 from midstory import config as config_mod
 from midstory import home as home_mod
 from midstory.cli import common
@@ -417,6 +417,12 @@ def _remove_secret(path: Path) -> bool:
 def calendar_remove_all(home: Path) -> bool:
     """Forget every saved calendar link. The day files already written are left as they are."""
     return _remove_secret(Path(feed_secrets._file(home)))
+
+
+def voice_set(home: Path, on: bool, now: datetime | None = None) -> None:
+    """Turn voice notes on or off (`[voice] enabled`), kept as a setting that `config.toml` doesn't have to change. Privacy is
+    untouched: until the person allows `voice_notes` the jobs that read the two folders are blocked, as they are today."""
+    overrides.set_override(Path(home), "voice.enabled", bool(on), now=now)
 
 
 def notify_set(home: Path, text: str) -> None:

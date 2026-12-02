@@ -262,6 +262,8 @@ def load(home: Path) -> Config:
             privacy[parts[1]] = tuple(value)
         elif parts[0] == "writer":
             enabled = value
+        elif parts[0] == "voice":
+            voice_enabled = value
         elif parts[2] == "enabled":
             modules[parts[1]] = value
         else:

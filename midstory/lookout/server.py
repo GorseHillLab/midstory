@@ -371,6 +371,10 @@ class _Handler(BaseHTTPRequestHandler):
         path = parts.path
         query = parse_qs(parts.query, max_num_fields=5)
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
+        try:
+            render.show_voice_tab(config_mod.load(self.server.home).voice_enabled)
+        except MidstoryError:
+            render.show_voice_tab(False)
         if path == "/":
             open_asks = list(asks_mod.list_open(self.server.home, self.server.ctx.now()))
             plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}

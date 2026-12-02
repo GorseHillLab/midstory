@@ -3,6 +3,7 @@ no raw HTML from any of them is ever put on a page. No inline scripts or styles.
 
 from __future__ import annotations
 
+import contextvars
 import html
 import re
 import struct
@@ -16,13 +17,24 @@ TABS = (
 )
 
 
+VOICE_TAB = ("/voice", "Voice notes")
+_voice_tab = contextvars.ContextVar("midstory_voice_tab", default=False)
+
+
+def show_voice_tab(on: bool) -> None:
+    """Set for the request being served (each request has its own thread): the navigation links to the Voice notes page while
+    voice notes are on."""
+    _voice_tab.set(bool(on))
+
+
 def esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
 def layout(title: str, here: str, body: str) -> str:
     here_attr = ' class="here" aria-current="page"'
-    tabs = "".join(f'<a href="{href}"{here_attr if href == here else ""}>{label}</a>' for href, label in TABS)
+    shown = TABS[:2] + (VOICE_TAB,) + TABS[2:] if _voice_tab.get() else TABS
+    tabs = "".join(f'<a href="{href}"{here_attr if href == here else ""}>{label}</a>' for href, label in shown)
     return (
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'

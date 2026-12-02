@@ -60,6 +60,10 @@ def check(key: Any, value: Any) -> Any:
         if not isinstance(value, bool):
             raise ConfigError(f"The setting {shown} must be true or false.")
         return value
+    if parts == ["voice", "enabled"]:  # the Sources page's switch (a local request); config.toml itself is never rewritten
+        if not isinstance(value, bool):
+            raise ConfigError(f"The setting {shown} must be true or false.")
+        return value
     raise ConfigError(f"The setting {shown} can't be changed by an answer; change it in config.toml.")
 
 

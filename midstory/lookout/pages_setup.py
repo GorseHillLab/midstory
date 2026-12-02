@@ -274,6 +274,24 @@ def sources_page(env: Env, flash) -> str:
         + "</div>"
     )
 
+    # voice notes: one switch. It changes `[voice] enabled` and nothing else; the privacy answer is the person's own, on Privacy.
+    voice_on = home.config.voice_enabled
+    parts.append("<h2>Voice notes</h2>")
+    parts.append(
+        '<div class="card">'
+        + ("<p>Voice notes are on.</p>" if voice_on else "<p>Voice notes are off.</p>")
+        + '<p class="muted">Turning them on lets the Midstory app add what you say to two notes: your Commitments note and '
+        "today's daily note. Those two folders then carry the <code>voice_notes</code> kind. Whether the jobs that read them can "
+        "send them to Claude follows your privacy settings: until you allow it on the Privacy page, those jobs wait. "
+        "Turning voice notes off later keeps the kind, because what was said stays in your notes.</p>"
+        + _form(
+            env, "/sources/voice/set",
+            f'<input type="hidden" name="enabled" value="{"0" if voice_on else "1"}">'
+            + _button("Turn voice notes off" if voice_on else "Turn voice notes on", cls="" if voice_on else "recommended"),
+        )
+        + "</div>"
+    )
+
     # ntfy: write-only
     try:
         topic_set = setup_actions.notify_is_set(home.path)
@@ -341,6 +359,14 @@ def act_audio_run(env: Env, form: dict) -> tuple[str, str, str]:
     lines, notes = setup_actions.audio_run(env.home)
     text = " ".join(lines + notes) or "No audio files are waiting."
     return "/sources", "ok", text
+
+
+def act_voice_set(env: Env, form: dict) -> tuple[str, str, str]:
+    on = _field(form, "enabled") == "1"
+    setup_actions.voice_set(env.home, on, env.now)
+    if on:
+        return "/sources", "ok", "Voice notes are on. A job that reads those two folders waits until you allow it on the Privacy page."
+    return "/sources", "ok", "Voice notes are off."
 
 
 def act_notify_set(env: Env, form: dict) -> tuple[str, str, str]:
@@ -499,6 +525,7 @@ ACTIONS: dict[str, Callable[[Env, dict], tuple[str, str, str]]] = {
     "/sources/transcripts/sync": act_transcripts_sync,
     "/sources/audio/set": act_audio_set,
     "/sources/audio/run": act_audio_run,
+    "/sources/voice/set": act_voice_set,
     "/sources/notify/set": act_notify_set,
     "/sources/notify/remove": act_notify_remove,
     "/privacy/save": act_privacy_save,
