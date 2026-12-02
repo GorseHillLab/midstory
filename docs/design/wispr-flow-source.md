@@ -80,6 +80,19 @@ Midstory read-only. The design treats the server as able to write.
    it, so killing the run at `init` costs nothing. If it is wrong, each sign-in check costs one short model turn, a fraction
    of a cent.
 
+**What the 12-02 test showed.** The maintainer ran the section 4 test against a real account (Mac, terminal and a timer).
+- Sign-in works from a timer. The run offered only the allowed read tools, no hooks ran, and the CLAUDE.md canary was not seen.
+- Built-in plugins are expected: Claude Code ships some (the test saw six, named `...@builtin`), and they offer no tools and run
+  no hooks. The test counts only plugins that are not built in.
+- Item 1 is settled. `search_meetings` returns `{"meetings", "count", "has_more", "note"}`; each meeting has `id`, `title`,
+  `content_excerpt`, `finalized`, `has_transcript`, `attendees` (a list of strings), `start`, `end`, `modified_at` and
+  `share_link`. `get_meeting` returns `id`, `title`, `content`, `summary`, `finalized`, `has_transcript`, `attendees` (a list
+  of objects with `name`, `response`, `organizer`), `todos`, `start`, `end`, `modified_at`, `share_link` and `transcript`.
+  Neither carries a `shared` key. A meeting with `finalized` false is left for a later sync.
+- A cut transcript ends with `(...truncated, N chars remaining; continue with view_transcript.start_char=M...)` and then a
+  line `<<<END TRANSCRIPT>>>`. Whether an uncut transcript also ends with that line is not known; both are accepted.
+- Still being checked: the refresh after the sign-in expires (a 26-hour timer run).
+
 ## 1. How it fetches
 
 ### Decision: the kernel collects the tool results; the model only makes the calls
@@ -569,8 +582,13 @@ def main(arg):
         print("Wispr tools offered:", ", ".join(wispr) or "none")
         checks.append((not (set(wispr) & WRITE_TOOLS), "no Wispr write tool offered to the model"))
         plugins = init.get("plugins")
-        count = len(plugins) if isinstance(plugins, list) else plugins
-        checks.append((isinstance(plugins, list) and not plugins, f"plugins loaded: {count!r}"))
+
+        def plugin_name(p):
+            return str(p.get("name", "")) if isinstance(p, dict) else str(p)
+
+        # Claude Code ships built-in plugins (names end in "@builtin"); they offer no tools and run no hooks.
+        loaded = [p for p in plugins if not plugin_name(p).endswith("@builtin")] if isinstance(plugins, list) else None
+        checks.append((loaded == [], f"plugins loaded (not built in): {len(loaded) if loaded is not None else plugins!r}"))
         for key in ("skills", "slash_commands", "agents"):
             v = init.get(key)
             print(f"init {key}: {len(v) if isinstance(v, list) else v!r}")
@@ -636,7 +654,8 @@ sh "$T/probe.sh" safe  && python3 -I "$T/summarize.py"    # expected to FAIL wit
 **Success** for `plain`:
 - Every line says PASS and the exit is `exit=0`.
 - "Wispr tools offered" lists only read tools.
-- The "plugins loaded" and "hook events" lines say PASS. A hook your organisation manages would make the hook line fail;
+- The "plugins loaded" and "hook events" lines say PASS. "Plugins loaded" counts only plugins whose name does not end with
+  `@builtin`: Claude Code ships built-in plugins, which offer no tools and run no hooks. A hook your organisation manages would make the hook line fail;
   if so, say so when you pass the summary back.
 - The `mcp_servers` status line shows which status strings Claude Code uses.
 - Each call shows a result of more than 0 characters. This proves the stream carries tool results.
