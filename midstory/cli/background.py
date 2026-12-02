@@ -75,6 +75,16 @@ def transcripts_folder(home: Path) -> Path | None:
     return Path(value) if isinstance(value, str) and value else None
 
 
+def transcripts_app(home: Path) -> str:
+    value = _read_json(_sources_path(home)).get("transcripts_app")
+    return value if value in transcripts_feed.APPS else "generic"
+
+
+def _sync_transcripts(home: Home, now: datetime | None = None):
+    folder = transcripts_folder(home.path)
+    return transcripts_feed.sync_folder(folder, home.path, now=now, app=transcripts_app(home.path), zone=home.config.zone)
+
+
 # ------------------------------------------------------------------ tick
 
 
@@ -138,9 +148,8 @@ def _sync_audio_transcripts(home: Path, now: datetime | None = None):
 
 
 def _tick_transcripts(home: Home, now: datetime) -> None:
-    folder = transcripts_folder(home.path)
-    if folder is not None:
-        transcripts_feed.sync_folder(folder, home.path, now=now)
+    if transcripts_folder(home.path) is not None:
+        _sync_transcripts(home, now)
 
 
 def _tick_calendar(home: Home, now: datetime) -> None:
@@ -305,8 +314,12 @@ def _transcripts_folder(args: argparse.Namespace) -> int:
     folder = Path(args.path).expanduser().resolve()
     if not folder.is_dir():
         raise MidstoryError("That is not a folder; check the path.")
-    _write_json(_sources_path(home.path), {**_read_json(_sources_path(home.path)), "schema": SOURCES_SCHEMA, "transcripts_folder": str(folder)})
-    print(f"The transcripts folder is set. Copy them in now with: midstory transcripts sync")
+    app = getattr(args, "app", "generic")
+    sources = {**_read_json(_sources_path(home.path)), "schema": SOURCES_SCHEMA, "transcripts_folder": str(folder)}
+    sources["transcripts_app"] = app
+    _write_json(_sources_path(home.path), sources)
+    what = "The LokalBot export folder is set" if app == "lokalbot" else "The transcripts folder is set"
+    print(f"{what}. Copy them in now with: midstory transcripts sync")
     return 0
 
 
@@ -315,7 +328,7 @@ def _transcripts_sync(args: argparse.Namespace) -> int:
     folder = transcripts_folder(home.path)
     if folder is None:
         raise MidstoryError("No transcripts folder is set; set one with: midstory transcripts folder PATH")
-    r = transcripts_feed.sync_folder(folder, home.path)
+    r = _sync_transcripts(home)
     print(f"Transcripts: {len(r.new)} new, {len(r.changed)} changed, {len(r.unchanged)} unchanged, {len(r.skipped)} skipped.")
     for name, reason in r.skipped:
         print(f"  skipped {name}: {reason}")
@@ -494,6 +507,7 @@ def register(subparsers) -> None:
     sub = p.add_subparsers(dest="transcripts_command", metavar="action", required=True)
     s = sub.add_parser("folder", help="set the transcripts folder", parents=[hp()])
     s.add_argument("path")
+    s.add_argument("--app", choices=sorted(transcripts_feed.APPS), default="generic", help="which app wrote the files (default: generic)")
     s.set_defaults(func=_transcripts_folder)
     s = sub.add_parser("sync", help="copy new transcripts in now", parents=[hp()])
     s.set_defaults(func=_transcripts_sync)

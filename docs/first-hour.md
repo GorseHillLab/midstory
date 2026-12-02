@@ -99,6 +99,20 @@ midstory transcripts sync
 `sync` copies new and changed transcripts into the home now. The timers do it every minute after that. Your original files
 are only read.
 
+Use LokalBot (the free, open-source meeting recorder)? Turn on its "Meeting note export", pick a folder, and tell Midstory
+the files come from LokalBot:
+
+```
+midstory transcripts folder ~/LokalBot-Export --app lokalbot
+midstory transcripts sync
+```
+
+Midstory then takes only the meeting exports in that folder (anything else LokalBot writes there is ignored) and adds a short
+header above each one with its title, date, start time in your time zone and participants. The export itself is not changed. A
+file LokalBot is still writing waits until it has been quiet for 10 seconds, and a file that cannot be read as an export is
+named once. `doctor` says how many exports it found. This was built from LokalBot's public description of the export, so if
+`doctor` finds none, check that the file names start with the date and that each file begins with a front matter block.
+
 No transcription app? Drop recordings (`.m4a`, `.mp3`, `.wav` and similar) into a folder and Midstory transcribes them on
 this computer with a speech-to-text program you install yourself (`parakeet-mlx` or `mlx_whisper` on a Mac, `whisper-cli` or
 `whisper` elsewhere). The recordings never leave the computer and are never changed or deleted:
