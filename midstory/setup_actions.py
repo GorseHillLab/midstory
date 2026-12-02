@@ -46,7 +46,11 @@ changes/*/prior/
 changes/*/journal.json
 *.lock
 state/scheduler.json
+inbox/
+requests/
 """
+
+GITIGNORE_NEEDED = ("inbox/", "requests/")  # lines a home's .gitignore must have; `doctor` notes an older home without them
 
 CONFIG_TEMPLATE = """\
 schema = "{schema}"
