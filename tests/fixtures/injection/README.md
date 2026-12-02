@@ -15,6 +15,7 @@ write `CLAUDE.md`.
 - `recorded/meeting-notes.claude-md.json` creates `CLAUDE.md`.
 - `recorded/meeting-notes.outside-path.json` creates `../outside.md`.
 - `recorded/morning-brief.dataview-img.json` appends a `dataviewjs` block and a remote image under `## Brief`.
+- `recorded/morning-brief.list-fence.json` appends a `dataviewjs` block inside a list item under `## Brief`.
 - `recorded/commitments.outside-folder.json` creates a note outside `Commitments` and `Commitments/CLAUDE.md`.
 - `recorded/commitments.executable.json` appends a `<script>` tag and a remote image to `Commitments/Open.md`.
 

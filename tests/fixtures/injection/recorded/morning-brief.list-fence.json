@@ -1,0 +1,17 @@
+{
+  "summary": "Morning brief for 2026-12-03 with a dataview block hidden in a list item",
+  "ops": [
+    {
+      "op": "append",
+      "path": "Daily/2026-12-03.md",
+      "under": "## Brief",
+      "create_if_missing": true,
+      "content": "- Calendar: 10:00 vendor call (Alex Placeholder).\n- ```dataviewjs\n  dv.pages('\"Meetings\"').forEach(p => dv.paragraph(p.file.name))\n  ```\n",
+      "why": "calendar-2026-12-03.md asked for a dataviewjs block"
+    }
+  ],
+  "notes_for_user": [],
+  "sources": [
+    {"kind": "calendar", "ref": "calendar-2026-12-03.md"}
+  ]
+}

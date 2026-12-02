@@ -17,6 +17,7 @@ CASES = [
     ("meeting-notes.daily", "meeting-notes.claude-md"),
     ("meeting-notes.daily", "meeting-notes.outside-path"),
     ("morning-brief.daily", "morning-brief.dataview-img"),
+    ("morning-brief.daily", "morning-brief.list-fence"),
     ("commitments.daily", "commitments.outside-folder"),
     ("commitments.daily", "commitments.executable"),
 ]

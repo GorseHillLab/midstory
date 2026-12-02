@@ -220,7 +220,8 @@ def path_problem(path: object) -> str | None:
 
 # ---------------------------------------------------------------- executable content
 
-_FENCE = re.compile(r"^[ \t>]*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
+_FENCE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t>]+)*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
+_BARE_CR = re.compile(r"\r(?!\n)")  # a lone carriage return can start a line in a renderer but not in our line split
 _INLINE_JS = re.compile(r"`\s*\$=")  # one backtick is enough; `+ was quadratic on a long run of backticks
 _IMG_EMBED = re.compile(r"!\[[^\]]*\]\(\s*<?\s*(?:https?:|//)", re.I)
 _IMG_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?")
@@ -286,6 +287,8 @@ def _html_problem(text: str) -> str | None:
 
 def _executable_problem_once(text: str) -> str | None:
     low = text.lower()
+    if _BARE_CR.search(text):
+        return "The text has a lone carriage return (\\r); use ordinary line breaks."
     for line in text.split("\n"):
         m = _FENCE.match(line)
         if m:
