@@ -118,15 +118,40 @@ def test_the_jobs_replace_becomes_an_apply_ask_with_its_diff_and_the_request_is_
     assert "inputs/requests/requests.txt" not in second.seen  # used once
 
 
-def test_a_dry_run_does_not_use_the_request_and_a_shadow_run_shown_it_asks_and_uses_it(env):
+def test_a_dry_run_does_not_use_the_request_and_a_shadow_run_shown_it_stays_shadow_and_leaves_it_open(env):
     itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
     run(env, Fake(reword_op), "ask", dry_run=True)
     assert len(itemnotes.open_requests(env.home)) == 1 and not env.open_asks()
-    rec = run(env, Fake(reword_op), "shadow")  # the reword rule: shown a request, even a shadow run waits for the person
-    assert rec.ask_id and not rec.applied and itemnotes.open_requests(env.home) == []
+    rec = run(env, Fake(reword_op), "shadow")  # a shadow run never raises an apply ask (CONTRACTS section 3): it stays shadow
+    assert rec.state == "shadow" and rec.status == "ok" and rec.ask_id is None and not rec.applied
+    assert not [a for a in env.open_asks() if a["action"]]
+    assert len(itemnotes.open_requests(env.home)) == 1 and done_files(env) == []  # not used up: a live run will see it
     again = Fake()
     run(env, again, "shadow")
-    assert "inputs/requests/requests.txt" not in again.seen
+    assert "inputs/requests/requests.txt" in again.seen  # still shown to the next shadow run
+
+
+def test_a_request_left_open_by_a_shadow_run_is_used_by_the_run_after_the_job_goes_live(env):
+    itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
+    run(env, Fake(reword_op), "shadow")
+    rec = run(env, Fake(reword_op), "live")
+    assert rec.ask_id and not rec.applied and itemnotes.open_requests(env.home) == []
+    assert json.loads(done_files(env)[0].read_text())["outcome"] == "used"
+
+
+def test_status_and_the_voice_page_say_the_job_is_in_its_trial_stage_while_a_request_waits(env):
+    from midstory import status as status_mod
+    from midstory.lookout import pages_voice
+
+    assert itemnotes.shadow_wait_line(env.home) is None and status_mod.voice_lines(env.home) == []
+    itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
+    env.set_state("commitments.daily", "shadow")
+    line = itemnotes.shadow_wait_line(env.home)
+    assert line and "trial stage" in line and "once the job is live" in line
+    assert status_mod.voice_lines(env.home) == [line]
+    assert line in pages_voice.page(env.home, NOW, "tok", None)
+    env.set_state("commitments.daily", "live")
+    assert itemnotes.shadow_wait_line(env.home) is None and status_mod.voice_lines(env.home) == []
 
 
 def test_a_failed_agent_run_keeps_the_request(env):
@@ -222,12 +247,12 @@ def test_a_live_run_shown_a_reword_request_and_proposing_only_creates_and_append
     assert ask["action"]["do"] == "apply_proposal"
 
 
-def test_a_shadow_run_shown_a_reword_request_also_asks_and_applies_nothing(env):
+def test_a_shadow_run_shown_a_reword_request_stays_shadow_applies_nothing_and_raises_no_ask(env):
     itemnotes.request_reword(env.writer, env.ident, "say send the budget to Pat by Friday", env.allowed, NOW)
     before = env.snapshot()
     rec = run(env, Fake(append_op), "shadow")
-    assert rec.status == "ok" and rec.state == "shadow" and rec.ask_id and not rec.applied
-    assert env.snapshot() == before and env.writer.history(3) == []
+    assert rec.status == "ok" and rec.state == "shadow" and rec.ask_id is None and not rec.applied
+    assert env.snapshot() == before and env.writer.history(3) == [] and not [a for a in env.open_asks() if a["action"]]
 
 
 def test_a_run_shown_a_spoken_reword_asks_just_the_same(env):
@@ -255,6 +280,6 @@ def test_the_rule_is_one_function_every_run_passes_through():
 
     from midstory import runner
 
-    assert [runner.state_for_run(s, True) for s in ("live", "shadow", "ask")] == ["ask", "ask", "ask"]
+    assert [runner.state_for_run(s, True) for s in ("live", "shadow", "ask")] == ["ask", "shadow", "ask"]
     assert [runner.state_for_run(s, False) for s in ("live", "shadow", "ask")] == ["live", "shadow", "ask"]
     assert inspect.getsource(runner.run_job).count("state_for_run(") == 1

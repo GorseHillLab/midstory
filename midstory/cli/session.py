@@ -66,6 +66,7 @@ def _check_text(text: str) -> str:
         raise Refused(f"That is {len(text)} characters; one line can be at most {MAX_TEXT}.")
     if "\n" in text or "\r" in text:
         raise Refused("A line must be on one line; send each line separately.")
+    itemnotes.check_line(text)
     return text
 
 

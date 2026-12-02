@@ -32,12 +32,14 @@ final class ModelsTests: XCTestCase {
         {"schema":"midstory.api.asks/1","asks":[
           {"id":"a1","nonce":"n1","kind":"question","title":"Move the file?","body":"b","options":[{"id":"yes","label":"Do it","recommended":true}],
            "blocks":false,"created":"2026-12-02T12:00:00+00:00","expires":"2026-12-09T12:00:00+00:00",
-           "plan":{"ok":true,"diffs":[{"path":"Daily/a.md","diff":"+beta\\n"}]}}
+           "plan":{"ok":true,"diffs":[{"path":"Daily/a.md","diff":"+beta\\n"}]},
+           "draft":{"note_id":"v1","text":"Yes, Friday."}}
         ]}
         """
         let r = try APICodec.decode(AsksResponse.self, from: d(text))
         XCTAssertEqual(r.asks[0].options.map(\.id), ["yes"])
         XCTAssertEqual(r.asks[0].plan?.diffs.first?.path, "Daily/a.md")
+        XCTAssertEqual(r.asks[0].draft, AskDraft(noteId: "v1", text: "Yes, Friday."))
         let c = try APICodec.decode(ChangesResponse.self, from: d("{\"schema\":\"midstory.api.changes/1\",\"changes\":[{\"run_id\":\"r1\",\"kind\":\"apply\",\"summary\":\"s\",\"module\":\"m\",\"at\":\"t\",\"files\":1,\"person\":false,\"can_undo\":true}]}"))
         XCTAssertEqual(c.changes[0].runId, "r1")
         XCTAssertTrue(c.changes[0].canUndo)

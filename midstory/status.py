@@ -277,9 +277,10 @@ def voice_lines(home: Path) -> list[str]:
     """Plain lines about voice notes, only when something matters (waiting for a speech-to-text program, held, failed). Quiet
     otherwise; never raises. Ids and counts only: never a transcript."""
     try:
-        from midstory import voice
+        from midstory import itemnotes, voice
 
-        return voice.waiting_lines(home)
+        line = itemnotes.shadow_wait_line(home)
+        return voice.waiting_lines(home) + ([line] if line else [])
     except Exception:  # noqa: BLE001 - status must always render
         return []
 

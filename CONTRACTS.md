@@ -116,9 +116,11 @@ text, at most one new line, under the line the person picked, and undone like an
 change" in `docs/design/native-apps.md`).
 
 A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
-propose a change. A run that was shown a reword request never applies anything without an ask, whatever its state (the runner
-enforces this, so a `live` run of creates and appends can't slip through, and a `shadow` run can't either); and a `replace`
-always waits for a yes with the diff shown.
+propose a change. A run that was shown a reword request never applies anything without an ask: the runner turns a `live` run
+into an `ask` run, so a run of creates and appends can't slip through. A `shadow` run stays `shadow` (it applies nothing and
+raises no apply ask, as section 3 says) and leaves the request open, so the rewording is proposed once the job is live; status
+and the Voice notes page say so. This is interim, until the maintainer decides. A `replace` always waits for a yes with the diff
+shown.
 
 ## 3. Jobs (how the runner runs an agent)
 

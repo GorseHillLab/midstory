@@ -19,6 +19,7 @@ from midstory import asks, itemnotes, voice
 from midstory import config as config_mod
 from midstory import manifest, privacy
 from midstory.cli import common
+from midstory.errors import Refused
 from midstory.lookout import pairing
 from midstory.ids import new_id
 
@@ -118,6 +119,16 @@ def test_a_job_that_reads_only_requests_is_untrusted_when_the_row_carries_voice_
     spoken = write_config(tmp_path / "c")
     _spoken_request(spoken)
     assert manifest.job_untrusted(job, config_mod.load(spoken)) is True
+
+
+def test_the_writer_checks_a_job_that_reads_requests_as_untrusted_whatever_job_untrusted_says(vo):
+    from apply_env import POLICY, op, proposal
+
+    job = only_requests_job()
+    assert manifest.job_untrusted(job) is False  # the runner never asks; this is the answer it would get
+    risky = proposal(op("create", "Daily/2026-12-09.md", "```js\nalert(1)\n```\n"))
+    plan = vo.writer.check(risky, POLICY)
+    assert not plan.ok and "code block" in plan.refusals[0].reason
 
 
 # ------------------------------------------------------------------ the upload
@@ -414,7 +425,7 @@ def test_the_commitments_job_proposes_the_replace_for_a_spoken_reword_and_it_nee
 
 def test_after_a_spooled_upload_the_lookout_starts_voice_process_without_a_shell(vo):
     put_note(vo, new_id(), line_target(OPEN, PAT))
-    assert vo.spawned == [[sys.executable, "-B", "-m", "midstory", "voice", "process", "--home", str(vo.home)]]
+    assert vo.spawned == [voice.process_argv(vo.home)] and vo.spawned[0][1] == "-I"
     assert all(isinstance(a, str) for a in vo.spawned[0])
     assert vo.engine.calls == 0  # the request itself transcribed nothing
     assert read(vo, OPEN) == OPEN_TEXT
@@ -436,7 +447,7 @@ def test_two_starts_at_once_the_second_finds_the_lock_taken(vo):
 def test_the_ticks_voice_step_picks_up_a_note_the_lookouts_start_missed(vo, monkeypatch):
     from midstory.cli import background
 
-    monkeypatch.setattr(voice, "_spawn", lambda argv, log: (_ for _ in ()).throw(OSError("no process")))
+    monkeypatch.setattr(voice, "_spawn", lambda argv, log, cwd=None: (_ for _ in ()).throw(OSError("no process")))
     nid = new_id()
     assert put_note(vo, nid, line_target(OPEN, PAT))[0] == 201  # the start failed; the upload still succeeded
     assert voice.load_note(vo.home, nid)["state"] == "received"
@@ -842,13 +853,38 @@ def test_the_real_voice_process_command_transcribes_and_applies_in_its_own_proce
 
     nid = spool(vo.home, line_target(OPEN, PAT))
     argv = voice.process_argv(vo.home)
-    assert argv[:4] == [sys.executable, "-B", "-m", "midstory"] and argv[4:6] == ["voice", "process"]
+    assert argv[:2] == [sys.executable, "-I"]
+    assert ("-B" in argv) == bool(sys.flags.dont_write_bytecode)
+    assert argv[argv.index("-m"):argv.index("-m") + 4] == ["-m", "midstory", "voice", "process"]
     done = subprocess.run(
         argv, cwd=tmp_path, env={"PATH": str(vo.engine.folder), "HOME": str(tmp_path)}, capture_output=True, text=True, timeout=120,
     )
     assert done.returncode == 0, done.stderr
     assert voice.load_note(vo.home, nid)["state"] == "added" and "(voice) Pat says" in read(vo, OPEN)
     assert vo.engine.calls == 1 and "Pat says" not in done.stdout + done.stderr  # what it prints is ids and states
+
+
+def test_the_voice_process_starts_isolated_in_the_home_folder_and_ignores_a_stray_json_py(vo, tmp_path, monkeypatch):
+    import subprocess
+
+    argv = voice.process_argv(vo.home)
+    assert argv[1] == "-I"
+    seen = {}
+    monkeypatch.undo()  # the real _spawn, with Popen recorded
+    import types
+
+    monkeypatch.setattr(voice, "subprocess", types.SimpleNamespace(Popen=lambda a, **kw: seen.update(argv=a, **kw), DEVNULL=-3))
+    voice._spawn(argv, vo.home / "logs" / "voice.log", vo.home)
+    assert seen["cwd"] == vo.home
+    stray = tmp_path / "stray"
+    stray.mkdir()
+    (stray / "json.py").write_text("raise SystemExit('the stray json.py was loaded')\n")
+    mark = tmp_path / "mark.txt"
+    (stray / "json.py").write_text(f"open({str(mark)!r}, 'w').write('loaded')\n")
+    done = subprocess.run([sys.executable, "-I", "-c", "import json"], cwd=stray, capture_output=True, text=True)
+    assert done.returncode == 0 and not mark.exists()
+    plain = subprocess.run([sys.executable, "-c", "import json"], cwd=stray, capture_output=True, text=True)
+    assert mark.exists(), plain.stderr  # without -I the stray file runs, so the flag is what protects
 
 
 def test_the_voice_commands_list_show_retry_to_today_and_discard(vo, capsys):
@@ -885,3 +921,101 @@ def test_the_voice_commands_list_show_retry_to_today_and_discard(vo, capsys):
     assert code == 1 and "not waiting" in err
     code, out, _ = cli("discard", gone)
     assert code == 0 and voice.load_note(vo.home, gone)["state"] == "discarded"
+
+
+# ------------------------------------------------------------------ the safety review's fixes (items 2 to 5 and 9)
+
+
+@pytest.mark.parametrize("spoken", ["Pat says %% the rest", "Pat says <!-- the rest"])
+def test_a_spoken_comment_marker_is_held_never_written_on_every_path(vo, spoken):
+    card = asks.add_card(vo.home, module="demo", title="FYI: the backup ran", body="Nothing to do.", dedupe_key="c1", now=NOON)
+    vo.engine.say(spoken)
+    on_line = spool(vo.home, line_target(OPEN, PAT))
+    on_card = spool(vo.home, {"kind": "card", "id": card.id})
+    before = tree(vo)
+    run_voice(vo)
+    for nid in (on_line, on_card):
+        assert voice.load_note(vo.home, nid)["state"] == "held"
+    assert tree(vo) == before and vo.writer.history(3) == []
+    with pytest.raises(Refused, match="comment"):  # and "Add to today's note" refuses the same text
+        voice.to_today(vo.home, vo.writer, on_line, NOON)
+    assert tree(vo) == before and voice.load_note(vo.home, on_line)["state"] == "held"
+
+
+def test_a_note_held_under_stop_for_three_days_is_held_not_written_into_the_past_days_note(vo):
+    nid = spool(vo.home, line_target(DAILY, "- Send the agenda to Sam Sample"))  # a line of 2026-12-02's daily note
+    (vo.home / "STOP").write_text("")
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "received"
+    (vo.home / "STOP").unlink()
+    before = tree(vo)
+    run_voice(vo, NOON + timedelta(days=3))
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "held" and "today" in note["reason"]
+    assert tree(vo) == before and vo.writer.history(3) == []
+    cards = [a for a in asks.list_open(vo.home, NOON + timedelta(days=3)) if a.title == voice.HELD_CARD[0]]
+    assert len(cards) == 1
+    run_voice(vo, NOON + timedelta(days=3))  # a second step changes nothing
+    assert tree(vo) == before
+
+
+def test_add_to_today_twice_at_once_gives_one_line(vo):
+    import threading
+
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "held"
+    barrier, results = threading.Barrier(2), []
+
+    def go():
+        barrier.wait()
+        try:
+            results.append(("ok", voice.to_today(vo.home, vo.writer, nid, NOON)))
+        except Refused as exc:
+            results.append(("refused", str(exc)))
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join(30) for t in threads]
+    assert sorted(kind for kind, _ in results) == ["ok", "refused"]
+    assert read(vo, DAILY).count("(voice) about [[Commitments/Open]]") == 1 and len(vo.writer.history(5)) == 1
+
+
+def test_add_to_today_waits_for_the_voice_lock_and_refuses_when_it_stays_taken(vo, monkeypatch):
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    real = voice._lock
+    monkeypatch.setattr(voice, "_lock", lambda home, wait=0.0: real(home, wait=0.1))
+    before = tree(vo)
+    with voice._lock(vo.home) as got:
+        assert got
+        with pytest.raises(Refused, match="busy"):
+            voice.to_today(vo.home, vo.writer, nid, NOON)
+    assert tree(vo) == before and voice.load_note(vo.home, nid)["state"] == "held"
+
+
+def test_retention_keeps_a_folder_with_an_unknown_schema_and_status_names_it(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    folder = vo.home / "inbox" / "voice" / nid
+    record = json.loads((folder / "note.json").read_text())
+    record["schema"] = "midstory.voice-note/2"
+    (folder / "note.json").write_text(json.dumps(record))
+    garbled = vo.home / "inbox" / "voice" / new_id()
+    garbled.mkdir(parents=True)
+    (garbled / "audio.m4a").write_bytes(b"x")
+    (garbled / "note.json").write_text("{not json")
+    voice.retain(vo.home, NOON + timedelta(days=60))
+    assert (folder / "audio.m4a").is_file() and (folder / "note.json").is_file() and (garbled / "note.json").is_file()
+    assert any("2 voice note(s) can't be read" in line for line in voice.waiting_lines(vo.home))
+    run_voice(vo, NOON + timedelta(days=60))  # the step leaves them alone too
+    assert folder.is_dir() and read(vo, OPEN) == OPEN_TEXT
+
+
+def test_an_upload_is_refused_with_a_sentence_when_the_voice_tag_cannot_be_written(vo):
+    (vo.home / config_mod.VOICE_TAG_FILE).mkdir(parents=True)  # a folder where the mark file belongs: it cannot be written
+    nid = new_id()
+    status, _, body = put_note(vo, nid, line_target(OPEN, PAT))
+    assert status == 500 and "could not make a note of using voice notes" in body["error"]
+    assert not (vo.home / "inbox" / "voice" / nid).exists()

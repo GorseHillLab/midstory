@@ -286,3 +286,44 @@ def test_the_request_file_keeps_source_and_via(env):
     assert (req.id, req.source, req.via) == (rid, "voice", "voice-watch")
     with pytest.raises(Refused):
         itemnotes.request_reword(env.writer, ident, "x", env.allowed, source="telepathy")
+
+
+# ------------------------------------------------------------------ typed text: comment markers, hidden characters, the voice prefix shape
+
+BAD_TYPED = [
+    ("Pat says %% the rest", "%%"),
+    ("Pat says <!-- the rest", "<!--"),
+    ("read this‮gnp.exe", "hidden"),  # a direction override
+    ("a​b", "hidden"),  # zero width space
+    ("a⁠b", "hidden"),
+    ("tag\U000e0041here", "hidden"),  # a tag character
+    ("line break", "hidden"),
+    ("para break", "hidden"),
+    ("2026-12-02 09:14 (voice) said so", "voice note's line"),
+    ("(voice) said so", "voice note's line"),
+]
+
+
+@pytest.mark.parametrize("text,words", BAD_TYPED)
+def test_typed_text_is_refused_by_every_typed_path(env, text, words):
+    from midstory.lookout import pages_notes
+
+    before = env.snapshot()
+    target = item(env, DAILY, "- Send the agenda")
+    with pytest.raises(Refused, match=words):
+        itemnotes.add_detail(env.writer, target.id, text, env.allowed)
+    with pytest.raises(Refused, match=words):
+        itemnotes.request_reword(env.writer, item(env, OPEN, "- [ ] [[Pat Example]]").id, text, env.allowed)
+    with pytest.raises(Refused, match=words):
+        session.add_to_today(env.home, text, now=NOW)
+    with pytest.raises(Refused, match=words):
+        session.add_note(env.home, "detail", target.id, text, now=NOW)
+    _ident, kind, flash = pages_notes.post(env.writer, env.home, NOW, {"item": [target.id], "kind": ["detail"], "text": [text]})
+    assert kind == "error" and re.search(words, flash)
+    assert env.snapshot() == before and env.writer.history(3) == [] and itemnotes.open_requests(env.home) == []
+
+
+def test_midstorys_own_voice_prefix_is_still_accepted_and_ordinary_text_with_a_percent_is_too(env):
+    target = item(env, DAILY, "- Send the agenda")
+    itemnotes.add_detail(env.writer, target.id, "about 50% done (voice of reason)", env.allowed, prefix="2026-12-02 09:14 (voice)")
+    assert "  - 2026-12-02 09:14 (voice) about 50% done (voice of reason)\n" in (env.notes / DAILY).read_text()

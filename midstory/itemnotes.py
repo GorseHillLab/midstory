@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from midstory import asks
+from midstory import asks, jobstate
 from midstory.errors import MidstoryError, Refused
 from midstory.ids import is_id, new_id, new_run_id
 from midstory.policy import WritePolicy
@@ -36,6 +36,7 @@ MODULE = "you"  # the module name on a change the person made (the same as `toda
 REQUEST_SCHEMA = "midstory.request/1"
 REWORD_PATH = "Commitments/Open.md"  # v0.1: the only note whose lines can be reworded
 REWORD_MODULE = "commitments"  # the module that owns it, and the only job that is shown the requests
+REWORD_JOB = "commitments.daily"  # the job that reads `requests`
 REQUEST_LIFETIME = timedelta(days=7)
 MAX_OPEN_REQUESTS = 20
 STALE = "That line is no longer in the note (it changed or moved), so nothing was changed. Open the list again and pick it again."
@@ -131,7 +132,22 @@ def items_today(writer: Writer, paths: tuple[str, ...]) -> list[Item]:
 # ------------------------------------------------------------------ the person's words
 
 
-def check_text(text: str) -> str:
+_VOICE_SHAPE = re.compile(r"\A(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}[ \t]*)?\(voice\)", re.I)
+_HIDDEN = ("Cf", "Cs", "Co", "Cn", "Zl", "Zp")  # direction overrides, zero-width and tag characters, U+2028, U+2029, and the like
+
+
+def check_line(text: str, *, prefix: bool = False) -> None:
+    """The refusals every typed line shares (`today add`, `note`, the page form, the Lookout's note route). Voice text is cleaned
+    first (`voice.clean`) and held, never cut, if it still fails. `prefix` is for Midstory's own `<date> (voice)` prefix."""
+    if any(unicodedata.category(c) in _HIDDEN for c in text):
+        raise Refused("A note can't hold hidden characters (direction marks, zero-width or invisible ones), so nothing was added.")
+    if "%%" in text or "<!--" in text:
+        raise Refused("A note can't hold %% or <!--: they start a comment that would hide the notes after it, so nothing was added.")
+    if not prefix and _VOICE_SHAPE.match(text):
+        raise Refused("A typed note can't start like a voice note's line (a date and time, then (voice)), so nothing was added.")
+
+
+def check_text(text: str, *, prefix: bool = False) -> str:
     text = (text or "").strip()
     if not text:
         raise Refused("There is nothing to add; give the words of the note.")
@@ -139,6 +155,7 @@ def check_text(text: str) -> str:
         raise Refused(f"That is {len(text)} characters; a note can be at most {MAX_TEXT}.")
     if any(unicodedata.category(c) == "Cc" for c in text):
         raise Refused("A note must be plain text on one line; it can't hold line breaks or control characters.")
+    check_line(text, prefix=prefix)
     return text
 
 
@@ -191,7 +208,7 @@ def add_detail(
     text = check_text(text)
     via = check_via(via)
     if prefix is not None:
-        text = f"{check_text(prefix)} {text}"
+        text = f"{check_text(prefix, prefix=True)} {text}"
     note, item = _find(writer, ident, allowed)
     lines = note.text.split("\n")
     sub = f"{detail_indent(lines, item)}- {text}"
@@ -322,6 +339,15 @@ def request_reword(
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     write_atomic(folder / f"{rid}.json", (json.dumps(body, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)
     return rid
+
+
+def shadow_wait_line(home: Path) -> str | None:
+    """One plain line when a reword request is open and the job that would propose it is still in its trial stage (`shadow`):
+    a shadow run neither applies nor asks, so the rewording waits for the job to be live. None otherwise."""
+    if open_requests(home) and jobstate.get_state(home, REWORD_JOB) == "shadow":
+        return ("A rewording you asked for is waiting: the Commitments job is still in its trial stage, so the rewording will be "
+                "proposed once the job is live.")
+    return None
 
 
 def stage_requests(home: Path, storage, module: str) -> tuple[str, list[str], list[str]]:

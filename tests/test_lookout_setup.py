@@ -112,6 +112,7 @@ POSTS = {
     "/sources/calendar/add": {"link": LINK}, "/sources/calendar/refresh": {}, "/sources/calendar/remove": {},
     "/sources/transcripts/set": {"path": "x", "app": "generic"}, "/sources/transcripts/sync": {},
     "/sources/audio/set": {"path": "x"}, "/sources/audio/run": {},
+    "/sources/voice/set": {"enabled": "1"},
     "/sources/notify/set": {"topic": TOPIC}, "/sources/notify/remove": {},
     "/privacy/save": {"kind": "notes", "dest": "claude"}, "/jobs/state": {"job": JOB, "state": "live"},
 }
@@ -507,3 +508,40 @@ def test_the_jobs_page_shows_a_schedule_override(lk):
     (lk.home / "schedule.toml").write_text('schema = "midstory.schedule/1"\n[jobs."meeting-notes.daily"]\nschedule = "07:45"\n')
     page = req(lk, "GET", "/jobs")[2]
     assert "Runs 07:45" in page
+
+
+# ------------------------------------------------------------------------------------------------ the voice notes switch
+
+
+def test_the_sources_page_has_a_voice_switch_with_the_plain_wording_and_no_link_while_voice_is_off(lk):
+    page = req(lk, "GET", "/sources")[2]
+    assert "Voice notes are off." in page and "Turn voice notes on" in page
+    assert "Commitments note" in page and "voice_notes" in page and "follows your privacy settings" in page
+    assert 'href="/voice"' not in page
+
+
+def test_the_switch_writes_the_setting_without_rewriting_config_toml_and_the_link_appears(lk):
+    from midstory import config as config_mod
+
+    before = (lk.home / "config.toml").read_text()
+    _, _, page = post(lk, "/sources/voice/set", {"enabled": "1"})
+    assert "Voice notes are on." in page and "Turn voice notes off" in page and 'href="/voice"' in page
+    assert config_mod.load(lk.home).voice_enabled is True and (lk.home / "config.toml").read_text() == before
+    assert 'href="/voice"' in req(lk, "GET", "/jobs")[2]  # the navigation, on every page
+    assert req(lk, "GET", "/voice")[0] == 200
+    _, _, page = post(lk, "/sources/voice/set", {"enabled": "0"})
+    assert "Voice notes are off." in page and 'href="/voice"' not in page
+    assert config_mod.load(lk.home).voice_enabled is False
+
+
+def test_the_switch_changes_no_privacy_setting_and_a_phone_cannot_use_it(lk, monkeypatch):
+    from midstory import config as config_mod
+
+    kinds_before = dict(config_mod.load(lk.home).privacy)
+    post(lk, "/sources/voice/set", {"enabled": "1"})
+    assert dict(config_mod.load(lk.home).privacy) == kinds_before  # the person's own yes on Privacy is still needed
+    (lk.home / "state" / "overrides.json").unlink()
+    from_phone(monkeypatch)
+    status, _, page = req(lk, "POST", "/sources/voice/set", body={"enabled": "1"})
+    assert status == 403 and "Change this on your computer" in page
+    assert not (lk.home / "state" / "overrides.json").exists() and config_mod.load(lk.home).voice_enabled is False
