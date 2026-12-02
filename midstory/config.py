@@ -1,5 +1,157 @@
-"""Home config: the `config.toml` in the home folder, with its `[writer]`, `[privacy]` and model-mapping keys.
+"""Home config: the `config.toml` in the home folder (CONTRACTS.md sections 2, 3 and 4).
 
-Named in CONTRACTS.md sections 2 (the writer kill switch), 3 (model mapping and the privacy check) and 4 (module settings).
-Not built yet.
+Holds the notes root, the writer's settings, the time zone, per-module switches and the data-kind tags on notes folders.
+The `[privacy]` and model-mapping keys come with later briefs.
 """
+
+from __future__ import annotations
+
+import re
+import sys
+from dataclasses import dataclass, field
+from datetime import datetime, time
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from midstory.errors import ConfigError
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:  # pragma: no cover
+    import tomli as tomllib
+
+SCHEMA = "midstory.config/1"
+_QUIET = re.compile(r"^(\d{2}):(\d{2})-(\d{2}):(\d{2})$")
+
+
+@dataclass(frozen=True)
+class Config:
+    notes_root: Path
+    writer_enabled: bool = True
+    quiet_hours: tuple[time, time] | None = None
+    keep_days: int = 30
+    zone: str = "UTC"
+    modules: dict[str, bool] = field(default_factory=dict)
+    folder_kinds: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    extra: dict[str, Any] = field(default_factory=dict)
+
+    def in_quiet_hours(self, now: datetime) -> bool:
+        """True if `now` falls inside the quiet hours, read in the configured zone. A naive time is taken as zone time."""
+        if self.quiet_hours is None:
+            return False
+        tz = ZoneInfo(self.zone)
+        local = now.replace(tzinfo=tz) if now.tzinfo is None else now.astimezone(tz)
+        t = local.time().replace(second=0, microsecond=0)
+        start, end = self.quiet_hours
+        if start < end:
+            return start <= t < end
+        return t >= start or t < end
+
+    def module_enabled(self, module_id: str) -> bool:
+        """The module's own on/off switch; a module not mentioned in config is on."""
+        return self.modules.get(module_id, True)
+
+
+def _table(value: Any, name: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise ConfigError(f"In config.toml, [{name}] must be a table; fix it and try again.")
+    return value
+
+
+def _no_unknown(table: dict[str, Any], allowed: set[str], name: str) -> None:
+    for key in table:
+        if key not in allowed:
+            raise ConfigError(f'In config.toml, [{name}] has an unknown key "{key}"; check the spelling or remove it.')
+
+
+def _typed(table: dict[str, Any], key: str, kind: type, name: str, default: Any) -> Any:
+    if key not in table:
+        return default
+    v = table[key]
+    if not isinstance(v, kind) or (kind is int and isinstance(v, bool)):
+        word = {bool: "true or false", int: "a whole number", str: "text"}[kind]
+        raise ConfigError(f"In config.toml, {key} in [{name}] must be {word}; fix it and try again.")
+    return v
+
+
+def _parse_quiet(text: str) -> tuple[time, time]:
+    m = _QUIET.match(text)
+    if m:
+        h1, m1, h2, m2 = (int(x) for x in m.groups())
+        if h1 < 24 and h2 < 24 and m1 < 60 and m2 < 60 and (h1, m1) != (h2, m2):
+            return time(h1, m1), time(h2, m2)
+    raise ConfigError('In config.toml, quiet_hours must look like "22:00-07:00" with different start and end times.')
+
+
+def load(home: Path) -> Config:
+    """Read and check `<home>/config.toml`."""
+    path = Path(home) / "config.toml"
+    try:
+        raw = path.read_bytes()
+    except FileNotFoundError:
+        raise ConfigError("There is no config.toml in the Midstory home folder; run `midstory init` first.") from None
+    except OSError:
+        raise ConfigError("config.toml could not be read; check that the file is readable.") from None
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+        raise ConfigError("config.toml is not valid TOML; open it and fix the line that is wrong.") from None
+
+    schema = data.get("schema")
+    if schema != SCHEMA:
+        raise ConfigError(f'config.toml must start with schema = "{SCHEMA}"; this version does not know {schema!r}.')
+
+    notes = _table(data.get("notes", {}), "notes")
+    _no_unknown(notes, {"root"}, "notes")
+    if "root" not in notes:
+        raise ConfigError('config.toml needs a [notes] table with root = "<your notes folder>".')
+    root = Path(_typed(notes, "root", str, "notes", None)).expanduser()
+    if not root.is_absolute():
+        raise ConfigError("In config.toml, root in [notes] must be a full path (it may start with ~).")
+
+    writer = _table(data.get("writer", {}), "writer")
+    _no_unknown(writer, {"enabled", "quiet_hours", "keep_days"}, "writer")
+    enabled = _typed(writer, "enabled", bool, "writer", True)
+    keep_days = _typed(writer, "keep_days", int, "writer", 30)
+    if keep_days < 1:
+        raise ConfigError("In config.toml, keep_days in [writer] must be 1 or more.")
+    quiet = writer.get("quiet_hours")
+    if quiet is not None and not isinstance(quiet, str):
+        raise ConfigError('In config.toml, quiet_hours must look like "22:00-07:00".')
+    quiet_hours = _parse_quiet(quiet) if quiet is not None else None
+
+    tm = _table(data.get("time", {}), "time")
+    _no_unknown(tm, {"zone"}, "time")
+    zone = _typed(tm, "zone", str, "time", "UTC")
+    try:
+        ZoneInfo(zone)
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        raise ConfigError(f'In config.toml, zone "{zone}" is not a known time zone name such as "Europe/London".') from None
+
+    modules: dict[str, bool] = {}
+    for mid, mt in _table(data.get("modules", {}), "modules").items():
+        mt = _table(mt, f"modules.{mid}")
+        _no_unknown(mt, {"enabled"}, f"modules.{mid}")
+        modules[mid] = _typed(mt, "enabled", bool, f"modules.{mid}", True)
+
+    folder_kinds: dict[str, tuple[str, ...]] = {}
+    for folder, ft in _table(data.get("folders", {}), "folders").items():
+        ft = _table(ft, f"folders.{folder}")
+        _no_unknown(ft, {"kinds"}, f"folders.{folder}")
+        kinds = ft.get("kinds", [])
+        if not isinstance(kinds, list) or not all(isinstance(k, str) for k in kinds):
+            raise ConfigError(f'In config.toml, kinds in [folders."{folder}"] must be a list of text values.')
+        folder_kinds[folder] = tuple(kinds)
+
+    known = {"schema", "notes", "writer", "time", "modules", "folders"}
+    return Config(
+        notes_root=root,
+        writer_enabled=enabled,
+        quiet_hours=quiet_hours,
+        keep_days=keep_days,
+        zone=zone,
+        modules=modules,
+        folder_kinds=folder_kinds,
+        extra={k: v for k, v in data.items() if k not in known},
+    )
