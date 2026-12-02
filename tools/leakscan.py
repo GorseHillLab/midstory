@@ -406,8 +406,8 @@ def email_ok(local, domain):
     for ok in ("example.com", "example.org", "example.net"):
         if d == ok or d.endswith("." + ok):
             return True
-    if d == "users.noreply.github.com" or d.endswith(".users.noreply.github.com"):
-        return True
+    # A GitHub noreply address carries a username: fine as a commit identity (checked by leakscan.allowedEmail),
+    # never in file contents or messages.
     return d == "anthropic.com" and local.lower() == "noreply"
 
 

@@ -64,6 +64,7 @@ PLANTS = {
     "ip-192": ("at " + ".".join(["192", "168", "1", "20"]), "tailnet"),
     "ip-10": ("at " + ".".join(["10", "2", "3", "4"]), "tailnet"),
     "ip-172": ("at " + ".".join(["172", "20", "3", "4"]), "tailnet"),
+    "email-github-noreply": ("by 123+bot" + "@users." + "noreply.github.com", "email"),
     "email": ("write to " + BAD_EMAIL, "email"),
     "tok-ant": ("key " + "sk-" + "ant-" + "a1b2c3d4e5f6g7h8", "secret"),
     "tok-sk": ("key " + "sk-" + "A" * 30, "secret"),
@@ -120,7 +121,7 @@ PLACEHOLDER_OK = "\n".join([
     "/ho" + "me/$USER/x",
     "127.0.0.1", "192.0.2.7", "198.51.100.9", "203.0.113.5", "8.8.8.8",
     "pat" + "@" + "example.com", "pat" + "@" + "example.org", "pat" + "@" + "example.net",
-    "123+bot" + "@users." + "noreply.github.com", "noreply" + "@" + "anthropic.com",
+    "noreply" + "@" + "anthropic.com",
     "sha256:" + "ab" * 32, "sha512:" + "cd" * 64,
     "released 2026-12-01 at 10:30:45, v1.2.3, 2026-12-01T10:00:00+01:00",
     "100 Main St", "7 Example Way", "3 Elm Street", "5 Maple Ave", "1 Oak Rd", "2 Sample Dr",
@@ -406,6 +407,17 @@ def test_pre_push_catches_bad_author_and_session_line(tmp_path):
     assert code == 1
     assert "identity" in rules(out) and "session-link" in rules(out), out
     assert "/author:0: identity" in out and "/message:" in out
+
+
+def test_github_noreply_is_fine_only_as_the_commit_identity(tmp_path):
+    noreply = "123+bot" + "@users." + "noreply.github.com"
+    repo = make_repo(tmp_path / "r", email=noreply)
+    sha = commit(repo, {"a.md": "fine\n"}, "note")
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(sha))
+    assert code == 0, out
+    sha = commit(repo, {"b.md": "by " + noreply + "\n"}, "second")
+    code, out, _ = run(["--pre-push", "--generic-only"], repo, stdin=push_line(sha))
+    assert code == 1 and "b.md:1: email" in out, out
 
 
 def test_pre_push_skips_commits_the_remote_has(tmp_path):
