@@ -12,7 +12,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import actions, approvals, asks, itemnotes, notify, offers, scheduler, setup_actions, status, voice
+from midstory import actions, approvals, asks, itemnotes, notify, offers, retention, scheduler, setup_actions, status, voice
 from midstory.cli import common, home_parent
 from midstory.cli import wispr as wispr_cli
 from midstory.cli.common import Home
@@ -217,6 +217,7 @@ def _tick_prune(home: Home, now: datetime) -> None:
     if last is not None and now - last < timedelta(days=1):
         return
     home.writer().prune(now)
+    retention.prune_text(home.path, now, home.config.keep_days)
     _set_feeds_time(home.path, "pruned", now)
 
 

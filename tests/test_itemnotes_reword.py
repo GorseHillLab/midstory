@@ -1,7 +1,7 @@
 """Reword requests: kept for the owning job, staged as data, turned into one replace the person approves. Invented data only."""
 
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from runner_env import NOW, Env
@@ -283,3 +283,55 @@ def test_the_rule_is_one_function_every_run_passes_through():
     assert [runner.state_for_run(s, True) for s in ("live", "shadow", "ask")] == ["ask", "shadow", "ask"]
     assert [runner.state_for_run(s, False) for s in ("live", "shadow", "ask")] == ["live", "shadow", "ask"]
     assert inspect.getsource(runner.run_job).count("state_for_run(") == 1
+
+
+def _grep_home(env, phrase):
+    return sorted(
+        p.relative_to(env.home).as_posix() for p in env.home.rglob("*") if p.is_file() and phrase.encode() in p.read_bytes()
+    )
+
+
+def test_spoken_words_are_gone_from_the_whole_home_after_thirty_one_days(env):
+    from midstory import asks, retention
+
+    phrase = "send the budget to Pat by Friday"
+    cfg = env.home / "config.toml"
+    cfg.write_text(cfg.read_text().replace("[privacy]\n", "[privacy]\nvoice_notes = ['claude']\n"))
+    itemnotes.request_reword(env.writer, env.ident, f"say {phrase}", env.allowed, NOW, source="voice", via="app-iphone+voice")
+    rec = run(env, Fake(reword_op))
+    assert rec.status == "ok"
+    (env.home / "runs" / rec.run_id / "log.txt").write_text(f"read requests.txt: say {phrase}\n")
+    ask = asks.raise_ask(
+        env.home, module="commitments", title="Which one?", body="Body.",
+        options=[asks.Option("a", "A"), asks.Option("b", "B", True)], dedupe_key="spoken", now=NOW,
+    )
+    asks.answer(env.home, ask.id, text=f"Spoken reply: {phrase}", nonce=ask.nonce, via="app-iphone+voice", handlers={}, now=NOW)
+    typed = asks.raise_ask(
+        env.home, module="commitments", title="Typed?", body="Body.", options=[asks.Option("a", "A"), asks.Option("b", "B", True)], dedupe_key="typed", now=NOW,
+    )
+    asks.answer(env.home, typed.id, text="typed reply stays", nonce=typed.nonce, via="lookout", handlers={}, now=NOW)
+    found = _grep_home(env, phrase)
+    assert any(f.startswith("requests/") for f in found) and any(f.startswith("runs/") for f in found)
+    assert any(f.startswith("asks/done/") for f in found)
+
+    start = max(NOW, datetime.now(timezone.utc))  # the runner closes the request at the real time
+    retention.prune_text(env.home, start + timedelta(days=29), 30)
+    assert _grep_home(env, phrase)  # not yet
+    retention.prune_text(env.home, start + timedelta(days=31), 30)
+    assert _grep_home(env, phrase) == []
+    assert (env.home / "runs" / rec.run_id / "record.json").is_file()  # status and history keep their small record
+    assert asks.get(env.home, ask.id).answer.text is None and asks.get(env.home, ask.id).answer.via == "app-iphone+voice"
+    assert asks.get(env.home, typed.id).answer.text == "typed reply stays"  # only spoken text is promised away
+
+
+def test_the_tick_prunes_text_after_keep_days(env, monkeypatch):
+    from midstory.cli import background
+
+    itemnotes.request_reword(env.writer, env.ident, "say send the budget to Pat by Friday", env.allowed, NOW, source="voice")
+    run(env, Fake(reword_op))
+    monkeypatch.setenv("MIDSTORY_HOME", str(env.home))
+    from midstory.cli import common
+
+    home = common.open_home(str(env.home))
+    background._tick_prune(home, NOW + timedelta(days=40))
+    assert done_files(env) == []

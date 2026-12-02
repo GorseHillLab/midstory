@@ -54,6 +54,7 @@ The words are still text a model may read later, so they get a data kind of thei
 
 Recordings stay on this computer for 7 days after a note is done (a held note keeps its recording until you decide), and the
 text of each note for 30 days. Logs record ids, states and sizes, never what was said.
+After 30 days Midstory also deletes closed reword requests and each run's log, proposal and plan (a small record of the run stays), and blanks the text of a spoken reply to a question; undo needs none of these.
 
 ## Change what is allowed
 
