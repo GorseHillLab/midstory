@@ -26,7 +26,10 @@ Exceptions for generic rules live in a tracked `.leakscan-allow` file, one entry
 `path rule-id  # reason` (path may be a glob). Names findings cannot be allowed.
 """
 import argparse
+import base64
+import binascii
 import fnmatch
+import html
 import os
 import re
 import string
@@ -34,6 +37,7 @@ import struct
 import subprocess
 import sys
 import unicodedata
+import urllib.parse
 
 ALLOW_FILE = ".leakscan-allow"
 DEFAULT_NAMES = os.path.join("~", ".config", "midstory-dev", "names.txt")
@@ -57,6 +61,99 @@ def _reaches_ascii(ch):
     return any(rx.fullmatch(a) for a in _ASCII_ALNUM)
 
 
+# --------------------------------------------------------------------------- disguised text
+
+_CONFUSABLES = str.maketrans({
+    # Cyrillic and Greek letters that look like Latin ones
+    "\u0430": "a", "\u0435": "e", "\u043e": "o", "\u0440": "p", "\u0441": "c", "\u0443": "y", "\u0445": "x",
+    "\u0456": "i", "\u0458": "j", "\u0455": "s", "\u0501": "d", "\u04bb": "h", "\u04cf": "l", "\u0261": "g",
+    "\u0410": "A", "\u0412": "B", "\u0415": "E", "\u041a": "K", "\u041c": "M", "\u041d": "H", "\u041e": "O",
+    "\u0420": "P", "\u0421": "C", "\u0422": "T", "\u0425": "X", "\u0406": "I", "\u0408": "J", "\u0405": "S",
+    "\u03bf": "o", "\u03bd": "v", "\u03c1": "p", "\u03b9": "i", "\u03c5": "u", "\u03ba": "k", "\u03b1": "a",
+    "\u0391": "A", "\u0392": "B", "\u0395": "E", "\u0397": "H", "\u0399": "I", "\u039a": "K", "\u039c": "M",
+    "\u039d": "N", "\u039f": "O", "\u03a1": "P", "\u03a4": "T", "\u03a7": "X", "\u03a5": "Y", "\u0396": "Z",
+})
+_ESC_U = re.compile(r"\\u\{([0-9A-Fa-f]{1,6})\}|\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})")
+_B64_TOKEN = re.compile(r"(?<![A-Za-z0-9+/_\-])[A-Za-z0-9+/_\-]{8,}={0,2}(?![A-Za-z0-9+/_\-])")
+
+
+def fold_accents(text):
+    """Letters without their accents (NFKD, combining marks dropped, composed again)."""
+    d = unicodedata.normalize("NFKD", text)
+    return unicodedata.normalize("NFC", "".join(c for c in d if not unicodedata.combining(c)))
+
+
+def _unescape_code(m):
+    n = m.group(1) or m.group(2) or m.group(3)
+    try:
+        return chr(int(n, 16))
+    except (ValueError, OverflowError):
+        return m.group(0)
+
+
+def _b64_text(token):
+    t = token.rstrip("=").replace("-", "+").replace("_", "/")
+    if len(t) % 4 == 1 or not (re.search(r"[A-Z]", token) or re.search(r"\d", token)):
+        return None
+    try:
+        raw = base64.b64decode(t + "=" * (-len(t) % 4))
+    except (binascii.Error, ValueError):
+        return None
+    if len(raw) >= 4 and all(32 <= b < 127 for b in raw):
+        return raw.decode("ascii")
+    return None
+
+
+def disguise_line(line):
+    """The line again with common disguises undone: HTML entities, %-escapes, \\u and \\x escapes, full-width and
+    other compatibility letters (NFKC), invisible characters, look-alike letters and accents; any base64 word that
+    decodes to plain text is appended. Returns the line itself when nothing changes."""
+    out = line
+    if "&" in out:
+        out = html.unescape(out)
+    if "%" in out:
+        out = urllib.parse.unquote(out, errors="replace")
+    if "\\" in out:
+        out = _ESC_U.sub(_unescape_code, out)
+    if not out.isascii():
+        out = unicodedata.normalize("NFKC", out)
+        out = "".join(c for c in out if unicodedata.category(c) != "Cf")
+        out = out.translate(_CONFUSABLES)
+        out = fold_accents(out)
+    if len(line) >= 8:
+        extra = []
+        for i, m in enumerate(_B64_TOKEN.finditer(line)):
+            if i >= 30:
+                break
+            dec_ = _b64_text(m.group(0))
+            if dec_:
+                extra.append(dec_)
+        if extra:
+            out = out + " " + " ".join(extra)
+    return out.replace("\r", "").replace("\n", " ").replace("\u2028", " ").replace("\u2029", " ")
+
+
+def disguise_view(text):
+    """Line-for-line copy of `text` with disguises undone, or None if it would read the same."""
+    lines = text.split("\n")
+    new = [disguise_line(l) for l in lines]
+    if new == lines:
+        return None
+    return "\n".join(new)
+
+
+def name_variants(words):
+    """Extra word lists a term is also matched as: joined with no separator (two or more words) and without accents."""
+    forms = [list(words)]
+    if len(words) >= 2:
+        forms.append(["".join(words)])
+    for w in list(forms):
+        f = [fold_accents(x) for x in w]
+        if f != w:
+            forms.append(f)
+    return forms[1:]
+
+
 class Names:
     """All terms are matched exactly as one big alternation would (leftmost match, first listed term wins,
     case-insensitive, whole-word), but terms are grouped by their first word so each word of the scanned text
@@ -65,13 +162,13 @@ class Names:
     SEP = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-.]{1,3})"
 
     def __init__(self, terms):
-        # terms: list of (words, category, names_file_line). A term of two or more words is also matched with
-        # no separator at all (FirstLast); that extra form is a pseudo-term pointing back at the real one.
+        # terms: list of (words, category, names_file_line). Each term is also matched joined with no separator
+        # (FirstLast) and without accents; those extra forms are pseudo-terms pointing back at the real one.
         terms = list(terms)
         self.orig = list(range(len(terms)))
         for i, (words, cat, ln) in enumerate(list(terms)):
-            if len(words) >= 2:
-                terms.append((["".join(words)], cat, ln))
+            for extra in name_variants(words):
+                terms.append((extra, cat, ln))
                 self.orig.append(i)
         self.meta = [(cat, ln) for _w, cat, ln in terms]
         self.bodies = [self.SEP.join(re.escape(w) for w in words) for words, _c, _l in terms]
@@ -152,8 +249,7 @@ class Names:
                 last = end
         return out
 
-    def redact(self, text):
-        """Return text with every match replaced by [name] (for printing paths safely)."""
+    def _redact_one(self, text):
         text = unicodedata.normalize("NFC", text)
         parts, last = [], 0
         for start, end, _idx in self._matches(text):
@@ -163,10 +259,15 @@ class Names:
         parts.append(text[last:])
         return "".join(parts)
 
-    def scan(self, text):
-        """Yield (line, category, names_file_line) for each match. Never yields the term."""
+    def redact(self, text):
+        """Return text with every match replaced by [name] (for printing paths safely)."""
+        view = disguise_view(text)
+        if view is not None and self._matches(unicodedata.normalize("NFC", view)):
+            return self._redact_one(view)
+        return self._redact_one(text)
+
+    def _scan_one(self, text, seen):
         text = unicodedata.normalize("NFC", text)
-        seen = set()
         for start, _end, idx in self._matches(text):
             line = text.count("\n", 0, start) + 1
             key = (line, self.orig[idx])
@@ -175,6 +276,17 @@ class Names:
             seen.add(key)
             cat, nl = self.meta[idx]
             yield line, cat, nl
+
+    def scan(self, text):
+        """Yield (line, category, names_file_line) for each match, in the text as written and again with
+        disguises undone. Never yields the term."""
+        seen = set()
+        for hit in self._scan_one(text, seen):
+            yield hit
+        view = disguise_view(text)
+        if view is not None:
+            for hit in self._scan_one(view, seen):
+                yield hit
 
 
 def load_names(path):
@@ -397,13 +509,23 @@ def scan_line(line, basename):
     return out
 
 
+DISGUISE_RULES = ("email", "ssh-target", "home-path", "local-host", "machine-name", "tailnet")
+
+
 def scan_text_generic(text, basename):
     """Yield (line_no, rule, detail)."""
     for i, line in enumerate(text.split("\n"), 1):
         if len(line) < 6:
             continue
-        for rule, detail in scan_line(line, basename):
+        found = scan_line(line, basename)
+        for rule, detail in found:
             yield i, rule, detail
+        view = disguise_line(line)
+        if view != line:
+            have = set(found)
+            for rule, detail in scan_line(view, basename):
+                if rule in DISGUISE_RULES and (rule, detail) not in have:
+                    yield i, rule, detail + " (after undoing disguise)"
 
 
 # --------------------------------------------------------------------------- images

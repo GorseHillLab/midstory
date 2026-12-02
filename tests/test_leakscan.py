@@ -249,6 +249,50 @@ def test_names_joined_by_dot_or_nothing(tmp_path, names_file):
     assert_no_term(out, err)
 
 
+def test_names_disguised_in_text(tmp_path, names_file):
+    zw = "\u200b"
+    forms = {
+        "zerowidth.md": "Quen" + zw + "tin Fakename",
+        "softhyphen.md": "Quentin Fake\u00adname",
+        "fullwidth.md": "\uff31uentin \uff26akename",
+        "cyrillic.md": "Qu\u0435ntin Fakenam\u0435",
+        "percent.md": "Quentin%20Fakename",
+        "entity.md": "&#81;uentin Fakename",
+        "uescape.md": "\\u0051uentin Fakename",
+        "base64.md": "token " + __import__("base64").b64encode(TERM_PERSON.encode()).decode(),
+    }
+    for name, text in forms.items():
+        (tmp_path / name).write_text("see " + text + " here\n")
+    code, out, err = run(["--paths", "."], tmp_path, names=names_file)
+    assert code == 1
+    for name in forms:
+        assert name + ":1: names" in out, (name, out)
+    assert_no_term(out, err)
+
+
+def test_names_with_accents_match_without_and_the_reverse(tmp_path):
+    f = tmp_path / "names.txt"
+    f.write_text("Jos\u00e9 " + "Zorblatt\nZoe " + "Fakename\n", encoding="utf-8")
+    f.chmod(0o600)
+    (tmp_path / "a.md").write_text("see Jose Zorblatt\n", encoding="utf-8")
+    (tmp_path / "b.md").write_text("see Zo\u00eb Fakename\n", encoding="utf-8")
+    (tmp_path / "c.md").write_text("see Jose Other\n", encoding="utf-8")
+    code, out, err = run(["--paths", "a.md", "b.md", "c.md"], tmp_path, names=f)
+    assert code == 1 and "a.md:1: names" in out and "b.md:1: names" in out and "c.md" not in out, out
+    assert_no_term(out, err)
+
+
+@pytest.mark.parametrize("text", [
+    "pat" + "%4" + "0corp.test", "pat" + "&#6" + "4;corp.test", "pat" + "&#x4" + "0;corp.test",
+    "pat" + "\\" + "u0040corp.test", "pat" + chr(0xFF20) + "corp.test",
+    "pat" + "@" + "co\u200b" + "rp.test", "pat" + "@" + "c\u043e" + "rp.test",
+    "see " + __import__("base64").b64encode(BAD_EMAIL.encode()).decode(),
+])
+def test_disguised_email_caught(tmp_path, text):
+    code, out, _ = scan_text(tmp_path, text + "\n")
+    assert code == 1 and "email" in rules(out), out
+
+
 def test_names_whole_word_only(tmp_path, names_file):
     (tmp_path / "a.md").write_text("Xquentin fakenamey\n")
     code, out, _ = run(["--paths", "a.md"], tmp_path, names=names_file)
@@ -555,11 +599,12 @@ def _reference_scan(words_lists, text):
     import re
     import unicodedata
     sep = r"(?:[ \t]*\r?\n[ \t]*(?:(?:#+|//|>+|\*|;|--)[ \t]*)?|[ \t_\-.]{1,3})"
+    mod = _load_scanner_module()
     orig = list(range(len(words_lists)))
     words_lists = list(words_lists)
-    for i, words in enumerate(list(words_lists)):   # multi-word terms also match joined with no separator
-        if len(words) >= 2:
-            words_lists.append(["".join(words)])
+    for i, words in enumerate(list(words_lists)):   # extra forms: joined with no separator, accents dropped
+        for extra in mod.name_variants(words):
+            words_lists.append(extra)
             orig.append(i)
     parts = ["(?P<n%d>%s)" % (i, sep.join(re.escape(w) for w in words)) for i, words in enumerate(words_lists)]
     rx = re.compile(r"(?<![^\W_])(?:%s)(?![^\W_])" % "|".join(parts), re.IGNORECASE)
