@@ -124,7 +124,10 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
                 if not isinstance(kind, str):
                     raise Refused("This ask names data in a form Midstory doesn't know, so nothing was changed.")
                 allowed = sorted(set(cfg.allowed_destinations(kind)) | {dest})
-                overrides.set_override(home, f"privacy.{kind}", allowed, now=clock())
+                in_file = cfg.privacy_file.get(kind)
+                overrides.set_override(
+                    home, f"privacy.{kind}", allowed, now=clock(), file_value=None if in_file is None else list(in_file)
+                )
             return
         overrides.set_setting(home, {k: params.get(k) for k in ("key", "value")})
 

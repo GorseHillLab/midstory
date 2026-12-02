@@ -96,3 +96,64 @@ def test_report(tmp_path):
     assert text.count("blocked") == 2 and "nowhere" in text and "Inbox > Deep" in text
     assert "/" not in text and "\\" not in text
     assert "nothing is read" in privacy.report({}, cfg(tmp_path))
+
+
+# The stricter setting wins: an answer stands only while config.toml still says what it said when the answer was stored.
+
+def _home_with(tmp_path, privacy_text):
+    cfg(tmp_path, privacy_text)
+    return tmp_path / "home"
+
+
+def _allow(home, kind="transcripts", dest="claude"):
+    from midstory import asks
+    from midstory.actions import handlers
+
+    handlers(home, {})["set_setting"](
+        None, asks.Action("yes", "set_setting", {"setting": "privacy", "kinds": [kind], "destination": dest})
+    )
+
+
+def _rewrite(home, tmp_path, privacy_text):
+    (home / "config.toml").write_text(f'schema = "midstory.config/1"\n[notes]\nroot = "{tmp_path / "notes"}"\n' + privacy_text)
+
+
+def test_allow_alone_still_works(tmp_path):
+    mods, job = one(tmp_path, ["transcripts"])
+    home = _home_with(tmp_path, '[privacy]\ntranscripts = ["local"]\n')
+    assert privacy.check_job(job, mods, config.load(home))
+    _allow(home)
+    c = config.load(home)
+    assert privacy.check_job(job, mods, c) == [] and c.allowed_destinations("transcripts") == ("claude", "local")
+
+
+def test_allow_then_tightening_the_file_blocks_the_job(tmp_path):
+    mods, job = one(tmp_path, ["transcripts"])
+    home = _home_with(tmp_path, '[privacy]\ntranscripts = ["local"]\n')
+    _allow(home)
+    _rewrite(home, tmp_path, "[privacy]\ntranscripts = []\n")
+    c = config.load(home)
+    assert privacy.check_job(job, mods, c) != []
+    assert c.privacy_dropped == ("privacy.transcripts",) and c.overridden == ()
+    assert "stricter setting wins" in privacy.report(mods, c)
+
+
+def test_widening_the_file_alone_works(tmp_path):
+    mods, job = one(tmp_path, ["transcripts"])
+    home = _home_with(tmp_path, "[privacy]\ntranscripts = []\n")
+    _rewrite(home, tmp_path, '[privacy]\ntranscripts = ["claude"]\n')
+    assert privacy.check_job(job, mods, config.load(home)) == []
+
+
+def test_an_old_override_without_the_file_value_never_widens(tmp_path):
+    import json
+
+    mods, job = one(tmp_path, ["transcripts"])
+    home = _home_with(tmp_path, "")
+    (home / "state").mkdir()
+    entry = {"value": ["claude"], "set_at": "2026-03-04T09:00:00+00:00"}
+    (home / "state" / "overrides.json").write_text(json.dumps({"schema": "midstory.overrides/1", "overrides": {"privacy.transcripts": entry}}))
+    assert privacy.check_job(job, mods, config.load(home)) == []  # file silent on the kind: the old answer still stands
+    _rewrite(home, tmp_path, "[privacy]\ntranscripts = []\n")
+    c = config.load(home)
+    assert privacy.check_job(job, mods, c) != [] and c.privacy_dropped == ("privacy.transcripts",)

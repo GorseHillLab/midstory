@@ -318,6 +318,8 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         _check_secrets(home.path, add)
         if home.config.overridden:
             add((True, "Settings changed by your answers are in force: " + ", ".join(home.config.overridden) + "."))
+        if home.config.privacy_dropped:
+            add((True, privacy.privacy_note(home.config)))
         if _valid_zone(home.config.zone):
             add((True, f"The time zone {home.config.zone} is valid."))
         else:
