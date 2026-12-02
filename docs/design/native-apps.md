@@ -1,7 +1,7 @@
 # Design: native apps (a Mac app first, then iPhone and Apple Watch)
 
 Status: proposal, revised 2026-12-02 after an Opus review. A design call; no code yet. The review's findings are applied
-throughout; Opus rereads only the contract text in section 8 (brief 0) before the first Python brief starts.
+throughout; Opus reread the contract text in section 8 (brief 0) and its findings are applied.
 
 Today Midstory is a Python package. A one-minute timer runs it, and the Lookout is a local web app that a browser pairs with a
 one-time link and can install as a desktop or phone web app. `midstory setup` does first-time setup in the Lookout. The next
@@ -16,14 +16,14 @@ one item. Linux keeps the browser Lookout.
 | Python | A relocatable CPython runtime and the Midstory wheel ship **inside the signed app**. No uv, and no network at first run. Bytecode is compiled at build time, and nothing is ever written into the bundle. |
 | Background work | launchd keeps the tick and the Lookout running **beside the app**, not as its children. The kernel's own `schedule install` installs them, run with the bundled runtime and the person's login `PATH`. A marker in the home records the owner, the command and the `PATH`. One owner per home. Every long-running kernel process exits cleanly when an update changes the code on disk. The app can remove the services again. |
 | Distribution | Developer ID signing, hardened runtime, notarization, **Sparkle 2** for updates. No sandbox, so not the Mac App Store. **Apple silicon only** in v0.x (decided). Downloads and the update feed have no host yet; the update test serves its feed locally. |
-| Native credential | A **device token** (256 random bits), paired with the same one-time code as a browser. The app sends it as `Authorization: Bearer` on `/api/` only and keeps it in the keychain, never synced and out of backups where the system allows. The server stores only its hash. The app's web view is a **separate browser-kind device** with its own token. |
+| Native credential | A **device token** (256 random bits), paired with the same one-time link as a browser. The app sends it as `Authorization: Bearer` on `/api/` only and keeps it in the keychain, never synced and out of backups where the system allows. The server stores only its hash. The app's web view is a **separate browser-kind device** with its own token. |
 | Pairing | The Mac app pairs itself through its bundled command line. The iPhone app scans a **QR code** (valid 2 minutes) that the Mac app shows, or takes a pasted pairing link. The phone shows the host before pairing and accepts only `.ts.net` hosts. Before sending a token, an app checks that the server really holds it. |
 | API | A small versioned JSON API under `/api/v1/` beside the pages. Cookies are ignored there, any request with an `Origin` header is refused, and no cross-origin permissions are ever sent. It has **no setup route**: setup stays in the local pages and the command line. |
 | Watch to Mac | The watch never talks to the Mac and holds no credential. A recording goes to the iPhone with **WatchConnectivity** (`transferFile`), and the phone uploads it over Tailscale. |
 | Notifications (v0.x) | **ntfy stays the push path**, with a click link into the app. **Private by default** for new homes (decided): only a count, never titles or bodies, status alerts included. The Mac app posts local notifications. The phone app refreshes its badge in the background. No Apple push until a relay is worth running. |
-| Voice notes | A note carries a target (a line the person tapped, in the Commitments list or today's daily note, or a card or question), an intent (`detail` or `reword`) and audio or text. It waits in a spool on the Mac and is transcribed there with the existing engine, in a process the Lookout starts at once, with the tick as backstop. **Detail** reuses the existing person-change path (`itemnotes.add_detail`, module `you`): no model, applied at once, undoable. **Reword** is kept as a request for the Commitments job, exactly like a typed reword: no new kind of model call, and a yes with the diff shown before anything changes. |
+| Voice notes | A note carries a target (a line the person tapped, in the Commitments list or today's daily note, or a card or question), an intent (`detail` or `reword`) and audio (typed text goes through the note route instead). It waits in a spool on the Mac and is transcribed there with the existing engine, in a process the Lookout starts at once, with the tick as backstop. **Detail** reuses the existing person-change path (`itemnotes.add_detail`, module `you`): no model, applied at once, undoable. **Reword** is kept as a request for the Commitments job, exactly like a typed reword: no new kind of model call, and a yes with the diff shown before anything changes. |
 | Injection rule | Spoken text never chooses anything: no answer, option, setting, job state or target. Voice notes are a new untrusted data kind, `voice_notes`, which fails closed in the privacy check. |
-| Contract | Person changes (section 2), the `voice_notes` kind (section 3), native pairing and the spoken-text rule (section 5). Exact text in section 8. There is no "kernel runs" paragraph: the kernel makes no model call of its own. |
+| Contract | Person changes (section 2), the `voice_notes` kind (section 3), native pairing and the spoken-text rule (section 5). Exact text in section 8. There is no "kernel runs" paragraph: the voice path calls no Claude model. |
 | Build | Twelve briefs, 0 to 11 (section 9), each one helper run. Briefs 1 to 8 need no Apple account. |
 
 **Defaults the maintainer may change.** Each is written into the design as the review's recommended option:
@@ -35,7 +35,11 @@ one item. Linux keeps the browser Lookout.
    maintainer (default; the maintainer may change this). The kernel's own interpreter keeps library validation.
 4. Existing homes keep their current notification setting; new homes start private. Doctor and the Setup tab suggest private
    mode to existing homes (default; the maintainer may change this).
-5. Still open: somewhere to host the downloads and the update feed. Brief 9 cannot finish without it.
+5. A spoken detail is added to the note unread, and Undo is the guard (default; the maintainer may change this). The
+   alternative is "show the words first, then add": the phone and the Lookout would show the transcript with Add and Discard,
+   and nothing would be written until the person presses Add. That would change brief 5 (a `shown` state before `added`, and
+   a button) and add a tap to every spoken detail; the contract text would then need no exception to "decisions are asks".
+6. Still open: somewhere to host the downloads and the update feed. Brief 9 cannot finish without it.
 
 ## 0. What was checked while designing
 
@@ -401,7 +405,7 @@ address):
 - **The iPhone app** scans a QR code inside its own scanner:
   - The QR holds `midstory-pair:v1?url=<https base>&code=<code>`. It isn't an `http` link, so the system Camera app doesn't
     open it in Safari.
-  - **A QR code lives 2 minutes** (not the 10 of a typed code) and is revoked as soon as the QR view closes. When a device pairs,
+  - **A QR code lives 2 minutes** (not the 10 of a pasted link) and is revoked as soon as the QR view closes. When a device pairs,
     the Mac app shows "A device just paired: <name>".
   - **The phone shows the host and asks before pairing,** and accepts only `.ts.net` hosts by default. Otherwise an attacker's
     QR would send the person's voice audio to the attacker's server.
@@ -415,7 +419,7 @@ address):
 - **The exchange.** `POST /api/v1/pair` with JSON `{"code", "name", "platform", "app_version"}` spends the code through the
   existing `pairing.use_code` with `kind: "app"` (or `"browser"`, for the Mac app's web view, from a local request only). It
   answers `{"schema": "midstory.api.paired/1", "token", "device_id",
-  "kernel", "api": 1}`. Codes are the same for browsers and apps: 10 minutes, one use, stored only as a hash.
+  "kernel", "api": 1}`. Links are the same for browsers and apps: at most 10 minutes, one use, stored only as a hash.
 - **Is the server the right one?** Another macOS user can take the Lookout's port while it is down (after a restart, or before
   first install) and receive the token the app then sends; the browser path has the same weakness. So before sending its token
   an app checks the server: `GET /api/v1/proof?c=<random challenge>` (no token needed) answers with an HMAC of the challenge
@@ -442,7 +446,7 @@ JSON with a `schema` field (`midstory.api.<kind>/1`). Every error is one plain s
 | `/api/v1/changes/<run_id>/undo` | POST | `writer.undo`, as the page does. |
 | `/api/v1/targets` | GET | What a note can be tied to (section 5). |
 | `/api/v1/note` | POST | Typed text from the phone: `{"item", "intent", "text"}` through `itemnotes` as module `you`, the same rule as the page form (a detail now, or a kept reword request). Not the voice upload: typed text is the person's own, with one rule. |
-| `/api/v1/voice-notes/<id>` | PUT | Deliver a voice note (audio or text). Idempotent by id. |
+| `/api/v1/voice-notes/<id>` | PUT | Deliver a voice note (audio only). Idempotent by id. |
 | `/api/v1/voice-notes/<id>` | GET | Its state and, once done, its transcript and change id. |
 | `/api/v1/voice-notes/<id>/to-today` | POST | A held note: add it to today's daily note instead (a person change, no copied text). |
 | `/api/v1/voice-notes/<id>/discard` | POST | A held note: drop it. |
@@ -578,7 +582,7 @@ On the watch, the person opens Midstory, sees a short list (questions and cards 
 speaks. "Add detail" is the default. A second button, "Reword", is shown only for Commitments lines. Usually within a minute or
 two, the phone (and the watch, through the phone) shows "Added. Undo", "Kept for the next Commitments run", "Held: the line
 changed" or, for a question, a draft reply. The iPhone app offers the same from each item, with recording or typing. Typed text
-goes through `POST /api/v1/note` (section 2), not the voice upload.
+goes through `POST /api/v1/note` (section 2), not the voice upload, so the voice upload carries audio only.
 
 ### Targets and intents
 
@@ -625,7 +629,8 @@ the device.
 ```
 
 - **Targets** are `{"kind": "line", "item"}`, `{"kind": "card", "id"}` or `{"kind": "question", "id"}`.
-- **`body`** is either audio (`audio/mp4`) or text (`text/plain`, at most 2,000 characters, typed on the phone).
+- **`body`** is audio (`audio/mp4`). The voice upload takes no text: typed text is the person's own words and goes through
+  `POST /api/v1/note`.
 - **Server fields:** `device`, `received`, `state`, `transcript`, `engine`, `change`, and `request` for a reword.
 - **States:**
   - `received`, then `transcribing`;
@@ -639,7 +644,6 @@ the device.
 |---|---|---|
 | Recording length on the watch and phone | 2 minutes (a countdown shows) | The recording stops at 2 minutes. |
 | Upload size | 4 MB, from `Content-Length`, before reading | 413; nothing stored |
-| Text body | 2,000 characters | 400 |
 | Transcript for a detail or a reply | 2,000 characters | Held ("too long to add as one line"), never cut |
 | Transcript for a reword | 2,000 characters (the request limit) | Held |
 | Transcription time | `timeout_for(size)` from the audio feed: about 2 minutes | `failed` after 3 tries, with the reason |
@@ -652,7 +656,7 @@ the device.
    type and the metadata header. Then it checks the target:
    - a line's item id must name a line in one of the two allowed notes (`itemnotes.parse_id` and the existing path rules);
    - an id target must be an open ask or card.
-   It writes `audio.m4a` (or `text.txt`) and `note.json` atomically into `inbox/voice/<id>/`, and answers 201. **No
+   It writes `audio.m4a` and `note.json` atomically into `inbox/voice/<id>/`, and answers 201. **No
    transcription and no note write happens in the request.** `[voice] enabled = false` (the default until the person turns it
    on in Sources) makes the route answer 403 with one sentence.
 2. **Transcription: its own process, with the tick as backstop.** One step, `midstory voice process --home <home>`, does the
@@ -733,8 +737,10 @@ So:
   folder) through the existing `config.folder_kinds` (`manifest.py`). A job that reads those folders then carries `voice_notes`
   too. **With voice off, no job's kinds change**: otherwise every existing user's Commitments job, and every job that reads the
   daily folder, would be blocked on upgrade. Turning voice off leaves the tag, because the text is still in the notes.
-- **The `requests` kind gains `voice_notes` while voice notes are on:** a spoken reword reaches the Commitments job through
-  `requests`, so the contract's `requests` row reads "the user's own answers, plus `voice_notes` when voice notes are on".
+- **The `requests` kind gains `voice_notes` while voice notes are on, or while any open request came from a voice note:** a
+  spoken reword reaches the Commitments job through `requests` (requests last 7 days, so switching voice off must not drop the
+  kind early). The row is untrusted whenever it carries `voice_notes`, and `manifest.job_untrusted` follows it (brief 5), so a
+  job that reads only `requests` can't count as trusted.
 - **The kind is listed nowhere at first**, so it fails closed. Turning voice notes on in Sources shows what that means ("the
   Commitments job reads this folder; voice notes there go to Claude when it runs") and sets the privacy entry only with the
   person's yes, through the existing privacy page and ask.
@@ -743,12 +749,16 @@ So:
 1. **Spoken text never chooses.** It never answers an ask, picks an option, runs an action, changes a setting or a job state,
    or picks or changes a target. The target and the intent come only from what the person tapped, carried in the metadata.
    Saying "this is about the budget review" in the audio retargets nothing.
-2. **A detail calls no model.** The transcript goes in as one cleaned line, inside the one note the person picked. The line
-   itself must pass the content rules for untrusted jobs (no code-running blocks, Templater tags, script or embed tags,
-   remote images, `file:`, `obsidian:` or `javascript:` links), even in a note that already holds such things. A transcript
-   that fails is held, not changed.
-3. **A reword is the existing request.** It is read by the Commitments job as data, which holds no write tools; the job's one
-   `replace` needs the person's yes with the diff shown.
+2. **A detail calls no model.** The transcript goes in as one cleaned line, inside the one note the person picked. Each line
+   it adds, heading included, must pass the content rules for untrusted jobs (no code-running blocks, Templater tags, script or
+   embed tags, remote images, `file:`, `obsidian:` or `javascript:` links) on its own, even in a note that already holds such
+   things. A transcript that fails is held, not changed. **The yes is the tap on the line, not the words:** the person never
+   read the transcript, so it counts as untrusted text, at most one new line under the line they picked, undone like any
+   change. This is an exception to "decisions are asks" and "shadow first" (see the defaults the maintainer may change).
+3. **A reword is the existing request.** It is read by the Commitments job as data, which holds no write tools. The runner
+   adds a rule (brief 4): a run that was shown a reword request never applies anything without an ask, whatever its state. So a
+   `live` run can't apply a create or append on the strength of spoken text, and the job's `replace` needs the person's yes with
+   the diff shown. Typed rewords get the same rule.
 4. **A draft reply becomes an answer only after the person has read it** and pressed Send, never from the watch. Until then it
    is not an answer and never reaches `own_answers`.
 5. **Later jobs** treat voice-note text like any untrusted notes, through the `voice_notes` kind.
@@ -776,9 +786,9 @@ So:
 | **Someone on the tailnet** (another of the person's devices, a shared node) | Call the API | Needs a paired device's token; setup changes need a local request | A paired device can answer and undo, as in the browser path today. |
 | **A stolen or lost phone** | Answer asks, read waiting items | Device passcode; token in the keychain, this device only, after first unlock; `lookout forget` unpairs at once | Until unpaired, whatever an unlocked phone can do. |
 | **A stolen watch** | Anything | It holds no token; it holds up to 20 item labels and its own undelivered recordings | Those labels and recordings. |
-| **A captured pairing QR or link** (screen share, photo) | Pair a device | QR codes live 2 minutes and are revoked when the view closes (typed codes 10 minutes); one use; the Mac shows "A device just paired" | Whoever scans first in that time is paired, as with links today. |
+| **A captured pairing QR or link** (screen share, photo) | Pair a device | QR codes live 2 minutes and are revoked when the view closes (links 10 minutes); one use; the Mac shows "A device just paired" | Whoever scans first in that time is paired, as with links today. |
 | **An attacker's QR** | Send the person's voice audio to the attacker's server | The phone shows the host and asks, and accepts only `.ts.net` hosts | A `.ts.net` host the attacker controls on a shared tailnet. |
-| **Hostile speech in a recording** (TV, a colleague, read-out mail) | Make Midstory act on it, edit other lines, plant instructions for later jobs | Rules 1 to 6 in section 5; content rules; one line in one of two notes the person picked; a spoken reword is only a request for the Commitments job, which holds no write tools and needs a yes; `voice_notes` is untrusted and fails closed in privacy | Its words can sit in the note as data. Undo removes them. |
+| **Hostile speech in a recording** (TV, a colleague, read-out mail) | Make Midstory act on it, edit other lines, plant instructions for later jobs | Rules 1 to 6 in section 5; content rules; one line in one of two notes the person picked; a spoken reword is only a request for the Commitments job, which holds no write tools, and a run shown a reword request applies nothing without an ask; `voice_notes` is untrusted and fails closed in privacy | Its words can sit in the note as data. Undo removes them. |
 | **A tampered upload** (a compromised phone app or a stolen token) | Write anywhere, or send huge files | Target checks against the two allowed notes and the storage path rules; size caps before reading; per-device rate cap; spool cap | Unwanted lines in those two notes, each undoable. |
 | **A malicious other app on the phone** | Catch pairing codes, or open links into Midstory | No custom-scheme pairing; the `midstory://` scheme carries only ask ids | It can open the app on an ask. |
 | **A tampered app bundle or update** | Run code as the person | Developer ID signing, notarization, Gatekeeper, Sparkle's EdDSA check | Compromise of the maintainer's signing keys. |
@@ -798,8 +808,8 @@ So:
 
 ## 8. Contract changes
 
-The review found the first draft of this text weaker than the contract in one place and false in two. This version keeps every
-clause it doesn't deliberately change.
+The review found the first draft of this text weaker than the contract in one place and false in two. An Opus reread of this
+section then found sixteen smaller points, all applied below. This version keeps every clause it doesn't deliberately change.
 
 ### CONTRACTS.md, section 1: the `replace` op
 
@@ -807,65 +817,94 @@ Replace "(whole file; allowed only for a note that was staged for this run, and 
 with:
 
 > (whole file; allowed only for a note that was staged for this run, or read by the kernel for a person change (section 2),
-> and refused if the note changed since)
+> and refused if the note changed since it was staged or read)
 
 ### CONTRACTS.md, section 2: a new paragraph after "What `undo` guarantees"
 
 > **Person changes.** A change the person asks for from the command line, the Lookout or a paired device, applied without a
 > separate yes because the request is the yes: a line added to today's note, a detail added under one line, and a voice note's
 > detail. It is never made by an agent. The kernel builds the proposal itself, as module `you` (that name, `kernel` and
-> `person` are reserved: no manifest may use them), with its own run id, under a policy limited to the notes the feature names.
-> A `replace` carries the hash of the note as the kernel read it for this change. The one line added must itself pass the
-> content rules for untrusted jobs (section 1), whatever the note already holds. The change then goes through `check` and
-> `apply` like any plan, with the same lock, claim, re-check, journal, stops and quiet hours; it is recorded with `via` naming
-> the device, and undone like any change. A target line is found by the hash of its text and must match exactly one line; a
-> note whose target can't be found is held for the person, never applied elsewhere.
+> `person` are reserved: no manifest may use them), with its own run id, only on the notes the feature names (today's daily
+> note and the Commitments list), checked before the proposal is built, under a policy for that note's folder. A `replace`
+> carries the hash of the note as the kernel read it for this change. Each line it adds, heading included, must pass the
+> content rules for untrusted jobs (section 1) on its own; a risky line is refused even in a note that already holds such
+> things. The change then goes through `check` and `apply` like any plan, with the same lock, claim, re-check, journal, stops
+> and quiet hours; it is recorded with `via`, naming where the request came from (the command line, the Lookout or the paired
+> device), and undone like any change. A target line is found by the hash of its text and must match exactly one line. If that
+> line isn't there, nothing is written: a typed request is refused and a voice note is held for the person. Neither is ever
+> applied to another line.
 >
-> A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which proposes
-> the change and waits for a yes, exactly as a typed reword does.
+> For a voice note, the yes is the tap on the line, not the words: the transcript goes in unread, so it is treated as untrusted
+> text, at most one new line, under the line the person picked, and undone like any change. This is a deliberate exception to
+> "decisions are asks" and "shadow first", and it is the maintainer's to keep or change (see "Defaults the maintainer may
+> change").
+>
+> A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
+> propose a change. A run that was shown a reword request never applies anything without an ask, whatever its state (the runner
+> enforces this, so a `live` run of creates and appends can't slip through, and a `shadow` run can't either); and a `replace`
+> always waits for a yes with the diff shown.
 
 ### CONTRACTS.md, section 3
 
-In the inputs table, change the `requests` row's second column to:
+Replace the `requests` row of the inputs table with:
 
-> the user's own answers (`own_answers`), plus `voice_notes` when voice notes are on; staged only to the module that owns the
-> line
+> | `requests` | the user's own answers (`own_answers`), plus `voice_notes` while voice notes are on or any open request came from a voice note; staged only to the module that owns the line | no; yes whenever it carries `voice_notes` |
 
-Add a row to the inputs table:
+A job is untrusted if any of its inputs is, so brief 5 makes `manifest.job_untrusted` follow this row: a job that reads
+`requests` counts as untrusted whenever the row carries `voice_notes`. (Today `job_untrusted` looks only at calendar,
+transcripts and `notes:`.) The "or any open request came from a voice note" clause matters because requests last 7 days: switching
+voice off must not drop the kind while a spoken request is still open.
 
-> | `voice_notes` (a person's recorded or typed notes) | voice notes | yes (speech-to-text also hears other voices, and a person may read out text someone sent) |
+Add under the table (no new row: `voice_notes` is not something a job can declare):
+
+> `voice_notes` is a data kind, not an input. It marks text that came from a voice note, and it is untrusted: speech-to-text
+> also hears other voices, and a person may read out text someone sent. It reaches a job only through `requests` and through
+> the folders voice notes write to.
+
+The voice upload carries audio only. Typed phone text goes through `POST /api/v1/note` as the person's own words (section 5),
+so the kind never describes typed text. *Choice made here: the earlier `text/plain` body on the voice upload is dropped.*
 
 In the sentence on folder kinds, after "plus the input kinds of every module allowed to write there", add:
 
 > , plus `voice_notes` for each folder voice notes may write to, once voice notes are turned on
 
-There is no paragraph on "kernel runs": the kernel makes no model call of its own, so the rule "a job that reads untrusted text
-never holds shell, write, send or network tools" needs no exception.
+There is no paragraph on "kernel runs". The voice path calls no Claude model: speech-to-text runs on this computer, with the
+audio feed's engine. So the rule "a job that reads untrusted text never holds shell, write, send or network tools" needs no
+exception.
 
 Add to "Tests the kernel ships":
 
-> For voice notes: planted instructions in invented transcripts produce at most the one line the person targeted, answer no
-> ask, change no setting, job state or target, and a spoken reword changes nothing until a job's proposal is answered yes.
+> For voice notes: planted instructions in invented transcripts produce at most one new line, under the line the person picked,
+> answer no ask, change no setting, job state or target, and a spoken reword changes nothing until a job's proposal is answered
+> yes.
 
 ### CONTRACTS.md, section 5: replace "The Lookout checks each request's origin, and answers only paired devices: ..." to the end of that sentence with
 
-> The Lookout answers only paired devices. A device is paired once by a one-time code (random, 10 minutes, used once, stored
-> only as a hash), opened as a link in a browser or scanned or pasted into a Midstory app. A browser, including an app's web
-> view, gets a private cookie (stored only as a hash). An app gets a device token, stored only as a hash, that it keeps in the
-> system keychain, never synced and kept out of backups where the system allows, and sends as a bearer token to the versioned
-> JSON API only. Cookies are accepted only on pages and bearer tokens only on the API; the API ignores cookies, refuses any
-> request carrying an `Origin` header and grants no cross-origin access, and the pages check their origin and a form token.
-> Both kinds of credential can be unpaired at once. Every request has its `Host` checked. `midstory setup` uses a second
-> one-time link of the same kind, served only on `127.0.0.1` before a home exists. No API route changes setup: setup is changed
-> only from the computer itself, meaning a loopback client, a loopback `Host` with the Lookout's own port, and no forwarding
-> headers.
+Three terms, said once here. A **bearer token** is a secret the app sends with each request, in the `Authorization` header.
+The **`Origin` header** names the site a browser request came from; browsers add it to cross-site requests, and native apps
+don't send one. **Loopback** is this computer's own address (`127.0.0.1`). **Forwarding headers** are added by a proxy that
+passes a request on, so their presence means the request did not come straight from this computer.
 
-The clause about `midstory setup` and `127.0.0.1` is kept word for word from the current text; the first draft dropped it.
+> Apart from pairing and the server check (`/api/v1/proof`), the Lookout answers only paired devices. A device is paired once
+> by a one-time link (random, at most 10 minutes, used once, stored only as a hash). A browser opens it; a Midstory app scans
+> it, takes it pasted, or (the Mac app) gets it from the command line. A browser, including an app's web view, gets a private
+> cookie (stored only as a hash). An app gets a device token. The Lookout keeps only its hash; the app keeps the token in its
+> own keychain on the device, never synced, and kept out of backups where the system allows. It sends the token as a bearer
+> token to the versioned JSON API only. A browser's token is accepted only as its cookie on the pages, and an app's token only
+> as a bearer token on the API. The API ignores cookies, refuses any request carrying an `Origin` header and grants no
+> cross-origin access. Every form a page posts has its origin and a form token checked. Any paired browser or app can be
+> unpaired immediately. Every request has its `Host` checked. `midstory setup` uses a second one-time link of the same kind,
+> served only on `127.0.0.1` before a home exists. No API route changes setup: setup is changed only from the computer itself,
+> meaning a loopback client, a loopback `Host` with the Lookout's own port, and no forwarding headers.
+
+The clause about `midstory setup` and `127.0.0.1` is kept word for word from the current text; the first draft dropped it. The
+reread's replacement for the pairing sentence says "one-time link", which gives that clause something to refer back to.
 
 And add after the paragraph on answering:
 
-> **Spoken text never answers.** A voice note's transcript never answers an ask, picks an option or runs an action. A spoken
-> reply becomes an answer only after the person has seen its text and pressed Send, and never from a watch.
+> **Spoken text never answers.** A voice note's transcript never answers an ask, picks an option or runs an action, and changes
+> no setting, job state or target. A spoken reply becomes an answer only after the person has seen its text and pressed Send.
+> The watch holds no credential and can only hand recordings to the phone, which uploads them as voice notes.
 
 These keep the five sections. No change is needed to `CLAUDE.md`.
 
@@ -1003,6 +1042,11 @@ safety, and the contract text of section 8 goes into `CONTRACTS.md` in a commit 
 Files:
 - `midstory/itemnotes.py` (an optional prefix, a `via`, and a list indent taken from the file, for `add_detail`; a `source` and
   `via` on a reword request);
+- `midstory/storage/changes.py` and `midstory/writer.py` (a change record holds `via`: the command line, the Lookout or the
+  paired device; it shows in `/api/v1/changes` and `midstory changes`);
+- `midstory/cli/session.py` (`today add` takes and records `via`; card details and "to today" go through `add_to_today`, which
+  gains the same `via`);
+- `midstory/runner.py` (the reword rule below);
 - `midstory/lookout/api.py` (`POST /api/v1/note` and `GET /api/v1/targets`);
 - `docs/notes-on-items.md`;
 - `tests/test_itemnotes.py` and `tests/test_lookout_api.py`, golden files in `tests/fixtures/api/`.
@@ -1011,7 +1055,10 @@ Build: `add_detail(..., prefix=None, via=None)` where the prefix and `via` are o
 now, except that the indent is taken from the file instead of a fixed two spaces (an existing bug: it doesn't nest under `10.`
 items). The `/note` route calls `itemnotes` as module `you` with `via` set by the server; `/targets` lists the open asks and
 cards by id and title, and the lines of the two allowed notes (at most 50) with their item ids. The scope stays the two notes
-`pages_notes.allowed_paths` names. `request_reword` keeps `source` and `via` in the request file.
+`pages_notes.allowed_paths` names. `request_reword` keeps `source` and `via` in the request file. `via` is recorded in the
+change record for every person change (`add_detail`, `add_to_today`, `today add`), not only the voice ones. **Runner rule:** a
+run that was shown a reword request never applies anything without an ask, whatever its state (`live` or `shadow`); this is the
+rule section 8 states, and it holds for typed rewords too.
 
 Tests:
 - a detail under a `10.` item, a tab-indented item and a space-indented item each nest correctly; a second detail stacks under
@@ -1022,6 +1069,10 @@ Tests:
   note that already holds a `dataviewjs` block; the JSON matches the golden file;
 - a reword through `/note` keeps a request that names `source` and `via`, and changes no note;
 - `/targets` lists at most 50 lines and their ids, and leaves out other notes.
+- a change record carries `via` for each of: `today add` from the command line, a card detail, "to today", and a detail through
+  `/note`; `/api/v1/changes` shows it;
+- a `live` Commitments run shown a reword request, whose proposal is only creates and appends, still waits for an ask; so does
+  a `shadow` run, and so does a run shown a typed reword. A live run shown no reword request applies as before.
 
 Done means: the tests pass with `uv run pytest`. Needs no account and no device.
 
@@ -1035,7 +1086,7 @@ Files:
 - `midstory/cli/background.py` (`_tick_voice` after `expire`, before `approvals`; `midstory voice process | list | show | retry |
   to-today | discard`);
 - `midstory/config.py` (`[voice]`: `enabled`) and `midstory/manifest.py` (the `voice_notes` folder tag through
-  `config.folder_kinds`, and the `requests` row);
+  `config.folder_kinds`, the `requests` row, and `job_untrusted` following that row);
 - `midstory/privacy.py`, `midstory/status.py`;
 - `modules/commitments/prompts/daily.md` (one sentence);
 - `docs/privacy.md`, `docs/safety.md`;
@@ -1070,7 +1121,8 @@ Tests (the fake engine is a small script put on `PATH` in a temporary folder; it
 - **Isolation:** nothing is ever written to `feeds/audio-transcripts/`, and the transcripts sync never sees a voice note.
 - **Kinds and privacy:** with voice **off**, no job's kinds change; with it on, `Commitments` and `Daily` are tagged
   `voice_notes` and the jobs that read them are blocked until allowed; turning it off leaves the tag; the `requests` kind gains
-  `voice_notes` only while voice is on.
+  `voice_notes` while voice is on or any open request came from a voice note (so turning voice off with a spoken request
+  open keeps it), and a job that reads only `requests` is then untrusted (`job_untrusted`).
 - **Retention:** audio is deleted after 7 days and records after 30; the home's `.gitignore` already lists `inbox/`.
 
 Done means: section 5 works end to end with the fake engine and the tests pass with `uv run pytest`. Needs no account and no
@@ -1247,9 +1299,10 @@ experiment of section 3, with its result noted. **Needs a real watch.** **Then O
 7. **App Review** may turn down an app that needs the person's own Mac and Tailscale, even with a demo mode. External TestFlight
    testing needs a beta review too.
 8. **ntfy click links** into the app are unconfirmed. Without private mode, the public ntfy.sh server sees titles.
-9. **A detail is added before the person reads the transcript.** Speech-to-text mistakes land in the note, visibly marked
-   `(voice)` and undoable. If this bothers people, a setting can make details wait for a yes. A spoken reword waits for the
-   next Commitments run, which costs latency (default; the maintainer may change this).
+9. **A detail is added before the person reads the transcript.** Speech-to-text mistakes, and other voices in the room, land
+   in the note, visibly marked `(voice)` and undoable (default; the maintainer may change this: the alternative is "show the
+   words first, then add"). A spoken reword waits for the next Commitments run, which costs latency (default; the maintainer
+   may change this).
 10. **Python security fixes now ship with app releases**, so a CPython security release means an app release.
 11. **Key custody.** The Developer ID certificate, the notarization credentials and the Sparkle key sign every user's updates.
     Losing them or having them stolen is serious.
