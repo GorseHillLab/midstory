@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote
 
+from midstory.lookout import colors
+
 TABS = (
     ("/", "Waiting"), ("/today", "Today"), ("/status", "Status"), ("/changes", "Changes"),
     ("/jobs", "Jobs"), ("/sources", "Sources"), ("/privacy", "Privacy"), ("/setup", "Setup"),
@@ -70,6 +72,27 @@ LAMPS = ("TIMER", "LOOKOUT", "CLAUDE", "ASKS")
 _source = contextvars.ContextVar("midstory_live_source", default=None)
 
 
+@dataclass(frozen=True)
+class Screen:
+    """What a paired request's pages need besides the live state: the form token (for the colour box), whether the request is an
+    app's own web view (which shows the RECORD and SETTINGS keys), and a word for the title bar's flash (after a roll)."""
+
+    token: str = ""
+    app: bool = False
+    bar: str = ""
+
+
+_screen = contextvars.ContextVar("midstory_screen", default=None)
+
+
+def set_screen(screen: Screen | None) -> None:
+    _screen.set(screen)
+
+
+def get_screen() -> Screen | None:
+    return _screen.get()
+
+
 def set_live(make: Callable[[], Live] | None) -> None:
     """Set for the request being served (each request has its own thread): how to work out its live state, once. None (the
     default, and what every unpaired request has) means pages are drawn with bare chrome."""
@@ -122,7 +145,26 @@ def owl_html(live: Live, mood: str | None = None) -> str:
     )
 
 
-def layout(title: str, here: str, body: str, *, mood: str | None = None, bare: bool = False) -> str:
+_PAGE_OF = {path: name for name, path in colors.PAGES.items()}
+APP_KEYS = (("/app/record", "RECORD"), ("/app/settings", "SETTINGS"))  # the app's web view only; the app opens its own screens
+
+
+def _color_box(key: str, token: str, n: int | None) -> str:
+    """The [▒] box in the title bar: a small form that rolls new colours for what is on screen. Holding it (with the script)
+    resets them; without the script, Setup lists every coded source and page with a Reset button."""
+    keep = f'<input type="hidden" name="n" value="{int(n)}">' if n else ""
+    return (
+        f'<form class="pal-form" method="post" action="/colors">{_token(token)}'
+        f'<input type="hidden" name="key" value="{esc(key)}">{keep}<input type="hidden" name="do" value="roll">'
+        '<button type="submit" class="pal" id="pal" title="Color this card (hold for the standard colors)" '
+        'aria-label="Color this card. Hold for the standard colors.">[\u2592]</button></form>'
+    )
+
+
+def layout(
+    title: str, here: str, body: str, *, mood: str | None = None, bare: bool = False,
+    color_key: str | None = None, color_n: int | None = None,
+) -> str:
     """One page. With a live source set (a paired device) the page has the annunciators, the page keys and the owl; without
     one, or with `bare`, only the plate, the title bar and the screen: nothing about this computer's state."""
     source = None if bare else _source.get()
@@ -133,7 +175,10 @@ def layout(title: str, here: str, body: str, *, mood: str | None = None, bare: b
         f"<title>{esc(title)} - Midstory</title>"
         '<link rel="stylesheet" href="/static/lookout.css">'
     )
+    screen = _screen.get() if live is not None else None
+    key = color_key if colors.valid_key(color_key) else (f"page:{_PAGE_OF[here]}" if here in _PAGE_OF else None)
     if live is not None:
+        head += '<link rel="stylesheet" href="/colors.css">'
         head += (
             '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
             '<link rel="apple-touch-icon" href="/icon-180.png">'
@@ -149,12 +194,19 @@ def layout(title: str, here: str, body: str, *, mood: str | None = None, bare: b
         f'<span class="when"><span class="day">{esc(live.day)} </span>{esc(live.clock)}</span>' if live is not None else ""
     )
     owl = owl_html(live, mood) if live is not None else ""
+    app_keys = ""
+    if screen is not None and screen.app:  # an app's own web view: the app catches these two links and opens its native screens
+        links = "".join(f'<a class="key" href="{href}">{label}</a>' for href, label in APP_KEYS)
+        app_keys = f'<nav class="appkeys" aria-label="App">{links}</nav>'
+    crt = f'crt {colors.class_name(key)}' if key and live is not None else "crt"
+    slot = _color_box(key, screen.token, color_n) if key and screen is not None and screen.token else ""
+    shown, label = (screen.bar, f' data-label="{esc(title)}"') if screen is not None and screen.bar else (title, "")
     return (
         f'{head}<body><div class="desk">'
-        f'<header class="panel top"><span class="plate">MIDSTORY LOOKOUT</span>{lamps}</header>{keys}'
-        '<section class="panel"><div class="bezel"><div class="crt">'
-        '<div class="bar"><span class="bl"><span class="bar-slot"></span>'
-        f'<span class="brand">MIDSTORY <b>\u2502</b> </span><h1 class="where">{esc(title)}</h1></span>{when}</div>'
+        f'<header class="panel top"><span class="plate">MIDSTORY LOOKOUT</span>{lamps}{app_keys}</header>{keys}'
+        f'<section class="panel"><div class="bezel"><div class="{crt}">'
+        f'<div class="bar"><span class="bl"><span class="bar-slot">{slot}</span>'
+        f'<span class="brand">MIDSTORY <b>│</b> </span><h1 class="where"{label}>{esc(shown)}</h1></span>{when}</div>'
         f'<main class="body">{body}</main>{owl}'
         "</div></div></section></div></body></html>"
     )
@@ -258,11 +310,13 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
     waiting = list(asks)
     total = len(waiting)
     parts = [flash_html(flash)]
+    key, shown_n = None, None  # the card's colour key: its source (the job that raised it); the page's own when nothing waits
     if total == 0:
         parts.append('<div class="dlg"><div class="dt"><span>All clear</span></div><p>Nothing is waiting on you.</p></div>')
     else:
         n = min(max(int(n), 1), total)
         a = waiting[n - 1]
+        key, shown_n = f"from:{a.module}", n
         out = [f'<section class="dlg{" blocker" if a.blocks else ""}"><div class="dt"><span>Work order {n} of {total}</span></div>']
         out.append(f"<h2>{esc(a.title)}</h2>")
         if a.blocks:
@@ -293,7 +347,7 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
         out.append("</section>")
         parts.append("".join(out))
     mood = "happy" if flash and flash[0] == "ok" else None
-    return layout("Waiting on you", "/", "".join(parts), mood=mood)
+    return layout("Waiting on you", "/", "".join(parts), mood=mood, color_key=key, color_n=shown_n)
 
 
 # ------------------------------------------------------------------------------------------------ markdown

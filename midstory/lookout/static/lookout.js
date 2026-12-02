@@ -1,6 +1,6 @@
 /* The Lookout's script. Progressive only: every page works without it. No network calls, no storage, no sound.
    F1 to F9 follow the page keys; PageUp and PageDown move between work orders; keys and buttons get a pressed class while
-   a pointer is down; the owl says "Hoo." for a second. */
+   a pointer is down; the owl says "Hoo." for a second; holding the [▒] box in the title bar resets its colours. */
 (function () {
   "use strict";
 
@@ -49,6 +49,45 @@
   }
   document.addEventListener("pointerup", release);
   document.addEventListener("pointercancel", release);
+
+  // The colour box: holding it 0.7 s resets this card's colours (the form posts do=reset); a tap rolls (the form's own post).
+  var pal = document.getElementById("pal");
+  if (pal && pal.form && pal.form.elements["do"]) {
+    var holdTimer = 0;
+    var held = false;
+    var stop = function () {
+      window.clearTimeout(holdTimer);
+    };
+    pal.addEventListener("pointerdown", function () {
+      held = false;
+      stop();
+      holdTimer = window.setTimeout(function () {
+        held = true;
+        pal.form.elements["do"].value = "reset";
+        pal.form.submit();
+      }, 700);
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (name) {
+      pal.addEventListener(name, stop);
+    });
+    pal.addEventListener("click", function (e) {
+      if (held) {
+        e.preventDefault();
+        held = false;
+      }
+    });
+    pal.addEventListener("contextmenu", function (e) {
+      e.preventDefault();
+    });
+  }
+
+  // After a colour change the title bar names it for a moment, then shows the page again.
+  var where = document.querySelector(".where[data-label]");
+  if (where) {
+    window.setTimeout(function () {
+      where.textContent = where.getAttribute("data-label");
+    }, 1600);
+  }
 
   var owl = document.getElementById("owl");
   var say = document.getElementById("say");

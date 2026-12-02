@@ -167,13 +167,19 @@ def test_from_a_phone_the_pages_are_read_only(lk, monkeypatch, path):
     from_phone(monkeypatch)
     status, _, page = req(lk, "GET", path)
     assert status == 200 and "Change this on your computer" in page
+    page = without_color_forms(page)
     assert 'method="post"' not in page and 'name="token"' not in page
+
+
+def without_color_forms(page):
+    """The colour box and the colour Reset buttons are display preferences a phone may use; every other form is local-only."""
+    return re.sub(r'<form[^>]*action="/colors".*?</form>', "", page, flags=re.S)
 
 
 @pytest.mark.parametrize("path", PAGES)
 def test_with_a_tailscale_host_the_pages_are_read_only(lk, path):
     status, _, page = req(lk, "GET", path, host=TAILNET)
-    assert status == 200 and "Change this on your computer" in page and 'method="post"' not in page
+    assert status == 200 and "Change this on your computer" in page and 'method="post"' not in without_color_forms(page)
 
 
 @pytest.mark.parametrize("how", ["phone", "tailscale", "forwarded"])

@@ -6,6 +6,7 @@ It binds 127.0.0.1 by default; any other address must be a Tailscale address. Ev
 
 from __future__ import annotations
 
+import dataclasses
 import hmac
 import ipaddress
 import json
@@ -30,7 +31,7 @@ from midstory import devlog
 from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import api, live, pages_notes, pages_setup, pairing, render
+from midstory.lookout import api, colors, live, pages_notes, pages_setup, pairing, render
 from midstory.lookout import pages_voice
 from midstory.ids import is_id, is_run_id
 
@@ -239,7 +240,9 @@ class _Handler(BaseHTTPRequestHandler):
         given = (form.get("token") or [""])[0]
         return hmac.compare_digest(given.encode("utf-8", "replace"), self.server.token.encode())
 
-    def _paired(self) -> bool:
+    def _device(self) -> dict | None:
+        """The paired browser device this request's cookie belongs to, or None. A web view an app opens is the app's page child,
+        and its record carries `parent`."""
         token = ""
         for part in (self.headers.get("Cookie") or "").split(";"):
             name, _, value = part.strip().partition("=")
@@ -247,9 +250,9 @@ class _Handler(BaseHTTPRequestHandler):
                 token = value.strip()
                 break
         try:
-            return pairing.check_cookie(self.server.home, token, self.server.ctx.now())  # a browser device's cookie only
+            return pairing.authenticate(self.server.home, token, "browser", self.server.ctx.now())  # a browser device's cookie only
         except OSError:
-            return False
+            return None
 
     def _pair_page(self, code: str) -> None:
         """GET of a pairing link: show the "Pair this device" button if the code is open. Spends nothing."""
@@ -363,6 +366,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self) -> None:
         render.set_live(None)  # nothing live until this device is known to be paired (a thread may be reused)
+        render.set_screen(None)
         try:
             path = urlsplit(self.path).path
             is_api = path == "/api" or path.startswith("/api/")
@@ -376,10 +380,12 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._pair_page(path[len("/pair/"):])
             if self.command == "POST" and path.startswith("/pair/"):
                 return self._pair(path[len("/pair/"):])
-            if not self._paired():
+            device = self._device()
+            if device is None:
                 return self._unpaired()
             self._paired_device = True  # from here on the path came from a paired device
             render.set_live(lambda: live.build(self.server.home, self.server.ctx))
+            render.set_screen(render.Screen(token=self.server.token, app=bool(device.get("parent"))))
             if self.command == "GET":
                 return self._get()
             if self.command == "POST":
@@ -401,6 +407,13 @@ class _Handler(BaseHTTPRequestHandler):
         path = parts.path
         query = parse_qs(parts.query, max_num_fields=5)
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
+        word = (query.get("c") or [""])[0]  # what a colour change reports in the title bar: the attribute byte, or STD
+        if re.fullmatch(r"[0-9A-F]{2}|STD", word):
+            screen = render.get_screen()
+            if screen is not None:
+                render.set_screen(dataclasses.replace(screen, bar="STANDARD COLORS" if word == "STD" else f"COLORS {word}"))
+        if path == "/colors.css":
+            return self._send(200, colors.css(colors.load(self.server.home)).encode("utf-8"), "text/css; charset=utf-8")
         if path == "/":
             open_asks = list(asks_mod.list_open(self.server.home, self.server.ctx.now()))
             plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}
@@ -408,6 +421,9 @@ class _Handler(BaseHTTPRequestHandler):
                 n = int((query.get("n") or ["1"])[0])
             except ValueError:
                 n = 1
+            if "ask" in query:  # a link to one work order; anything but an id still waiting shows the first
+                wanted = (query.get("ask") or [""])[0]
+                n = next((i for i, a in enumerate(open_asks, 1) if a.id == wanted), 1) if is_id(wanted) else 1
             return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans, n))
         if path == "/voice":
             return self._page(200, pages_voice.page(self.server.home, self.server.ctx.now(), self.server.token, flash))
@@ -474,6 +490,8 @@ class _Handler(BaseHTTPRequestHandler):
         devlog.ui("action", f"POST {whole} start")
         if whole in pages_setup.ACTIONS:  # every setup action is local-only; asks and undo below are the only exceptions
             return self._setup_action(whole, form)
+        if whole == "/colors":  # a display preference: it changes no note and no setup, so a paired phone may do it
+            return self._colors_action(form)
         if whole == "/note":  # a note on one item is the person's own, undoable change: allowed from a paired phone
             return self._note_action(form)
         path = whole.split("/")
@@ -530,6 +548,39 @@ class _Handler(BaseHTTPRequestHandler):
             if not isinstance(exc, MidstoryError):
                 log.exception("Answering an ask failed unexpectedly")
             return self._done("/", "error", self._sentence(exc))
+
+    def _colors_action(self, form: dict) -> None:
+        """Roll new colours for a key, reset one key, or reset them all. The key is checked against a fixed pattern and the way
+        back is a fixed page path (never a URL from the form), so nothing a form says can reach the style sheet or send the
+        person elsewhere."""
+        home = self.server.home
+        do = (form.get("do") or [""])[0]
+        key = (form.get("key") or [""])[0]
+        if do not in ("roll", "reset", "reset-all") or (do != "reset-all" and not colors.valid_key(key)):
+            return self._fail(400, "That is not a colour change the Lookout can make, so nothing was changed.")
+        back = (form.get("back") or [""])[0]
+        if back not in colors.PAGES:
+            back = key[5:] if key.startswith("page:") else "waiting"
+        where = colors.PAGES[back]
+        number = (form.get("n") or [""])[0]
+        if back == "waiting" and re.fullmatch(r"[0-9]{1,4}", number):
+            where = f"/?n={int(number)}"
+        joiner = "&" if "?" in where else "?"
+        try:
+            if do == "roll":
+                scheme = colors.roll()
+                colors.set_scheme(home, key, scheme)
+                word = colors.attribute(scheme)
+            else:
+                colors.reset(home, None if do == "reset-all" else key)
+                word = "STD"
+        except colors.ColorsFull:
+            text = "Too many sources and pages have their own colors. Reset some of them in Setup first."
+            return self._redirect(f"{where}{joiner}m={self.server.put_flash('error', text)}")
+        except OSError:
+            log.exception("Saving card colors failed")
+            return self._redirect(f"{where}{joiner}m={self.server.put_flash('error', 'The colors could not be saved; check the Midstory log.')}")
+        self._redirect(f"{where}{joiner}c={word}")
 
     def _setup_action(self, route: str, form: dict) -> None:
         """Run one setup action: only from this computer, always through the same function the command line uses."""

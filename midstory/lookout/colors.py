@@ -126,13 +126,13 @@ def roll(rng: random.Random | None = None) -> dict[str, int]:
     ld = fg(l, 3, lf)
     ldel = fg(l, 3, lf)
     ladd = fg(l, 3, lf, ldel)
-    t = bg(d)
+    t = bg(d, s)  # a button sits on a dialog, and on the bare screen (a note's page); the mockup only had the dialog
     tf = fg(t, 4.5)
     tdef = fg(t, 4.5, tf)
     thot = fg(t, 3, tf, tdef)
     n = bg(d, t)
     nf = fg(n, 4.5)
-    ib = bg(s)
+    ib = bg(s, d)  # an input line sits in a dialog (the reply) and on the screen
     inf = fg(ib, 4.5)
     ef = fg(RED, 4.5)
     return {

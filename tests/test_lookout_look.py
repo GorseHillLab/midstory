@@ -54,8 +54,8 @@ def test_the_other_pages_have_no_inline_code_either(env):
 
 def test_the_page_keys_come_before_the_screen_and_nothing_is_fixed(env):
     page = req(env, "GET", "/today")[2]
-    assert page.index('class="panel top"') < page.index('class="panel bank') < page.index('class="crt"')
-    assert page.index("PAGE SELECT") < page.index('class="crt"')
+    assert page.index('class="panel top"') < page.index('class="panel bank') < page.index('class="crt ')
+    assert page.index("PAGE SELECT") < page.index('class="crt ')
     assert "nav class=\"tabs\"" not in page
     css = (STATIC / "lookout.css").read_text()
     assert "position:fixed" not in css.replace(" ", "") and "position: fixed" not in css

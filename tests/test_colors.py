@@ -34,7 +34,8 @@ def test_2000_seeded_rolls_meet_the_floors_and_the_background_range():
         for field, back, floor in colors.FLOORS:
             assert _ratio(s[field], s[back]) >= floor, (field, s)
         assert _ratio(s["ef"], colors.RED) >= 4.5
-        assert s["d"] != s["s"] and s["l"] not in (s["d"], s["s"]) and s["t"] != s["d"] and s["ib"] != s["s"]
+        # nothing is the colour of what it sits on: dialogs and lists on the screen; buttons and inputs on a dialog or the screen
+        assert s["d"] != s["s"] and s["l"] not in (s["d"], s["s"]) and s["t"] not in (s["d"], s["s"]) and s["ib"] not in (s["s"], s["d"])
 
 
 def test_a_roll_is_repeatable_from_a_seed():

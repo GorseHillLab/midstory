@@ -40,7 +40,8 @@ A console at a desk. Top to bottom, on every width:
   style sheet. The first-run pages get the look with bare chrome (the plate and the screen: no annunciators, page keys, counts
   or owl). The static files are served exactly where `lookout.css` always was, behind the same gates.
 - **The script is optional.** Every page works without it. It does F-keys, PageUp and PageDown between work orders, a pressed
-  class on keys and buttons while a pointer is down, and the owl's "Hoo.". It makes no network calls and keeps nothing.
+  class on keys and buttons while a pointer is down, the owl's "Hoo.", holding the `[▒]` box 0.7 s to reset colours, and putting
+  the page's name back in the title bar after a colour change. It makes no network calls and keeps nothing.
 - **Safari 17.0 must run it** (the Mac and iPhone apps show these pages in a web view): panel colours use
   `prefers-color-scheme`, never `light-dark()`.
 
@@ -52,7 +53,40 @@ the DOS blue with grey dialogs and green buttons, in every mode.
 Every screen colour is a **role variable on the screen element** (`.crt`), so a new scheme only resets variables and no rule
 changes: `--s-*` the screen, `--b-*` the title bar, `--d-*` dialogs, `--l-*` black lists (and the diff colours `--l-del`,
 `--l-add`), `--t-*` buttons, `--n-*` the Prev and Next buttons, `--e-*` error boxes, `--in-*` input lines, and `--sh`, `--tsh`
-for the shadows. The left of the title bar has an empty `bar-slot`, kept free for the card colours.
+for the shadows.
+
+### Card colours
+
+A person can colour the screen. The **`[▒]` box** at the left of the title bar (the `bar-slot`) rolls a new scheme; the title
+bar then reads "COLORS 4E" for a moment (the screen's DOS attribute byte: background, then text, in hex; 4E is yellow on red).
+Holding the box 0.7 s (with the script) puts the standard colours back. Without the script, Setup lists every coded source and
+page with a Reset button each, and a "Reset all".
+
+- **A card's colours follow its source** (the maintainer's choice of 12-02). Colour one card from a job and every later card from
+  that job arrives in the same colours, on every device. The key is `from:<module>` on Waiting (the work order's `module`: a job's
+  id, `kernel` for the kernel's questions, `midstory` for its own cards, `commitments` for reword cards) and `page:<name>` on
+  every other page (`waiting` when nothing waits, `today`, `status`, `changes`, `jobs`, `sources`, `privacy`, `setup`, `voice`;
+  a note's page shares Today's). A key must match `^(from:[A-Za-z0-9][A-Za-z0-9_.-]{0,59}|page:[a-z]{1,20})$` and the page name
+  must be a real page; anything else is refused and nothing is written.
+- **The roll** (`midstory/lookout/colors.py`, ported from the mockup): the 16 CGA colours; screen, title bar, dialog, list,
+  button and input backgrounds only from the first 8, as text mode allowed; text at a contrast of 4.5 or more, accents 3 or more,
+  frames 2. Every pair is checked by the roll itself. The error box keeps a red background in every scheme (only its text is
+  rolled).
+- **Where it is stored:** `<home>/state/card-colors.json`, written atomically, at most 200 keys (a new key is refused at the
+  cap; a key that has colours can still be rolled or reset). A missing, unreadable, oversized or tampered file (unknown roles,
+  values outside 0 to 15, a light background, a bad key) gives standard colours for that key and never an error page.
+- **How it reaches the page:** `/colors.css`, behind the same gate as `lookout.css`, with one rule per saved key,
+  `.cc-<first 12 hex of sha256(key)>{--s-bg:#…;…}`, every value looked up in the 16-colour table. The raw key never appears in it.
+  The screen element carries the class for what it shows, and the layout links the sheet after `lookout.css`. No inline style.
+- **Changing it** is `POST /colors` with the page's form token and `key` and `do` (`roll`, `reset`, or `reset-all`), then a
+  redirect to a fixed local page. It is a display preference, so a paired phone may do it (`CONTRACTS.md` section 5).
+
+### The app's own keys
+
+For a request from an app's own web view (the `browser` device that is a page-code child of an app device) the header panel shows
+two more pushbuttons, RECORD and SETTINGS, linking to `/app/record` and `/app/settings`. The app intercepts both and opens its
+native screens (the iPhone app shows this console with no bottom tab bar). No other browser sees them, and the Lookout answers
+404 on those paths. `/?ask=<id>` opens that work order on Waiting; an id that is not waiting shows the first.
 
 ## Type
 
