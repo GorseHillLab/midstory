@@ -24,6 +24,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -122,16 +123,17 @@ def allowed_paths(day: str) -> tuple[str, ...]:
     return (itemnotes.REWORD_PATH, f"Daily/{day}.md")
 
 
-def ensure_tag(home: Path) -> None:
+def ensure_tag(home: Path) -> bool:
     """Remember that voice notes were used, so the `voice_notes` tag on the two folders stays after voice is turned off (the
-    text is still in the notes). Never raises."""
+    text is still in the notes). Never raises; False when the mark could not be written (the upload is then refused)."""
     path = Path(home) / config_mod.VOICE_TAG_FILE
     try:
         if not path.is_file():
             path.parent.mkdir(parents=True, exist_ok=True)
             write_atomic(path, b"voice notes were used\n", 0o600)
     except OSError:
-        pass
+        return False
+    return True
 
 
 def _log(home: Path, now: datetime, line: str) -> None:
@@ -354,7 +356,8 @@ def intake(
         "device": device["id"], "via": f"voice-{device.get('platform', 'other')}", "received": _iso(now.astimezone(_zone(cfg))),
         "state": "received",
     })
-    ensure_tag(home)
+    if not ensure_tag(home):  # without the mark, turning voice off later would drop the tag from notes that hold spoken text
+        raise VoiceError(500, "Midstory could not make a note of using voice notes in its home folder, so this note was not kept. Check that the folder can be written to, then try again.")
     nd.mkdir(parents=True, exist_ok=True, mode=0o700)
     write_atomic(nd / AUDIO_FILE, data, 0o600)
     save_note(home, note)
@@ -429,6 +432,7 @@ def add_daily_line(writer, cfg: config_mod.Config, day: str, line: str, via: str
     line under it), none (the heading and the line at the end), more than one (the line alone at the end). Each line it adds,
     heading included, is checked on its own, whatever the note already holds.
     """
+    itemnotes.check_line(line, prefix=True)  # no comment markers or hidden characters, whatever a transcript held
     for piece in (line, VOICE_HEADING):
         problem = executable_problem(piece)
         if problem:
@@ -459,17 +463,23 @@ def add_daily_line(writer, cfg: config_mod.Config, day: str, line: str, via: str
 
 
 @contextlib.contextmanager
-def _lock(home: Path):
-    """A non-blocking lock on `state/voice.lock` (its own, apart from the audio feed's); yields False when another step holds it."""
+def _lock(home: Path, wait: float = 0.0):
+    """A lock on `state/voice.lock` (its own, apart from the audio feed's), without waiting unless `wait` seconds are given;
+    yields False when another step still holds it."""
     path = Path(home) / "state" / "voice.lock"
     path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0), 0o600)
     try:
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            yield False
-            return
+        deadline = time.monotonic() + wait
+        while True:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    yield False
+                    return
+                time.sleep(0.05)
         yield True
     finally:
         os.close(fd)
@@ -613,10 +623,11 @@ def _apply(home: Path, writer, cfg: config_mod.Config, note: dict, now: datetime
         return _hold(home, note, "That note is too long to add as one line, so it was not added.", now, cfg)
     via = note.get("via")
     received = _parse_time(note.get("received")) or now
-    allowed = allowed_paths(local_day(cfg, received))
+    earlier = allowed_paths(local_day(cfg, received))  # only to tell that a crashed write already happened
+    allowed = allowed_paths(local_day(cfg, now))  # a note only ever writes to today's daily note; an older day's is held
     if target["kind"] == "line":
         if intent == "detail":
-            if _written_before(home, writer, cfg, note, now, allowed):
+            if _written_before(home, writer, cfg, note, now, earlier):
                 return _set(home, note, "added", now, reason=None, applying=None)
             note["applying"] = True
             save_note(home, note)
@@ -717,6 +728,13 @@ def to_today(home: Path, writer, note_id: str, now: datetime | None = None) -> s
     """A held note, added to today's daily note instead: a person change that refers to the target by name, never by the held
     line's text. Returns the run id; raises Refused with the reason."""
     now = now or datetime.now(timezone.utc)
+    with _lock(home, wait=10.0) as got:  # the same lock as the step: two at once give one line, the second finds it added
+        if not got:
+            raise Refused("Midstory is busy with voice notes right now. Try again in a moment.")
+        return _to_today_locked(home, writer, note_id, now)
+
+
+def _to_today_locked(home: Path, writer, note_id: str, now: datetime) -> str:
     note = load_note(home, note_id)
     if note is None:
         raise VoiceError(404, "There is no voice note with that id.")
@@ -822,7 +840,8 @@ def sweep(home: Path, cfg: config_mod.Config, now: datetime) -> None:
 
 def retain(home: Path, now: datetime) -> None:
     """Audio goes 7 days after its note is done (a held note keeps it until resolved); the record 30 days after. A folder with no
-    readable record, left by an upload that stopped half-way, goes after a day."""
+    `note.json`, left by an upload that stopped half-way, goes after a day. A folder whose record can't be read (a newer schema,
+    for example, from an app on a newer version) is never deleted; `waiting_lines` names it."""
     try:
         names = [n for n in os.listdir(spool_dir(home)) if is_id(n)]
     except OSError:
@@ -832,6 +851,8 @@ def retain(home: Path, now: datetime) -> None:
         note = load_note(home, name)
         try:
             if note is None:
+                if (folder / NOTE_FILE).exists() or (folder / NOTE_FILE).is_symlink():
+                    continue
                 if now.timestamp() - folder.stat().st_mtime > 86400:
                     shutil.rmtree(folder, ignore_errors=True)
                 continue
@@ -849,6 +870,15 @@ def retain(home: Path, now: datetime) -> None:
             continue
 
 
+def unreadable_count(home: Path) -> int:
+    """Folders that hold a `note.json` this version can't read: kept, never deleted."""
+    try:
+        names = [n for n in os.listdir(spool_dir(home)) if is_id(n)]
+    except OSError:
+        return 0
+    return sum(1 for n in names if (spool_dir(home) / n / NOTE_FILE).exists() and load_note(home, n) is None)
+
+
 def waiting_lines(home: Path) -> list[str]:
     """For the status view: plain lines only when something matters (notes waiting for an engine, failed or held notes)."""
     notes = list_notes(home)
@@ -861,6 +891,9 @@ def waiting_lines(home: Path) -> list[str]:
             engine, problem = None, str(exc)
         if engine is None:
             out.append(f"{len(waiting)} voice note(s) are waiting to be transcribed. {problem}")
+    unread = unreadable_count(home)
+    if unread:
+        out.append(f"{unread} voice note(s) can't be read by this version of Midstory (a newer one wrote them), so they are left as they are.")
     held = sum(1 for n in notes if n.get("state") == "held")
     failed = sum(1 for n in notes if n.get("state") == "failed")
     if held:

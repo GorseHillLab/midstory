@@ -19,6 +19,7 @@ from midstory import asks, itemnotes, voice
 from midstory import config as config_mod
 from midstory import manifest, privacy
 from midstory.cli import common
+from midstory.errors import Refused
 from midstory.lookout import pairing
 from midstory.ids import new_id
 
@@ -910,3 +911,101 @@ def test_the_voice_commands_list_show_retry_to_today_and_discard(vo, capsys):
     assert code == 1 and "not waiting" in err
     code, out, _ = cli("discard", gone)
     assert code == 0 and voice.load_note(vo.home, gone)["state"] == "discarded"
+
+
+# ------------------------------------------------------------------ the safety review's fixes (items 2 to 5 and 9)
+
+
+@pytest.mark.parametrize("spoken", ["Pat says %% the rest", "Pat says <!-- the rest"])
+def test_a_spoken_comment_marker_is_held_never_written_on_every_path(vo, spoken):
+    card = asks.add_card(vo.home, module="demo", title="FYI: the backup ran", body="Nothing to do.", dedupe_key="c1", now=NOON)
+    vo.engine.say(spoken)
+    on_line = spool(vo.home, line_target(OPEN, PAT))
+    on_card = spool(vo.home, {"kind": "card", "id": card.id})
+    before = tree(vo)
+    run_voice(vo)
+    for nid in (on_line, on_card):
+        assert voice.load_note(vo.home, nid)["state"] == "held"
+    assert tree(vo) == before and vo.writer.history(3) == []
+    with pytest.raises(Refused, match="comment"):  # and "Add to today's note" refuses the same text
+        voice.to_today(vo.home, vo.writer, on_line, NOON)
+    assert tree(vo) == before and voice.load_note(vo.home, on_line)["state"] == "held"
+
+
+def test_a_note_held_under_stop_for_three_days_is_held_not_written_into_the_past_days_note(vo):
+    nid = spool(vo.home, line_target(DAILY, "- Send the agenda to Sam Sample"))  # a line of 2026-12-02's daily note
+    (vo.home / "STOP").write_text("")
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "received"
+    (vo.home / "STOP").unlink()
+    before = tree(vo)
+    run_voice(vo, NOON + timedelta(days=3))
+    note = voice.load_note(vo.home, nid)
+    assert note["state"] == "held" and "today" in note["reason"]
+    assert tree(vo) == before and vo.writer.history(3) == []
+    cards = [a for a in asks.list_open(vo.home, NOON + timedelta(days=3)) if a.title == voice.HELD_CARD[0]]
+    assert len(cards) == 1
+    run_voice(vo, NOON + timedelta(days=3))  # a second step changes nothing
+    assert tree(vo) == before
+
+
+def test_add_to_today_twice_at_once_gives_one_line(vo):
+    import threading
+
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "held"
+    barrier, results = threading.Barrier(2), []
+
+    def go():
+        barrier.wait()
+        try:
+            results.append(("ok", voice.to_today(vo.home, vo.writer, nid, NOON)))
+        except Refused as exc:
+            results.append(("refused", str(exc)))
+
+    threads = [threading.Thread(target=go) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join(30) for t in threads]
+    assert sorted(kind for kind, _ in results) == ["ok", "refused"]
+    assert read(vo, DAILY).count("(voice) about [[Commitments/Open]]") == 1 and len(vo.writer.history(5)) == 1
+
+
+def test_add_to_today_waits_for_the_voice_lock_and_refuses_when_it_stays_taken(vo, monkeypatch):
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    run_voice(vo)
+    real = voice._lock
+    monkeypatch.setattr(voice, "_lock", lambda home, wait=0.0: real(home, wait=0.1))
+    before = tree(vo)
+    with voice._lock(vo.home) as got:
+        assert got
+        with pytest.raises(Refused, match="busy"):
+            voice.to_today(vo.home, vo.writer, nid, NOON)
+    assert tree(vo) == before and voice.load_note(vo.home, nid)["state"] == "held"
+
+
+def test_retention_keeps_a_folder_with_an_unknown_schema_and_status_names_it(vo):
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    folder = vo.home / "inbox" / "voice" / nid
+    record = json.loads((folder / "note.json").read_text())
+    record["schema"] = "midstory.voice-note/2"
+    (folder / "note.json").write_text(json.dumps(record))
+    garbled = vo.home / "inbox" / "voice" / new_id()
+    garbled.mkdir(parents=True)
+    (garbled / "audio.m4a").write_bytes(b"x")
+    (garbled / "note.json").write_text("{not json")
+    voice.retain(vo.home, NOON + timedelta(days=60))
+    assert (folder / "audio.m4a").is_file() and (folder / "note.json").is_file() and (garbled / "note.json").is_file()
+    assert any("2 voice note(s) can't be read" in line for line in voice.waiting_lines(vo.home))
+    run_voice(vo, NOON + timedelta(days=60))  # the step leaves them alone too
+    assert folder.is_dir() and read(vo, OPEN) == OPEN_TEXT
+
+
+def test_an_upload_is_refused_with_a_sentence_when_the_voice_tag_cannot_be_written(vo):
+    (vo.home / config_mod.VOICE_TAG_FILE).mkdir(parents=True)  # a folder where the mark file belongs: it cannot be written
+    nid = new_id()
+    status, _, body = put_note(vo, nid, line_target(OPEN, PAT))
+    assert status == 500 and "could not make a note of using voice notes" in body["error"]
+    assert not (vo.home / "inbox" / "voice" / nid).exists()
