@@ -61,6 +61,11 @@ def make_runtime(path: Path) -> Path:
 
 def run(args, **kw):
     env = dict(os.environ, PYTHON=sys.executable)
+    args = list(args)
+    if "--strict-runtime" in args:  # the runtime-folder rule as shipped; the other tests use a fake runtime anywhere
+        args.remove("--strict-runtime")
+    else:
+        args.append("--allow-any-runtime")
     return subprocess.run(["bash", str(SCRIPT), *map(str, args)], env=env, capture_output=True, text=True, timeout=120, **kw)
 
 
@@ -141,3 +146,47 @@ def test_files_the_wheel_force_includes_are_compared_with_their_folders(tmp_path
     assert run(["--runtime", rt, "--repo", tree, "--wheel", wheel, "--stamp", stamp]).returncode == 0
     (tree / "modules" / "m.toml").write_text("name = 'changed'\n")
     assert run(["--verify", "--runtime", rt, "--repo", tree, "--stamp", stamp]).returncode != 0
+
+
+def test_a_wheel_that_leaves_a_tracked_file_out_fails_install_and_verify(tmp_path):
+    tree, _wheel, rt, stamp = setup(tmp_path)
+    (tree / "modules").mkdir()
+    (tree / "modules" / "m.toml").write_text("name = 'm'\n")
+    subprocess.run([*GIT, "-C", str(tree), "add", "."], check=True)
+    subprocess.run([*GIT, "-C", str(tree), "commit", "-q", "-m", "a module"], check=True)
+    short = tmp_path / "short-0.0.1-py3-none-any.whl"
+    with zipfile.ZipFile(short, "w") as z:  # no data.txt (a stylesheet or font) and no module file
+        z.write(tree / "midstory" / "__init__.py", "midstory/__init__.py")
+        z.write(tree / "midstory" / "mod.py", "midstory/mod.py")
+        z.writestr("midstory-0.0.1.dist-info/METADATA", "Metadata-Version: 2.1\nName: midstory\nVersion: 0.0.1\n")
+    r = run(["--runtime", rt, "--repo", tree, "--wheel", short, "--stamp", stamp])
+    assert r.returncode != 0 and "missing from the installed package" in r.stderr
+    assert "data.txt" in r.stderr
+    full = make_wheel(tree, tmp_path / "full-0.0.1-py3-none-any.whl", extra={"midstory/_data/modules/m.toml": "name = 'm'\n"})
+    assert run(["--runtime", rt, "--repo", tree, "--wheel", full, "--stamp", stamp]).returncode == 0
+    site = rt / "lib" / "python3.12" / "site-packages"
+    (site / "midstory" / "_data" / "modules" / "m.toml").unlink()  # lost after the build: verify catches that too
+    assert run(["--verify", "--runtime", rt, "--repo", tree, "--stamp", stamp]).returncode != 0
+
+
+def test_a_runtime_that_is_not_inside_an_app_is_refused(tmp_path):
+    tree, wheel, rt, stamp = setup(tmp_path)
+    r = run(["--runtime", rt, "--repo", tree, "--wheel", wheel, "--stamp", stamp, "--strict-runtime"])
+    assert r.returncode != 0 and "refusing" in r.stderr
+    assert (rt / "lib" / "python3.12" / "site-packages" / "midstory" / "gone.py").exists()  # nothing was touched
+    app_rt = make_runtime(tmp_path / "Midstory.app" / "Contents" / "Resources" / "runtime")
+    assert run(["--runtime", app_rt, "--repo", tree, "--wheel", wheel, "--stamp", stamp, "--strict-runtime"]).returncode == 0
+
+
+def test_a_site_packages_that_leads_outside_the_runtime_is_refused(tmp_path):
+    tree, wheel, rt, stamp = setup(tmp_path)
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    (outside / "midstory").mkdir()
+    (outside / "midstory" / "precious.py").write_text("KEEP = 1\n")
+    lib = rt / "lib" / "python3.12"
+    shutil.rmtree(lib / "site-packages")
+    (lib / "site-packages").symlink_to(outside)
+    r = run(["--runtime", rt, "--repo", tree, "--wheel", wheel, "--stamp", stamp])
+    assert r.returncode != 0 and "outside" in r.stderr
+    assert (outside / "midstory" / "precious.py").exists()

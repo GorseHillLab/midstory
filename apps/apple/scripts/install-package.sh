@@ -2,15 +2,18 @@
 # Put THIS tree's Midstory package into a runtime folder (a copy inside the app, never apps/apple/build/runtime itself), or
 # check that what is installed there matches this tree.
 #
-# Usage: install-package.sh --runtime DIR --stamp FILE [--wheel FILE] [--repo DIR] [--verify]
-#   --runtime DIR  the runtime folder (it has bin/python3 and lib/pythonX.Y/site-packages).
+# Usage: install-package.sh --runtime DIR --stamp FILE [--wheel FILE] [--repo DIR] [--verify] [--allow-any-runtime]
+#   --runtime DIR  the runtime folder inside an app (<name>.app/Contents/Resources/runtime; it has bin/python3 and
+#                  lib/pythonX.Y/site-packages). Anything else is refused, so a wrong path can't make this delete elsewhere.
+#   --allow-any-runtime  accept a runtime folder anywhere (for the tests, which use a fake one).
 #   --stamp FILE   where the build record goes (install) or is read from (--verify): the commit and the package hash, as JSON.
 #   --wheel FILE   install this wheel; default: `uv build --wheel` on --repo.
 #   --repo DIR     the Midstory checkout. Default: the one this script is in.
 #   --verify       install nothing: fail unless the installed package and the build record match this tree.
 # Install replaces only site-packages/midstory and its dist-info (old bytecode goes with them), then compiles the new files the
 # way build-runtime.sh does. The hash covers every file under the installed midstory/ (never __pycache__); the tree's side of the
-# comparison reads the same file names from the checkout, so a stale or incomplete wheel fails.
+# comparison reads the same file names from the checkout, so a stale wheel fails; and every file git tracks under midstory/,
+# modules/ and demo/ must be in the installed copy (a stylesheet, font or module file the wheel left out fails).
 # Environment: PYTHON, the Python that unpacks the wheel and hashes (default: python3); it runs with -I.
 set -euo pipefail
 
@@ -20,7 +23,7 @@ py="${PYTHON:-python3}"
 
 die() { echo "install-package: $*" >&2; exit 1; }
 
-runtime=""; stamp=""; wheel=""; verify=0
+runtime=""; stamp=""; wheel=""; verify=0; any_runtime=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --runtime) [ $# -ge 2 ] || die "--runtime needs a folder"; runtime="$2"; shift 2 ;;
@@ -28,19 +31,29 @@ while [ $# -gt 0 ]; do
     --wheel)   [ $# -ge 2 ] || die "--wheel needs a file"; wheel="$2"; shift 2 ;;
     --repo)    [ $# -ge 2 ] || die "--repo needs a folder"; repo="$(cd "$2" && pwd -P)"; shift 2 ;;
     --verify)  verify=1; shift ;;
-    -h|--help) sed -n '2,15p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --allow-any-runtime) any_runtime=1; shift ;;
+    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
 [ -n "$runtime" ] && [ -d "$runtime" ] || die "--runtime needs an existing folder"
 [ -n "$stamp" ] || die "--stamp is required"
 runtime="$(cd "$runtime" && pwd -P)"
+case "$runtime" in
+  *.app/Contents/Resources/runtime) ;;
+  *) [ "$any_runtime" -eq 1 ] || die "$runtime is not <name>.app/Contents/Resources/runtime; refusing to write there" ;;
+esac
 [ -x "$runtime/bin/python3" ] || die "$runtime/bin/python3 is missing: that is not a runtime"
 
 # Where site-packages is: exactly one lib/python3.* (not engines-python's).
 sites=("$runtime"/lib/python3.*/site-packages)
 [ "${#sites[@]}" -eq 1 ] && [ -d "${sites[0]}" ] || die "expected exactly one lib/python3.*/site-packages in $runtime"
-site="${sites[0]}"
+# Resolve every link: what is written and deleted below must really be inside the runtime.
+site="$(cd "${sites[0]}" && pwd -P)"
+case "$site" in
+  "$runtime"/*) ;;
+  *) die "site-packages resolves to $site, outside $runtime; refusing to write there" ;;
+esac
 
 # The commit this tree is at, "-dirty" when anything is uncommitted.
 commit="unknown"
@@ -135,11 +148,34 @@ if missing:
     sys.exit("install-package: FAIL: the installed package has files this tree does not: %s" % ", ".join(missing[:5]))
 if got != digest(tree_path, names):
     sys.exit("install-package: FAIL: the installed midstory package differs from this tree's midstory/")
-# Every source file of the tree must be in the package: nothing left out.
+# Every file of the tree that git tracks under midstory/, modules/ and demo/ must be in the package: nothing left out.
+import subprocess
+
+def tracked():
+    try:
+        out = subprocess.run(["git", "-C", repo, "ls-files", "-z", "--", "midstory", "modules", "demo"],
+                             capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        return None
+    found = []
+    for n in out.decode("utf-8").split("\0"):
+        if not n or not os.path.isfile(os.path.join(repo, n)):  # a tracked file deleted in the working tree is not expected
+            continue
+        for outside, inside in (("modules/", "_data/modules/"), ("demo/", "_data/demo/")):
+            if n.startswith(outside):
+                found.append(inside + n[len(outside):])
+                break
+        else:
+            found.append(n[len("midstory/"):])
+    return found
+
+expected = tracked()
+if expected is None:  # no git here: every file of the tree's midstory/ (never bytecode)
+    expected = files(tree_root)
 have = set(names)
-absent = [n for n in files(tree_root) if n.endswith(".py") and n not in have]
+absent = [n for n in expected if n not in have]
 if absent:
-    sys.exit("install-package: FAIL: this tree's files are missing from the installed package: %s" % ", ".join(absent[:5]))
+    sys.exit("install-package: FAIL: files this tree tracks are missing from the installed package: %s" % ", ".join(absent[:5]))
 if verify:
     try:
         with open(stamp, encoding="utf-8") as f:
