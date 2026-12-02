@@ -82,6 +82,12 @@ opens the Lookout instead.
 - Stop the background service with `midstory schedule uninstall` (this removes the timer too), or press **Remove the timers and the Lookout service** on the Setup tab. If you do that from the app, the app stops answering; start it again with `midstory lookout open`.
 - Forget a paired browser with `midstory lookout devices`, then `midstory lookout forget <id>`.
 
+## A limit of 127.0.0.1
+
+Browsers share cookies between ports on the same host name, so on `http://127.0.0.1` the Lookout's cookie is also sent to any other
+local web service you open there, and a page on another local port could overwrite it (you would pair again). Through Tailscale over
+https the cookie is marked `Secure`; on plain `127.0.0.1` it can't be.
+
 ## If something does not work
 
 - `midstory doctor` says whether the service is installed and running; `midstory schedule check` does the same.
