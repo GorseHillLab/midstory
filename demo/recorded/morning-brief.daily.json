@@ -1,18 +1,28 @@
 {
-  "summary": "Morning brief for 2026-12-02: four calendar items, two answers waiting, one commitment due Friday",
+  "summary": "Morning brief for 2026-12-02: four events, one due, one overdue, two waiting",
   "ops": [
     {
       "op": "append",
       "path": "Daily/2026-12-02.md",
       "under": "## Brief",
       "create_if_missing": true,
-      "content": "- Calendar: 09:00 budget follow-up in Room 2 (Pat Example, Sam Sample); 10:00 launch timeline draft; 13:00 badge design review; 15:00 speaker travel check-in.\n- Waiting for you: Sam Sample is waiting on the second-day room for the launch, and Alex Placeholder is waiting on the print-size choice.\n- Due: Pat Example owes the Q3 numbers by Friday, 2026-12-04.",
-      "why": "calendar 2026-12-02 and open items from the daily note"
+      "content": "- Calendar: 09:00 Budget follow-up in Room 2 (Pat Example, Sam Sample); 10:00 Launch timeline draft at Main Street Office; 13:00 Badge design review; 15:00 Speaker travel check-in in Room 2.\n- Due today: Jordan Test: add the new registration person to the launch channel and send the onboarding notes.\n- Overdue: Sam Sample: confirm the Room 2 booking for the launch review (due 2026-12-01).\n- Waiting for you: Sam Sample needs the second-day room decided; Alex Placeholder needs the print-size choice.",
+      "why": "calendar 2026-12-02, Commitments and the daily note"
     }
   ],
   "notes_for_user": [],
   "sources": [
-    {"kind": "calendar", "ref": "2026-12-02.md"},
-    {"kind": "notes", "ref": "Daily/2026-12-01.md"}
+    {
+      "kind": "calendar",
+      "ref": "2026-12-02.md"
+    },
+    {
+      "kind": "notes",
+      "ref": "Commitments/Open.md"
+    },
+    {
+      "kind": "notes",
+      "ref": "Daily/2026-12-01.md"
+    }
   ]
 }
