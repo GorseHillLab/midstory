@@ -223,9 +223,9 @@ def path_problem(path: object) -> str | None:
 _FENCE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t>]+)*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
 _BARE_CR = re.compile(r"\r(?!\n)")  # a lone carriage return can start a line in a renderer but not in our line split
 _INLINE_JS = re.compile(r"`\s*\$=")  # one backtick is enough; `+ was quadratic on a long run of backticks
-_IMG_EMBED = re.compile(r"!\[[^\]]*\]\(\s*<?\s*(?:https?:|//)", re.I)
-_IMG_REF = re.compile(r"!\[([^\]]*)\](?:\[([^\]]*)\])?")
-_REF_DEF = re.compile(r"^[ \t>]{0,8}\[([^\]]+)\]:\s*<?\s*(\S*)", re.M)
+_IMG_START = re.compile(r"!\[(?!\[[^\]\n]*\]\])")  # an image, not a [[wiki]] embed
+_REMOTE_TARGET = re.compile(r"\]\(\s*<?\s*(?:https?:|//)", re.I)
+_REF_DEF = re.compile(r"^[ \t>]*\[[^\]\n]+\]:\s*<?\s*(\S*)", re.M)
 _BAD_LINK_INLINE = re.compile(r"\]\(\s*<?\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_AUTO = re.compile(r"<\s*(?:file|obsidian|javascript):", re.I)
 _BAD_LINK_ATTR = re.compile(r"\b(?:href|src)\s*=\s*[\"']?\s*(?:file|obsidian|javascript):", re.I)
@@ -300,14 +300,13 @@ def _executable_problem_once(text: str) -> str | None:
     for tag in _BAD_TAGS:
         if tag in low:
             return f"The text has {tag}, which can run or load code; remove it."
-    if _IMG_EMBED.search(text):
-        return "The text embeds a remote image or file; only local notes can be embedded."
-    defs = {m.group(1).strip().lower(): m.group(2) for m in _REF_DEF.finditer(text)}
-    for m in _IMG_REF.finditer(text):
-        label = (m.group(2) or m.group(1)).strip().lower()
-        if re.match(r"(?:https?:|//)", defs.get(label, ""), re.I):
+    defs = [m.group(1) for m in _REF_DEF.finditer(text)]
+    if _IMG_START.search(text):
+        # Alt text and labels are not parsed (nesting, escapes and spacing differ between renderers): any image in a text
+        # that also has a remote link target or a remote link definition is refused.
+        if _REMOTE_TARGET.search(text) or any(re.match(r"(?:https?:|//)", url, re.I) for url in defs):
             return "The text embeds a remote image or file; only local notes can be embedded."
-    for url in defs.values():
+    for url in defs:
         if re.match(r"(?:file|obsidian|javascript):", url, re.I):
             return "The text has a file:, obsidian: or javascript: link; remove it."
     if _BAD_LINK_INLINE.search(text) or _BAD_LINK_AUTO.search(text) or _BAD_LINK_ATTR.search(text):
