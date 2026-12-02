@@ -390,13 +390,34 @@ Record a note tied to an item. Before it is delivered, tick or change that item 
 Should happen: the note ends up **Held** with its transcript. It is not dropped.
 Write down: it was Held (yes/no) ___
 
-### 3.7 The direct-path experiment (optional; waits on a decision)
-This build can't run it: the watch app has no address and no network code. A decision is pending: a throwaway debug build
-that does one `GET /api/v1/hello` to the Mac's `.ts.net` address, with the phone near, away and with Tailscale off, or skipping
-the experiment.
-Should happen (if it goes ahead): it shows whether a direct path from the watch to the Mac could work. No other check depends
-on it.
-Write down: near ___; away ___; Tailscale off ___; or "skipped" ___
+### 3.7 The direct-path experiment (decided; needs the developer account and a real watch)
+The maintainer decided to run it. It shows whether the watch could reach the Mac on its own, with no phone in between. No other
+check depends on it. Release builds of the watch app have no network code; this runs only in a **Debug** build, which adds a
+"Direct path (debug)" row at the bottom of the first list (the `DIRECT_PATH_EXPERIMENT` compile condition, set only in the
+Debug configuration of the watch target; the code is in `apps/apple/Watch/DirectPath/`).
+
+Build and install it:
+1. In Xcode, open `apps/apple/Midstory.xcodeproj`, pick the `MidstoryiOS` scheme, set the signing team on the iOS and watch
+   targets, and choose **Product > Scheme > Edit Scheme > Run > Build Configuration: Debug**.
+2. Run it on the paired iPhone; Xcode installs the watch app with it. (On the command line, a Debug build of `MidstoryiOS` with
+   your team does the same. The simulator proves only that it builds, not the network path.)
+3. On the Mac, run the Lookout with Tailscale Serve so `https://<name>.<tailnet>.ts.net` answers (the same address the phone pairs with).
+4. On the watch, open Midstory, scroll to **Direct path (debug)**, type or paste the Mac's `https://` address (a launch
+   argument `-DirectPathHost <address>` fills it in from Xcode), and tap **Try**.
+
+Each try is one `GET /api/v1/hello` with no token. **Reached with status 401 is the success case**: something at that address
+answered. Only `https://` and `.ts.net` addresses are accepted. The last ten tries stay in a list, in memory only.
+
+Do three tries, each a few times:
+- **Phone near** (phone beside the watch, Tailscale on as usual)
+- **Phone away** (phone left in another room or out of Bluetooth range; the watch on Wi-Fi or cellular)
+- **Tailscale off on the phone** (phone near, Tailscale switched off on it)
+
+Should happen: it shows whether a direct path could work, and which of the three conditions it needs. If "Not reached" shows
+in all three, the watch can't reach a `.ts.net` address on its own and the phone stays the path.
+Write down, for each try: reached (yes/no) ___; status ___; seconds ___; the error text if not reached ___
+
+Near: ___; Away: ___; Tailscale off: ___
 
 ---
 

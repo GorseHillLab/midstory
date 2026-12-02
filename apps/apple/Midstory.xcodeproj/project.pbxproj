@@ -35,6 +35,11 @@
 			path = Watch/App;
 			sourceTree = "<group>";
 		};
+		C10000000000000000000040 /* Watch DirectPath */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Watch/DirectPath;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -71,6 +76,7 @@
 				A10000000000000000000003 /* Mac */,
 				B10000000000000000000003 /* App */,
 				C10000000000000000000003 /* Watch App */,
+				C10000000000000000000040 /* Watch DirectPath */,
 				A10000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -150,6 +156,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				C10000000000000000000003 /* Watch App */,
+				C10000000000000000000040 /* Watch DirectPath */,
 			);
 			name = MidstoryWatch;
 			packageProductDependencies = (
@@ -415,7 +422,7 @@
 				SWIFT_EMIT_LOC_STRINGS = NO;
 				TARGETED_DEVICE_FAMILY = 4;
 				WATCHOS_DEPLOYMENT_TARGET = 10.0;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG DIRECT_PATH_EXPERIMENT";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;

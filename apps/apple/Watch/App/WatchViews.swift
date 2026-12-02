@@ -29,6 +29,9 @@ struct WatchRootView: View {
                         }
                     }
                 }
+                #if DIRECT_PATH_EXPERIMENT
+                Section { NavigationLink("Direct path (debug)") { DirectPathView() } }
+                #endif
                 Section {
                     NavigationLink(value: Route.notes) { Label(model.notes.isEmpty ? "Notes" : "Notes (\(model.notes.count))", systemImage: "waveform") }
                 }

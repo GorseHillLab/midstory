@@ -281,3 +281,35 @@ def test_a_bad_python_minor_in_the_pin_is_refused(tmp_path, minor):
     pin.write_text(pin.read_text().replace("python_minor=3.12", f"python_minor={minor}"))
     res, out = build(tmp_path, arc, pin)
     assert res.returncode != 0 and "python_minor" in res.stderr and not out.exists()
+
+
+# --- the watch's throwaway direct-path experiment (debug only) ---
+WATCH = ROOT / "apps" / "apple" / "Watch"
+NETWORK_WORDS = ("URLSession", "URLRequest", "NWConnection", "import Network")
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS-only, like its neighbours")
+def test_watch_sources_outside_directpath_hold_no_networking():
+    sources = [p for p in WATCH.rglob("*.swift") if "DirectPath" not in p.relative_to(WATCH).parts]
+    assert sources
+    for p in sources:
+        text = p.read_text()
+        for word in NETWORK_WORDS:
+            assert word not in text, f"{p.name} uses {word}"
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS-only, like its neighbours")
+def test_directpath_files_compile_only_under_the_debug_condition():
+    files = list((WATCH / "DirectPath").rglob("*.swift"))
+    assert files
+    for p in files:
+        text = p.read_text().strip()
+        assert text.startswith("#if DIRECT_PATH_EXPERIMENT") and text.endswith("#endif"), p.name
+    # The one hook outside the folder is also fenced.
+    views = (WATCH / "App" / "WatchViews.swift").read_text()
+    assert views.count("DirectPathView") == 1 and "#if DIRECT_PATH_EXPERIMENT" in views.split("DirectPathView")[0][-200:]
+    # The condition is set in the Debug configuration only.
+    pbx = (ROOT / "apps" / "apple" / "Midstory.xcodeproj" / "project.pbxproj").read_text()
+    assert pbx.count("DIRECT_PATH_EXPERIMENT") == 1
+    assert pbx.index("DIRECT_PATH_EXPERIMENT") > pbx.index("C10000000000000000000010 /* Debug */")
+    assert pbx.index("DIRECT_PATH_EXPERIMENT") < pbx.index("C10000000000000000000011 /* Release */")
