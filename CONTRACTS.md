@@ -113,7 +113,7 @@ applied to another line.
 For a voice note, the yes is the tap on the line, not the words: the transcript goes in unread, so it is treated as untrusted
 text, at most one new line, under the line the person picked, and undone like any change. This is a deliberate exception to
 "decisions are asks" and "shadow first", and it is the maintainer's to keep or change (see "Defaults the maintainer may
-change").
+change" in `docs/design/native-apps.md`).
 
 A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
 propose a change. A run that was shown a reword request never applies anything without an ask, whatever its state (the runner
@@ -266,26 +266,26 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
 - **Answering** is a compare-and-set under the writer lock: it goes through only if `answer` is still null, the `nonce` matches and
   the kernel's clock is before `expires`. A second answer does nothing. The answer records `option`, optional `text`, `at` and
   `via`; the action runs through the writer; the file moves to `done/`. An action that fails leaves the ask open with the reason.
-  Three terms, said once here. A **bearer token** is a secret the app sends with each request, in the `Authorization` header.
-The **`Origin` header** names the site a browser request came from; browsers add it to cross-site requests, and native apps
-don't send one. **Loopback** is this computer's own address (`127.0.0.1`). **Forwarding headers** are added by a proxy that
-passes a request on, so their presence means the request did not come straight from this computer.
+- **Who the Lookout answers.** Three terms, said once here. A **bearer token** is a secret the app sends with each request, in the
+  `Authorization` header. The **`Origin` header** names the site a browser request came from; browsers add it to cross-site
+  requests, and native apps don't send one. **Loopback** is this computer's own address (`127.0.0.1`). **Forwarding headers** are
+  added by a proxy that passes a request on, so their presence means the request did not come straight from this computer.
 
-Apart from pairing and the server check (`/api/v1/proof`), the Lookout answers only paired devices. A device is paired once
-by a one-time link (random, at most 10 minutes, used once, stored only as a hash). A browser opens it; a Midstory app scans
-it, takes it pasted, or (the Mac app) gets it from the command line. A browser, including an app's web view, gets a private
-cookie (stored only as a hash). An app gets a device token. The Lookout keeps only its hash; the app keeps the token in its
-own keychain on the device, never synced, and kept out of backups where the system allows. It sends the token as a bearer
-token to the versioned JSON API only. A browser's token is accepted only as its cookie on the pages, and an app's token only
-as a bearer token on the API. The API ignores cookies, refuses any request carrying an `Origin` header and grants no
-cross-origin access. Every form a page posts has its origin and a form token checked. Any paired browser or app can be
-unpaired immediately. Every request has its `Host` checked. `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists. No API route changes setup: setup is changed only from the computer itself,
-meaning a loopback client, a loopback `Host` with the Lookout's own port, and no forwarding headers. An apply ask's yes option is refused
-  by the server when its plan can't be shown.
-
-**Spoken text never answers.** A voice note's transcript never answers an ask, picks an option or runs an action, and changes
-no setting, job state or target. A spoken reply becomes an answer only after the person has seen its text and pressed Send.
-The watch holds no credential and can only hand recordings to the phone, which uploads them as voice notes.
+  Apart from pairing and the server check (`/api/v1/proof`), the Lookout answers only paired devices. A device is paired once by a
+  one-time link (random, at most 10 minutes, used once, stored only as a hash). A browser opens it; a Midstory app scans it, takes
+  it pasted, or (the Mac app) gets it from the command line. A browser, including an app's web view, gets a private cookie (stored
+  only as a hash). An app gets a device token. The Lookout keeps only its hash; the app keeps the token in its own keychain on the
+  device, never synced, and kept out of backups where the system allows. It sends the token as a bearer token to the versioned
+  JSON API only. A browser's token is accepted only as its cookie on the pages, and an app's token only as a bearer token on the
+  API. The API ignores cookies, refuses any request carrying an `Origin` header and grants no cross-origin access. Every form a
+  page posts has its origin and a form token checked. Any paired browser or app can be unpaired immediately. Every request has its
+  `Host` checked. `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists.
+  No API route changes setup: setup is changed only from the computer itself, meaning a loopback client, a loopback `Host` with
+  the Lookout's own port, and no forwarding headers. An apply ask's yes option is refused by the server when its plan can't be
+  shown.
+- **Spoken text never answers.** A voice note's transcript never answers an ask, picks an option or runs an action, and changes no
+  setting, job state or target. A spoken reply becomes an answer only after the person has seen its text and pressed Send. The
+  watch holds no credential and can only hand recordings to the phone, which uploads them as voice notes.
 - **Expired asks** close as unanswered and their proposal is discarded; nothing is applied by default.
 - **Information cards** (from a job's `notes_for_user`, or from status) have no options and no action; they are dismissed, not
   answered.
