@@ -26,7 +26,7 @@ from midstory import asks as asks_mod
 from midstory import config as config_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import pages_setup, pairing, render
+from midstory.lookout import pages_notes, pages_setup, pairing, render
 from midstory.ids import is_id, is_run_id
 
 log = logging.getLogger("midstory.lookout")
@@ -313,7 +313,9 @@ class _Handler(BaseHTTPRequestHandler):
             plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}
             return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans))
         if path == "/today":
-            return self._today()
+            return self._today(flash)
+        if path == "/note":
+            return self._note_page((query.get("item") or [""])[0], flash)
         if path == "/status":
             return self._status()
         if path == "/changes":
@@ -368,6 +370,8 @@ class _Handler(BaseHTTPRequestHandler):
         whole = urlsplit(self.path).path
         if whole in pages_setup.ACTIONS:  # every setup action is local-only; asks and undo below are the only exceptions
             return self._setup_action(whole, form)
+        if whole == "/note":  # a note on one item is the person's own, undoable change: allowed from a paired phone
+            return self._note_action(form)
         path = whole.split("/")
         if len(path) == 4 and path[1] == "asks" and path[3] in ("answer", "dismiss"):
             return self._ask_action(path[2], path[3], form)
@@ -446,7 +450,26 @@ class _Handler(BaseHTTPRequestHandler):
 
     # ---------------------------------------------------------------- pages
 
-    def _today(self) -> None:
+    def _note_page(self, ident: str, flash) -> None:
+        ctx = self.server.ctx
+        try:
+            item = pages_notes.find(ctx.writer(), self.server.home, ctx.now(), ident)
+        except MidstoryError as exc:
+            return self._fail(404, str(exc))
+        self._page(200, pages_notes.note_page(item, self.server.token, flash))
+
+    def _note_action(self, form: dict) -> None:
+        ctx = self.server.ctx
+        try:
+            ident, kind, text = pages_notes.post(ctx.writer(), self.server.home, ctx.now(), form)
+        except Exception:
+            log.exception("Adding a note failed unexpectedly")
+            return self._done("/today", "error", _UNKNOWN)
+        if kind == "ok":
+            return self._done("/today", kind, text)
+        self._redirect(f"{pages_notes.href(ident)}&m={self.server.put_flash(kind, text)}")
+
+    def _today(self, flash=None) -> None:
         home, ctx = self.server.home, self.server.ctx
         problems: list[str] = []
         now = ctx.now()
@@ -461,16 +484,20 @@ class _Handler(BaseHTTPRequestHandler):
             problems.append(str(exc))
         day = now.date().isoformat()
         calendar = self._read_calendar(home, day)
-        daily = None
+        daily = commitments = None
+        commitment_links: dict[str, str] = {}
+        daily_links: dict[str, str] = {}
         if cfg is not None:
             try:
-                note = ctx.writer().storage.read(f"Daily/{day}.md")
-                daily = note.text if note else None
+                writer = ctx.writer()
+                daily, daily_links = pages_notes.link_map(writer, f"Daily/{day}.md")
+                commitments, commitment_links = pages_notes.link_map(writer, pages_notes.COMMITMENTS)
+                commitments = pages_notes.strip_front_matter(commitments) if commitments else None
             except MidstoryError as exc:
                 problems.append(str(exc))
             except Exception:
                 problems.append("The daily note could not be read.")
-        self._page(200, render.today_page(day, calendar, daily, problems))
+        self._page(200, render.today_page(day, calendar, daily, problems, commitments, commitment_links, daily_links, flash))
 
     @staticmethod
     def _read_calendar(home: Path, day: str) -> str | None:

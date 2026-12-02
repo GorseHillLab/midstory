@@ -26,3 +26,4 @@ input[type=text], input[type=password], select { width:100%; font:inherit; min-h
 label { display:block; margin-top:.5rem; } label.check { display:flex; align-items:center; gap:.5rem; min-height:2.75rem; }
 .card.line.error { border-left:.35rem solid var(--bad); } .card.line p { margin:.2rem 0; }
 code { word-break:break-all; }
+.add-note { font-size:.85rem; margin-left:.4rem; white-space:nowrap; }
