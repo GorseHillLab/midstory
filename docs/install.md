@@ -75,7 +75,8 @@ it) and checks the runtime inside. The app carries its own Python, so it needs n
   folder, or the read-only copy macOS makes for an app opened straight from Downloads), because the services would point there.
 - **Because it is unsigned,** an app you downloaded from someone else needs a right-click, **Open**, then **Open** again, or an
   allowance in System Settings, Privacy & Security. An app you built yourself is not quarantined, so it opens normally.
-- **It manages one home.** By default `~/midstory-home`; a different one can be given with `--home <folder>` on the command line.
+- **It manages one home.** On first launch it asks: make a new home in a folder you pick, or choose an existing one. It
+  remembers the choice; `--home <folder>` on the command line overrides it for that launch.
 - **Leave the command line alone if you like.** The menu item **Install the midstory command** is optional, and refuses to
   replace a `midstory` it didn't make.
 - **If you also use the command line,** `midstory schedule install` says when the app owns the timers for a home and refuses

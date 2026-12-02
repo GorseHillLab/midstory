@@ -17,9 +17,6 @@ struct MainView: View {
                 .padding(8)
                 .background(Color.yellow.opacity(0.25))
             }
-            if let who = model.justPaired {
-                Text("A device just paired: \(who)").font(.callout).padding(6).frame(maxWidth: .infinity).background(Color.green.opacity(0.2))
-            }
             content
         }
         .toolbar {
@@ -34,6 +31,18 @@ struct MainView: View {
         switch model.phase {
         case .starting:
             ProgressView("Starting…").frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .chooseHome(let note):
+            VStack(spacing: 14) {
+                Text("Where should Midstory keep its home?").font(.title2)
+                if let note = note { Text(note).foregroundStyle(.orange) }
+                Text("The home is a folder for Midstory's settings, records and undo history. It is not your notes folder. Make a new one, or choose one you already have.")
+                    .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 460)
+                HStack {
+                    Button("Make a new home…") { Task { await model.chooseHome(existing: false) } }
+                    Button("Choose an existing home…") { Task { await model.chooseHome(existing: true) } }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .blocked(let why):
             Message(title: "Move Midstory to Applications", text: why)
         case .failed(let why):
@@ -93,6 +102,9 @@ struct QRSheet: View {
                     Text("Works for \(max(0, Int(expires.timeIntervalSince(context.date)))) more seconds, once.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
+            case .paired(let name):
+                Text("A device just paired: \(name)").font(.headline)
+                Text("The code is cancelled. This closes by itself.").font(.caption).foregroundStyle(.secondary)
             case .needsTailscale:
                 Text("Your phone can't reach this Mac yet, so there is no code to show. Set up Tailscale serve first, and add your Tailscale name to the Lookout's allowed hosts. The phone guide (docs/lookout-on-your-phone.md) has the steps.")
                     .multilineTextAlignment(.center).frame(maxWidth: 380)
@@ -107,12 +119,58 @@ struct QRSheet: View {
         .padding(24)
         .frame(minWidth: 420)
         .onAppear { model.beginQR() }
+        .onChange(of: model.closeQR) { _, close in if close { isPresented = false } }
+    }
+}
+
+/// The Devices window: every paired device, with Forget. The app's own two are marked and have no Forget button.
+struct DevicesView: View {
+    @ObservedObject var model: AppModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let note = model.devicesNote { Text(note).font(.callout) }
+            switch model.devices {
+            case .loading:
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let why):
+                Text(why).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .rows(let rows):
+                if rows.isEmpty {
+                    Text("No device is paired.").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List(rows) { row in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.name).font(.headline)
+                                Text("\(row.kind) · \(row.platform) · last seen \(row.lastSeen)").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if row.isOwn {
+                                Text("This app's own").font(.caption).foregroundStyle(.secondary)
+                            } else {
+                                Button("Forget") { Task { await model.forget(row) } }
+                            }
+                        }
+                    }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Refresh") { Task { await model.loadDevices() } }
+            }
+        }
+        .padding()
+        .frame(minWidth: 480, minHeight: 320)
+        .task { model.devicesNote = nil; await model.loadDevices() }
     }
 }
 
 struct MidstoryMenuItems: View {
     @ObservedObject var model: AppModel
+    @Environment(\.openWindow) private var openWindow
     var body: some View {
+        Button("Devices…") { openWindow(id: "devices"); NSApp.activate(ignoringOtherApps: true) }.disabled(model.phase != .ready)
         Button("Install the midstory command") { model.installCommandLink() }
         Button("Remove background services") { Task { await model.removeServices() } }
     }

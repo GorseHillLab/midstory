@@ -38,6 +38,10 @@ struct MidstoryApp: App {
             CommandGroup(after: .appSettings) { MidstoryMenuItems(model: model) }
         }
 
+        Window("Devices", id: "devices") {
+            DevicesView(model: model)
+        }
+
         MenuBarExtra {
             MenuBarContent(model: model)
         } label: {

@@ -81,16 +81,26 @@ On a Mac with Apple silicon there is also a real app, `Midstory.app`. It is buil
 signed or notarized yet (see [the Mac app in the install guide](install.md#the-mac-app)). It shows the same Lookout pages in its
 own window, and adds the parts a web page can't:
 
+- **It offers to move itself to Applications.** If the app runs from anywhere else (Downloads, a disk image), it asks whether
+  to copy itself to `/Applications` (or `~/Applications` if you can't write there), and opens the copy. It never moves
+  without your yes. From a disk image or a temporary folder it can't set up the background services, so it keeps asking
+  until it is in Applications.
+- **You choose the home.** The first time it opens, the app asks you to **Make a new home…** (a folder panel that suggests
+  the name `midstory-home`) or **Choose an existing home…** (a folder that has a `config.toml`). It remembers the choice and
+  never picks a folder for you. `--home <folder>` on the command line wins and is not remembered.
 - **First run without a terminal.** If there is no Midstory home yet, the window shows the setup page. When you finish, press
   **Install the timers and the Lookout service** on the Setup tab, or **Install background services** in the window if the
   home already exists.
+- **A Devices window** (**Devices…** in the app's menu). It lists every paired device with its kind, platform and when it was
+  last seen, and a **Forget** button that first asks, naming the device. The app's own two devices (its own login and its
+  window's login) are marked and can't be forgotten from here.
 - **A menu bar item** with the number of questions waiting and a one-line status. It checks about once a minute and when the Mac
   wakes.
 - **Notifications on the Mac** for a new question that blocks a job, or a status alert. They say only how many are waiting,
   never a title or a note's text, and clicking one opens the app. Nothing is answered from a notification.
 - **A QR code for your phone** (**Pair a phone…** in the window). It lives two minutes, works once, and is cancelled the moment
   you close it. It needs a Tailscale name in the Lookout's allowed hosts; without one, the app says so instead of showing a code.
-  When a phone pairs, the app says "A device just paired".
+  When a phone pairs while the code is showing, the view says "A device just paired: <its name>" and closes.
 - **The `midstory` command.** The menu item **Install the midstory command** links `~/.local/bin/midstory` to the one inside the
   app. It will not replace a `midstory` it didn't make (for example the one `uv tool install` made); it tells you what is there.
 - **Remove background services.** The menu item runs `midstory schedule uninstall`. Do this before you put the app in the Trash.
