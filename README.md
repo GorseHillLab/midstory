@@ -34,6 +34,7 @@ midstory ask
 
 - [Install](docs/install.md)
 - [Your first hour](docs/first-hour.md)
+- [Testing Midstory (a guide for testers)](docs/testing-midstory.md)
 - [What keeps your notes safe](docs/safety.md)
 - [Privacy: what may leave your computer](docs/privacy.md)
 - [The Lookout on your phone](docs/lookout-on-your-phone.md)
