@@ -402,7 +402,8 @@ def build(home_path: Path, now: datetime | None = None, *, doctor_lines: list[tu
                 allowed = "allowed state unknown"
             switched = "" if home.config.modules.get(m.id, True) else ", switched off in config"
             name = alias.get(m.id, m.id)
-            out.append(f"Module {name} (version {m.version if re.fullmatch(r'[\w.+-]{1,20}', m.version) else '?'}): {allowed}{switched}")
+            version = m.version if re.fullmatch(r"[\w.+-]{1,20}", m.version) else "?"
+            out.append(f"Module {name} (version {version}): {allowed}{switched}")
             for j in m.jobs:
                 jname = f"{alias[m.id]}.{j.id}" if m.id in alias else j.full_id
                 spec = schedule.get(j.full_id)

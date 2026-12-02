@@ -248,7 +248,10 @@ def test_a_failed_init_leaves_no_claim_and_no_home_so_trying_again_works(env, mo
 
 
 def test_toml_strings_round_trip_odd_characters():
-    import tomllib
+    try:  # tomllib is 3.11+; tomli is the declared dependency on 3.10
+        import tomllib
+    except ModuleNotFoundError:
+        import tomli as tomllib
 
     from midstory import setup_actions
 

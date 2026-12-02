@@ -171,7 +171,7 @@ def use_code(
         devices = _read(_devices_file(home), "devices")
         if expires is not None and expires > now and len(devices) >= _MAX_DEVICES:
             raise PairingError(
-                f"Midstory already has {len(devices)} device{"" if len(devices) == 1 else "s"} paired; forget one first (`midstory lookout devices`)."
+                f"Midstory already has {len(devices)} device{'' if len(devices) == 1 else 's'} paired; forget one first (`midstory lookout devices`)."
             )
         _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
         if expires is None or expires <= now:
