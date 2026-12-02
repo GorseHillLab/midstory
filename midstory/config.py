@@ -1,7 +1,8 @@
 """Home config: the `config.toml` in the home folder (CONTRACTS.md sections 2, 3 and 4).
 
 Holds the notes root, the writer's settings, the time zone, per-module switches and the data-kind tags on notes folders.
-The `[privacy]` and model-mapping keys come with later briefs.
+Also holds the `[models]` tier mapping, the `[privacy]` table (data kind -> where it may go; a kind not listed goes nowhere)
+and the user's values for each module's settings.
 """
 
 from __future__ import annotations
@@ -22,6 +23,10 @@ else:  # pragma: no cover
     import tomli as tomllib
 
 SCHEMA = "midstory.config/1"
+TIERS = ("small", "medium", "large")
+DEFAULT_MODELS = {"small": "haiku", "medium": "sonnet", "large": "opus"}
+DESTINATIONS = ("claude", "local")
+_KIND = re.compile(r"^[a-z0-9_]+$")
 _QUIET = re.compile(r"^(\d{2}):(\d{2})-(\d{2}):(\d{2})$")
 
 
@@ -34,7 +39,24 @@ class Config:
     zone: str = "UTC"
     modules: dict[str, bool] = field(default_factory=dict)
     folder_kinds: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    models: dict[str, str] = field(default_factory=lambda: dict(DEFAULT_MODELS))
+    privacy: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    module_values: dict[str, dict[str, Any]] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
+
+    def model_for(self, tier: str) -> str:
+        """The model name (for Claude Code's `--model`) behind a tier: small, medium or large."""
+        if tier not in TIERS:
+            raise ConfigError(f'"{tier}" is not a model tier; use small, medium or large.')
+        return self.models.get(tier, DEFAULT_MODELS[tier])
+
+    def allowed_destinations(self, kind: str) -> tuple[str, ...]:
+        """Where data of this kind may go. A kind not listed in `[privacy]` may go nowhere (fail closed)."""
+        return tuple(self.privacy.get(kind, ()))
+
+    def module_settings(self, module_id: str) -> dict[str, Any]:
+        """The user's own values for a module's settings (not yet typed; see `manifest.resolve_settings`)."""
+        return dict(self.module_values.get(module_id, {}))
 
     def in_quiet_hours(self, now: datetime) -> bool:
         """True if `now` falls inside the quiet hours, read in the configured zone. A naive time is taken as zone time."""
@@ -130,10 +152,31 @@ def load(home: Path) -> Config:
         raise ConfigError(f'In config.toml, zone "{zone}" is not a known time zone name such as "Europe/London".') from None
 
     modules: dict[str, bool] = {}
+    module_values: dict[str, dict[str, Any]] = {}
     for mid, mt in _table(data.get("modules", {}), "modules").items():
         mt = _table(mt, f"modules.{mid}")
-        _no_unknown(mt, {"enabled"}, f"modules.{mid}")
+        _no_unknown(mt, {"enabled", "settings"}, f"modules.{mid}")
         modules[mid] = _typed(mt, "enabled", bool, f"modules.{mid}", True)
+        if "settings" in mt:
+            module_values[mid] = dict(_table(mt["settings"], f"modules.{mid}.settings"))
+
+    mdl = _table(data.get("models", {}), "models")
+    _no_unknown(mdl, set(TIERS), "models")
+    models = {t: _typed(mdl, t, str, "models", DEFAULT_MODELS[t]) for t in TIERS}
+    for t, name in models.items():
+        if not name.strip():
+            raise ConfigError(f'In config.toml, {t} in [models] must be a model name such as "{DEFAULT_MODELS[t]}".')
+
+    privacy: dict[str, tuple[str, ...]] = {}
+    for kind, dests in _table(data.get("privacy", {}), "privacy").items():
+        if not _KIND.match(kind):
+            raise ConfigError(f'In config.toml, "{kind}" in [privacy] is not a data kind name; use lowercase letters, digits and _.')
+        if not isinstance(dests, list) or not all(isinstance(d, str) for d in dests):
+            raise ConfigError(f'In config.toml, {kind} in [privacy] must be a list such as ["claude"] or [].')
+        for d in dests:
+            if d not in DESTINATIONS:
+                raise ConfigError(f'In config.toml, {kind} in [privacy] names "{d}"; the places are "claude" and "local".')
+        privacy[kind] = tuple(dict.fromkeys(dests))
 
     folder_kinds: dict[str, tuple[str, ...]] = {}
     for folder, ft in _table(data.get("folders", {}), "folders").items():
@@ -144,7 +187,7 @@ def load(home: Path) -> Config:
             raise ConfigError(f'In config.toml, kinds in [folders."{folder}"] must be a list of text values.')
         folder_kinds[folder] = tuple(kinds)
 
-    known = {"schema", "notes", "writer", "time", "modules", "folders"}
+    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy"}
     return Config(
         notes_root=root,
         writer_enabled=enabled,
@@ -152,6 +195,9 @@ def load(home: Path) -> Config:
         keep_days=keep_days,
         zone=zone,
         modules=modules,
+        models=models,
+        privacy=privacy,
+        module_values=module_values,
         folder_kinds=folder_kinds,
         extra={k: v for k, v in data.items() if k not in known},
     )
