@@ -27,7 +27,8 @@ midstory init ~/midstory-home --vault ~/Notes
 ```
 
 Nothing in `~/Notes` changes. The output ends with the same next steps as this page, and a table of what may leave your
-computer (see [privacy](privacy.md)).
+computer (see [privacy](privacy.md)). In that table, "allowed to run with Claude" only means your privacy settings let
+that kind of data go to Claude. It does not mean the module is switched on; step 4 does that.
 
 ## 2. Run `doctor`
 
@@ -50,13 +51,16 @@ works with one tiny real call, add `--live`:
 midstory doctor --live
 ```
 
+If `--live` says the test call failed, run `claude` by itself in a terminal, sign in, and run `doctor --live` again. Do this
+before step 9: a job that cannot reach Claude shows up only as "failed".
+
 ## 3. Run the demo
 
 ```
 midstory demo
 ```
 
-The demo copies invented notes (Pat Example, Example Corp and so on) into a temporary folder and runs both built-in jobs on
+The demo copies invented notes (Pat Example, Example Corp and so on) into a temporary folder and runs the built-in jobs on
 them. The model's answers are recorded in advance, so there is no model call and no network. For each job it shows what it
 proposes as a diff, asks "Apply these changes to the demo notes?", applies them if you say yes, and then undoes everything and
 checks the notes are back exactly as they were. Nothing of yours is touched. Add `--yes` to skip the questions, or `--keep` to
@@ -64,8 +68,8 @@ keep the demo folder to look at.
 
 ## 4. Allow the modules
 
-A **module** is a feature: a set of jobs, with a list of the folders it may change and what it reads. Midstory comes with two,
-`meeting-notes` and `morning-brief`. Nothing runs until you allow each one.
+A **module** is a feature: a set of jobs, with a list of the folders it may change and what it reads. Midstory comes with
+three: `meeting-notes`, `morning-brief` and `commitments`. Nothing runs until you allow each one.
 
 ```
 midstory ask
@@ -77,14 +81,17 @@ lists what is waiting for you. Each question shows an id (the first six characte
 midstory ask answer q7k2m9 allow
 ```
 
-(use your own id, and one of the options the question lists). You can answer the same questions in the Lookout, see step 8.
+(use your own id, and one of the options the question lists: `allow` or `not-now`). Do this for each of the three. When
+`midstory ask` says "Nothing is waiting on you", you are done. You can answer the same questions in the Lookout, see step 8.
 
 Allowing a module does not let it write. Its jobs start in **shadow**: they run, and Midstory keeps what they would have done,
 but changes nothing. See [safety](safety.md).
 
 ## 5. Connect a calendar
 
-Midstory reads your calendar from a private link ("secret address in iCal format"; most calendar apps have one). The link is
+Midstory reads your calendar from a private link ("secret address in iCal format"; most calendar apps have one: look in the
+calendar's settings for "secret address", "subscribe" or "publish", and copy the link that starts with `https://` or
+`webcal://`). The link is
 a password for your calendar, so Midstory reads it from standard input, not from the command line. That keeps it out of your
 shell history:
 
@@ -92,8 +99,8 @@ shell history:
 midstory calendar add
 ```
 
-The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable only by you. Only `https:` and `webcal:` links are used. To
-fetch the calendar now:
+The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable only by you. Only `https:` and `webcal:` links are used. A
+link that starts with `http://` is refused. To fetch the calendar now:
 
 ```
 midstory calendar refresh
@@ -178,9 +185,21 @@ decisions), Today, Status, Changes, Jobs, Sources, Privacy and Setup. To keep it
 
 ## 9. Your first decision
 
-When a job in shadow proposes something, you can see it in the Lookout as "what it would have done". To let a job act, ask to
-move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from Meeting notes?", with a
-count of what changes and where, and the diff to read. Nothing is applied until you say yes.
+A job in shadow runs by itself on its schedule (see `midstory schedule show`). To see what one would do right now, run it by
+hand. This calls Claude with your own sign-in, so it needs the sign-in from step 2, and it takes a minute or two:
+
+```
+midstory run meeting-notes.daily --dry-run
+```
+
+`--dry-run` prints the changes it would make and changes nothing. (Without it, a job in shadow keeps the proposal and
+changes nothing.) If it says "The agent run failed", the usual cause is that Claude Code is not signed in; see step 2. The
+job's log is in the `runs` folder of your home. If it says "refused", the message names the note or folder it could not
+change.
+
+To let a job act, ask to move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from
+Meeting notes?", with a count of what changes and where. The Lookout shows the diff to read; in the terminal, `midstory ask`
+shows the count and places only, so read the diff in the Lookout first. Nothing is applied until you say yes.
 
 ```
 midstory ask confirm meeting-notes.daily
@@ -193,7 +212,9 @@ prints the id to undo it with (step 10).
 midstory ask live meeting-notes.daily
 ```
 
-Either command raises one question; nothing changes until you answer it yes. The offer that comes after a clean week (step 11)
+Either command raises one question; nothing changes until you answer it yes (`midstory ask`, then `midstory ask answer <id> yes`).
+After that, run the job again (`midstory run meeting-notes.daily`) or wait for its next scheduled run. It then raises the
+question "File 5 changes from Meeting notes?", and your yes applies them. The offer that comes after a clean week (step 11)
 gives you the same two choices.
 
 ## 10. Undo
