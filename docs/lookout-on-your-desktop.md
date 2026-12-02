@@ -88,6 +88,11 @@ Browsers share cookies between ports on the same host name, so on `http://127.0.
 local web service you open there, and a page on another local port could overwrite it (you would pair again). Through Tailscale over
 https the cookie is marked `Secure`; on plain `127.0.0.1` it can't be.
 
+The same goes for the setup cookie. On a computer you share with other people, a program another user runs on a different local port
+could receive your device cookie if your browser visits it, so don't open other people's local pages in the browser you paired,
+and on a shared computer pair only after you've checked that no one else is logged in. The one-time setup and pairing links are
+never put on a command line, so other users can't read them from the process list.
+
 ## If something does not work
 
 - `midstory doctor` says whether the service is installed and running; `midstory schedule check` does the same.
