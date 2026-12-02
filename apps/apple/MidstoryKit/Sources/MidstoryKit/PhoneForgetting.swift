@@ -12,6 +12,9 @@ public protocol PhoneEffects: AnyObject {
     /// Stops every upload task the background session still holds (each one carries the token in a header).
     func cancelUploads() async
     func deleteToken(forAccount account: String)
+    /// Clears the phone's web view of everything it stored (the cookie that pairs it as a browser lasts ten years, and isn't tied to
+    /// this device). The web view only ever loads the paired Mac, so nothing else is lost.
+    func clearWebData() async
 }
 
 /// "Forget this Mac": the order matters. Uploads are cancelled before the token goes, so no task is left carrying it.
@@ -19,6 +22,7 @@ public enum PhoneForgetting {
     public static func forget(base: URL?, effects: PhoneEffects) async {
         await effects.cancelUploads()
         if let base = base { effects.deleteToken(forAccount: PhonePairing.account(for: base)) }
+        await effects.clearWebData()
     }
 }
 

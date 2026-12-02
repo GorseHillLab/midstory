@@ -10,6 +10,9 @@ final class PhoneForgetEffects: PhoneEffects {
     init(store: TokenStore) { self.store = store }
     func cancelUploads() async { await BackgroundUploader.shared.cancelAll() }
     func deleteToken(forAccount account: String) { try? store.deleteToken(forAccount: account) }
+    func clearWebData() async {
+        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
+    }
 }
 
 struct ClosureUploader: NoteUploading {
@@ -158,7 +161,6 @@ final class AppModel: ObservableObject {
         Prefs.baseURL = nil
         Prefs.pagesPaired = false
         pagesPaired = false
-        await WKWebsiteDataStore.default().removeData(ofTypes: WKWebsiteDataStore.allWebsiteDataTypes(), modifiedSince: .distantPast)
         client = nil
         asks = []; summary = nil; changes = []; targets = nil; statuses = [:]
         mode = .unpaired

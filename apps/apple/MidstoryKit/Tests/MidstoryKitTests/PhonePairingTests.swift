@@ -112,7 +112,8 @@ final class PhonePairingTests: XCTestCase {
         let effects = RecordingEffects()
         let old = URL(string: "https://desk-example.tail1111.ts.net")!
         await PhoneForgetting.replace(old: old, with: base, effects: effects)
-        XCTAssertEqual(effects.calls, ["cancel", "delete https://desk-example.tail1111.ts.net"])
+        XCTAssertEqual(effects.calls, ["cancel", "delete https://desk-example.tail1111.ts.net", "clear web view"],
+                       "pairing a different Mac clears the web view's data for the old one")
         let same = RecordingEffects()
         await PhoneForgetting.replace(old: base, with: base, effects: same)
         XCTAssertEqual(same.calls, [], "the same Mac again: the new token must not be deleted")
