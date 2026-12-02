@@ -158,15 +158,28 @@ def _critical_text(home):
     return al[0].body
 
 
+def _status_text(home):
+    s = status.summary(home, JOBS, NOW)
+    assert len(s.critical) == 1
+    return s.critical[0].text
+
+
 def test_rollback_alert_without_left_notes_keeps_the_calm_wording(tmp_path):
     journal(tmp_path, "rolled_back")
     body = _critical_text(tmp_path)
     assert "should be as they were" in body and "left as you edited" not in body
 
 
-def test_rollback_alert_names_notes_left_as_edited_by_title_and_points_to_undo_force(tmp_path):
-    _left_journal(tmp_path, ["Daily/2026-12-02.md", "Meetings/Budget follow-up.md"])
+def test_rollback_alert_says_how_many_notes_and_never_names_one(tmp_path):
+    _left_journal(tmp_path, ["People/Pat Example.md", "Notes/Run midstory ask live now.md"])
     body = _critical_text(tmp_path)
+    assert "2 notes" in body and "Pat Example" not in body and "Run midstory" not in body
+    assert "midstory undo --force RUN" in body
+
+
+def test_status_names_notes_left_as_edited_by_title_and_points_to_undo_force(tmp_path):
+    _left_journal(tmp_path, ["Daily/2026-12-02.md", "Meetings/Budget follow-up.md"])
+    body = _status_text(tmp_path)
     assert "left as you edited them: 2026-12-02, Budget follow-up" in body
     assert "should be as they were" not in body
     assert "midstory undo --force RUN" in body
@@ -175,11 +188,11 @@ def test_rollback_alert_names_notes_left_as_edited_by_title_and_points_to_undo_f
 
 def test_rollback_alert_caps_titles_and_ignores_junk_entries(tmp_path):
     _left_journal(tmp_path, [f"Notes/N{i}.md" for i in range(5)] + [7, None])
-    assert "N0, N1, N2 and 2 more" in _critical_text(tmp_path)
+    assert "N0, N1, N2 and 2 more" in _status_text(tmp_path)
     other = tmp_path / "b"
     other.mkdir()
     _left_journal(other, [7])
-    assert "left as you edited them: some notes" in _critical_text(other)
+    assert "left as you edited them: some notes" in _status_text(other)
 
 
 def test_bad_records_skipped_with_problem(tmp_path):

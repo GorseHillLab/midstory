@@ -189,3 +189,17 @@ def test_no_app_link_ever_holds_a_host_name(tmp_path):
     sent = _links(tmp_path, [alert(), alert("critical"), alert("failing")], app_links=True, ask_id=ASK_ID)
     for _t, k in sent:
         assert k["click"].startswith("midstory://") and "." not in k["click"] and "example" not in k["click"]
+
+
+def test_a_rollback_alert_carries_no_note_name_in_any_mode(tmp_path):
+    import json
+    from datetime import datetime, timezone
+
+    from midstory import status
+
+    folder = tmp_path / "changes" / "20261202T040000Z-0123abcd"
+    folder.mkdir(parents=True)
+    (folder / "journal.json").write_text(json.dumps({"state": "rolled_back", "left_as_found": ["People/Pat Example.md"]}))
+    now = datetime(2026, 12, 2, 12, 0, tzinfo=timezone.utc)
+    found = [a for a in status.alerts(status.summary(tmp_path, {}, now), now) if a.kind == "critical"]
+    assert found and "Pat Example" not in found[0].title + found[0].body and "1 note" in found[0].body

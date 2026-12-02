@@ -72,6 +72,7 @@ class Critical:
     key: str
     text: str
     when: datetime
+    alert_text: str = ""  # what a push says: counts only, never a note's name (a name can be one a model chose)
 
 
 @dataclass(frozen=True)
@@ -194,7 +195,15 @@ def _critical(home: Path, now: datetime) -> tuple[list[Critical], list[str]]:
         if journal.get("state") == "rolled_back":
             day = when.strftime("%d %b")
             left = _left_titles(journal)
+            alert_text = ""
             if left:
+                n_left = len([p for p in journal["left_as_found"] if isinstance(p, str)]) or 1
+                alert_text = (
+                    f"A change to your notes failed part-way on {day} and was put back, except for "
+                    f"{_plural(n_left, 'note', 'notes')} you had edited meanwhile. "
+                    "Midstory's text is saved next to your edits; look them over. "
+                    "`midstory undo --force RUN` can still reverse the change (RUN is the run's id in `midstory history`)."
+                )
                 text = (
                     f"A change to your notes failed part-way on {day} and was put back, except for notes you had edited "
                     f"meanwhile. Those were left as you edited them: {left}. "
@@ -206,7 +215,7 @@ def _critical(home: Path, now: datetime) -> tuple[list[Critical], list[str]]:
                     f"A change to your notes failed part-way on {day} and was put back. "
                     "Your notes should be as they were; look them over, and undo or retry the change."
                 )
-            found.append(Critical(key=f"critical:{d.name}", text=text, when=when))
+            found.append(Critical(key=f"critical:{d.name}", text=text, when=when, alert_text=alert_text or text))
     return found, _count_problem(unreadable, "change record")
 
 
@@ -400,7 +409,7 @@ def alerts(s: Summary, now: datetime, failing_hours: float = 6) -> list[Alert]:
     now = _aware(now)
     out: list[Alert] = []
     for c in s.critical:
-        out.append(Alert("critical", c.key, "A change to your notes was put back", c.text[:599]))
+        out.append(Alert("critical", c.key, "A change to your notes was put back", c.alert_text[:599]))
     if s.blockers:
         out.append(Alert(
             "needs_you", "needs_you",
