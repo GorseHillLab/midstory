@@ -440,3 +440,22 @@ def test_doctor_live_sets_the_claude_ai_mcp_variable_and_fails_on_tool_calls(env
     code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
     assert seen["env"]["ENABLE_CLAUDEAI_MCP_SERVERS"] == "false"
     assert "The test call to Claude failed" in out
+
+
+def test_claude_version_and_help_are_cached_for_ten_minutes_when_asked(env, monkeypatch):
+    fake_claude(env)
+    monkeypatch.setattr(setup_cli, "_CLAUDE_CACHE", {})
+    calls = []
+    real = setup_cli._run_quiet
+    monkeypatch.setattr(setup_cli, "_run_quiet", lambda cmd, *a, **k: (calls.append(cmd[1]), real(cmd, *a, **k))[1])
+    now = [1000.0]
+    clock = lambda: now[0]
+    first = setup_cli._check_claude(False, cached=True, clock=clock)
+    assert calls == ["--version", "--help"]
+    now[0] += 599
+    assert setup_cli._check_claude(False, cached=True, clock=clock) == first and len(calls) == 2
+    setup_cli._check_claude(False, clock=clock)  # not asking for the cache (the command line, the sign-in button): fresh
+    assert len(calls) == 4
+    now[0] += 2
+    setup_cli._check_claude(False, cached=True, clock=clock)  # past ten minutes since the cached copy
+    assert len(calls) == 6

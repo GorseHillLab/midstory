@@ -476,7 +476,7 @@ def test_the_demo_runs_in_a_temp_folder_and_shows_its_text(lk):
 def test_claude_check_says_it_calls_and_runs_only_when_pressed(lk, monkeypatch):
     called = []
 
-    def fake(live):
+    def fake(live, cached=False):
         called.append(live)
         return [(True, "The Claude sign-in works (a one-word test call answered).")] if live else [(True, "Checked only when asked.")]
 
@@ -491,9 +491,9 @@ def test_claude_check_says_it_calls_and_runs_only_when_pressed(lk, monkeypatch):
 def test_setup_page_never_makes_a_live_call(lk, monkeypatch):
     called = []
     real = cli_setup._check_claude
-    monkeypatch.setattr(cli_setup, "_check_claude", lambda live: called.append(live) or real(live))
+    monkeypatch.setattr(cli_setup, "_check_claude", lambda live, cached=False: called.append((live, cached)) or real(live, cached))
     req(lk, "GET", "/setup")
-    assert called == [False]
+    assert called == [(False, True)]  # never live; the version and help lines come from the ten-minute cache
 
 
 def test_install_when_everything_is_current_does_not_restart_the_running_lookout(lk):

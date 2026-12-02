@@ -101,7 +101,7 @@ def setup_page(env: Env, flash) -> str:
 
     parts = [flash_html(flash), _readonly(env)]
     try:
-        lines = cli_setup.collect_doctor(env.home, live=False)
+        lines = cli_setup.collect_doctor(env.home, live=False, cached=True)
     except Exception:
         log.exception("Doctor failed unexpectedly")
         lines = [(False, "The checks could not run; check the Midstory log.", None)]
