@@ -119,8 +119,9 @@ A spoken reword is not a person change. It is kept as a request (`requests`) for
 propose a change. A run that was shown a reword request never applies anything without an ask: the runner turns a `live` run
 into an `ask` run, so a run of creates and appends can't slip through. A `shadow` run stays `shadow`, with one exception the maintainer decided (12-02): for each note it was shown requests for, a
 change confined to the lines the person asked to reword becomes one apply ask for that note, with the diff shown, and the rest of the
-run stays shadow (nothing else is asked or applied). If the job proposed nothing for a line, or its changes to the note also touch
-other lines or add or remove one, nothing is asked for that note and its requests stay open; status and the Voice notes page say so. A yes
+run stays shadow (nothing else is asked or applied). If the job proposed nothing for a line, or its `replace` of the note also touches
+other lines or adds or removes one, nothing is asked for that note and its requests stay open (its other ops, such as an
+append, stay shadow and are never part of the ask); status and the Voice notes page say so. A yes
 applies the lines together and closes every request the ask covers, and a no closes them all. This is the maintainer's decision, an exception to "shadow first" and to section 3's
 "a shadow run never raises an apply ask", limited to the lines the person asked about. A `replace` always waits for a yes with the diff shown.
 
