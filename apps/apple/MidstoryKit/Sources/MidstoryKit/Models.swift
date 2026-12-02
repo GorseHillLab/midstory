@@ -13,6 +13,8 @@ public enum APIError: Error, Equatable, LocalizedError {
     case wrongSchema(found: String, expected: String)
     case insecureBase(String)
     case serverNotProven
+    /// The server took the one-time pairing code but could not prove it is the Lookout.
+    case pairingNotProven
     case invalidArgument(String)
 
     public var errorDescription: String? {
@@ -22,7 +24,9 @@ public enum APIError: Error, Equatable, LocalizedError {
         case .decoding(let message): return message
         case .wrongSchema(let found, let expected): return "The Mac answered with \(found), not \(expected). Update Midstory on both sides."
         case .insecureBase(let message): return message
-        case .serverNotProven: return "This server could not prove it is your Lookout, so no secret was sent."
+        case .serverNotProven: return "This server could not prove it is your Lookout, so the phone did not send it the token."
+        case .pairingNotProven:
+            return "This server could not prove it is your Lookout. The one-time pairing code was already sent to it, so make a new code on your Mac and run `midstory lookout devices` to check which devices are paired."
         case .invalidArgument(let message): return message
         }
     }

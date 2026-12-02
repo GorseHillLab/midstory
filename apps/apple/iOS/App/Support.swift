@@ -124,6 +124,10 @@ enum NoteWords {
         }
     }
 
+    static func held(_ item: OutboxItem) -> String {
+        "Made for a different Mac than the one this phone is paired with now. It has not been sent."
+    }
+
     static func status(_ s: VoiceNoteStatus) -> String {
         switch s.state {
         case "received", "transcribing": return "Your Mac is writing it down…"

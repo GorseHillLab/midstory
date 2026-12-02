@@ -83,10 +83,41 @@ final class PhonePairingTests: XCTestCase {
             _ = try await PhonePairing.pair(prompt, transport: t, store: store, deviceName: "Example phone", appVersion: "0.1.0")
             XCTFail("should not pair")
         } catch let error as APIError {
-            XCTAssertEqual(error, .serverNotProven)
+            XCTAssertEqual(error, .pairingNotProven)
+            let words = error.localizedDescription
+            XCTAssertFalse(words.contains("no secret was sent"), "the one-time code was sent")
+            XCTAssertTrue(words.contains("one-time pairing code was already sent"))
+            XCTAssertTrue(words.contains("midstory lookout devices"))
         }
         XCTAssertEqual(store.count, 0)
         XCTAssertNil(t.requests.compactMap { $0.header("Authorization") }.first)
+    }
+
+    func testThePromptSaysItReplacesTheCurrentMacAndShowsBothTailnets() throws {
+        let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+        let fresh = prompt.message(replacing: nil)
+        XCTAssertFalse(fresh.contains("replaces"))
+        XCTAssertTrue(fresh.contains("tail0000.ts.net"))
+        let current = URL(string: "https://desk-example.tail1111.ts.net")!
+        let replace = prompt.message(replacing: current)
+        XCTAssertTrue(replace.contains("This replaces"))
+        XCTAssertTrue(replace.contains("desk-example.tail1111.ts.net"))
+        XCTAssertTrue(replace.contains("tail1111.ts.net"))
+        XCTAssertTrue(replace.contains("mac-example.tail0000.ts.net"))
+        XCTAssertFalse(prompt.message(replacing: base).contains("replaces"), "pairing the same Mac again replaces nothing")
+        XCTAssertEqual(PairingPrompt.tailnet(of: "mac-example.tail0000.ts.net"), "tail0000.ts.net")
+    }
+
+    func testPairingADifferentMacDeletesTheOldToken() async {
+        let effects = RecordingEffects()
+        let old = URL(string: "https://desk-example.tail1111.ts.net")!
+        await PhoneForgetting.replace(old: old, with: base, effects: effects)
+        XCTAssertEqual(effects.calls, ["cancel", "delete https://desk-example.tail1111.ts.net"])
+        let same = RecordingEffects()
+        await PhoneForgetting.replace(old: base, with: base, effects: same)
+        XCTAssertEqual(same.calls, [], "the same Mac again: the new token must not be deleted")
+        await PhoneForgetting.replace(old: nil, with: base, effects: same)
+        XCTAssertEqual(same.calls, [])
     }
 
     func testThePagesPairLinkMustBeOnThePairedHost() throws {

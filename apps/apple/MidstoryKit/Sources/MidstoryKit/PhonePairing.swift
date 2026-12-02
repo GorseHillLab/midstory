@@ -17,6 +17,25 @@ public struct PairingPrompt: Equatable, Sendable {
     }
 
     public var question: String { "Pair this phone with \(host)? Only say yes if that is your own Mac." }
+
+    /// The tailnet part of a host: `<machine>.<tailnet>.ts.net` gives `<tailnet>.ts.net`. Another tailnet's Mac can look like yours,
+    /// so the prompt spells this part out.
+    public static func tailnet(of host: String) -> String {
+        let labels = host.split(separator: ".").map(String.init)
+        return labels.count > 3 ? labels.suffix(3).joined(separator: ".") : host
+    }
+
+    /// What the alert says. When the phone is already paired it says plainly that this replaces that Mac, and shows both names with
+    /// their tailnets, so a code for someone else's Mac can't pass for your own.
+    public func message(replacing current: URL?) -> String {
+        var text = "This phone will pair with\n\(host)\n(tailnet \(Self.tailnet(of: host)))"
+        if let current = current, let old = current.host, current != base {
+            text += "\n\nThis replaces\n\(old)\n(tailnet \(Self.tailnet(of: old)))."
+            text += " Notes made for that Mac wait on this phone until you send or delete them."
+        }
+        text += "\n\nOnly continue if that is your own Mac."
+        return text
+    }
 }
 
 public struct PairedPhone: Equatable, Sendable {
@@ -36,7 +55,7 @@ public enum PhonePairing {
         let anonymous = try APIClient(base: prompt.base, transport: transport)
         let paired = try await anonymous.pair(code: prompt.code, name: deviceName, platform: "iphone", appVersion: appVersion)
         let client = try APIClient(base: prompt.base, token: paired.token, transport: transport)
-        try await client.proveServer()
+        do { try await client.proveServer() } catch APIError.serverNotProven { throw APIError.pairingNotProven }
         try store.saveToken(paired.token, forAccount: account(for: prompt.base))
         return PairedPhone(base: prompt.base, deviceId: paired.deviceId, kernel: paired.kernel)
     }

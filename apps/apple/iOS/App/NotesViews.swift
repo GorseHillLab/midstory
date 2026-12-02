@@ -88,6 +88,7 @@ struct NotesView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                heldSection
                 outboxSection
                 recentSection
             }
@@ -109,8 +110,31 @@ struct NotesView: View {
         Task { if await model.sendTyped(item: l.item, intent: intent.rawValue, text: body) { text = "" } }
     }
 
+    /// Notes made for a Mac other than the one this phone is paired with. Never sent on their own.
+    @ViewBuilder private var heldSection: some View {
+        let held = model.heldNotes
+        if !held.isEmpty {
+            Section {
+                ForEach(held, id: \.id) { item in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(model.records[item.id].map { $0.seconds.map { "Recording, \(Int($0)) s" } ?? "Recording" } ?? "Recording")
+                        Text(NoteWords.held(item)).font(.caption).foregroundStyle(.secondary)
+                        HStack {
+                            Button("Send to this Mac") { Task { await model.sendHeldToThisMac(item.id) } }
+                            Spacer()
+                            Button("Delete", role: .destructive) { model.removeFromOutbox(item.id) }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            } header: { Text("Made for another Mac") } footer: {
+                Text("These were recorded before you paired with this Mac. They are not sent unless you choose to send them.")
+            }
+        }
+    }
+
     @ViewBuilder private var outboxSection: some View {
-        let waiting = model.outbox.filter { $0.state != .delivered }
+        let waiting = model.outbox.filter { $0.state != .delivered && model.box.isForActiveMac($0) }
         if !waiting.isEmpty {
             Section("Waiting to go") {
                 ForEach(waiting, id: \.id) { item in

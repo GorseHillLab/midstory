@@ -163,4 +163,51 @@ final class OutboxTests: XCTestCase {
         let back = try JSONDecoder().decode(OutboxItem.self, from: JSONEncoder().encode(item))
         XCTAssertEqual(back, item)
     }
+
+    // MARK: notes made for another Mac
+
+    func testNotesMadeForAnotherMacAreHeldNeverSent() throws {
+        let o = try box()
+        o.activeMac = "https://mac-a.example"
+        let a = newID(), b = newID()
+        try o.enqueue(id: a, sha256: sha, bytes: 10)
+        o.activeMac = "https://mac-b.example" // paired again, with another Mac
+        try o.enqueue(id: b, sha256: sha, bytes: 10)
+        XCTAssertEqual(o.due().map(\.id), [b], "the note made for Mac A is not sent to Mac B")
+        XCTAssertEqual(o.held().map(\.id), [a])
+        try o.resumeAfterPairing()
+        XCTAssertEqual(o.due().map(\.id), [b])
+        try o.adoptHeld(id: a) // "Send to this Mac"
+        XCTAssertEqual(Set(o.due().map(\.id)), [a, b])
+        XCTAssertTrue(o.held().isEmpty)
+        XCTAssertEqual(o.items.first { $0.id == a }?.mac, "https://mac-b.example")
+    }
+
+    func testAHeldNoteCanBeDeleted() throws {
+        let o = try box()
+        o.activeMac = "https://mac-a.example"
+        let a = newID()
+        try o.enqueue(id: a, sha256: sha, bytes: 10)
+        o.activeMac = "https://mac-b.example"
+        try o.remove(id: a)
+        XCTAssertEqual(storage.deletedPayloads, [a])
+        XCTAssertTrue(o.held().isEmpty)
+    }
+
+    func testOldNotesBelongToTheMacPairedWhenTheyWereMadeAndUnknownOnesAreHeld() throws {
+        let id = newID()
+        let old = #"[{"id":"\#(id)","sha256":"\#(sha)","bytes":10,"created":"2027-01-15T08:00:00Z","state":{"queued":{}},"attempts":0,"stale":false}]"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let items = try decoder.decode([OutboxItem].self, from: Data(old.utf8))
+        XCTAssertNil(items[0].mac, "a file from before the phone recorded the Mac still reads")
+        try storage.save(items)
+        let o = try box()
+        o.activeMac = "https://mac-b.example"
+        XCTAssertEqual(o.held().map(\.id), [id], "no Mac known: held")
+        try o.stampLegacy(mac: "https://mac-b.example")
+        XCTAssertEqual(o.due().map(\.id), [id], "stamped with the Mac paired when it was made")
+        let records = [id: NoteRecord(id: id, target: .line(item: "Commitments/Open.md@603515eb"), intent: .detail, made: clock.now(), seconds: 1)]
+        XCTAssertEqual(records.stampingLegacy(mac: "https://mac-b.example")[id]?.mac, "https://mac-b.example")
+    }
 }

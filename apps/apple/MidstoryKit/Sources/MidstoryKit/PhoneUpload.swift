@@ -81,6 +81,14 @@ public final class OutboxRunner {
     }
 }
 
+extension Dictionary where Key == String, Value == NoteRecord {
+    /// Records written before the phone recorded a Mac belong to the Mac that was paired when they were made.
+    public func stampingLegacy(mac: String?) -> [String: NoteRecord] {
+        guard let mac = mac else { return self }
+        return mapValues { var r = $0; if r.mac == nil { r.mac = mac }; return r }
+    }
+}
+
 /// A voice note made on the phone: its id, what it is tied to and what the person said it is for. The outbox doesn't keep the
 /// target, and a draft reply must be shown on its question, so the app keeps this small record by note id.
 public struct NoteRecord: Codable, Equatable, Sendable {
@@ -89,8 +97,11 @@ public struct NoteRecord: Codable, Equatable, Sendable {
     public let intent: VoiceNoteIntent
     public let made: Date
     public let seconds: Double?
+    /// The Mac it was made for (its base address). Absent in older files; see `OutboxItem.mac`.
+    public var mac: String?
 
-    public init(id: String, target: VoiceNoteTarget, intent: VoiceNoteIntent, made: Date, seconds: Double?) {
+    public init(id: String, target: VoiceNoteTarget, intent: VoiceNoteIntent, made: Date, seconds: Double?, mac: String? = nil) {
+        self.mac = mac
         self.id = id
         self.target = target
         self.intent = intent

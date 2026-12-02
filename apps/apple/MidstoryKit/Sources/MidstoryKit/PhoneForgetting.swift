@@ -21,3 +21,12 @@ public enum PhoneForgetting {
         if let base = base { effects.deleteToken(forAccount: PhonePairing.account(for: base)) }
     }
 }
+
+extension PhoneForgetting {
+    /// A new pairing succeeded: the old Mac's uploads stop and its token is deleted. Nothing happens when it is the same Mac (the
+    /// keychain account is the same, so the token just stored would go).
+    public static func replace(old: URL?, with new: URL, effects: PhoneEffects) async {
+        guard let old = old, PhonePairing.account(for: old) != PhonePairing.account(for: new) else { return }
+        await forget(base: old, effects: effects)
+    }
+}

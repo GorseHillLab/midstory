@@ -49,11 +49,16 @@ final class AppModel: ObservableObject {
     private(set) var watchNotes: Set<String> = []
 
     var isDemo: Bool { mode == .demo }
+    /// The Mac this phone is paired with (nil in the demo and when unpaired).
+    var pairedBase: URL? { if case .paired(let url) = mode { return url } else { return nil } }
+    /// Notes made for another Mac: shown, never sent on their own.
+    var heldNotes: [OutboxItem] { isDemo ? [] : box.held() }
     var base: URL? { if case .paired(let url) = mode { return url } else if isDemo { return DemoLookout.baseURL } else { return nil } }
 
     private init() {
         box = (try? Outbox(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))) ?? (try! Outbox(storage: InMemoryOutboxStorage()))
         BackgroundUploader.shared.onFinish = { [weak self] id, outcome in self?.recordUpload(id: id, outcome: outcome) }
+        stampLegacy() // before any new pairing changes what "paired" means
         records = NoteRecordStore(files: files).load() // notes the watch hands over before pairing are kept beside these
         watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
         if !LaunchOptions.demo { WatchBridge.shared.start() }
@@ -62,6 +67,16 @@ final class AppModel: ObservableObject {
         } else if let base = Prefs.baseURL, let token = try? store.token(forAccount: PhonePairing.account(for: base)) {
             connect(base: base, token: token)
         }
+    }
+
+    /// Notes and records written before the phone recorded a Mac belong to the Mac paired now (this runs at launch, before a new
+    /// pairing can change it). With no Mac paired they stay unmarked, and are held.
+    private func stampLegacy() {
+        let known = Prefs.baseURL.map { PhonePairing.account(for: $0) }
+        try? box.stampLegacy(mac: known)
+        let store = NoteRecordStore(files: files)
+        let loaded = store.load()
+        if loaded.values.contains(where: { $0.mac == nil }), known != nil { store.save(loaded.stampingLegacy(mac: known)) }
     }
 
     // MARK: modes
@@ -73,6 +88,7 @@ final class AppModel: ObservableObject {
         client = try? APIClient(base: base, token: token, transport: URLSessionTransport())
         records = NoteRecordStore(files: files).load()
         watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
+        box.activeMac = PhonePairing.account(for: base)
         outbox = box.items
         demo = nil
         mode = client == nil ? .unpaired : .paired(base)
@@ -115,12 +131,15 @@ final class AppModel: ObservableObject {
         busy = true
         defer { busy = false }
         do {
+            let previous = pairedBase
             let keychain = PhoneKeychainStore()
             let paired = try await PhonePairing.pair(prompt, transport: URLSessionTransport(), store: keychain,
                                                      deviceName: UIDevice.current.name, appVersion: Self.version)
             Prefs.baseURL = paired.base
             Prefs.pagesPaired = false
             pagesPaired = false
+            // A different Mac replaces the old one: its uploads stop and its token leaves the keychain.
+            await PhoneForgetting.replace(old: previous, with: paired.base, effects: PhoneForgetEffects(store: keychain))
             if let token = try keychain.token(forAccount: PhonePairing.account(for: paired.base)) { connect(base: paired.base, token: token) }
             try? box.resumeAfterPairing()
             message = "Paired with \(prompt.host)."
@@ -304,7 +323,7 @@ final class AppModel: ObservableObject {
             try FileManager.default.moveItem(at: file, to: kept)
             let digest = try FileDigest.sha256(of: kept)
             try box.enqueue(id: id, sha256: digest.hex, bytes: digest.bytes, seconds: seconds)
-            records[id] = NoteRecord(id: id, target: target, intent: intent, made: Date(), seconds: seconds)
+            records[id] = NoteRecord(id: id, target: target, intent: intent, made: Date(), seconds: seconds, mac: box.activeMac)
             NoteRecordStore(files: files).save(records)
             outbox = box.items
             message = "Saved. It will go to your Mac."
@@ -368,6 +387,15 @@ final class AppModel: ObservableObject {
         outbox = box.items
         pushToWatch()
         Task { await refresh() }
+    }
+
+    /// "Send to this Mac" on a held note: it now belongs to the paired Mac, and goes.
+    func sendHeldToThisMac(_ id: String) async {
+        try? box.adoptHeld(id: id)
+        records[id]?.mac = box.activeMac
+        NoteRecordStore(files: files).save(records)
+        outbox = box.items
+        await syncOutbox()
     }
 
     func removeFromOutbox(_ id: String) {
@@ -450,7 +478,7 @@ extension AppModel: @preconcurrency WatchNoteSink {
         let kept = files.audioFile(m.id)
         if !FileManager.default.fileExists(atPath: kept.path) { try FileManager.default.moveItem(at: stagedFile, to: kept) }
         try box.enqueue(id: m.id, sha256: m.body.sha256, bytes: m.body.bytes, seconds: m.body.seconds)
-        records[m.id] = NoteRecord(id: m.id, target: m.target, intent: m.intent, made: m.made, seconds: m.body.seconds)
+        records[m.id] = NoteRecord(id: m.id, target: m.target, intent: m.intent, made: m.made, seconds: m.body.seconds, mac: box.activeMac)
         NoteRecordStore(files: files).save(records)
         watchNotes.insert(m.id)
         WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).save(watchNotes)

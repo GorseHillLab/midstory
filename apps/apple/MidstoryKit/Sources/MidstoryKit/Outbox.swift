@@ -27,6 +27,10 @@ public struct OutboxItem: Equatable, Codable, Sendable {
     public var attempts: Int
     public var nextAttempt: Date?
     public var lastError: String?
+    /// The Mac this note was made for (its base address, as `PhonePairing.account(for:)` writes it). Absent in files written before
+    /// the phone recorded it; the app fills those in at launch from the Mac that was paired then. A note whose Mac isn't the paired
+    /// one is held, never sent on its own.
+    public var mac: String?
     /// True once the note is more than 7 days old and undelivered: shown as "not delivered", never dropped.
     public var stale: Bool
 }
@@ -106,6 +110,9 @@ public final class Outbox {
     private let clock: Clock
     public let limits: OutboxLimits
     public let retry: RetryPolicy
+    /// The Mac the phone is paired with now. When set, only notes made for it are due; the others are held (`held()`).
+    /// Nil means no filtering (the demo, and the tests that don't care).
+    public var activeMac: String?
 
     public init(storage: OutboxStorage, clock: Clock = SystemClock(), limits: OutboxLimits = OutboxLimits(),
                 retry: RetryPolicy = RetryPolicy()) throws {
@@ -123,7 +130,8 @@ public final class Outbox {
     /// Adds a note. Idempotent by id: the same id and digest returns the existing item; the same id with a different digest is
     /// refused. Nothing is ever dropped to make room: past 50 notes the outbox only warns (`isOverLimit`).
     @discardableResult
-    public func enqueue(id: String, sha256: String, bytes: Int, seconds: Double? = nil, textCharacters: Int? = nil) throws -> OutboxItem {
+    public func enqueue(id: String, sha256: String, bytes: Int, seconds: Double? = nil, textCharacters: Int? = nil,
+                        mac: String? = nil) throws -> OutboxItem {
         guard VoiceNoteID.isValid(id) else { throw OutboxError.badID }
         if let existing = items.first(where: { $0.id == id }) {
             guard existing.sha256 == sha256 else { throw OutboxError.conflict }
@@ -133,7 +141,7 @@ public final class Outbox {
         if let s = seconds, s > limits.maxSeconds { throw OutboxError.tooLong }
         if let t = textCharacters, t > limits.maxTextCharacters { throw OutboxError.tooLong }
         let item = OutboxItem(id: id, sha256: sha256, bytes: bytes, created: clock.now(), state: .queued, attempts: 0,
-                              nextAttempt: nil, lastError: nil, stale: false)
+                              nextAttempt: nil, lastError: nil, mac: mac ?? activeMac, stale: false)
         items.append(item)
         try persist()
         return item
@@ -141,10 +149,38 @@ public final class Outbox {
 
     // MARK: sending
 
-    /// Notes to send now: queued, or waiting with the retry time reached. Oldest first.
+    /// True when the note was made for the Mac that is paired now (or no Mac is set).
+    public func isForActiveMac(_ item: OutboxItem) -> Bool { activeMac == nil || item.mac == activeMac }
+
+    /// Notes made for another Mac (or for one that can't be known) and not yet delivered. They are shown and never sent on their own:
+    /// the person sends them to this Mac (`adoptHeld`) or deletes them (`remove`).
+    public func held() -> [OutboxItem] { items.filter { $0.state != .delivered && !isForActiveMac($0) } }
+
+    /// "Send to this Mac": the note now belongs to the paired Mac and is queued.
+    public func adoptHeld(id: String) throws {
+        guard let mac = activeMac else { return }
+        try update(id) { item in
+            guard item.state != .delivered else { return }
+            item.mac = mac
+            item.state = .queued
+            item.nextAttempt = nil
+            item.lastError = nil
+        }
+    }
+
+    /// Notes written before the phone recorded a Mac belong to the Mac that was paired when they were made. Call it once at launch,
+    /// before a new pairing changes what "paired" means. Without an answer, call it with nil: they stay unmarked, and are held.
+    public func stampLegacy(mac: String?) throws {
+        guard let mac = mac else { return }
+        for i in items.indices where items[i].mac == nil { items[i].mac = mac }
+        try persist()
+    }
+
+    /// Notes to send now: queued, or waiting with the retry time reached, and made for the paired Mac. Oldest first.
     public func due() -> [OutboxItem] {
         let now = clock.now()
         return items.filter { item in
+            guard isForActiveMac(item) else { return false }
             switch item.state {
             case .queued: return true
             case .waitingForMac: return (item.nextAttempt ?? .distantPast) <= now
@@ -155,7 +191,7 @@ public final class Outbox {
 
     /// The soonest time anything becomes due (for scheduling a background refresh), or nil.
     public func nextWake() -> Date? {
-        items.filter { $0.state == .waitingForMac }.compactMap(\.nextAttempt).min()
+        items.filter { $0.state == .waitingForMac && isForActiveMac($0) }.compactMap(\.nextAttempt).min()
     }
 
     public func markSending(id: String) throws {
@@ -218,7 +254,7 @@ public final class Outbox {
 
     /// After a new pairing: notes that needed it go back in the queue.
     public func resumeAfterPairing() throws {
-        for i in items.indices where items[i].state == .needsPairing {
+        for i in items.indices where items[i].state == .needsPairing && isForActiveMac(items[i]) {
             items[i].state = .queued
             items[i].lastError = nil
         }

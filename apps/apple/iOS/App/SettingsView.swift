@@ -16,13 +16,17 @@ struct SettingsView: View {
                     if let why = model.offline { Text(why).font(.callout) }
                 }
                 Section("Notes waiting to go") {
-                    let waiting = model.outbox.filter { $0.state != .delivered }
+                    let waiting = model.outbox.filter { $0.state != .delivered && model.box.isForActiveMac($0) }
                     if waiting.isEmpty { Text("None.").foregroundStyle(.secondary) }
                     ForEach(waiting, id: \.id) { item in
                         VStack(alignment: .leading) {
                             Text("\(item.bytes / 1024) KB, \(item.attempts) tries")
                             Text(NoteWords.outbox(item)).font(.caption).foregroundStyle(.secondary)
                         }
+                    }
+                    if !model.heldNotes.isEmpty {
+                        Text("\(model.heldNotes.count) made for another Mac are held. Open the Note tab to send or delete them.")
+                            .font(.callout)
                     }
                     Button("Try again now") { Task { await model.retryNow() } }
                 }

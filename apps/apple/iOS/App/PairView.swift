@@ -40,7 +40,7 @@ struct PairView: View {
                 }
                 Button("Cancel", role: .cancel) {}
             } message: { p in
-                Text("This phone will pair with\n\(p.host)\n\nOnly continue if that is your own Mac.")
+                Text(p.message(replacing: model.pairedBase))
             }
         }
     }
