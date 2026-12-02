@@ -186,9 +186,36 @@ def test_recovery_keeps_bytes_it_did_not_write(tmp_path):
     (folder / "journal.json").write_text(json.dumps(journal))
     put(notes, "Daily/a.md", "somebody else's edit\n")
     assert st.recover() == [RUN]
-    assert (notes / "Daily/a.md").read_text() == "prior\n"
+    assert (notes / "Daily/a.md").read_text() == "somebody else's edit\n"  # the person's version stays
     kept = list((home / "trash" / RUN / "Daily").iterdir())
-    assert len(kept) == 1 and kept[0].read_text() == "somebody else's edit\n"
+    assert len(kept) == 1 and kept[0].read_text() == "prior\n"
+    assert json.loads((folder / "journal.json").read_text())["left_as_found"] == ["Daily/a.md"]
+
+
+def test_rollback_never_overwrites_an_edit_made_during_the_write(tmp_path, monkeypatch):
+    notes, home, st = make_env(tmp_path)
+    put(notes, "Daily/a.md", "alpha\n")
+    put(notes, "Daily/b.md", "beta\n")
+    real = FileStorage._write_target
+    n = []
+
+    def flaky(self, run_id, t, entry):
+        n.append(1)
+        real(self, run_id, t, entry)
+        if len(n) == 2:
+            put(notes, "Daily/a.md", "alpha, edited by the person\n")  # they save while the change is being written
+            raise OSError("late failure")
+
+    monkeypatch.setattr(FileStorage, "_write_target", flaky)
+    plan = st.check(proposal(op("append", "Daily/a.md", "one"), op("append", "Daily/b.md", "two"), op("create", "Meetings/N/x.md", "y")), POLICY)
+    with pytest.raises(OSError):
+        st.apply(plan)
+    assert (notes / "Daily/a.md").read_text() == "alpha, edited by the person\n"
+    assert (notes / "Daily/b.md").read_text() == "beta\n" and not (notes / "Meetings").exists()
+    (kept,) = (home / "trash" / RUN / "Daily").iterdir()
+    assert kept.read_text() == "alpha\n"
+    journal = json.loads((home / "changes" / RUN / "journal.json").read_text())
+    assert journal["state"] == "rolled_back" and journal["left_as_found"] == ["Daily/a.md"]
 
 
 def test_finished_record_with_leftover_journal_is_not_rolled_back(tmp_path, monkeypatch):
