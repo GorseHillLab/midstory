@@ -402,6 +402,23 @@ running app; checking it with a real app is part of brief 8).
 Unchanged. The browser Lookout, installed from Chrome or Chromium, with `midstory schedule install` for systemd. Everything
 in section 2 also works for an iPhone app paired to a Lookout on Linux.
 
+### Native look
+
+The Mac app's own screens share the console look of the Lookout's pages (`docs/design/console-mockup.html`):
+- **Colours and press states** live in `MidstoryKit/ConsolePalette.swift` as plain numbers (panel in light and dark, plate, caps,
+  the DOS scheme), with tests for their contrast and for the press states. `Mac/ConsoleStyle.swift` turns them into SwiftUI:
+  `ConsolePlate`, `ConsolePushbuttonStyle` (amber and white lamps), `ConsoleScreen` (title bar and DOS blue), `ConsoleDialog`
+  (double white frame, hard black shadow), `ConsoleBanner`, `ConsoleList` and `DOSButtonStyle`.
+- **Where it is used:** the starting, choose-a-home, needs-services, blocked and problem screens, the services banner (a message
+  box at the top, never the bottom), the Pair a phone sheet and the Devices window. The window's background is the panel colour,
+  so the web view and the frame meet without a seam.
+- **Fonts:** the system monospaced font for screen text; bold condensed system font for plate and key legends. No font files.
+- **Left native:** the app menu, the menu bar extra and the toolbar's "Pair a phone…" (the toolbar draws its own button). The
+  pairing code stays dark on a white square, since a phone must scan it.
+- **Accessibility:** every control keeps its label and shortcut; buttons are at least 44 points tall; Reduce Motion turns off
+  the press movement (the shadow still changes); Increase Contrast adds a black edge.
+- **Not checked yet:** how it looks. It builds and its palette is tested, but no one has opened the app on a screen.
+
 ## 2. How native apps talk to the Mac
 
 ### The credential
