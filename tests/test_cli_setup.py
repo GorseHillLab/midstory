@@ -101,7 +101,7 @@ def test_init_vault_makes_the_home(env, capsys):
     assert cfg.allowed_destinations("own_answers") == ("claude",)
     assert (notes / ".midstory-writer").is_file() and (home / "home.json").is_file()
     ignore = (home / ".gitignore").read_text().splitlines()
-    for line in ("secrets/", "trash/", "runs/", "logs/", "changes/*/prior/", "changes/*/journal.json", "*.lock", "state/scheduler.json"):
+    for line in ("secrets/", "trash/", "runs/", "logs/", "changes/*/prior/", "changes/*/journal.json", "*.lock", "state/scheduler.json", "inbox/", "requests/"):
         assert line in ignore
     log = subprocess.run(["git", "log", "--name-only", "--format=%s"], cwd=home, capture_output=True, text=True).stdout
     assert "Start the Midstory home" in log and "config.toml" in log and ".gitignore" in log
@@ -359,6 +359,24 @@ def test_doctor_module_not_approved_is_a_note_and_init_already_asked(env, capsys
 
 
 @needs_git
+def test_doctor_notes_an_older_home_whose_gitignore_lacks_inbox_and_requests(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0 and "gitignore" not in out  # a new home lists both
+    (home / ".gitignore").write_text("secrets/\ninbox/\n")
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0 and "doesn't list requests/" in out and "inbox/" not in out.split("doesn't list")[1].split(",")[0]
+    assert "printf 'requests/\\n' >> .gitignore" in out
+    (home / ".gitignore").write_text("secrets/\n")
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert "doesn't list inbox/ and requests/" in out and "printf 'inbox/\\nrequests/\\n' >> .gitignore" in out
+    (home / ".gitignore").write_text("secrets/\ninbox/\nrequests/\n")
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert "gitignore" not in out
+
+
 def test_doctor_secrets_file_with_loose_mode(env, capsys):
     home = make_home(env, capsys)
     approve_all(home)

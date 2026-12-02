@@ -200,7 +200,10 @@ def _tick_alerts(home: Home, now: datetime) -> None:
         return
     summary = status.summary(home.path, job_states(home), now)
     due = status.due_alerts(home.path, status.alerts(summary, now), now)
-    for problem in notify.send_alerts(home.path, due):
+    cfg = home.config
+    shown = f"[{cfg.lookout_host}]" if ":" in cfg.lookout_host else cfg.lookout_host
+    front = f"https://{cfg.lookout_allowed_hosts[0]}/" if cfg.lookout_allowed_hosts else f"http://{shown}:{cfg.lookout_port}/"
+    for problem in notify.send_alerts(home.path, due, private=cfg.notify_private, click=front if cfg.notify_private else None):
         _log(home.path, now, "alerts", MidstoryError(problem))
 
 
@@ -375,6 +378,23 @@ def _transcripts_audio_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def _notify_show(args: argparse.Namespace) -> int:
+    home = common.open_home(args.home)
+    if home.config.notify_private:
+        print("Private notifications are on: a push says only \"N questions waiting\" or \"Midstory needs a look\", "
+              "and tapping it opens the Lookout's front page.")
+        print("To see titles and details in the push, set private = false under [notify] in config.toml.")
+    else:
+        print("Private notifications are off: a push carries the title and details of what needs you (they pass through the ntfy server).")
+        print("To send only \"N questions waiting\", set private = true under [notify] in config.toml (add the [notify] line if it is missing).")
+    try:
+        saved = notify.read_topic_url(home.path) is not None
+    except MidstoryError:
+        saved = True
+    print("A topic is saved." if saved else "No topic is saved yet; run `midstory notify set` and give the ntfy address on standard input.")
+    return 0
+
+
 def _notify_set(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     setup_actions.notify_set(home.path, sys.stdin.read())
@@ -438,6 +458,13 @@ def _lookout(args: argparse.Namespace) -> int:
 def _lookout_pair(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     host, port, allowed = _lookout_address(args, home)
+    if args.json:
+        now = datetime.now(timezone.utc)
+        code = pairing.new_code(home.path, now)
+        shown = f"[{host}]" if ":" in host else host
+        link = f"https://{allowed[0]}/pair/{code}" if allowed else f"http://{shown}:{port}/pair/{code}"
+        print(json.dumps({"link": link, "expires_at": (now + pairing.CODE_TTL).strftime("%Y-%m-%dT%H:%M:%SZ")}))
+        return 0
     _print_pairing_links(home.path, host, port, allowed)
     return 0
 
@@ -577,6 +604,9 @@ def _setup(args: argparse.Namespace) -> int:
 def _lookout_devices(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     devices = pairing.list_devices(home.path)
+    if args.json:
+        print(json.dumps(devices, indent=2))
+        return 0
     if not devices:
         print("No device is paired. Run: midstory lookout pair")
         return 0
@@ -643,7 +673,8 @@ def register(subparsers) -> None:
     s.set_defaults(func=_transcripts_audio_run)
 
     p = subparsers.add_parser("notify", help="set the phone notification topic", parents=[hp()])
-    sub = p.add_subparsers(dest="notify_command", metavar="action", required=True)
+    sub = p.add_subparsers(dest="notify_command", metavar="action", required=False)
+    p.set_defaults(func=_notify_show)
     s = sub.add_parser("set", help="save the ntfy topic address, read from standard input", parents=[hp()])
     s.set_defaults(func=_notify_set)
     s = sub.add_parser("remove", help="forget the saved ntfy topic address", parents=[hp()])
@@ -667,12 +698,14 @@ def register(subparsers) -> None:
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
     s.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="your Tailscale host name (repeatable)")
+    s.add_argument("--json", action="store_true", help='print {"link": ..., "expires_at": ...} instead of text (for apps)')
     s.set_defaults(func=_lookout_pair)
     s = sub.add_parser("open", help="open a fresh pairing link in your browser (to use the Lookout as a desktop app)", parents=[hp()])
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")
     s.set_defaults(func=_lookout_open)
     s = sub.add_parser("devices", help="list paired devices", parents=[hp()])
+    s.add_argument("--json", action="store_true", help="print the records as JSON (never a token or hash)")
     s.set_defaults(func=_lookout_devices)
     s = sub.add_parser("forget", help="unpair a device", parents=[hp()])
     s.add_argument("id", help="the device id shown by `midstory lookout devices`")

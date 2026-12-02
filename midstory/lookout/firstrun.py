@@ -287,8 +287,10 @@ class _SetupHandler(BaseHTTPRequestHandler):
                 raise Refused("Say which notes folder to use, or choose a new notes folder.")
             setup_actions.init_home(home, vault=vault, managed=managed, zone=values["zone"] or None)
             now = self.server.now()
+            agent = self.headers.get("User-Agent")
             token = pairing.use_code(
-                home, pairing.new_code(home, now), pairing.label_from_agent(self.headers.get("User-Agent")), now
+                home, pairing.new_code(home, now), pairing.label_from_agent(agent), now,
+                platform=pairing.platform_from_agent(agent),
             )
             if token is None:  # a brand-new code, spent at once: cannot happen unless the state folder was broken
                 raise MidstoryError("The home was made, but this browser could not be paired; run `midstory lookout open`.")

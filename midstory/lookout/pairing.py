@@ -31,6 +31,9 @@ _TOUCH_EVERY = timedelta(minutes=1)
 _MAX_DEVICES = 50
 _MAX_CODES = 20
 _ID_MIN = 4
+_NAME_MAX = 40
+KINDS = ("browser", "app")
+PLATFORMS = ("mac", "iphone", "linux", "other")
 
 
 class PairingError(MidstoryError):
@@ -120,9 +123,35 @@ def code_is_open(home: Path, code: str, now: datetime | None = None) -> bool:
     return False
 
 
-def use_code(home: Path, code: str, label: str, now: datetime | None = None) -> str | None:
+def clean_name(text: object) -> str:
+    """A device name for display: printable characters only, whitespace squeezed, at most 40 characters."""
+    return " ".join("".join(c if c.isprintable() else " " for c in str(text or "")).split())[:_NAME_MAX]
+
+
+def platform_from_agent(agent: str | None) -> str:
+    """mac, iphone, linux or other, from a User-Agent header. An iPad counts as iphone (it is the same family of app)."""
+    agent = agent or ""
+    if "iPhone" in agent or "iPad" in agent:
+        return "iphone"
+    if "Android" in agent:
+        return "other"
+    if "Macintosh" in agent:
+        return "mac"
+    if "Linux" in agent:
+        return "linux"
+    return "other"
+
+
+def use_code(
+    home: Path, code: str, label: str, now: datetime | None = None, *, kind: str = "browser", platform: str | None = None
+) -> str | None:
     """Spend a code and pair a device. Returns the device's new token (for its cookie), or None when the code is wrong,
-    already used or expired."""
+    already used or expired. When the device cap is reached it raises PairingError and spends nothing, so the same link
+    works again once a device is forgotten. `label` becomes the device's name; `kind` is browser or app."""
+    if kind not in KINDS:
+        raise PairingError("A device is either a browser or an app.")
+    if platform is not None and platform not in PLATFORMS:
+        raise PairingError("A device's platform is mac, iphone, linux or other.")
     now = _now(now)
     given = _hash(code)
     with _locked(home):
@@ -138,14 +167,22 @@ def use_code(home: Path, code: str, label: str, now: datetime | None = None) -> 
                 kept.append(c)
         if match is None:
             return None
-        _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
         expires = _parse(match.get("expires"))
+        devices = _read(_devices_file(home), "devices")
+        if expires is not None and expires > now and len(devices) >= _MAX_DEVICES:
+            raise PairingError(
+                f"Midstory already has {len(devices)} device{"" if len(devices) == 1 else "s"} paired; forget one first (`midstory lookout devices`)."
+            )
+        _write(_codes_file(home), "codes", kept)  # spent, whatever happens next
         if expires is None or expires <= now:
             return None
         token = secrets.token_urlsafe(32)
-        devices = _read(_devices_file(home), "devices")
-        devices.append({"sha256": _hash(token), "label": label, "paired": _iso(now), "last_seen": _iso(now)})
-        _write(_devices_file(home), "devices", devices[-_MAX_DEVICES:])
+        name = clean_name(label)
+        devices.append({
+            "sha256": _hash(token), "label": name, "name": name, "kind": kind, "platform": platform or "other",
+            "paired": _iso(now), "last_seen": _iso(now),
+        })
+        _write(_devices_file(home), "devices", devices)
         return token
 
 
@@ -185,11 +222,18 @@ def device_id(device: dict) -> str:
 
 
 def list_devices(home: Path) -> list[dict]:
-    """Paired devices, oldest first: id, label, paired, last_seen. Never a token or a full hash."""
-    return [
-        {"id": device_id(d), "label": str(d.get("label", "")), "paired": str(d.get("paired", "")), "last_seen": str(d.get("last_seen", ""))}
-        for d in _read(_devices_file(home), "devices")
-    ]
+    """Paired devices, oldest first: id, label, name, kind, platform, paired, last_seen. Never a token or a full hash.
+    Records from before kind and platform existed read as a browser on "other"."""
+    out = []
+    for d in _read(_devices_file(home), "devices"):
+        label = str(d.get("label", ""))
+        kind, platform = d.get("kind"), d.get("platform")
+        out.append({
+            "id": device_id(d), "label": label, "name": clean_name(d.get("name", label)),
+            "kind": kind if kind in KINDS else "browser", "platform": platform if platform in PLATFORMS else "other",
+            "paired": str(d.get("paired", "")), "last_seen": str(d.get("last_seen", "")),
+        })
+    return out
 
 
 def forget(home: Path, short_id: str) -> str:

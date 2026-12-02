@@ -24,6 +24,7 @@ from midstory.cli import common
 from midstory.cli.common import NoHome, open_home
 from midstory.errors import ConfigError, MidstoryError, Refused
 from midstory.feeds.transcripts import sync_folder
+from midstory.setup_actions import GITIGNORE_NEEDED
 from midstory.setup_actions import (
     CONFIG_TEMPLATE,
     GITIGNORE,  # noqa: F401 - kept importable from here
@@ -254,6 +255,13 @@ def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) ->
             else:
                 note(f"The {m.name} module is waiting for you to allow it, so its jobs don't run yet: answer it in the Lookout or with `midstory ask`.", "modules")
         _check_secrets(home.path, add)
+        missing = _gitignore_missing(home.path)
+        if missing:
+            lines = "".join(f"{n}\\n" for n in missing)
+            note(
+                f"The home's .gitignore doesn't list {' and '.join(missing)}, so files kept there could end up in git. "
+                f"Fix it with one line, run inside the home: printf '{lines}' >> .gitignore"
+            )
         if home.config.overridden:
             add((True, "Settings changed by your answers are in force: " + ", ".join(home.config.overridden) + "."))
         if home.config.privacy_dropped:
@@ -290,6 +298,16 @@ def cmd_doctor(args: argparse.Namespace) -> int:
     print()
     print("Everything is in place." if not bad else f"{bad} thing(s) need attention; the lines marked PROBLEM say what to do.")
     return 0 if not bad else 1
+
+
+def _gitignore_missing(home: Path) -> list[str]:
+    """The lines from GITIGNORE_NEEDED that an existing home's .gitignore lacks ([] when there is no .gitignore at all)."""
+    try:
+        text = (home / ".gitignore").read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return []
+    have = {ln.strip().lstrip("/") for ln in text.splitlines()}
+    return [n for n in GITIGNORE_NEEDED if n not in have]
 
 
 def _check_secrets(home: Path, add) -> None:

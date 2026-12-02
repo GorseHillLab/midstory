@@ -128,6 +128,13 @@ def test_refuses_bad_module_id(tmp_path, mid):
         manifest.load_module(make_module(tmp_path, "folder", head={"id": mid}), KERNEL)
 
 
+@pytest.mark.parametrize("mid", ["you", "kernel", "person"])
+def test_refuses_reserved_module_id(tmp_path, mid):
+    with pytest.raises(ConfigError, match=f'"{mid}" is a name Midstory keeps for itself'):
+        manifest.load_module(make_module(tmp_path, "folder", head={"id": mid}), KERNEL)
+    manifest.load_module(make_module(tmp_path, "folder2", head={"id": mid + "s"}), KERNEL)  # near misses are fine
+
+
 @pytest.mark.parametrize("v", ["1.0", "1.0.0.0", "v1.0.0", "x"])
 def test_refuses_bad_version(tmp_path, v):
     refuse(tmp_path, "version", head={"version": v})

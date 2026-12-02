@@ -46,7 +46,11 @@ changes/*/prior/
 changes/*/journal.json
 *.lock
 state/scheduler.json
+inbox/
+requests/
 """
+
+GITIGNORE_NEEDED = ("inbox/", "requests/")  # lines a home's .gitignore must have; `doctor` notes an older home without them
 
 CONFIG_TEMPLATE = """\
 schema = "{schema}"
@@ -56,6 +60,11 @@ root = {root}
 
 [time]
 zone = {zone}
+
+# Phone pushes say only "N questions waiting" or "Midstory needs a look", never what a question or problem is about.
+# Set private = false to see titles and details in the push (they pass through the ntfy server).
+[notify]
+private = true
 
 # What may leave this computer. Each line names a kind of data and where it may go: "claude" means Claude Code, which
 # sends it to Anthropic to be read by the model; [] means it goes nowhere. A kind that is not listed goes nowhere.

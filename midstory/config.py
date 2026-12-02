@@ -51,6 +51,7 @@ class Config:
     lookout_host: str = "127.0.0.1"
     lookout_port: int = 8765
     lookout_allowed_hosts: tuple[str, ...] = ()
+    notify_private: bool = False  # [notify] private: pushes say only that something waits (off when the key is absent)
 
     def model_for(self, tier: str) -> str:
         """The model name (for Claude Code's `--model`) behind a tier: small, medium or large."""
@@ -210,6 +211,10 @@ def load(home: Path) -> Config:
         raise ConfigError('In config.toml, allowed_hosts in [lookout] must be a list of host names such as ["laptop.example.com"].')
     lookout_allowed = tuple(dict.fromkeys(h.strip() for h in allowed))
 
+    notify = _table(data.get("notify", {}), "notify")
+    _no_unknown(notify, {"private"}, "notify")
+    notify_private = _typed(notify, "private", bool, "notify", False)
+
     privacy_file = dict(privacy)
     overridden = []
     dropped = []
@@ -234,7 +239,7 @@ def load(home: Path) -> Config:
     if dropped:
         overrides_mod.drop_stale_privacy(Path(home), privacy_file)
 
-    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy", "lookout"}
+    known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy", "lookout", "notify"}
     return Config(
         notes_root=root,
         writer_enabled=enabled,
@@ -253,6 +258,7 @@ def load(home: Path) -> Config:
         lookout_host=lookout_host,
         lookout_port=lookout_port,
         lookout_allowed_hosts=lookout_allowed,
+        notify_private=notify_private,
     )
 
 

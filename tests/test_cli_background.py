@@ -481,3 +481,41 @@ def test_a_tick_with_stop_still_writes_the_heartbeat(env):
     (env.home / "STOP").write_text("")
     background.tick_once(common.open_home(env.home), NOW_T)
     assert (env.home / "state" / "tick.heartbeat").exists()
+
+
+def _tick_with_a_blocking_ask(env, monkeypatch, config_extra):
+    sent = []
+    monkeypatch.setattr(background.notify, "send_alerts", lambda home, alerts, **k: sent.append((list(alerts), k)) or [])
+    if config_extra:
+        p = env.home / "config.toml"
+        p.write_text(p.read_text() + config_extra)
+    asks.raise_ask(
+        env.home, module="meeting-notes", title="A blocking question?", body="Body.", blocks=True,
+        options=[asks.Option("yes", "Yes"), asks.Option("no", "No", True)], dedupe_key="blk",
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(TOPIC))
+    assert main(["notify", "set"]) == 0
+    assert main(["tick"]) == 0
+    return sent
+
+
+def test_tick_in_private_mode_asks_for_a_private_push_that_opens_the_front_page(env, monkeypatch):
+    sent = _tick_with_a_blocking_ask(env, monkeypatch, "\n[notify]\nprivate = true\n[lookout]\nport = 8123\n")
+    ((alerts, kwargs),) = sent
+    assert alerts[0].count == 1 and kwargs == {"private": True, "click": "http://127.0.0.1:8123/"}
+
+
+def test_tick_without_the_key_keeps_the_old_behaviour(env, monkeypatch):
+    ((alerts, kwargs),) = _tick_with_a_blocking_ask(env, monkeypatch, "")
+    assert kwargs == {"private": False, "click": None}
+
+
+def test_notify_alone_says_which_mode_is_on_and_how_to_change_it(env, monkeypatch, capsys):
+    assert main(["notify"]) == 0
+    out = capsys.readouterr().out
+    assert "Private notifications are off" in out and "private = true" in out and "config.toml" in out
+    p = env.home / "config.toml"
+    p.write_text(p.read_text() + "\n[notify]\nprivate = true\n")
+    assert main(["notify"]) == 0
+    out = capsys.readouterr().out
+    assert "Private notifications are on" in out and "private = false" in out

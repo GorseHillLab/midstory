@@ -91,6 +91,7 @@ class Alert:
     key: str
     title: str
     body: str
+    count: int = 0  # for "needs_you": how many questions are waiting
 
 
 # ------------------------------------------------------------------------------------------------ reading
@@ -393,6 +394,7 @@ def alerts(s: Summary, now: datetime, failing_hours: float = 6) -> list[Alert]:
             "needs_you", "needs_you",
             "A job is waiting for your answer" if s.blockers == 1 else f"{s.blockers} jobs are waiting for your answers",
             "Some work cannot go on until you answer. Open your questions and answer them.",
+            s.open_asks,
         ))
     for h in s.jobs:
         if h.failing_since is not None and now - h.failing_since >= timedelta(hours=failing_hours):

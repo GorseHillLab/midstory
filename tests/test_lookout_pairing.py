@@ -119,7 +119,7 @@ def test_device_file_holds_only_hashes_and_a_label(env):
     data = json.loads((env.home / "state" / "lookout-devices.json").read_text())
     assert data["devices"]
     for d in data["devices"]:
-        assert set(d) == {"sha256", "label", "paired", "last_seen"} and len(d["sha256"]) == 64
+        assert set(d) == {"sha256", "label", "name", "kind", "platform", "paired", "last_seen"} and len(d["sha256"]) == 64
 
 
 def test_last_seen_is_updated_but_not_on_every_request(env):
@@ -190,6 +190,22 @@ def test_pair_devices_and_forget_share_the_same_files(home_env, capsys):
     assert main(["lookout", "forget", short]) == 1
 
 
+def test_pair_and_devices_json(home_env, capsys):
+    assert main(["lookout", "pair", "--json", "--port", "8123"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert set(out) == {"link", "expires_at"} and out["link"].startswith("http://127.0.0.1:8123/pair/")
+    assert out["expires_at"].endswith("Z")
+    code = out["link"].rsplit("/", 1)[1]
+    tok = pairing.use_code(home_env.home, code, "Example app", datetime.now(timezone.utc), kind="app", platform="mac")
+    assert main(["lookout", "devices", "--json"]) == 0
+    raw = capsys.readouterr().out
+    (rec,) = json.loads(raw)
+    assert (rec["kind"], rec["platform"], rec["name"]) == ("app", "mac", "Example app")
+    assert tok not in raw and "sha256" not in raw and len(rec["id"]) == 8
+    assert main(["lookout", "pair", "--json", "--allow-host", "laptop.example.com"]) == 0
+    assert json.loads(capsys.readouterr().out)["link"].startswith("https://laptop.example.com/pair/")
+
+
 def test_pair_shows_the_tailscale_address_when_one_is_allowed(home_env, capsys):
     assert main(["lookout", "pair", "--allow-host", "laptop.example.com"]) == 0
     assert "https://laptop.example.com/pair/" in capsys.readouterr().out
@@ -216,3 +232,54 @@ def test_cookie_is_secure_only_when_the_request_came_over_https(env):
     assert "Secure" not in plain.split("; ")
     over_https = pair(env, fresh_link(env), headers={"X-Forwarded-Proto": "https"})[1]["Set-Cookie"]
     assert "Secure" in over_https.split("; ")
+
+
+# ------------------------------------------------------------------ device records and the cap
+
+
+def test_device_records_have_kind_platform_and_a_short_clean_name(tmp_path):
+    code = pairing.new_code(tmp_path, NOON)
+    pairing.use_code(tmp_path, code, "Pat's\x00 phone\n" + "x" * 80, NOON, platform="iphone")
+    code = pairing.new_code(tmp_path, NOON)
+    pairing.use_code(tmp_path, code, "Example app", NOON, kind="app", platform="mac")
+    first, second = pairing.list_devices(tmp_path)
+    assert (first["kind"], first["platform"]) == ("browser", "iphone")
+    assert len(first["name"]) <= 40 and "\x00" not in first["name"] and "\n" not in first["name"]
+    assert (second["kind"], second["platform"], second["name"]) == ("app", "mac", "Example app")
+    with pytest.raises(pairing.PairingError):
+        pairing.use_code(tmp_path, pairing.new_code(tmp_path, NOON), "x", NOON, kind="toaster")
+
+
+def test_old_records_read_as_a_browser_on_other(tmp_path):
+    (tmp_path / "state").mkdir()
+    old = {"schema": 1, "devices": [{"sha256": "ab" * 32, "label": "Safari on Mac", "paired": "2026-01-01T00:00:00Z", "last_seen": "2026-01-01T00:00:00Z"}]}
+    (tmp_path / "state" / "lookout-devices.json").write_text(json.dumps(old))
+    (d,) = pairing.list_devices(tmp_path)
+    assert (d["kind"], d["platform"], d["name"]) == ("browser", "other", "Safari on Mac")
+
+
+def test_platform_comes_from_the_user_agent():
+    p = pairing.platform_from_agent
+    assert p("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)") == "iphone"
+    assert p("Mozilla/5.0 (Macintosh; Intel Mac OS X) Safari/605") == "mac"
+    assert p("Mozilla/5.0 (X11; Linux x86_64) Firefox/120") == "linux"
+    assert p("curl/8") == "other" and p(None) == "other"
+
+
+def test_pairing_at_the_cap_is_refused_and_the_code_is_kept(tmp_path, monkeypatch):
+    monkeypatch.setattr(pairing, "_MAX_DEVICES", 2)
+    for i in range(2):
+        pairing.use_code(tmp_path, pairing.new_code(tmp_path, NOON), f"device {i}", NOON)
+    ids = [d["id"] for d in pairing.list_devices(tmp_path)]
+    code = pairing.new_code(tmp_path, NOON)
+    with pytest.raises(pairing.PairingError, match=r"already has 2 devices paired; forget one first \(`midstory lookout devices`\)"):
+        pairing.use_code(tmp_path, code, "third", NOON)
+    assert [d["id"] for d in pairing.list_devices(tmp_path)] == ids  # nobody was dropped
+    pairing.forget(tmp_path, ids[0])
+    assert pairing.use_code(tmp_path, code, "third", NOON) is not None  # the same link still works
+
+
+def test_the_pair_button_says_why_at_the_cap(env, monkeypatch):
+    monkeypatch.setattr(pairing, "_MAX_DEVICES", 1)  # the test home already has one device
+    status, _, body = pair(env, fresh_link(env))
+    assert status == 401 and "already has 1 device paired; forget one first" in body
