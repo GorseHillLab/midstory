@@ -481,3 +481,27 @@ def test_a_tick_with_stop_still_writes_the_heartbeat(env):
     (env.home / "STOP").write_text("")
     background.tick_once(common.open_home(env.home), NOW_T)
     assert (env.home / "state" / "tick.heartbeat").exists()
+
+
+# ------------------------------------------------------------------ a tick after an update
+
+
+def test_a_tick_stops_between_steps_when_the_version_stamp_changed(env, monkeypatch):
+    ran = []
+    monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
+    scheduler.write_runtime_stamp(env.home)  # this process's own stamp: nothing is stale
+    assert main(["tick"]) == 0
+    assert ran == ["jobs"]
+    scheduler.stamp_path(env.home).write_text("9.9.9\n/some/newer/python\n")
+    ran.clear()
+    assert main(["tick"]) == 0
+    assert ran == []
+    assert "Midstory was updated" in (env.home / "logs" / "tick.log").read_text()
+    assert background.heartbeat_path(env.home).exists()  # still says the timer is alive
+
+
+def test_a_tick_changes_nothing_when_there_is_no_stamp(env, monkeypatch):
+    ran = []
+    monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
+    assert not scheduler.stamp_path(env.home).exists()
+    assert main(["tick"]) == 0 and ran == ["jobs"]

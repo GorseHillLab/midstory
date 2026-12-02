@@ -64,7 +64,13 @@ def _log(home: Path, now: datetime, step: str, exc: BaseException) -> None:
         pass
 
 
+class _Updated(MidstoryError):
+    """The installed version changed while this run was going (`state/runtime-version`)."""
+
+
 def _guard(home: Path, now: datetime, step: str, fn: Callable[[], object]) -> None:
+    if step != "heartbeat" and scheduler.runtime_is_stale(home):  # checked between steps; the step in hand has finished
+        raise _Updated("Midstory was updated; this run stops here and the next one uses the new version")
     try:
         fn()
     except Exception as exc:  # noqa: BLE001 - one failing step must not stop the others
@@ -89,6 +95,13 @@ def tick_once(home: Home, now: datetime) -> None:
     """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises."""
     try:
         _tick_steps(home, now)
+    except _Updated as exc:
+        try:
+            (home.path / "logs").mkdir(parents=True, exist_ok=True)
+            with open(home.path / "logs" / "tick.log", "a", encoding="utf-8") as fh:
+                fh.write(f"{now.isoformat()} {exc}\n")
+        except OSError:
+            pass
     finally:
         _guard(home.path, now, "heartbeat", lambda: _heartbeat(home.path, now))
 
