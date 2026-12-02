@@ -174,6 +174,88 @@ def test_init_without_git_says_so(env, capsys, monkeypatch):
 
 
 @needs_git
+def test_a_folder_that_holds_the_home_is_refused_as_a_transcripts_folder(env, capsys):
+    from midstory import setup_actions
+    from midstory.errors import Refused
+
+    home = make_home(env, capsys)
+    with pytest.raises(Refused):
+        setup_actions.transcripts_set_folder(home, home.parent)
+
+
+def test_a_home_inside_the_notes_folder_is_refused(env):
+    from midstory import setup_actions
+    from midstory.errors import Refused
+
+    vault = env / "vault"
+    vault.mkdir()
+    with pytest.raises(Refused):
+        setup_actions.init_home(vault / "h", vault=vault, managed=False, zone="UTC")
+    assert not (vault / "h").exists() and not (vault / ".midstory-writer").exists()
+
+
+@needs_git
+def test_a_folder_holding_a_gitignore_is_refused_and_left_alone(env):
+    from midstory import setup_actions
+    from midstory.errors import Refused
+
+    project = env / "project"
+    project.mkdir()
+    (project / ".gitignore").write_text("node_modules\n")
+    mode = stat.S_IMODE(project.stat().st_mode)
+    with pytest.raises(Refused):
+        setup_actions.init_home(project, vault=None, managed=True, zone="UTC")
+    assert (project / ".gitignore").read_text() == "node_modules\n"
+    assert stat.S_IMODE(project.stat().st_mode) == mode and sorted(p.name for p in project.iterdir()) == [".gitignore"]
+
+
+def test_init_refuses_the_whole_home_folder_on_the_command_line(env, capsys):
+    code, out, err = run(capsys, "init", "~", "--managed")
+    assert code != 0 and "own folder" in err
+    assert not (env / "user-home" / ".gitignore").exists() and not (env / "user-home" / "config.toml").exists()
+
+
+@needs_git
+def test_an_empty_existing_folder_may_become_the_home(env, capsys):
+    home = env / "empty-home"
+    home.mkdir()
+    code, out, err = run(capsys, "init", str(home), "--managed", "--zone", "UTC")
+    assert code == 0, err
+    assert (home / ".gitignore").exists()
+
+
+@needs_git
+def test_an_emoji_notes_folder_makes_a_home_that_opens(env):
+    from midstory import setup_actions
+
+    notes = env / "📝 Notes"
+    notes.mkdir()
+    done = setup_actions.init_home(env / "h", vault=notes, managed=False, zone="UTC")
+    assert open_home(env / "h").config.notes_root == notes.resolve() and done.notes == notes.resolve()
+
+
+def test_a_failed_init_leaves_no_claim_and_no_home_so_trying_again_works(env, monkeypatch):
+    from midstory import setup_actions
+
+    notes = env / "notes"
+    notes.mkdir()
+    with monkeypatch.context() as m:
+        m.setattr(setup_actions, "_start_git", lambda home: (_ for _ in ()).throw(RuntimeError("boom")))
+        with pytest.raises(RuntimeError):
+            setup_actions.init_home(env / "h1", vault=notes, managed=False, zone="UTC")
+    assert not (env / "h1").exists() and not (notes / ".midstory-writer").exists()
+    setup_actions.init_home(env / "h2", vault=notes, managed=False, zone="UTC")
+
+
+def test_toml_strings_round_trip_odd_characters():
+    import tomllib
+
+    from midstory import setup_actions
+
+    for text in ("📝 Notes", "café", "a\tb", "del\x7fchar", 'quo"te\\back'):
+        assert tomllib.loads("x = " + setup_actions._toml_string(text))["x"] == text
+
+
 def test_doctor_all_ok(env, capsys):
     home = make_home(env, capsys)
     approve_all(home)

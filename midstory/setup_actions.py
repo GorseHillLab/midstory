@@ -30,7 +30,7 @@ from midstory.feeds import calendar as calendar_feed
 from midstory.feeds import secrets as feed_secrets
 from midstory.feeds import transcripts as transcripts_feed
 from midstory.runner import find_job
-from midstory.storage.fsio import write_atomic
+from midstory.storage.fsio import write_atomic, write_new
 
 SOURCES_SCHEMA = "midstory.sources/1"
 FEEDS_SCHEMA = "midstory.feeds-state/1"
@@ -187,7 +187,39 @@ def check_folder(text: str | Path, *, missing: str | None = None, keep_out: Path
         guard = Path(keep_out).expanduser().resolve()
         if folder == guard or _within(folder, guard):
             raise Refused("That folder is inside the Midstory home; pick one outside it.")
+        if _within(guard, folder):
+            raise Refused("That folder holds the Midstory home; pick one that doesn't contain it.")
     return folder
+
+
+def checked_home(text: str | Path, *, require_empty: bool = True) -> Path:
+    """Where a new home may go: not empty, not `/`, not the person's own home folder, not a file, and not a folder that already
+    holds anything (a home is only ever made in a new or empty folder, so nothing of the person's is touched)."""
+    raw = str(text).strip()
+    if not raw or "\x00" in raw:
+        raise Refused("Say where the Midstory home should go.")
+    try:
+        home = Path(raw).expanduser().resolve()
+        own = Path.home().resolve()
+    except (OSError, RuntimeError, ValueError):
+        raise Refused("That is not a place the Midstory home can go.") from None
+    if home == Path(home.anchor) or home == own:
+        raise Refused("The Midstory home needs its own folder; pick a new one such as midstory-home.")
+    if home.exists() and not home.is_dir():
+        raise Refused("There is a file where the Midstory home should go; pick another place.")
+    if require_empty and home.is_dir() and not (home / "config.toml").exists():
+        try:
+            has_files = any(home.iterdir())
+        except OSError:
+            raise Refused("That folder can't be read; pick another place for the Midstory home.") from None
+        if has_files:
+            raise Refused("That folder already has files in it; pick a new or empty folder for the Midstory home.")
+    return home
+
+
+def _toml_string(text: str) -> str:
+    """A TOML basic string: JSON escaping, with non-ASCII text kept as it is (TOML has no surrogate pairs) and DEL escaped."""
+    return json.dumps(text, ensure_ascii=False).replace("\x7f", "\\u007f")
 
 
 # ------------------------------------------------------------------ init
@@ -236,7 +268,7 @@ def _copy_home_claude_md(home: Path) -> None:
 
 def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: bool, zone: str | None) -> InitResult:
     """Make a Midstory home and connect it to a notes folder: what `midstory init` does after it knows the answers."""
-    home = Path(home_folder).expanduser().resolve()
+    home = checked_home(home_folder, require_empty=False)
     refuse_if_home_exists(home)
     if vault is None and not managed:
         raise Refused("Say where your notes are: use --vault PATH for an existing notes folder, or --managed for a new one.")
@@ -250,8 +282,11 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
         )
     else:
         notes = home / "notes"
+    checked_home(home)  # last, so a notes folder that is wrong is named before a home folder that has files in it
 
     made_home = not home.exists()
+    claim = notes / home_mod.CLAIM_FILE
+    claim_was_there = os.path.lexists(claim)
     try:
         home.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(home, 0o700)
@@ -260,21 +295,34 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
                 (notes / folder).mkdir(parents=True, exist_ok=True)
         home_mod.ensure_home_id(home)
         home_mod.claim_notes_root(notes, home)
+        for sub in ("state", "asks", "logs"):
+            (home / sub).mkdir(exist_ok=True, mode=0o700)
+        (home / "config.toml").write_text(
+            CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=_toml_string(str(notes)), zone=_toml_string(zone)),
+            encoding="utf-8",
+        )
+        write_new(home / ".gitignore", GITIGNORE.encode("utf-8"), 0o644)
+        _copy_home_claude_md(home)
+
+        git_note = _start_git(home)
+        opened = open_home(home)
+        approvals.review(home, opened.modules, now=datetime.now(timezone.utc))  # asks you to allow each module; none runs before
     except BaseException:
+        # Leave nothing half-made: a claim left in the notes folder would lock it to a home that never worked.
+        if not claim_was_there:
+            try:
+                claim.unlink()
+            except OSError:
+                pass
         if made_home:
             shutil.rmtree(home, ignore_errors=True)
+        else:
+            for child in home.iterdir():  # the home was an empty folder when this began
+                if child.is_dir() and not child.is_symlink():
+                    shutil.rmtree(child, ignore_errors=True)
+                else:
+                    child.unlink()
         raise
-    for sub in ("state", "asks", "logs"):
-        (home / sub).mkdir(exist_ok=True, mode=0o700)
-    (home / "config.toml").write_text(
-        CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=json.dumps(str(notes)), zone=json.dumps(zone)), encoding="utf-8"
-    )
-    (home / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
-    _copy_home_claude_md(home)
-
-    git_note = _start_git(home)
-    opened = open_home(home)
-    approvals.review(home, opened.modules, now=datetime.now(timezone.utc))  # asks you to allow each module; none runs before
     return InitResult(home, notes, zone, managed, git_note, opened)
 
 
