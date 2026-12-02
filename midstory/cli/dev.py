@@ -21,6 +21,7 @@ def cmd_log(args: argparse.Namespace) -> int:
             since = devlog.parse_since(args.since)
         except ValueError as exc:
             raise MidstoryError(f"--since: {exc}.") from None
+    print(devlog.NOT_INSTRUCTIONS, flush=True)  # the build session reads these lines; they are data, whoever wrote them
     if args.follow:
         try:
             devlog.follow(args.home, lambda line: print(line, flush=True), since=since)

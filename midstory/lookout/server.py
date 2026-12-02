@@ -196,8 +196,13 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _fail(self, code: int, sentence: str, extra: dict | None = None) -> None:
         # Python calls send_error before `command` and `path` exist when it cannot read the request line.
-        method, path = getattr(self, "command", None) or "", getattr(self, "path", None) or ""
-        devlog.ui("error-page", f"{code} {method} {urlsplit(path).path}: {sentence}")
+        # Anyone who can reach the port can choose the path, and `ui.log` is read by the build session: before a device is paired
+        # only the status code is logged (the handler's own rule: never log request lines).
+        if getattr(self, "_paired_device", False):
+            method, path = getattr(self, "command", None) or "", getattr(self, "path", None) or ""
+            devlog.ui("error-page", f"{code} {method} {urlsplit(path).path}: {sentence}")
+        else:
+            devlog.ui("error-page", f"{code} (path not logged)")
         self._send(code, render.error_page(code, sentence).encode("utf-8"), "text/html; charset=utf-8", extra)
 
     def send_error(self, code, message=None, explain=None):  # plain page, no traceback, same headers
@@ -349,6 +354,7 @@ class _Handler(BaseHTTPRequestHandler):
         self.server.request_started()  # also where a changed version stamp is noticed; this request is still answered
         devlog.bind(self.server.home)  # dev mode: this thread's page work logs to the home's ui.log
         self._action = ""
+        self._paired_device = False
         try:
             self._dispatch()
         finally:
@@ -372,6 +378,7 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._pair(path[len("/pair/"):])
             if not self._paired():
                 return self._unpaired()
+            self._paired_device = True  # from here on the path came from a paired device
             render.set_live(lambda: live.build(self.server.home, self.server.ctx))
             if self.command == "GET":
                 return self._get()
