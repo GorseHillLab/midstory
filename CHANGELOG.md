@@ -9,21 +9,41 @@ Midstory is pre-release and is not published to a package index. What exists tod
 
 - **The kernel.** Configuration, a scheduler, a job runner, and one guarded writer. No job writes notes directly; the writer
   applies only what you approved, records each change before making it, and `midstory undo` puts your notes back. New jobs
-  start in shadow, showing what they would have done.
+  start in shadow, showing what they would have done. See [what keeps your notes safe](docs/safety.md).
 - **Asks.** Decisions wait as cards you answer from the terminal or from your phone. Status stays quiet unless it matters.
 - **Privacy.** Each job declares the data it reads, and a privacy check runs before any model call. Only what a job declares,
-  of kinds you allowed, goes to Claude through your own Claude Code.
-- **Commands.** `init`, `doctor`, `demo`, `undo`, `run`, `status`, `privacy`, `ask`, `tick`, `schedule`, `calendar`,
-  `transcripts`, `notify`, `setup`, `lookout`, `today` and `plugin`.
-- **The Lookout.** A small local web app for setup and for answering asks from a desktop or a phone.
+  of kinds you allowed, goes to Claude through your own Claude Code. See [privacy](docs/privacy.md).
+- **Commands.** `init`, `doctor`, `demo`, `run`, `undo`, `status`, `privacy`, `ask`, `tick`, `schedule`, `calendar`,
+  `transcripts`, `voice`, `notify`, `setup`, `lookout`, `today`, `note`, `plugin` and `report`.
 - **Modules.** Three built-in modules: morning brief, meeting notes and commitments. A module is a folder with a manifest and
-  prompts; see [writing a module](docs/writing-a-module.md).
-- **Sources.** Calendar feeds and transcript folders.
+  prompts; see [writing a module](docs/writing-a-module.md). The built-in prompts were tuned after real runs on the
+  invented demo notes, and a job that reads untrusted text holds no shell, write, send or network tools. Each prompt is tied
+  to its runs: change it and the shadow week starts again.
+- **Notes on items.** `midstory note` adds a detail to one line, or asks to reword it. A detail is added at once; a reword
+  waits as a request for the next Commitments run. See [notes on items](docs/notes-on-items.md).
+- **Voice notes.** Off until you turn them on. A recording from a paired phone becomes text on your own computer with a local
+  speech-to-text program; the audio is never sent to Claude. The text becomes one added line. A reword waits for the next
+  Commitments run. Spoken words never decide anything.
+- **Sources.** Calendar feeds, transcript folders, Wispr Flow's notetaker, and an audio-file fallback that turns recordings
+  into transcripts locally. See [your first hour](docs/first-hour.md).
+- **Setup without a terminal.** `midstory setup` opens a setup page in your browser, with a first-run page for a new home and
+  pages for sources, privacy and jobs. Changes are made from the same computer only.
+- **The Lookout.** A small local web app for answering asks from a desktop or a phone: see
+  [on your desktop](docs/lookout-on-your-desktop.md) and [on your phone](docs/lookout-on-your-phone.md).
+- **A JSON API for native apps.** `/api/v1/` carries pairing (app and browser kinds, with a proof that the server is your
+  Lookout), asks, answers, changes, undo, notes and voice notes. Device records have a limit and can be revoked.
+- **Services.** The timers and the Lookout service run isolated (`python -I`) and carry an owner record, so the command line and
+  the Mac app never fight over them. `midstory schedule restart` picks up an update.
+- **Retention.** Spoken words are removed after 30 days: closed reword requests, run logs, proposals and plans go too, and
+  undo does not need them.
+- **Tester report.** `midstory report` writes a problem report with names, paths and links scrubbed out, safe to send. See
+  [testing Midstory](docs/testing-midstory.md).
+- **Apps, not released yet.** A Mac app, an iPhone app and an Apple Watch app are built and tested in the simulator. They are
+  not signed or released: you build the Mac app yourself, and the iPhone and watch apps need an Apple developer account and
+  real devices for the last checks. See [install](docs/install.md).
 - **Demo.** Invented demo notes, and a `demo` command that runs the whole loop (proposal, diff, approval, change, undo) in a
   temporary folder without touching your notes.
 - **A Claude Code plugin.** Skills to see what is waiting, ask questions of your notes, and add a line to today's note, all
-  through the guarded writer.
+  through the guarded writer. See [the plugin](docs/claude-code-plugin.md).
 - **Safety tooling.** A leak scanner that runs on every push, and `tools/release.py` for the version, the changelog and a
-  check of the built wheel.
-
-The built-in jobs' prompts are still being written.
+  check of the built wheel. See [releasing](docs/releasing.md).
