@@ -310,6 +310,7 @@ def test_doctor_from_a_terminal_points_to_the_apps_setup_tab_on_an_app_owned_hom
     from midstory.cli import setup as setup_cmd
 
     _app_installed_then_terminal(env, monkeypatch, tmp_path)
+    monkeypatch.setattr(setup_cmd.subprocess, "run", env.run)  # the faked launchctl, so this runs on Linux too
     results, notes = [], []
     setup_cmd._check_scheduler(env.home, results.append, lambda text, fix=None: notes.append(text))
     text = " ".join(str(r) for r in results) + " ".join(notes)
