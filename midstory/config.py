@@ -45,6 +45,8 @@ class Config:
     module_values: dict[str, dict[str, Any]] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
     overridden: tuple[str, ...] = ()
+    privacy_file: dict[str, tuple[str, ...]] = field(default_factory=dict)  # [privacy] as the file says it, before answers
+    privacy_dropped: tuple[str, ...] = ()  # privacy overrides not in force because config.toml was edited for that kind
     hub_host: str = "127.0.0.1"
     hub_port: int = 8765
     hub_allowed_hosts: tuple[str, ...] = ()
@@ -205,11 +207,22 @@ def load(home: Path) -> Config:
         raise ConfigError('In config.toml, allowed_hosts in [hub] must be a list of host names such as ["laptop.example.com"].')
     hub_allowed = tuple(dict.fromkeys(h.strip() for h in allowed))
 
+    privacy_file = dict(privacy)
     overridden = []
+    dropped = []
     for key, entry in load_overrides(Path(home)).items():
         value = entry["value"]
         parts = key.split(".")
         if parts[0] == "privacy":
+            # The stricter setting wins: an answer stands only while config.toml still says what it said then.
+            in_file = privacy.get(parts[1])
+            if "file" in entry:
+                stale = entry["file"] != (None if in_file is None else sorted(in_file))
+            else:  # stored before the file's value was kept: drop it only if the file now plainly forbids the kind
+                stale = in_file is not None and not in_file
+            if stale:
+                dropped.append(key)
+                continue
             privacy[parts[1]] = tuple(value)
         elif parts[0] == "writer":
             enabled = value
@@ -233,6 +246,8 @@ def load(home: Path) -> Config:
         folder_kinds=folder_kinds,
         extra={k: v for k, v in data.items() if k not in known},
         overridden=tuple(overridden),
+        privacy_file=privacy_file,
+        privacy_dropped=tuple(dropped),
         hub_host=hub_host,
         hub_port=hub_port,
         hub_allowed_hosts=hub_allowed,

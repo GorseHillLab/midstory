@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,13 +31,22 @@ def job_states(home: Home) -> dict[str, str]:
     return {j.full_id: jobstate.get_state(home.path, j.full_id) for m in home.modules.values() for j in m.jobs}
 
 
+def _plain(text: str) -> str:
+    """Text for the screen: any control character other than tab and newline becomes a visible `?` (a second line of defence)."""
+    return "".join("?" if unicodedata.category(c) == "Cc" and c not in "\t\n" else c for c in text)
+
+
+def _show(text: str) -> None:
+    print(_plain(text))
+
+
 def _run(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     adapter = RecordedAdapter(args.recorded) if args.recorded else home.adapter()
     rec = run_job(home.path, args.job, modules=home.modules, adapter=adapter, dry_run=args.dry_run)
     print(f"{args.job} {_STATUS_WORDS.get(rec.status, rec.status)}.")
     if rec.reason:
-        print(rec.reason)
+        _show(rec.reason)
     if rec.status == "ok":
         print(f"State: {rec.state}. Proposed {rec.ops} change{'' if rec.ops == 1 else 's'}.")
         if args.dry_run:
@@ -44,7 +54,7 @@ def _run(args: argparse.Namespace) -> int:
             if rec.plan is not None:
                 for po in rec.plan.ops:
                     print()
-                    print(po.diff.rstrip("\n"))
+                    _show(po.diff.rstrip("\n"))
         elif rec.applied:
             print(f"The changes were made. Undo them with: midstory undo {rec.run_id}")
         elif rec.ask_id:

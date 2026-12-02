@@ -74,7 +74,7 @@ def test_clear_override(tmp_path):
 
 def test_config_load_applies_and_lists(tmp_path):
     home = make_home(tmp_path, '[privacy]\ntranscripts = []\n[modules.a]\nenabled = true\n[modules.a.settings]\nx = 1\n')
-    overrides.set_override(home, "privacy.transcripts", ["claude"])
+    overrides.set_override(home, "privacy.transcripts", ["claude"], file_value=[])
     overrides.set_override(home, "modules.a.enabled", False)
     overrides.set_override(home, "modules.a.settings.x", 2)
     overrides.set_override(home, "modules.b.settings.y", "z")
@@ -92,7 +92,7 @@ def test_config_load_applies_and_lists(tmp_path):
 def test_config_toml_is_not_rewritten(tmp_path):
     home = make_home(tmp_path, "# my comment\n")
     before = (home / "config.toml").read_bytes()
-    overrides.set_override(home, "privacy.transcripts", ["claude"])
+    overrides.set_override(home, "privacy.transcripts", ["claude"], file_value=None)
     assert (home / "config.toml").read_bytes() == before
     assert config.load(home).overridden == ("privacy.transcripts",)
 

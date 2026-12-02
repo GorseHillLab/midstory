@@ -167,7 +167,7 @@ def test_overridden_is_empty_without_overrides_and_lists_keys_with_them(tmp_path
 
     home = write(tmp_path, BASE)
     assert config.load(home).overridden == ()
-    overrides.set_override(home, "privacy.transcripts", ["claude"])
+    overrides.set_override(home, "privacy.transcripts", ["claude"], file_value=None)
     cfg = config.load(home)
     assert cfg.overridden == ("privacy.transcripts",)
     assert cfg.allowed_destinations("transcripts") == ("claude",)

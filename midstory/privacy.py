@@ -52,6 +52,15 @@ def _where(config: Config, kind: str) -> str:
     return " and ".join(DESTINATION_NAMES[d] for d in dests)
 
 
+def privacy_note(config: Config) -> str:
+    """One sentence for `midstory privacy` and `doctor` when config.toml was edited after an answer, so the file wins."""
+    kinds = ", ".join(kind_name(k.split(".", 1)[1]) for k in config.privacy_dropped)
+    return (
+        f"Your config.toml was edited after you answered a question about {kinds}, so the file applies "
+        "and that answer is not in force (the stricter setting wins)."
+    )
+
+
 def report(modules: dict[str, Module], config: Config) -> str:
     """Plain-language text for `midstory privacy`: for each job what it reads, where that data may go, allowed or blocked."""
     lines = ["Midstory privacy report", ""]
@@ -71,4 +80,6 @@ def report(modules: dict[str, Module], config: Config) -> str:
         else:
             lines.append("  Status: allowed to run with Claude.")
         lines.append("")
+    if config.privacy_dropped:
+        lines.append(privacy_note(config))
     return "\n".join(lines).rstrip() + "\n"

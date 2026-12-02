@@ -85,7 +85,13 @@ def _read(home: Path) -> dict[str, dict[str, Any]]:
         if not isinstance(entry, dict) or "value" not in entry or not isinstance(entry.get("set_at"), str):
             raise bad
         try:
-            out[key] = {"value": check(key, entry["value"]), "set_at": entry["set_at"]}
+            item = {"value": check(key, entry["value"]), "set_at": entry["set_at"]}
+            if "file" in entry:  # privacy only: what config.toml said for the kind when the answer was stored
+                f = entry["file"]
+                if not key.startswith("privacy.") or not (f is None or (isinstance(f, list) and all(d in _PLACES for d in f))):
+                    raise bad
+                item["file"] = None if f is None else sorted(set(f))
+            out[key] = item
         except ConfigError:
             raise ConfigError(f"{LABEL} holds a setting that can't be changed by an answer; fix or delete the file.") from None
     return out
@@ -108,14 +114,23 @@ def list_overrides(home: Path) -> dict[str, dict[str, Any]]:
     return _read(home)
 
 
-def set_override(home: Path, key: str, value: Any, *, now: datetime | None = None) -> None:
+_UNSET: Any = object()
+
+
+def set_override(home: Path, key: str, value: Any, *, now: datetime | None = None, file_value: Any = _UNSET) -> None:
+    """Store an override. For a privacy key, `file_value` is what config.toml lists for that kind right now (None if it
+    doesn't list the kind); `config.load` drops the override if the file's value later differs from it."""
     value = check(key, value)
+    if file_value is not _UNSET and not key.startswith("privacy."):
+        raise ValueError("file_value only applies to privacy settings")
     when = now or datetime.now(timezone.utc)
     if when.tzinfo is None or when.utcoffset() is None:
         raise ValueError("now needs a time with a UTC offset")
     with writer_lock(home):
         items = _read(home)
         items[key] = {"value": value, "set_at": when.isoformat(timespec="seconds")}
+        if file_value is not _UNSET:
+            items[key]["file"] = None if file_value is None else sorted(set(file_value))
         _write(home, items)
 
 

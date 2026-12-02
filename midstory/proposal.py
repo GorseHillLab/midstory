@@ -394,6 +394,8 @@ def validate(proposal: Proposal, untrusted: bool = True) -> None:
     for n in p.notes_for_user:
         _need(isinstance(n, UserNote) and isinstance(n.title, str) and isinstance(n.body, str),
               "Each note for the user needs a text title and body.")
+        _need(not _has_control(n.title), "A note's title has a control character; use plain text on one line.")
+        _need(not _has_control(n.body, "\t\n\r"), "A note's body has a control character; use plain text.")
         _need(len(n.title) < MAX_TITLE, f"A note's title must be shorter than {MAX_TITLE} characters.")
         _need(len(n.body) < MAX_BODY, f"A note's body must be shorter than {MAX_BODY} characters.")
         if untrusted:

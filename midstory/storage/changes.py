@@ -308,7 +308,7 @@ class ChangesMixin:
                 pass
 
     def _rollback(self, journal: dict, folder: Path) -> None:
-        """Put every file back from the journal and mark it rolled back. Bytes found that the change didn't write go to trash."""
+        """Put every file back from the journal and mark it rolled back. A file the person edited meanwhile is left as they had it."""
         run_id = journal["run_id"]
         for entry in reversed(journal["files"]):
             full = self._full(entry["path"])
@@ -326,9 +326,14 @@ class ChangesMixin:
             if prior is None and _sha(cur) != entry["after"]:
                 continue  # a file this change did not write appeared here; it is somebody else's, leave it
             if cur is not None and _sha(cur) != entry["after"]:
-                keep = self._trash / run_id / f"{entry['path']}.found-{secrets.token_hex(3)}"
-                keep.parent.mkdir(parents=True, exist_ok=True)
-                write_atomic(keep, cur, 0o600)
+                # The person edited this file while the change was being written. Their version stays; a copy of the
+                # prior bytes is kept in trash, and the journal says the file was left as they had it.
+                if prior is not None:
+                    keep = self._trash / run_id / f"{entry['path']}.prior-{secrets.token_hex(3)}"
+                    keep.parent.mkdir(parents=True, exist_ok=True)
+                    write_atomic(keep, prior, 0o600)
+                entry["left_as_found"] = True
+                continue
             if prior is None:
                 os.unlink(full)
             else:
@@ -343,6 +348,9 @@ class ChangesMixin:
         for rel in reversed(journal.get("created_dirs", [])):
             self._rmdir_if_empty(rel)
         journal = dict(journal, state="rolled_back")
+        left = [e["path"] for e in journal["files"] if e.get("left_as_found")]
+        if left:
+            journal["left_as_found"] = left
         write_atomic(folder / "journal.json", self._json_bytes(journal), 0o600)
         shutil.rmtree(folder / "prior", ignore_errors=True)
 

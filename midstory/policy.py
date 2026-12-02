@@ -46,7 +46,7 @@ class WritePolicy:
             out.append((key, folder, frozenset(ops)))
         return cls(module_id, tuple(out))
 
-    def _deepest(self, path: str) -> frozenset[str] | None:
+    def deepest(self, path: str) -> frozenset[str] | None:
         """The ops of the deepest declared folder that covers `path` (whole segments, recursive), or None."""
         parts = path.split("/")
         dirs = tuple(fold(s) for s in parts[:-1])  # the file name itself never counts as a folder
@@ -58,9 +58,9 @@ class WritePolicy:
 
     def covers(self, path: str) -> bool:
         """True if some declared folder covers the path."""
-        return self._deepest(path) is not None
+        return self.deepest(path) is not None
 
     def allows(self, path: str, op: str) -> bool:
         """True if the deepest declared folder covering `path` allows `op`."""
-        ops = self._deepest(path)
+        ops = self.deepest(path)
         return ops is not None and op in ops

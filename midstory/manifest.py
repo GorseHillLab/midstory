@@ -462,8 +462,8 @@ def widening(old: Module | None, new: Module) -> list[str]:
     old_folders = _folder_ops(old)
     for key in [*new_folders, *(k for k in old_folders if k not in new_folders)]:
         folder = (new_folders.get(key) or old_folders[key])[0]
-        before = old.writes._deepest(folder + "/x")
-        after = new.writes._deepest(folder + "/x") or frozenset()
+        before = old.writes.deepest(folder + "/x")
+        after = new.writes.deepest(folder + "/x") or frozenset()
         if before is None:
             if after:
                 out.append(f'{name} may now {_ops_text(after)} in {shown_folder(folder)}.')
