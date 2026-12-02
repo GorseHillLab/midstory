@@ -8,6 +8,7 @@ the agent's own words never reach a title or body.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import time
@@ -180,7 +181,11 @@ def raise_apply_ask(home: Path, module: Module, plan: Plan, now: datetime, dedup
     )
 
 
-def _raise_privacy_ask(home: Path, module: Module, job: Job, kinds: list[str], now: datetime) -> asks.Ask:
+def _raise_privacy_ask(home: Path, module: Module, job: Job, kinds: list[str], now: datetime, cfg: config_mod.Config) -> asks.Ask:
+    # What config.toml lists for each kind now; the answer is refused if the file has changed by then, and a changed file
+    # makes a new question (a new dedupe key) instead of reusing the old one.
+    file_values = {k: (None if cfg.privacy_file.get(k) is None else sorted(cfg.privacy_file[k])) for k in kinds}
+    file_tag = hashlib.sha256(json.dumps(file_values, sort_keys=True).encode()).hexdigest()[:8]
     names = ", ".join(privacy.kind_name(k) for k in kinds)
     title = _plain(f"Let {module.name} send {names} to Claude?", f"Let this job send your data to Claude?")
     body = _plain(
@@ -194,8 +199,8 @@ def _raise_privacy_ask(home: Path, module: Module, job: Job, kinds: list[str], n
         title=title[:79],
         body=body,
         options=[asks.Option("allow", "Allow it"), asks.Option("keep", "Keep it blocked", True)],
-        action=asks.Action("allow", "set_setting", {"setting": "privacy", "kinds": kinds, "destination": "claude"}),
-        dedupe_key=f"privacy:{job.full_id}",
+        action=asks.Action("allow", "set_setting", {"setting": "privacy", "kinds": kinds, "destination": "claude", "file": file_values}),
+        dedupe_key=f"privacy:{job.full_id}:{file_tag}",
         now=now,
     )
 
@@ -315,7 +320,7 @@ def run_job(
             rec.status, rec.reason = "blocked_privacy", " ".join(problems)
             if not dry_run:
                 blocked = sorted(k for k in job_kinds(job, modules, cfg) if "claude" not in cfg.allowed_destinations(k))
-                rec.ask_id = _raise_privacy_ask(home, module, job, blocked, now).id
+                rec.ask_id = _raise_privacy_ask(home, module, job, blocked, now, cfg).id
             return rec
 
         prompt, overridden = build_prompt(home, module, job, now.astimezone(ZoneInfo(cfg.zone)).date().isoformat(), cfg.zone)

@@ -146,9 +146,19 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
             if not isinstance(kinds, list) or not kinds or dest not in ("claude", "local"):
                 raise Refused("This ask doesn't say which data may go where, so nothing was changed.")
             cfg = config_mod.load(home)
+            asked = params.get("file")  # what config.toml listed for each kind when the question was raised
+            if not isinstance(asked, dict):
+                raise Refused("This question is from an older Midstory and can't be checked against your settings, so nothing was changed. Ask again.")
             for kind in kinds:
                 if not isinstance(kind, str):
                     raise Refused("This ask names data in a form Midstory doesn't know, so nothing was changed.")
+                now_in_file = cfg.privacy_file.get(kind)
+                if asked.get(kind) != (None if now_in_file is None else sorted(now_in_file)):
+                    raise Refused(
+                        "Your privacy settings in config.toml changed after this was asked, so nothing was changed. "
+                        "The stricter setting wins; ask again if you still want to allow it."
+                    )
+            for kind in kinds:
                 allowed = sorted(set(cfg.allowed_destinations(kind)) | {dest})
                 in_file = cfg.privacy_file.get(kind)
                 overrides.set_override(

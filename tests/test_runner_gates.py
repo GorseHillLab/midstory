@@ -59,11 +59,12 @@ def test_privacy_block_raises_exactly_one_ask_across_two_runs(tmp_path):
     assert not env.cache.exists() or not any(env.cache.iterdir())
     (ask,) = env.open_asks()
     assert first.ask_id == second.ask_id == ask["id"]
-    assert ask["dedupe_key"] == f"privacy:{MN}"
+    assert ask["dedupe_key"].startswith(f"privacy:{MN}:")
     assert [(o["label"], o.get("recommended", False)) for o in ask["options"]] == [("Allow it", False), ("Keep it blocked", True)]
     assert ask["action"]["do"] == "set_setting" and ask["action"]["on"] == "allow"
     assert "transcripts" in ask["action"]["kinds"] and ask["action"]["destination"] == "claude"
-    rec = json.loads((env.home / "runs" / first.run_id / "record.json").read_text())
+    assert ask["action"]["file"] == {"transcripts": None}  # what config.toml listed when the question was raised
+    rec =json.loads((env.home / "runs" / first.run_id / "record.json").read_text())
     assert rec["status"] == "blocked_privacy"
 
 

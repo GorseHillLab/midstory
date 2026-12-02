@@ -16,6 +16,7 @@ from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from midstory.errors import ConfigError
+from midstory import overrides as overrides_mod
 from midstory.overrides import load_overrides
 
 if sys.version_info >= (3, 11):
@@ -217,12 +218,8 @@ def load(home: Path) -> Config:
         parts = key.split(".")
         if parts[0] == "privacy":
             # The stricter setting wins: an answer stands only while config.toml still says what it said then.
-            in_file = privacy.get(parts[1])
-            if "file" in entry:
-                stale = entry["file"] != (None if in_file is None else sorted(in_file))
-            else:  # stored before the file's value was kept: drop it only if the file now plainly forbids the kind
-                stale = in_file is not None and not in_file
-            if stale:
+            # An answer stored without the file's value is stale whenever the file lists the kind.
+            if overrides_mod.privacy_entry_stale(entry, privacy.get(parts[1])):
                 dropped.append(key)
                 continue
             privacy[parts[1]] = tuple(value)
@@ -233,6 +230,9 @@ def load(home: Path) -> Config:
         else:
             module_values.setdefault(parts[1], {})[parts[3]] = value
         overridden.append(key)
+
+    if dropped:
+        overrides_mod.drop_stale_privacy(Path(home), privacy_file)
 
     known = {"schema", "notes", "writer", "time", "modules", "folders", "models", "privacy", "lookout"}
     return Config(

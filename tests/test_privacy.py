@@ -109,8 +109,13 @@ def _allow(home, kind="transcripts", dest="claude"):
     from midstory import asks
     from midstory.actions import handlers
 
+    in_file = config.load(home).privacy_file.get(kind)
     handlers(home, {})["set_setting"](
-        None, asks.Action("yes", "set_setting", {"setting": "privacy", "kinds": [kind], "destination": dest})
+        None,
+        asks.Action("yes", "set_setting", {
+            "setting": "privacy", "kinds": [kind], "destination": dest,
+            "file": {kind: None if in_file is None else sorted(in_file)},
+        }),
     )
 
 

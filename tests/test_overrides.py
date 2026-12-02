@@ -121,11 +121,11 @@ def test_damaged_file_refuses_by_name(tmp_path, text):
         config.load(home)
 
 
-def test_set_setting_privacy_transcripts(tmp_path):
+def test_set_setting_refuses_privacy_keys(tmp_path):
     home = make_home(tmp_path)
+    with pytest.raises(Refused, match="privacy question"):
+        overrides.set_setting(home, {"key": "privacy.transcripts", "value": ["claude"]})
     assert "claude" not in config.load(home).allowed_destinations("transcripts")
-    overrides.set_setting(home, {"key": "privacy.transcripts", "value": ["claude"]})
-    assert "claude" in config.load(home).allowed_destinations("transcripts")
 
 
 def test_set_setting_refuses(tmp_path):
