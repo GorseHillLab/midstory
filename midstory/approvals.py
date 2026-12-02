@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Mapping
 
 import midstory
-from midstory import asks, manifest
+from midstory import asks, data, manifest
 from midstory.errors import ConfigError, Refused
 from midstory.lock import writer_lock
 from midstory.manifest import Module
@@ -23,7 +23,7 @@ from midstory.storage.fsio import write_atomic
 
 SCHEMA = "midstory.modules-state/1"
 FILE = "modules.json"
-PACKAGE_MODULES = Path(midstory.__file__).resolve().parent / "modules"
+PACKAGE_MODULES = data.modules_dir()  # first-party modules: inside the package, or modules/ in a checkout
 ASK_MODULE = "kernel"
 _MORE = "And more."
 
