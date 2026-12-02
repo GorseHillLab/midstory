@@ -22,7 +22,7 @@ echo "both: $(mb "$total")"
 
 echo
 if [ "$(uname -s)" = "Darwin" ]; then
-  p="$(launchctl getenv PATH 2>/dev/null || true)"
+  p="$(/bin/launchctl getenv PATH 2>/dev/null || true)"
   if [ -n "$p" ]; then
     echo "PATH a Finder-opened app gets (launchctl getenv PATH, set in this login session): $p"
   else

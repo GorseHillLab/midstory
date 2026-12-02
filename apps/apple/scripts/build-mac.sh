@@ -10,7 +10,8 @@
 #   --no-check     skip check-bundle.sh on the runtime inside the finished app.
 #   --no-runtime   build the app without a runtime (for checking that the Swift builds; the app then says it has no runtime).
 #                  Implies --no-check.
-# What it does: `xcodebuild -project Midstory.xcodeproj -scheme Midstory CODE_SIGNING_ALLOWED=NO build` into build/DerivedData,
+# What it does: `xcodebuild -project Midstory.xcodeproj -scheme Midstory -onlyUsePackageVersionsFromResolvedFile
+# CODE_SIGNING_ALLOWED=NO build` (packages only at the versions in the committed Package.resolved) into build/DerivedData,
 # copies the app to OUT/Midstory.app, copies the runtime to Contents/Resources/runtime (links kept as links), replaces the
 # runtime copy's `midstory` package with one built from THIS checkout (install-package.sh: `uv build --wheel`; the shared
 # runtime folder is never touched) and writes the commit and the package's hash to Contents/Resources/midstory-build.json, adds the
@@ -35,7 +36,7 @@ while [ $# -gt 0 ]; do
     --derived) [ $# -ge 2 ] || die "--derived needs a folder"; derived="$2"; shift 2 ;;
     --no-check) check=0; shift ;;
     --no-runtime) withruntime=0; check=0; shift ;;
-    -h|--help) sed -n "2,21p" "${BASH_SOURCE[0]}"; exit 0 ;;
+    -h|--help) sed -n "2,22p" "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
@@ -54,7 +55,7 @@ derived="$(cd "$derived" && pwd -P)"
 
 echo "Building the app"
 xcodebuild -project "$apple/Midstory.xcodeproj" -scheme Midstory -configuration Release \
-  -destination "platform=macOS,arch=arm64" -derivedDataPath "$derived" CODE_SIGNING_ALLOWED=NO -quiet build \
+  -destination "platform=macOS,arch=arm64" -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile CODE_SIGNING_ALLOWED=NO -quiet build \
   || die "xcodebuild failed"
 product="$derived/Build/Products/Release/Midstory.app"
 [ -d "$product" ] || die "the build made no Midstory.app at $product"

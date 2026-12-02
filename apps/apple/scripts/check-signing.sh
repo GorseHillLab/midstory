@@ -7,7 +7,9 @@
 # Every Mach-O file in the app (found by content, not by name: the app itself, python3, libpython, each extension module) and every
 # nested bundle (.framework, .xpc, .app) must be signed, with that team, by a "Developer ID Application" certificate (an Apple
 # Development signature from the same team fails), with the hardened runtime flag and a secure timestamp, and must pass
-# `codesign --verify --strict --deep --all-architectures` (its sealed files are all there and unchanged). None may carry get-task-allow. Only the
+# `codesign --verify --strict --deep --all-architectures -R=<requirement>` (its sealed files are all there and unchanged, and its
+# certificate chain is Apple's root, the Developer ID Certification Authority and a Developer ID Application leaf whose OU is the
+# team: see sl_designated_requirement in signing-lib.sh). None may carry get-task-allow. Only the
 # files that Entitlements/entitlements.map names carry disable-library-validation (and they must carry it), and nothing carries
 # any other entitlement.
 # It prints one line per problem and a count, and exits 1 on any problem (2 for a bad command line). It only runs
@@ -18,7 +20,7 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 # shellcheck source=signing-lib.sh
 . "$here/signing-lib.sh"
 
-usage() { sed -n '2,17p' "${BASH_SOURCE[0]}"; }
+usage() { sed -n '2,20p' "${BASH_SOURCE[0]}"; }
 app=""; team=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -59,7 +61,10 @@ check_one() {
   printf '%s\n' "$info" | grep -E '^CodeDirectory .*flags=0x[0-9a-fA-F]+\(' | grep -q 'runtime' \
     || problem "$label: no hardened runtime flag"
   printf '%s\n' "$info" | grep -q '^Timestamp=' || problem "$label: no secure timestamp"
-  verify="$(codesign --verify --strict --deep --all-architectures "$path" 2>&1)" \
+  # The designated requirement (not only the certificate's name): Apple's own root, a Developer ID Certification Authority
+  # intermediate (OID ...100.6.2.6), a Developer ID Application leaf (OID ...100.6.1.13) and this team in the leaf's OU. A
+  # requirement text is given to codesign as -R=TEXT. Without --team the item's own team is used (the files must agree anyway).
+  verify="$(codesign --verify --strict --deep --all-architectures "-R=$(sl_designated_requirement "${team:-$t}")" "$path" 2>&1)" \
     || problem "$label: codesign --verify failed: $(printf '%s\n' "$verify" | head -1 | sed "s|^$path: ||")"
 
   ents="$(codesign -d --entitlements :- "$path" 2>/dev/null || true)"

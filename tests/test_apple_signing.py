@@ -1175,3 +1175,52 @@ def test_release_unsets_the_test_overrides_before_the_library_reads_them():
     text = (SCRIPTS / "release-mac.sh").read_text()
     assert "unset MIDSTORY_RUNTIME_PIN PYTHON MIDSTORY_SIGNING_LOCAL" in text
     assert text.index("unset MIDSTORY_RUNTIME_PIN") < text.index('. "$here/signing-lib.sh"')
+
+
+# the designated requirement, and the smaller fixes
+
+
+def verify_requirements(env):
+    """The -R=TEXT arguments the codesign shim recorded on its --verify calls."""
+    out = []
+    for c in env.calls():
+        if c.startswith("codesign --verify "):
+            out.append(re.search(r" -R=(.*) /", c).group(1))
+    return out
+
+
+def test_check_signing_verifies_against_the_developer_id_designated_requirement(env):
+    app = make_app(env.tmp)
+    sign_all_good(env, app)
+    assert env.run("check-signing.sh", app, "--team", TEAM).returncode == 0
+    reqs = verify_requirements(env)
+    assert reqs and set(reqs) == {
+        "anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+        f' and certificate leaf[subject.OU] = "{TEAM}"'
+    }
+    # without --team the files' own team is used
+    env.log.write_text("")
+    assert env.run("check-signing.sh", app).returncode == 0
+    assert set(verify_requirements(env)) == set(reqs)
+
+
+@pytest.mark.skipif(shutil.which("csreq") is None, reason="needs macOS csreq")
+def test_the_designated_requirement_compiles(env):
+    app = make_app(env.tmp)
+    sign_all_good(env, app)
+    env.run("check-signing.sh", app, "--team", TEAM)
+    text = verify_requirements(env)[0]
+    ok = subprocess.run(["csreq", "-t", f"-r={text}"], capture_output=True, text=True)
+    assert ok.returncode == 0, ok.stderr
+    assert subprocess.run(["csreq", "-t", f"-r={text} and"], capture_output=True, text=True).returncode != 0  # the check can fail
+
+
+def test_launchctl_is_run_by_its_full_path_and_the_build_uses_only_resolved_packages():
+    assert "/bin/launchctl getenv" in (SCRIPTS / "sizes.sh").read_text()
+    for script in SCRIPTS.glob("*.sh"):
+        for n, line in enumerate(script.read_text().splitlines(), 1):
+            if line.lstrip().startswith(("#", "echo")):
+                continue
+            assert not re.search(r"(\$\(|^\s*|\|\s*|&&\s*)launchctl\b", line), f"{script.name}:{n} runs a bare launchctl"
+    build = (SCRIPTS / "build-mac.sh").read_text()
+    assert re.search(r"xcodebuild[^\n]*\\\n[^\n]*-onlyUsePackageVersionsFromResolvedFile", build)

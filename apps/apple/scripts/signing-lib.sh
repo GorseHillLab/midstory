@@ -13,6 +13,13 @@ sl_local_file="$sl_apple/Signing.local.xcconfig"
 # 10 upper-case letters or digits.
 sl_valid_team() { [[ "$1" =~ ^[A-Z0-9]{10}$ ]]; }
 
+# sl_designated_requirement TEAM: the code requirement every file of a release must satisfy, as text for `codesign -R=`:
+# anchored in Apple's root, issued under the Developer ID Certification Authority (1.2.840.113635.100.6.2.6), a Developer ID
+# Application leaf (1.2.840.113635.100.6.1.13), and the team in the leaf's subject OU.
+sl_designated_requirement() {
+  printf 'anchor apple generic and certificate 1[field.1.2.840.113635.100.6.2.6] exists and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = "%s"' "$1"
+}
+
 # The team in the local file, or nothing.
 sl_local_team() {
   [ -f "$sl_local_file" ] || return 0
