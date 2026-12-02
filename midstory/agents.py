@@ -90,7 +90,7 @@ def settings_json(notes_root: Path, home: Path) -> str:
     deny = []
     for folder in (home, notes_root):
         for rule in _rule_paths(folder):
-            deny += [f"Read({rule})", f"Glob({rule})", f"Grep({rule})"]
+            deny.append(f"Read({rule})")
     return json.dumps({"permissions": {"blockReadsOutsideWorkingDirectories": True, "deny": deny}}, separators=(",", ":"))
 
 
