@@ -718,6 +718,24 @@ def mark_answered(home: Path, note: dict, now: datetime) -> None:
     _set(home, note, "answered", now)
 
 
+def send_reply(home: Path, note_id: str, *, nonce: str, option: str | None, via: str, handlers, now: datetime, plan_ok=None) -> None:
+    """Send a draft reply as an ordinary answer: the stored text, the ask's own nonce, and an option only if the person chose one.
+    Never from the watch (the caller refuses that) and never without the person pressing Send. `plan_ok(ask, option)` may raise
+    to refuse an option whose changes can't be shown."""
+    note = load_note(home, note_id)
+    if note is None:
+        raise VoiceError(404, "There is no voice note with that id.")
+    if note.get("state") != "draft_reply" or note["target"]["kind"] != "question" or not note.get("transcript"):
+        raise VoiceError(409, "That voice note is not a draft reply waiting to be sent.")
+    ask = asks.get(home, note["target"]["id"])
+    if ask is None:
+        raise VoiceError(404, "That question is no longer open.")
+    if option and plan_ok is not None:
+        plan_ok(ask, option)
+    asks.answer(home, ask.id, option=option or None, text=note["transcript"], nonce=nonce, via=via, handlers=handlers, now=now)
+    mark_answered(home, note, now)
+
+
 def discard(home: Path, note_id: str, now: datetime | None = None) -> None:
     now = now or datetime.now(timezone.utc)
     note = load_note(home, note_id)

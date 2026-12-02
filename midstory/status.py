@@ -273,6 +273,17 @@ def job_health(home: Path, jobs: dict[str, str], now: datetime) -> list[JobHealt
     return _health_from(jobs, runs, now)
 
 
+def voice_lines(home: Path) -> list[str]:
+    """Plain lines about voice notes, only when something matters (waiting for a speech-to-text program, held, failed). Quiet
+    otherwise; never raises. Ids and counts only: never a transcript."""
+    try:
+        from midstory import voice
+
+        return voice.waiting_lines(home)
+    except Exception:  # noqa: BLE001 - status must always render
+        return []
+
+
 def summary(home: Path, jobs: dict[str, str], now: datetime) -> Summary:
     now = _aware(now)
     runs, problems = _load_runs(home)
@@ -281,7 +292,7 @@ def summary(home: Path, jobs: dict[str, str], now: datetime) -> Summary:
     open_asks = _asks.list_open(home, now)
     blockers = sum(1 for a in open_asks if a.blocks)
     all_well = not any(h.failing for h in health) and blockers == 0 and not critical
-    problems = problems + wispr_lines(home, now)
+    problems = problems + wispr_lines(home, now) + voice_lines(home)
     return Summary(
         now=now, jobs=tuple(health), open_asks=len(open_asks), blockers=blockers,
         critical=tuple(sorted(critical, key=lambda c: c.when, reverse=True)),

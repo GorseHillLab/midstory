@@ -480,23 +480,16 @@ def _voice_send(h, device: dict, body: dict, note_id: str) -> tuple[int, dict]:
         raise ApiError(403, "The watch can't send a reply. Open Midstory on your phone or your Mac and press Send there.")
     option = _text(body, "option", 200)
     nonce = _text(body, "nonce", 200, required=True)
-    note = voice.load_note(home, note_id)
-    if note is None:
-        raise ApiError(404, "There is no voice note with that id.")
-    if note.get("state") != "draft_reply" or note["target"]["kind"] != "question" or not note.get("transcript"):
-        raise ApiError(409, "That voice note is not a draft reply waiting to be sent.")
-    ask = asks_mod.get(home, note["target"]["id"])
-    if ask is None:
-        raise ApiError(404, "That question is no longer open.")
-    action = ask.action
-    if option and action is not None and action.do == "apply_proposal":
-        runs_it = option == action.on or option in action.params.get("also_on", [])
-        plan = _apply_plan(home, ask)
-        if runs_it and (plan is None or plan[0] != "ok"):
-            raise ApiError(409, "The planned changes for this question could not be shown, so it cannot be approved here.")
-    asks_mod.answer(
-        home, ask.id, option=option or None, text=note["transcript"], nonce=nonce, via=f"app-{device['platform']}+voice",
-        handlers=ctx.handlers(), now=ctx.now(),
+    def plan_ok(ask, chosen):
+        action = ask.action
+        if action is not None and action.do == "apply_proposal":
+            runs_it = chosen == action.on or chosen in action.params.get("also_on", [])
+            plan = _apply_plan(home, ask)
+            if runs_it and (plan is None or plan[0] != "ok"):
+                raise ApiError(409, "The planned changes for this question could not be shown, so it cannot be approved here.")
+
+    voice.send_reply(
+        home, note_id, nonce=nonce, option=option, via=f"app-{device['platform']}+voice", handlers=ctx.handlers(), now=ctx.now(),
+        plan_ok=plan_ok,
     )
-    voice.mark_answered(home, note, ctx.now())
     return 200, {"schema": _schema("result"), "ok": True, "message": "Sent.", "state": "answered", "change": None}

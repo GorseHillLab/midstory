@@ -30,6 +30,7 @@ from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
 from midstory.lookout import api, pages_notes, pages_setup, pairing, render
+from midstory.lookout import pages_voice
 from midstory.ids import is_id, is_run_id
 
 log = logging.getLogger("midstory.lookout")
@@ -369,6 +370,8 @@ class _Handler(BaseHTTPRequestHandler):
             open_asks = list(asks_mod.list_open(self.server.home, self.server.ctx.now()))
             plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}
             return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans))
+        if path == "/voice":
+            return self._page(200, pages_voice.page(self.server.home, self.server.ctx.now(), self.server.token, flash))
         if path == "/today":
             return self._today(flash)
         if path == "/note":
@@ -434,6 +437,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._ask_action(path[2], path[3], form)
         if len(path) == 4 and path[1] == "changes" and path[3] == "undo":
             return self._undo(path[2])
+        if len(path) == 4 and path[1] == "voice" and is_id(path[2]):  # a voice note's own buttons: the person's yes, undoable
+            ctx = self.server.ctx
+            kind, text = pages_voice.post(self.server.home, ctx.writer(), ctx.handlers(), ctx.now(), path[2], path[3], form)
+            return self._done("/voice", kind, text)
         return self._fail(404, "There is nothing at that address.")
 
     # ---------------------------------------------------------------- actions

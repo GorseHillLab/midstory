@@ -708,3 +708,55 @@ def test_the_voice_routes_match_their_golden_files(vo, golden):
     status, _, result = call(vo, "POST", f"/api/v1/voice-notes/{discarded}/discard", {}, token=vo.app_token)
     assert status == 200
     golden("api/voice-discarded.json", result)
+
+
+# ------------------------------------------------------------------ the Lookout page and the status view
+
+
+def form_token(e):
+    from test_lookout import token
+
+    return token(e)
+
+
+def test_the_voice_page_shows_a_draft_and_a_held_note_escaped_and_each_button_works(vo):
+    from test_lookout import origin, req
+
+    ask = question(vo)
+    vo.engine.say("Yes <b>but</b> only the 2025 ones")
+    drafted = spool(vo.home, {"kind": "question", "id": ask.id})
+    held = spool(vo.home, line_target(OPEN, PAT))
+    discarded = spool(vo.home, line_target(OPEN, PAT))
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    run_voice(vo)
+    status, _, page = req(vo, "GET", "/voice")
+    assert status == 200 and "<b>but</b>" not in page and "&lt;b&gt;but&lt;/b&gt;" in page
+    assert "Move the files?" in page and "Send as my reply" in page and "Add to today&#x27;s note" in page
+    assert req(vo, "GET", "/voice", paired=False)[0] == 401
+    tok = form_token(vo)
+    url = f"/voice/{held}/to-today"
+    assert req(vo, "POST", url, body={"token": tok}, headers={})[0] == 403  # no Origin: the form check refuses
+    status, headers, _ = req(vo, "POST", url, body={"token": tok}, headers=origin(vo))
+    assert status == 303 and voice.load_note(vo.home, held)["state"] == "added"
+    assert "about [[Commitments/Open]]: Yes <b>but</b> only the 2025 ones" in read(vo, DAILY)  # plain text in the note; the page escapes it
+    assert req(vo, "POST", f"/voice/{discarded}/discard", body={"token": tok}, headers=origin(vo))[0] == 303
+    assert voice.load_note(vo.home, discarded)["state"] == "discarded"
+    sent = req(vo, "POST", f"/voice/{drafted}/send", body={"token": tok, "nonce": ask.nonce}, headers=origin(vo))
+    assert sent[0] == 303 and voice.load_note(vo.home, drafted)["state"] == "answered"
+    answer = asks.get(vo.home, ask.id).answer
+    assert answer.text == "Yes <b>but</b> only the 2025 ones" and answer.via == "lookout+voice"
+    assert "No voice notes are waiting" in req(vo, "GET", "/voice")[2]
+
+
+def test_the_status_says_so_only_when_a_voice_note_is_held_or_failed_or_waiting_for_an_engine(vo, monkeypatch):
+    from midstory import status
+
+    assert status.voice_lines(vo.home) == []  # quiet when nothing matters
+    nid = spool(vo.home, line_target(OPEN, PAT))
+    put(vo.notes, OPEN, OPEN_TEXT.replace("- [ ] [[Pat Example]]", "- [x] [[Pat Example]]"))
+    run_voice(vo)
+    assert voice.load_note(vo.home, nid)["state"] == "held"
+    text = " ".join(status.summary(vo.home, {}, NOON).problems)
+    assert "1 voice note(s) are held" in text and "Q3" not in text and "Pat" not in text  # counts only, never the words
+    voice.discard(vo.home, nid, NOON)
+    assert status.voice_lines(vo.home) == []
