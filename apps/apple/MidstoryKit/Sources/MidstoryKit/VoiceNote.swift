@@ -184,7 +184,7 @@ public struct VoiceNoteMetadata: Equatable, Sendable {
 
     /// base64url JSON without padding, at most 4 KB (before encoding).
     public func headerValue(timeZone: TimeZone = .current) throws -> String {
-        try Self.base64url(try encoded(timeZone: timeZone))
+        Self.base64url(try encoded(timeZone: timeZone))
     }
 
     public static func decode(headerValue: String) throws -> VoiceNoteMetadata {
