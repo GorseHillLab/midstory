@@ -457,3 +457,17 @@ def test_check_oserror_becomes_refusal(env, monkeypatch):
     monkeypatch.setattr(FileStorage, "_read_bytes", boom)
     plan = st.check(proposal(op("append", "Daily/d.md", "y")), POLICY)
     assert not plan.ok and "file system error" in reasons(plan)[0]
+
+
+def test_two_op_remote_image_is_refused_even_when_note_already_has_image_and_link(env):
+    notes, _home, fs = env
+    put(notes, "Daily/2026-12-02.md", "![photo](photo.png)\nSee [docs](https://example.com/docs)\n")
+    plan = fs.check(
+        proposal(
+            op("append", "Daily/2026-12-02.md", "![a][r]"),
+            op("append", "Daily/2026-12-02.md", "\n[r]: https://attacker.example/p.png"),
+        ),
+        POLICY,
+    )
+    assert plan.refusals
+    assert not plan.ok
