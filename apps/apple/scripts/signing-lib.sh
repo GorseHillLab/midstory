@@ -51,6 +51,14 @@ sl_macho_files() {
     | awk -F/ '{ print NF "\t" $0 }' | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2 | cut -f2-
 }
 
+# Every nested bundle (.framework, .xpc, .app) inside APP, real folders only (links are not followed), deepest first, one per line.
+# Signing a program inside a bundle is not enough: the bundle's own signature seals its files, so each bundle is signed after what
+# it holds, and the app last (Sparkle's framework holds an Updater.app and two XPC services).
+sl_nested_bundles() {
+  find "$1" -mindepth 1 -type d \( -name '*.framework' -o -name '*.xpc' -o -name '*.app' \) -print \
+    | awk -F/ '{ print NF "\t" $0 }' | LC_ALL=C sort -t "$(printf '\t')" -k1,1nr -k2 | cut -f2-
+}
+
 # sl_entitlements_for RELPATH: the entitlements file (absolute) the map assigns to a path inside the app, or nothing.
 sl_entitlements_for() {
   local rel="$1" pattern file

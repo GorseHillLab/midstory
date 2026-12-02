@@ -2,6 +2,7 @@
 # Build, sign, check, notarize and zip the Mac app. For the maintainer, at the Mac, with a Developer ID certificate.
 #
 # Usage: release-mac.sh [--dry-run] [--team ID] [--notary-profile NAME] [--out DIR] [--runtime DIR] [--no-profile-check]
+#                       [--appcast DIR [--ed-key-file FILE]]
 #   --dry-run          print every command it would run and change nothing (it still reads the team file and the keychain's
 #                      list of identities, and stops on a missing one, as the real run would).
 #   --team ID          the Apple team ID. Default: DEVELOPMENT_TEAM in apps/apple/Signing.local.xcconfig (signing-setup.sh makes it).
@@ -9,6 +10,9 @@
 #   --out DIR          where Midstory.app, the zip and the build record go. Default: apps/apple/build/release
 #   --runtime DIR      the runtime build-runtime.sh made, passed to build-mac.sh (its default: apps/apple/build/runtime)
 #   --no-profile-check do not look for the profile in the keychain first (if signing-setup.sh cannot see a profile you made).
+#   --appcast DIR      after the zip, sign it with Sparkle's sign_update and add it to DIR/appcast.xml (make-appcast.sh; the zip is
+#                      copied there too). With no --ed-key-file the key comes from your keychain (made once by generate_keys).
+#   --ed-key-file FILE a file holding the private EdDSA key, for the appcast step (tests; or a key kept outside the keychain).
 # Steps: build the Release app as build-mac.sh does (the runtime copied in, this tree's wheel installed); find the
 # "Developer ID Application" identity for the team in the keychain (read-only); sign every nested Mach-O file, then the app, with
 # `--options runtime --timestamp` and the entitlements in Entitlements/entitlements.map; check-signing.sh; zip for Apple and
@@ -25,6 +29,7 @@ apple="$sl_apple"
 
 die() { echo "release-mac: $*" >&2; exit 1; }
 
+appcast=""; edkey=""
 dry=0; team=""; profile="midstory-notary"; out="$apple/build/release"; runtime=""; profile_check=1
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -34,10 +39,16 @@ while [ $# -gt 0 ]; do
     --out) [ $# -ge 2 ] || die "--out needs a folder"; out="$2"; shift 2 ;;
     --runtime) [ $# -ge 2 ] || die "--runtime needs a folder"; runtime="$2"; shift 2 ;;
     --no-profile-check) profile_check=0; shift ;;
-    -h|--help) sed -n '2,19p' "${BASH_SOURCE[0]}"; exit 0 ;;
+    --appcast) [ $# -ge 2 ] || die "--appcast needs a folder"; appcast="$2"; shift 2 ;;
+    --ed-key-file) [ $# -ge 2 ] || die "--ed-key-file needs a file"; edkey="$2"; shift 2 ;;
+    -h|--help) sed -n '2,23p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
+
+[ -z "$edkey" ] || [ -n "$appcast" ] || die "--ed-key-file only goes with --appcast"
+[ -z "$edkey" ] || [ -f "$edkey" ] || die "no key file at $edkey"
+edargs=(); [ -z "$edkey" ] || edargs=(--ed-key-file "$edkey")
 
 # ---- before anything changes: the team, the identity and the profile ----------------------------------------------------
 setup="apps/apple/scripts/signing-setup.sh"
@@ -83,6 +94,7 @@ if [ "$dry" -eq 1 ]; then
     case "$pattern" in ''|'#'*) continue ;; esac
     say codesign --force --options runtime --timestamp --entitlements "$apple/Entitlements/$file" --sign "$identity" "<Mach-O files matching $pattern>"
   done <"$sl_map"
+  say codesign --force --options runtime --timestamp --sign "$identity" "<each nested .framework, .xpc and .app bundle, deepest first>"
   say codesign --force --options runtime --timestamp --sign "$identity" "$app"
 else
   [ -d "$app" ] || die "the build made no $app"
@@ -96,6 +108,10 @@ else
       step codesign --force --options runtime --timestamp --sign "$identity" "$f"
     fi
   done < <(sl_macho_files "$app")
+  while IFS= read -r b; do
+    [ -n "$b" ] || continue
+    step codesign --force --options runtime --timestamp --sign "$identity" "$b"
+  done < <(sl_nested_bundles "$app")
   step codesign --force --options runtime --timestamp --sign "$identity" "$app"
 fi
 
@@ -132,6 +148,10 @@ record="$out/Midstory-$version.build.txt"
 step ditto -c -k --keepParent "$app" "$zip"
 if [ "$dry" -eq 1 ]; then
   echo "+ write $record (version, commit, package hash, team, zip hash)"
+  if [ -n "$appcast" ]; then
+    echo "7. Appcast"
+    say "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "<version>" --build "<build>" "${edargs[@]+"${edargs[@]}"}"
+  fi
   echo "Dry run done: nothing was changed."
   exit 0
 fi
@@ -149,3 +169,10 @@ jget() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$sta
 } >"$record"
 echo "Done: $zip"
 echo "Record: $record"
+
+if [ -n "$appcast" ]; then
+  echo "7. Appcast"
+  build_number="$(plutil -extract CFBundleVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || die "the app has no CFBundleVersion"
+  minos="$(plutil -extract LSMinimumSystemVersion raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || minos="14.0"
+  step "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "$version" --build "$build_number" --min-os "$minos" "${edargs[@]+"${edargs[@]}"}"
+fi

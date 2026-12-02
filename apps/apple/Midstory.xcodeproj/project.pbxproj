@@ -11,6 +11,7 @@
 		B10000000000000000000001 /* MidstoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = B10000000000000000000020 /* MidstoryKit */; };
 		C10000000000000000000001 /* MidstoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000020 /* MidstoryKit */; };
 		C10000000000000000000030 /* Midstory.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* Midstory.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		A10000000000000000000050 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000052 /* Sparkle */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -49,6 +50,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* MidstoryKit in Frameworks */,
+				A10000000000000000000050 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -114,6 +116,7 @@
 			name = Midstory;
 			packageProductDependencies = (
 				A10000000000000000000020 /* MidstoryKit */,
+				A10000000000000000000052 /* Sparkle */,
 			);
 			productName = Midstory;
 			productReference = A10000000000000000000002 /* Midstory.app */;
@@ -223,6 +226,7 @@
 			);
 			packageReferences = (
 				A10000000000000000000021 /* XCLocalSwiftPackageReference "MidstoryKit" */,
+				A10000000000000000000051 /* XCRemoteSwiftPackageReference "Sparkle" */,
 			);
 			productRefGroup = A10000000000000000000006 /* Products */;
 			projectDirPath = "";
@@ -323,6 +327,11 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MacInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				INFOPLIST_KEY_CFBundleDisplayName = Midstory;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Midstory is open source (MIT).";
@@ -341,6 +350,11 @@
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_HARDENED_RUNTIME = NO;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = MacInfo.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
 				INFOPLIST_KEY_CFBundleDisplayName = Midstory;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
 				INFOPLIST_KEY_NSHumanReadableCopyright = "Midstory is open source (MIT).";
@@ -503,7 +517,23 @@
 		};
 /* End XCLocalSwiftPackageReference section */
 
+/* Begin XCRemoteSwiftPackageReference section */
+		A10000000000000000000051 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000052 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A10000000000000000000051 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
 		A10000000000000000000020 /* MidstoryKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = MidstoryKit;

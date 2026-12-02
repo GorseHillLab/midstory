@@ -75,7 +75,7 @@ automated helper.
 ## The Mac app
 
 The Mac app is signed with a Developer ID certificate, checked, sent to Apple to be notarized, stapled and zipped by one script,
-`apps/apple/scripts/release-mac.sh`. (Updates through Sparkle come later and are not part of it.) It never creates a
+`apps/apple/scripts/release-mac.sh`; with `--appcast DIR` it also adds the release to an update feed (see "Updates" below). It never creates a
 certificate or registers a device, and no step here should be run by an automated helper: the certificate and the Apple
 account are yours. Every value below is invented.
 
@@ -111,3 +111,68 @@ carries `disable-library-validation` (see `apps/apple/Entitlements/entitlements.
 entitlement. On the ad hoc build that `build-mac.sh` makes for testing, it fails with a list: no team and no timestamp.
 It does not prove that Apple accepts the app (that is the notarization step) or that the app runs: after a release, run the
 checks in `docs/design/hands-on-checks.md` on the signed build.
+
+### Updates (Sparkle 2)
+
+The Mac app updates itself with Sparkle, pinned to one exact release in the Xcode project
+(`Package.resolved` is committed). Only the Mac target links it. The app checks a feed (`appcast.xml`) that lists each release
+with its size and an EdDSA signature; the feed itself is signed too. The app needs both signatures to verify before it extracts
+anything, and it asks the person before it installs. The feed must be `https`. **There is no download host yet**, so no real
+feed address exists: the steps below work with a feed served on your own Mac.
+
+**Making the keys, once.** Sparkle's tools come with the pinned package: after the first `apps/apple/scripts/build-mac.sh`
+they are in `apps/apple/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`. Run `generate_keys` there. It makes an
+EdDSA key pair, keeps the **private key in your login keychain** and prints the **public key**. Then:
+
+- Back the private key up (`generate_keys -x FILE` writes it to a file; keep that in a password manager or offline, never in
+  this repo). Losing it means nobody can be updated by a build you sign; a stolen one lets someone sign updates as you.
+- A fork makes its own pair and its own feed. A key is never shared between forks.
+- Put the **public** key and the feed address in `apps/apple/Signing.local.xcconfig` (untracked; see the `.example` beside it,
+  which shows how to write `https://` in an xcconfig):
+
+  ```
+  SPARKLE_PUBLIC_KEY = <what generate_keys printed>
+  SPARKLE_FEED_URL = https:/$()/updates.example.com/midstory/appcast.xml
+  ```
+
+  Both reach the app's Info.plist. With either one missing the updater never starts and the menu item is greyed out.
+
+**Building an appcast.** Raise `CURRENT_PROJECT_VERSION` (the build number) for every release; Sparkle compares it. Then:
+
+```
+apps/apple/scripts/release-mac.sh --dry-run --appcast ~/midstory-feed     # prints every step, including the appcast one
+apps/apple/scripts/release-mac.sh --appcast ~/midstory-feed
+```
+
+After the zip is made it signs the zip with `sign_update` (the key comes from your keychain, which only your machine has; it may
+ask once to allow it), adds the release to `~/midstory-feed/appcast.xml` (version, build, size, signature, minimum macOS; an
+earlier item for the same build is replaced), signs the feed, and verifies both. `--ed-key-file FILE` uses a key file instead of the
+keychain. `apps/apple/scripts/make-appcast.sh` does just this step for any zip. The download address in an item is the zip's file
+name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.xml` wherever it is hosted.
+
+**The local update test (hands on; needs a signed build).**
+
+1. Set `SPARKLE_FEED_URL = http:/$()/127.0.0.1:8123/appcast.xml` in `Signing.local.xcconfig`. Plain `http` to `127.0.0.1` is accepted
+   by a **Debug** build only. Build and install an older version (say build 1) into Applications, with background services
+   installed and running.
+2. Raise the build number and build the newer version the same way (a Debug build with the same settings; the release script
+   builds Release, which refuses plain `http`), zip it (`ditto -c -k --keepParent Midstory.app Midstory-<version>.zip`), and run
+   `apps/apple/scripts/make-appcast.sh --zip ... --dir ~/midstory-feed --version ... --build ...`. Then serve the folder:
+   `apps/apple/scripts/serve-test-feed.sh ~/midstory-feed`.
+3. In the old app choose **Check for Updates…**. Watch for: the update is **offered, not installed** until you click; the app
+   **quits and relaunches** on the new version; a feed or zip changed by one byte is **refused**; and the services, which were
+   running during the update, **move to the new code**.
+4. For that last one, before the update note the process ids of the Lookout and the tick (`launchctl list | grep midstory`),
+   then after the first launch of the new app check that:
+   - `<home>/state/runtime-version` was rewritten (its first line is the new version and its second the new app's runtime path);
+   - the Lookout has a **new** process id (it exited cleanly at its next request and launchd started it again), and the next tick
+     runs on the new code (`midstory schedule check` is quiet);
+   - no process still has the old `Midstory.app` runtime open (`lsof` on the old path shows none), and the Lookout log shows no
+     crash or half-finished request.
+
+   The app does this on the first launch of any new build: it runs `midstory schedule install` through its bundled runtime, the
+   same command the Setup tab uses, which rewrites the stamp. That command also reloads the launchd units (`bootout`, then
+   `bootstrap`), so on the Mac the services restart at that moment even when the kernel version, and so the stamp's text, did not
+   change; watch that a tick or `voice process` that was mid-work is picked up cleanly afterwards (the change journal is what
+   makes a cut-off safe). It skips it when the services are not installed, and tries again
+   next launch if the command refused (for example, because the command line owns that home).

@@ -4,4 +4,9 @@
 // unsigned builds (build-mac.sh --no-runtime, the iOS Simulator build with CODE_SIGNING_ALLOWED=NO) work as before.
 CODE_SIGN_STYLE = Automatic
 
+// The Mac app's updates (Sparkle). Both are empty here and are set in Signing.local.xcconfig; with either empty the app's
+// updater never starts and "Check for Updates…" is disabled. They reach the app's Info.plist (apps/apple/MacInfo.plist).
+SPARKLE_FEED_URL =
+SPARKLE_PUBLIC_KEY =
+
 #include? "Signing.local.xcconfig"

@@ -1,2 +1,9 @@
 // Copy this file to Signing.local.xcconfig (untracked) and put your own team ID in it. Find it at developer.apple.com, Membership details.
 DEVELOPMENT_TEAM = ABCDE12345
+
+// Updates for the Mac app (Sparkle). Leave both out and the app has no "Check for Updates…" (it is disabled).
+// SPARKLE_PUBLIC_KEY is the public key `generate_keys` prints (see docs/releasing.md). It is not secret; the private key is.
+// SPARKLE_FEED_URL must be https. In an xcconfig file `//` starts a comment, so write the slashes as `/$()/`:
+//   SPARKLE_FEED_URL = https:/$()/updates.example.com/midstory/appcast.xml
+// For the local update test (a Debug build only): SPARKLE_FEED_URL = http:/$()/127.0.0.1:8123/appcast.xml
+// SPARKLE_PUBLIC_KEY = <the public key that generate_keys printed>

@@ -256,7 +256,8 @@ def test_xcconfig_files_and_gitignore():
     assert shared.rstrip().endswith('#include? "Signing.local.xcconfig"')
     example = (APPLE / "Signing.local.xcconfig.example").read_text()
     assert f"DEVELOPMENT_TEAM = {TEAM}" in example
-    assert len([ln for ln in example.splitlines() if ln.startswith("//")]) == 1
+    assert example.splitlines()[0].startswith("//")
+    assert not [ln for ln in example.splitlines() if re.match(r"\s*(SPARKLE_\w+|DEVELOPMENT_TEAM)\s*=", ln) and not ln.startswith("DEVELOPMENT_TEAM")]  # Sparkle's lines are examples in comments
     assert "apps/apple/Signing.local.xcconfig" in (ROOT / ".gitignore").read_text().splitlines()
     assert not (APPLE / "Signing.local.xcconfig").is_file() or True  # the maintainer's own file may exist; it is ignored
 

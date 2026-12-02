@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Only for build-mac.sh's ad hoc test build, never for a release. An ad hoc app has no team, and the hardened runtime then
+	     refuses to load Sparkle's framework (library validation compares team IDs). A release is signed with one team on the
+	     app and on the framework, so it needs no entitlement; check-signing.sh would fail this one. -->
+	<key>com.apple.security.cs.disable-library-validation</key>
+	<true/>
+</dict>
+</plist>

@@ -170,6 +170,7 @@ final class AppModel: ObservableObject {
         await resolvePath(runtime: runtime)
         Task { await Notifier.shared.requestPermission() }  // not awaited: the prompt can wait for an answer
         if configExists {
+            await rewriteStampAfterUpdate()
             await connect()
         } else {
             await beginSetup()
@@ -479,6 +480,24 @@ final class AppModel: ObservableObject {
     static var version: String { (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0" }
 
     // MARK: services
+
+    /// The first launch of a new build (after an update, or any new copy) rewrites the version stamp the way the install does, by
+    /// running `schedule install` through the bundled runtime, so the Lookout, the tick and `voice process` exit cleanly and
+    /// launchd starts them on the new code. It runs only when this home's services are already installed.
+    private func rewriteStampAfterUpdate() async {
+        guard let commands = commands else { return }
+        let info = Bundle.main.infoDictionary
+        let hash = (Bundle.main.resourceURL?.appendingPathComponent("midstory-build.json")).flatMap { try? Data(contentsOf: $0) }
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }.flatMap { $0["package_sha256"] as? String }
+        let current = ServiceStamp.current(version: (info?["CFBundleShortVersionString"] as? String) ?? "0",
+                                           build: (info?["CFBundleVersion"] as? String) ?? "0", packageHash: hash)
+        let key = "serviceStamp:" + homePath
+        let installed = FileManager.default.fileExists(atPath: homePath + "/state/service.json")
+        guard ServiceStamp.decide(current: current, recorded: defaults.string(forKey: key), servicesInstalled: installed) == .rewrite else { return }
+        AppLog.log(.services, "new build since the stamp was last written: rewriting it")
+        let r = await Runner.run(commands.scheduleInstall())
+        if r.status == 0 { defaults.set(current, forKey: key) }  // a refusal (the command line owns the home) is tried again next launch
+    }
 
     private func checkServices(commands: RuntimeCommands) async {
         let r = await Runner.run(commands.scheduleCheck())

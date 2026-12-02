@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Add one release to a Sparkle appcast (a feed of releases), keeping the file well formed. Used by make-appcast.sh.
+
+    appcast.py strip FEED               remove Sparkle's embedded signature and warning comments (the feed is signed again after)
+    appcast.py add FEED --title T --version V --build N --length BYTES --signature SIG --file NAME [--min-os 14.0] [--date RFC822]
+
+`add` makes the feed if it is not there, drops an earlier item with the same build number (so running a release again replaces
+its item), and puts the newest item first. The download address is the file's name alone: Sparkle resolves it against the
+feed's own address, so no host is written here. The script only reads and writes the one feed file it is given.
+Standard library only; Python 3.8 or newer (it runs on the Mac's own python3)."""
+
+import argparse
+import re
+import sys
+import xml.etree.ElementTree as ET
+from email.utils import formatdate
+from pathlib import Path
+
+SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
+ET.register_namespace("sparkle", SPARKLE)
+_SIGNATURE_COMMENTS = re.compile(r"<!--\s*sparkle-(?:signatures|sign-warning):.*?-->", re.S)
+
+
+def q(name: str) -> str:
+    return "{%s}%s" % (SPARKLE, name)
+
+
+def strip_signature(text: str) -> str:
+    return _SIGNATURE_COMMENTS.sub("", text)
+
+
+def load(path: Path, title: str) -> ET.ElementTree:
+    if path.exists():
+        return ET.ElementTree(ET.fromstring(strip_signature(path.read_text(encoding="utf-8"))))
+    rss = ET.Element("rss", {"version": "2.0"})
+    channel = ET.SubElement(rss, "channel")
+    ET.SubElement(channel, "title").text = title.split(" ")[0] or "Midstory"
+    return ET.ElementTree(rss)
+
+
+def add(path: Path, args: argparse.Namespace) -> None:
+    tree = load(path, args.title)
+    root = tree.getroot()
+    channel = root.find("channel")
+    if channel is None:
+        raise SystemExit("appcast: %s has no <channel>" % path)
+    for old in channel.findall("item"):
+        if (old.findtext(q("version")) or "") == args.build:
+            channel.remove(old)
+    item = ET.Element("item")
+    ET.SubElement(item, "title").text = args.title
+    ET.SubElement(item, "pubDate").text = args.date or formatdate(usegmt=True)
+    ET.SubElement(item, q("version")).text = args.build
+    ET.SubElement(item, q("shortVersionString")).text = args.version
+    ET.SubElement(item, q("minimumSystemVersion")).text = args.min_os
+    ET.SubElement(
+        item,
+        "enclosure",
+        {"url": args.file, "length": str(args.length), "type": "application/octet-stream", q("edSignature"): args.signature},
+    )
+    position = list(channel).index(channel.find("item")) if channel.find("item") is not None else len(channel)
+    channel.insert(position, item)
+    ET.indent(tree, space="  ") if hasattr(ET, "indent") else None
+    tree.write(path, encoding="utf-8", xml_declaration=True)
+
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("strip")
+    s.add_argument("feed", type=Path)
+    a = sub.add_parser("add")
+    a.add_argument("feed", type=Path)
+    a.add_argument("--title", required=True)
+    a.add_argument("--version", required=True)
+    a.add_argument("--build", required=True)
+    a.add_argument("--length", required=True, type=int)
+    a.add_argument("--signature", required=True)
+    a.add_argument("--file", required=True)
+    a.add_argument("--min-os", default="14.0")
+    a.add_argument("--date", default="")
+    args = p.parse_args(argv)
+    if args.cmd == "strip":
+        args.feed.write_text(strip_signature(args.feed.read_text(encoding="utf-8")), encoding="utf-8")
+    else:
+        add(args.feed, args)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

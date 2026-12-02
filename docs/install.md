@@ -60,8 +60,15 @@ If your home is not `~/midstory-home`, add `--home <that folder>` to each comman
 
 ## The Mac app
 
-There is a Mac app for Apple-silicon Macs (macOS 14 or newer). It is not released yet: for now you build it yourself, it is
-unsigned, and it isn't a download. It needs Xcode.
+There is a Mac app for Apple-silicon Macs (macOS 14 or newer). A signed release will be a download: open the zip, drag
+**Midstory** into **Applications**, and open it from there. No release has been published yet and there is no download address
+yet, so for now you build it yourself, unsigned. That needs Xcode.
+
+**Updates ask first.** On its second launch a signed build asks whether it may check for updates by itself (about once a
+day); either way it has **Check for Updates…** in its menu. It looks at the feed its build came with, checks
+that the feed and the download carry the maker's signature, and tells you what is new. It installs nothing until you say yes,
+and it never installs in the background. A build with no feed (anything you build yourself) leaves the item greyed out, and
+hovering over it says why. After an update the app brings the background services onto the new version by itself.
 
 ```
 apps/apple/scripts/build-runtime.sh     # makes the bundled Python (downloads one pinned archive; add --from FILE to work offline)

@@ -74,7 +74,15 @@ cp "$here/midstory-launcher.sh" "$app/Contents/Resources/midstory"
 chmod 755 "$app/Contents/Resources/midstory"
 
 echo "Signing ad hoc"
-codesign --force --options runtime --sign - "$app" >/dev/null 2>&1 || die "ad-hoc signing failed"
+# Code that came signed by someone else (Sparkle's framework) must carry this app's own (ad hoc) signature, or the hardened
+# runtime's library validation refuses to load it: nested bundles first, deepest first, then the app.
+# shellcheck source=signing-lib.sh
+. "$here/signing-lib.sh"
+while IFS= read -r b; do
+  [ -n "$b" ] || continue
+  codesign --force --options runtime --sign - "$b" >/dev/null 2>&1 || die "ad-hoc signing of $b failed"
+done < <(sl_nested_bundles "$app")
+codesign --force --options runtime --entitlements "$here/adhoc-app.entitlements" --sign - "$app" >/dev/null 2>&1 || die "ad-hoc signing failed"
 
 if [ "$withruntime" -eq 1 ]; then
   # Not skipped by --no-check: an app that runs another tree's Python is the thing this build must never ship.

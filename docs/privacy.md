@@ -23,6 +23,12 @@ claims that site). That site sees the visit and the full link. Midstory sends it
 Calendar events, and notes written from mail, can hold links from other people, so the Lookout shows the site each link
 goes to after its words: "Join the call (meet.example.com)".
 
+## Update checks (the Mac app)
+
+The Mac app asks once whether it may check for updates by itself. If you say yes, it fetches a small update feed from
+Midstory's download site about once a day, and that site sees your Mac's address and the app's version. Nothing about your
+notes or your setup is sent. You can also check by hand from the app's menu, and an update is installed only when you say so.
+
 ## Read the report
 
 ```
