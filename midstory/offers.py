@@ -106,7 +106,8 @@ def _offer(home: Path, module: Module, job, now: datetime) -> bool:
     full_id = job.full_id
     if jobstate.get_state(home, full_id) != "shadow":
         return False
-    records = _records(home, full_id)
+    # Only runs made with the prompt as it is now count: a prompt that has never run has no clean week behind it.
+    records = [r for r in _records(home, full_id) if r.get("prompt_sha256") == job.prompt_sha256]
     since = _since(home, full_id, records)
     if since is None or now - since < WINDOW:
         return False

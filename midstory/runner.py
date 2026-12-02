@@ -80,6 +80,7 @@ class RunRecord:
     applied: bool = False
     ask_id: str | None = None
     dry_run: bool = False
+    prompt_sha256: str | None = None  # the prompt this run used; the offer to leave shadow counts only runs with the current one
     plan: Plan | None = field(default=None, repr=False)  # kept for a dry run; never written as is
 
     def to_dict(self) -> dict:
@@ -105,6 +106,7 @@ class RunRecord:
             "applied": self.applied,
             "ask_id": self.ask_id,
             "discarded": False,
+            "prompt_sha256": self.prompt_sha256,
         }
 
 
@@ -286,6 +288,7 @@ def run_job(
         return _stopped(rec, f"There is no job called {full_id}; check the name.", "failed")
     module, job = found
     rec.module = module.id
+    rec.prompt_sha256 = job.prompt_sha256
 
     cfg = config_mod.load(home)
     writer = Writer(home)
@@ -379,7 +382,7 @@ def run_job(
         if not dry_run and rec.status != "stopped":
             _persist(home, rec, proposal, plan, log)
             if rec.status == "ok":
-                jobstate.record_success(home, full_id, now)
+                jobstate.record_success(home, full_id, now, prompt_sha256=job.prompt_sha256)
 
 
 def _by_state(home: Path, rec: RunRecord, module: Module, proposal: Proposal, plan: Plan, writer: Writer, state: str, now: datetime) -> None:

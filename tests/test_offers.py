@@ -20,11 +20,16 @@ def env(tmp_path):
     return Env(tmp_path)
 
 
-def put_run(env, n, status="ok", days_ago=1.0, ops=2, job=JOB, dry_run=False):
+def current_hash(env, job=JOB):
+    return next(j.prompt_sha256 for m in env.modules.values() for j in m.jobs if j.full_id == job)
+
+
+def put_run(env, n, status="ok", days_ago=1.0, ops=2, job=JOB, dry_run=False, prompt_sha256=None):
     d = env.home / "runs" / f"run-{job}-{n}"
     d.mkdir(parents=True)
     started = NOW - timedelta(days=days_ago)
-    rec = {"run_id": d.name, "job": job, "status": status, "started": started.isoformat(), "ops": ops, "dry_run": dry_run}
+    rec = {"run_id": d.name, "job": job, "status": status, "started": started.isoformat(), "ops": ops, "dry_run": dry_run,
+           "prompt_sha256": prompt_sha256 or current_hash(env, job)}
     (d / "record.json").write_text(json.dumps(rec))
 
 
@@ -172,6 +177,8 @@ def test_a_changed_prompt_offers_again(env):
     answer(env, "not-now", NOW)
     m = env.modules["meeting-notes"]
     changed = replace(m, jobs=tuple(replace(j, prompt_sha256="f" * 64) if j.id == "daily" else j for j in m.jobs))
+    for i in range(20, 25):  # the new prompt has run cleanly for its own week
+        put_run(env, i, days_ago=1 + (i - 20) * 0.1, prompt_sha256="f" * 64)
     assert offers.review(env.home, [changed], NOW + timedelta(days=1)) == [JOB]
     assert env.open_asks()[0]["dedupe_key"].endswith("f" * 16)
 
@@ -192,6 +199,8 @@ def test_review_works_at_most_once_a_day(env):
     set_since(env, NOW - timedelta(days=8))
     m = env.modules["meeting-notes"]
     changed = replace(m, jobs=tuple(replace(j, prompt_sha256="e" * 64) if j.id == "daily" else j for j in m.jobs))
+    for i in range(20, 25):
+        put_run(env, i, days_ago=1 + (i - 20) * 0.1, prompt_sha256="e" * 64)
     assert offers.review(env.home, [changed], NOW + timedelta(hours=23)) == []  # a new question, but the day is not over
     assert offers.review(env.home, [changed], NOW + timedelta(hours=25)) == [JOB]
 
@@ -208,3 +217,37 @@ def test_tick_reviews_offers_once_a_day(env, monkeypatch):
     assert len(env.open_asks()) == 1
     state = json.loads((env.home / "state" / "offers.json").read_text())
     assert state["last_review"] == NOW.isoformat()
+
+
+def with_new_prompt(env):
+    """The same modules after an update that changed the job's prompt (which needs no approval)."""
+    mod = env.modules["meeting-notes"]
+    jobs = tuple(replace(j, prompt_sha256="f" * 64) if j.full_id == JOB else j for j in mod.jobs)
+    return {**env.modules, "meeting-notes": replace(mod, jobs=jobs)}
+
+
+def test_runs_made_with_an_older_prompt_do_not_count(env):
+    clean_week(env)
+    assert offers.review(env.home, with_new_prompt(env), NOW) == []
+    assert env.open_asks() == []
+
+
+def test_runs_without_a_prompt_hash_do_not_count(env):
+    jobstate.set_state(env.home, JOB, "shadow")
+    set_since(env, NOW - timedelta(days=8))
+    for i in range(5):
+        put_run(env, i, days_ago=1 + i)
+        rec_path = env.home / "runs" / f"run-{JOB}-{i}" / "record.json"
+        rec = json.loads(rec_path.read_text())
+        del rec["prompt_sha256"]
+        rec_path.write_text(json.dumps(rec))
+    assert review(env) == []
+
+
+def test_the_week_starts_over_when_the_prompt_changes(env):
+    jobstate.set_state(env.home, JOB, "shadow")
+    set_since(env, NOW - timedelta(days=8))
+    jobstate.record_success(env.home, JOB, NOW - timedelta(days=1), prompt_sha256="a" * 64)
+    assert jobstate.shadow_since(env.home, JOB) == NOW - timedelta(days=8)  # first hash seen: nothing to reset
+    jobstate.record_success(env.home, JOB, NOW, prompt_sha256="b" * 64)
+    assert jobstate.shadow_since(env.home, JOB) == NOW
