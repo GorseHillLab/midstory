@@ -101,7 +101,7 @@ def test_init_vault_makes_the_home(env, capsys):
     assert cfg.allowed_destinations("own_answers") == ("claude",)
     assert (notes / ".midstory-writer").is_file() and (home / "home.json").is_file()
     ignore = (home / ".gitignore").read_text().splitlines()
-    for line in ("secrets/", "trash/", "runs/", "logs/", "changes/*/prior/", "changes/*/journal.json", "*.lock", "state/scheduler.json", "inbox/", "requests/"):
+    for line in ("secrets/", "trash/", "runs/", "logs/", "changes/*/prior/", "changes/*/journal.json", "*.lock", "state/scheduler.json", "inbox/", "requests/", "state/lookout-devices.json", "state/pairing-codes.json"):
         assert line in ignore
     log = subprocess.run(["git", "log", "--name-only", "--format=%s"], cwd=home, capture_output=True, text=True).stdout
     assert "Start the Midstory home" in log and "config.toml" in log and ".gitignore" in log
@@ -368,14 +368,34 @@ def test_doctor_notes_an_older_home_whose_gitignore_lacks_inbox_and_requests(env
     fake_claude(env)
     code, out, err = run(capsys, "doctor", "--home", str(home))
     assert code == 0 and "gitignore" not in out  # a new home lists both
-    (home / ".gitignore").write_text("secrets/\ninbox/\n")
+    devices = "state/lookout-devices.json\nstate/pairing-codes.json\n"
+    (home / ".gitignore").write_text("secrets/\ninbox/\n" + devices)
     code, out, err = run(capsys, "doctor", "--home", str(home))
     assert code == 0 and "doesn't list requests/" in out and "inbox/" not in out.split("doesn't list")[1].split(",")[0]
-    assert "printf 'requests/\\n' >> .gitignore" in out
+    assert "printf '\\nrequests/\\n' >> .gitignore" in out
     (home / ".gitignore").write_text("secrets/\n")
     code, out, err = run(capsys, "doctor", "--home", str(home))
-    assert "doesn't list inbox/ and requests/" in out and "printf 'inbox/\\nrequests/\\n' >> .gitignore" in out
+    assert "doesn't list inbox/ and requests/ and state/lookout-devices.json and state/pairing-codes.json" in out
     (home / ".gitignore").write_text("secrets/\ninbox/\nrequests/\n")
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert "doesn't list state/lookout-devices.json and state/pairing-codes.json" in out  # a home from before the device files
+    (home / ".gitignore").write_text("secrets/\ninbox/\nrequests/\n" + devices)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert "gitignore" not in out
+
+
+@needs_git
+def test_doctors_printf_fix_joins_a_gitignore_with_no_final_newline_cleanly(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    (home / ".gitignore").write_text("secrets/")  # no newline at the end
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    fix = out.split("run inside the home: ")[1].splitlines()[0]
+    subprocess.run(["/bin/sh", "-c", fix], cwd=home, check=True)
+    lines = (home / ".gitignore").read_text().splitlines()
+    assert "secrets/" in lines and "inbox/" in lines and "state/lookout-devices.json" in lines
+    assert not any(ln.startswith("secrets/") and ln != "secrets/" for ln in lines)
     code, out, err = run(capsys, "doctor", "--home", str(home))
     assert "gitignore" not in out
 

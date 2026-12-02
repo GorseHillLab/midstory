@@ -48,9 +48,11 @@ changes/*/journal.json
 state/scheduler.json
 inbox/
 requests/
+state/lookout-devices.json
+state/pairing-codes.json
 """
 
-GITIGNORE_NEEDED = ("inbox/", "requests/")  # lines a home's .gitignore must have; `doctor` notes an older home without them
+GITIGNORE_NEEDED = ("inbox/", "requests/", "state/lookout-devices.json", "state/pairing-codes.json")  # lines a home's .gitignore must have; `doctor` notes an older home without them
 
 CONFIG_TEMPLATE = """\
 schema = "{schema}"

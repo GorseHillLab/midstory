@@ -260,7 +260,7 @@ def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) ->
             lines = "".join(f"{n}\\n" for n in missing)
             note(
                 f"The home's .gitignore doesn't list {' and '.join(missing)}, so files kept there could end up in git. "
-                f"Fix it with one line, run inside the home: printf '{lines}' >> .gitignore"
+                f"Fix it with one line, run inside the home: printf '\\n{lines}' >> .gitignore"
             )
         if not _has_notify_private(home.path):
             note(
