@@ -22,3 +22,4 @@ apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift tailnet  # invented
 apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift web-address  # the same invented Tailscale names, as https addresses
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/WatchTests.swift tailnet  # an invented Tailscale name: the upload request builder accepts only Tailscale hosts, so the stale-list test needs one
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/WatchTests.swift web-address  # the same invented name, as an https address
+docs/design/hands-on-checks.md tailnet  # an invented example host name, written as the form of a Tailscale name

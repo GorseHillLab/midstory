@@ -938,6 +938,9 @@ script on the Mac.
 `docs/privacy.md`, `docs/safety.md` and `docs/notes-on-items.md` are edited in the briefs that name them, never by two briefs
 at once.
 
+**Hands-on checks.** Everything that needs a person at a real Mac, iPhone or watch (briefs 8, 10 and 11, and the review's
+device questions) is in one guide with a line to fill in for each result: `docs/design/hands-on-checks.md`.
+
 ### Brief 0: the design fix (Opus for the reread, Sonnet for the edit). Needs nothing
 
 Files: `docs/design/native-apps.md` only.

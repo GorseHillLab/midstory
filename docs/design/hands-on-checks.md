@@ -1,0 +1,405 @@
+# Hands-on checks for the native apps
+
+These checks need a person at a real device. The simulator and the tests can't do them. Part 1 (the Mac app) needs no Apple
+account. Parts 2 and 3 need the Apple developer account, a real iPhone and a real Apple Watch.
+
+How to use this guide:
+- Do the checks in order within a part. Fill in each **Write down** line as you go.
+- Afterwards copy the results into `docs/design/native-apps.md`: section 3 for the phone and the watch, section 1 for the Mac.
+- **[SAFETY]** marks a check about something that must never go wrong (a leaked token, a lost note, a change to the wrong
+  home). If one fails, stop and report it before going on.
+- Anything you share uses invented data only: "Pat Example", `mac-example.tail0000.ts.net`. Don't paste real host names, tokens
+  or pairing links into a report.
+
+---
+
+## Part 1: the Mac app (can be done now, no developer account)
+
+### Safety rules for the whole part
+
+- **Always use a temporary home.** The app's old default home was `~/midstory-home`, which may be your real one. Never
+  double-click the app while testing, and never open it with no `--home` until step 11.
+- `--home <folder>` applies to that launch only; the app doesn't remember it.
+- Steps 11 to 13 test the first-launch questions and change the app's remembered choice. Step 14 puts it back.
+- Build in the main checkout, because its `apps/apple/build/runtime` already exists.
+- Clean up at the end (step 15). The keychain items and the background services are outside the temporary folder.
+
+### Setup
+
+```
+cd <the main checkout>
+TMP="$(mktemp -d)"
+echo "$TMP"
+```
+
+Keep this terminal open: every step uses `$TMP`. If you open a new one, set `TMP` again to the same folder.
+
+### 1. Build
+
+The runtime is built already. Build it again only when `apps/apple/scripts/runtime.pin` has a new pin (a new Python), or when
+`apps/apple/build/runtime` is gone. It downloads one pinned archive; add `--from FILE` to work offline, and delete the old
+`apps/apple/build/runtime` folder first (the script wants an empty or missing folder).
+
+```
+apps/apple/scripts/build-runtime.sh
+apps/apple/scripts/build-mac.sh
+```
+
+`build-mac.sh` builds the app, copies the runtime in, signs it ad hoc and checks the runtime inside.
+
+Should happen: both finish with no error, and `apps/apple/build/Midstory.app` exists.
+Write down: any warning ___
+
+### 2. A command that uses the app's own runtime
+
+```
+MS="$PWD/apps/apple/build/Midstory.app/Contents/Resources/midstory"
+"$MS" --version
+```
+
+Should happen: it prints a version.
+Write down: the version ___
+
+### 3. First launch, with a temporary home
+
+```
+open -n apps/apple/build/Midstory.app --args --home "$TMP/home"
+```
+
+Open the app by this path: LaunchServices may also know a stale copy elsewhere.
+
+Should happen: the window shows the Midstory setup page. Pick a new notes folder inside `$TMP` and finish setup.
+Write down: each macOS prompt that appeared (which, and when) ___
+
+### 4. A busy port
+
+If something already uses port 8765 (the Lookout's default), edit `$TMP/home/config.toml` before the next step and add:
+
+```
+[lookout]
+port = 8791
+```
+
+Write down: was 8765 free? ___
+
+### 5. Install the services, and the keychain [SAFETY]
+
+On the Setup tab press **Install the timers and the Lookout service**.
+
+Should happen, within a few seconds: the window switches to the Lookout and the menu bar icon appears. A keychain prompt
+appears: answer **Allow**. This check also answers which keychain works for the token on an unsigned build.
+Write down: each prompt that appeared, in its own words ___; did the keychain prompt come once, or again on a later launch? ___
+
+Then:
+
+```
+"$MS" lookout devices --home "$TMP/home"
+```
+
+and in Keychain Access search `midstory.lookout`.
+Should happen: two keychain items (the app's, and the one ending `#window`); `devices` lists "Midstory Mac app" and "Midstory
+window"; no token appears in the output.
+Write down: which keychain holds them (login or another) ___
+
+### 6. The menu bar count and a banner
+
+Make a question wait in the new home:
+
+```
+"$MS" ask live meeting-notes.daily --home "$TMP/home"
+```
+
+Should happen: within a minute the menu bar number rises and a banner appears: "N questions are waiting for you." Clicking
+the banner opens the window.
+Write down: seconds until the number rose ___; banner appeared (yes/no) ___; the click opened the window (yes/no) ___
+
+### 7. Pair a phone with no Tailscale name
+
+Open **Pair a phone…** from the menu.
+Should happen: it explains Tailscale and shows no code. Close it, then run `"$MS" lookout devices --home "$TMP/home"`: still
+only the app's two rows (no stray pairing).
+Write down: ___
+
+### 8. Devices and pairing [SAFETY]
+
+Open **Devices…** from the menu.
+Should happen: the app's own two rows have no Forget button.
+
+If this Mac has a Tailscale name set up (see `docs/lookout-on-your-phone.md`), also:
+1. Open **Pair a phone…**. While the QR view is open, pair a phone. The view shows "A device just paired: <name>" and closes
+   by itself.
+2. Press **Forget** on that device's row. The confirmation names the device.
+3. Run `"$MS" lookout devices --home "$TMP/home"`: it is gone.
+
+Write down: ___ (or "no Tailscale name, skipped")
+
+### 9. Install the midstory command
+
+Choose **Install the midstory command**. Then in a new Terminal:
+
+```
+midstory --help
+```
+
+Should happen: the help prints. If a `midstory` already exists that the app didn't make (for example one `uv` made), the app
+refuses and names it. That is a pass too.
+Write down: which of the two happened ___
+
+### 10. Remove background services
+
+Choose **Remove background services** and confirm.
+
+```
+launchctl list | grep midstory
+```
+
+Should happen: nothing is listed for this home (labels look like `midstory.tick.<8 characters>` and
+`midstory.lookout.<8 characters>`). Another home's jobs, if you have one, may still show; they must still be there.
+Write down: ___
+
+### 11. Not in Applications: the move offer, and a first launch with no home
+
+First note what the app remembers now, so you can put it back (these are about your own machine; don't copy them into the
+repo):
+
+```
+defaults read org.midstory.Midstory homePath
+defaults read org.midstory.Midstory moveDeclined
+```
+
+Write down: the two values, or "does not exist" ___
+
+Then clear them and open a copy from Downloads, with no `--home`. An error from `defaults delete` for a key that isn't
+there is fine.
+
+```
+defaults delete org.midstory.Midstory homePath
+defaults delete org.midstory.Midstory moveDeclined
+cp -R apps/apple/build/Midstory.app ~/Downloads/Midstory.app
+open -n ~/Downloads/Midstory.app
+```
+
+Should happen: "Move Midstory to your Applications folder?" appears.
+1. Choose **Not now**. The app goes on without moving. Quit it and open it again: the question comes back.
+2. Choose **Move to Applications**. The copy in Applications opens and the one in Downloads goes to the Trash.
+
+**[SAFETY]** This replaces a copy already in Applications. If you have a real Midstory there, copy it somewhere safe first.
+Write down: both buttons behaved as described (yes/no) ___; was an existing copy replaced? ___
+
+### 12. The home questions
+
+With no remembered home, the window should ask where to keep the home.
+1. Choose **Make a new home…**, keep the suggested name, and put it inside `$TMP`. The setup page follows. Quit and open it
+   again from Applications: it should not ask again.
+2. Run `defaults delete org.midstory.Midstory homePath`, open it again, and choose **Choose an existing home…** on a folder
+   with no `config.toml` (use `$TMP` itself). It should refuse with a message.
+
+Write down: each of the two as expected (yes/no) ___
+
+### 13. Services for the new home
+
+Install the services (as in step 5) and check them (as in step 10). Their labels should differ from step 5's, because
+the home is a different folder.
+Write down: ___
+
+### 14. Put back what you changed
+
+If step 11 showed a remembered home before, set it back; if it did not exist, leave it deleted:
+
+```
+defaults write org.midstory.Midstory homePath "<the value you wrote down>"
+```
+
+### 15. Clean up
+
+1. Remove the background services again (step 10) for each temporary home.
+2. In Keychain Access, delete the `midstory.lookout` items made for the temporary homes, and only those.
+3. Quit the app. Delete `~/Downloads/Midstory.app` if it is still there, and the temporary folder:
+   ```
+   rm -r "$TMP"
+   ```
+4. If you installed the command link, check what it points at, and delete `~/.local/bin/midstory` only if it is a link into
+   `Midstory.app`:
+   ```
+   ls -l ~/.local/bin/midstory
+   ```
+5. If you moved the app to Applications and don't want it there, drag it to the Trash.
+
+---
+
+## Part 2: the iPhone app (needs the Apple developer account and a real iPhone)
+
+Before you start: the phone has the Tailscale app, signed in to the same tailnet as the Mac. The Mac runs the Mac app (or
+`midstory lookout`) on a temporary home as in Part 1, with its `.ts.net` name set up (`docs/lookout-on-your-phone.md`). Install
+the iPhone app from Xcode with your team.
+Write down: the phone model and iOS version ___
+
+### 2.1 Pair by scanning, and by pasting [SAFETY]
+1. On the Mac choose **Pair a phone…**. In the phone app choose **Pair with your Mac** and scan the code.
+2. Should happen: the phone shows the host name first, before pairing. A code for a host that isn't `.ts.net` is refused.
+3. Then pair again by pasting a link (`"$MS" lookout pair --kind app --ttl 120 --home <home>` prints one; forget the first
+   pairing before this).
+
+Write down: host shown first (yes/no) ___; scanning worked (yes/no) ___; pasting worked (yes/no) ___
+
+### 2.2 The camera
+Should happen: the camera asks for permission and scans in real light (the simulator can't do this).
+Write down: the permission wording ___
+
+### 2.3 Answer a question
+Make questions wait (`"$MS" ask live meeting-notes.daily --home <home>`). Answer one. Then answer an apply question and look at
+its diff.
+Should happen: the answer reaches the Mac (`"$MS" ask show <id> --home <home>`). The diff shows for an apply question. If a
+change can't be shown, the options that apply it are blocked.
+Write down: ___
+
+### 2.4 A voice note, then close the app
+Record a note, swipe the app away straight away, and watch the Mac.
+Should happen: the note still reaches the Mac (`"$MS" voice list --home <home>`).
+Write down: seconds until the Mac had it ___
+
+### 2.5 Tailscale off
+Turn Tailscale off on the phone, record a note, then turn Tailscale on.
+Should happen: the app says "Waiting for your Mac" (with the hint about Tailscale and a sleeping Mac), and sends the note
+later on its own or on the next app open.
+Write down: the exact words ___; how it recovered ___
+
+### 2.6 An ntfy push
+Set a notification topic (`"$MS" notify`, see `docs/lookout-on-your-phone.md`), make a question wait, and tap the ntfy
+notification. Then do it once more in private mode.
+Should happen: it opens the app on that question. In private mode the link is `midstory://` with no id, and the app only
+opens.
+Write down: normal mode (yes/no) ___; private mode (yes/no) ___
+
+### 2.7 The badge and the blocking notice
+Should happen: the badge matches the number of questions waiting (it updates in the background, so allow time). A blocking
+question left unanswered brings a notice after some hours.
+Write down: badge delay ___; when the notice came ___
+
+### 2.8 Today, Changes and Status
+Today the pages are paired with a second, browser-kind pairing: run `"$MS" lookout pair --home <home>`, paste that link into
+any of the three tabs, open the page and press **Pair this device**. A decision on replacing this is pending, so the step may
+change.
+Should happen: all three pages show content and stay signed in after you close and reopen the app.
+Write down: ___
+
+### 2.9 Pairing a second Mac [SAFETY]
+1. Leave notes waiting for Mac A (turn its Lookout off first). Pair the phone with Mac B.
+2. Should happen: the notes recorded for Mac A are held, and the app offers **Send to this Mac** or **Delete**.
+3. Choose **Delete** for one note and **Send to this Mac** for another.
+
+Write down: the wording of the offer ___; nothing reached Mac B before you chose (yes/no) ___
+
+### 2.10 Forget this Mac [SAFETY]
+Choose **Forget this Mac** while a note is waiting to upload.
+Should happen: the pages' sign-in is cleared (the pages ask to be paired again), the pending upload is cancelled, and the web
+view's website data is gone.
+Write down: pages signed out (yes/no) ___; upload cancelled (yes/no) ___
+
+### 2.11 The Mac asleep for more than 15 minutes
+Record a note, put the Mac to sleep straight away, and keep it asleep for over 15 minutes. Wake it, then open the phone app.
+Should happen: the upload fails back into the outbox and goes on the next app open. The phone deletes the audio only after the
+Mac's receipt arrives, and the Mac lists the note once.
+Write down: minutes asleep ___; the state shown meanwhile ___; the note arrived once (yes/no) ___
+
+### 2.12 The three device questions from the review [SAFETY]
+Use a test pairing and forget it afterwards (`"$MS" lookout forget <id> --home <home>`).
+
+**A. Where does iOS keep a background upload's headers?** (the token is in the `Authorization` header)
+1. Make an upload stay pending (Mac off). In Xcode choose Window, Devices and Simulators, select the phone and the app, and
+   download the container (the three-dots menu).
+2. Search the downloaded container for the first 8 characters of the test pairing's token:
+   ```
+   grep -r "<those 8 characters>" "<the downloaded .xcappdata folder>"
+   ```
+3. Should happen: no match. The system's upload daemon keeps its own copy outside the app, which the app's container can't
+   show; say so.
+
+Write down: found in the app's container (yes/no, where) ___
+
+**B. Does a backup hold the headers, or the web view's cookie?**
+1. Back the phone up to the Mac with **Encrypt local backup** turned on (Finder, the phone, Back Up Now).
+2. Open the backup with a backup reader you trust (an encrypted backup can't be searched with `grep`), and search it for the
+   token's first 8 characters and for the Lookout's cookie name.
+3. Should happen: neither is in it. The keychain items are "this device only", and the web view's store isn't persistent.
+
+Write down: the app's token in the backup (yes/no) ___; the web view's cookie in the backup (yes/no) ___; the reader used ___
+
+**C. Does a redirect carry the token?**
+1. Run a throwaway server on the Mac that logs each request's headers and redirects to a second port that logs them too:
+   ```
+   python3 -I - <<'PY'
+   import http.server, threading
+   class Log(http.server.BaseHTTPRequestHandler):
+       def do_GET(self):
+           print("second:", self.path, dict(self.headers), flush=True)
+           self.send_response(200); self.end_headers()
+       do_PUT = do_GET
+   class Redirect(http.server.BaseHTTPRequestHandler):
+       def do_GET(self):
+           print("first:", self.path, dict(self.headers), flush=True)
+           self.send_response(307); self.send_header("Location", "http://127.0.0.1:9002/"); self.end_headers()
+       do_PUT = do_GET
+   threading.Thread(target=http.server.HTTPServer(("127.0.0.1", 9002), Log).serve_forever, daemon=True).start()
+   http.server.HTTPServer(("127.0.0.1", 9001), Redirect).serve_forever()
+   PY
+   ```
+2. Make the phone's request reach port 9001 in place of the Lookout, for example by serving it for a moment on the paired
+   name (`tailscale serve`, with the Lookout stopped), and make the phone send a request (answer a question, or upload a note).
+   If the app can't be pointed there without a code change, write "not tested" and say what is missing.
+3. Should happen: the "second" lines show no `Authorization` header and no token. A redirect must not carry the token.
+
+Write down: the second server saw an Authorization header (yes/no, or "not tested") ___
+
+---
+
+## Part 3: the watch app (needs the account, a real watch and the phone paired)
+
+Before you start: the watch is paired with the iPhone, the iPhone app is paired with the Mac (2.1), and the watch app is
+installed. The simulator can't answer these (TN3135).
+
+### 3.1 Record for the full 2 minutes
+Should happen: the recording stops by itself at 2 minutes and the note arrives on the Mac.
+Write down: stopped by itself (yes/no) ___; arrived (yes/no) ___
+
+### 3.2 Two minutes with the wrist lowered
+Record again and lower your wrist for most of the time. Nobody has confirmed whether the watch needs a background audio mode
+for this, and the build has none.
+Should happen: the recording runs the full 2 minutes, or is cut off. Either way the note shows up and nothing is lost.
+Write down: the note's length on the Mac ___; cut off when the screen went dark (yes/no) ___
+
+### 3.3 The phone out of reach [SAFETY]
+Take the phone out of range (or turn it off), record a note, then bring the phone back.
+Should happen: the note arrives and the watch says "Sent to your phone".
+Write down: the words the watch showed while it waited ___; time to arrive ___
+
+### 3.4 The phone app force-quit
+Force-quit the iPhone app, then record.
+Should happen: the phone wakes and receives the file; the note reaches the Mac.
+Write down: arrived (yes/no) ___; time ___
+
+### 3.5 The Mac asleep
+Put the Mac to sleep, record, wait, then wake the Mac.
+Should happen: the watch shows "On your phone, waiting for your Mac", then "Added on your Mac" after the Mac wakes.
+Write down: both shown (yes/no) ___; time to the second one after waking ___
+
+### 3.6 The target changes before delivery [SAFETY]
+Record a note tied to an item. Before it is delivered, tick or change that item on the Mac.
+Should happen: the note ends up **Held** with its transcript. It is not dropped.
+Write down: it was Held (yes/no) ___
+
+### 3.7 The direct-path experiment (optional; waits on a decision)
+This build can't run it: the watch app has no address and no network code. A decision is pending: a throwaway debug build
+that does one `GET /api/v1/hello` to the Mac's `.ts.net` address, with the phone near, away and with Tailscale off, or skipping
+the experiment.
+Should happen (if it goes ahead): it shows whether a direct path from the watch to the Mac could work. No other check depends
+on it.
+Write down: near ___; away ___; Tailscale off ___; or "skipped" ___
+
+---
+
+## After the checks
+
+1. Copy each **Write down** line into `docs/design/native-apps.md`, section 3 for the phone and the watch, section 1 for the Mac.
+2. Report any failed **[SAFETY]** check first.
+3. Forget any test pairings and delete the temporary homes.
