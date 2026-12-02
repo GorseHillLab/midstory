@@ -1124,6 +1124,8 @@ def test_release_allows_bytecode_caches_and_ignored_files_elsewhere(env):
     ready(env)
     (env.repo / "midstory" / "__pycache__").mkdir()
     (env.repo / "midstory" / "__pycache__" / "x.cpython-312.pyc").write_bytes(b"\0")
+    (env.repo / "apps/apple/MidstoryKit/.build/debug").mkdir(parents=True)  # SwiftPM's own build folder, after `swift test`
+    (env.repo / "apps/apple/MidstoryKit/.build/debug" / "out.ignored").write_text("not source\n")
     (env.repo / "docs").mkdir()
     (env.repo / "docs" / "scratch.ignored").write_text("not read by the build\n")
     r = env.release("--dry-run", "--out", env.tmp / "o")
@@ -1224,3 +1226,14 @@ def test_launchctl_is_run_by_its_full_path_and_the_build_uses_only_resolved_pack
             assert not re.search(r"(\$\(|^\s*|\|\s*|&&\s*)launchctl\b", line), f"{script.name}:{n} runs a bare launchctl"
     build = (SCRIPTS / "build-mac.sh").read_text()
     assert re.search(r"xcodebuild[^\n]*\\\n[^\n]*-onlyUsePackageVersionsFromResolvedFile", build)
+
+
+
+@pytest.mark.parametrize("where", ["modules/brief/__pycache__", "demo/notes/__pycache__", "apps/apple/MidstoryKit/Sources/MidstoryKit/.build"])
+def test_release_refuses_a_cache_folder_where_the_package_takes_files_whole(env, where):
+    # modules/ and demo/ are copied into the package whole (no Python lives there), and SwiftPM compiles anything under Sources/
+    ready(env)
+    (env.repo / where).mkdir(parents=True)
+    (env.repo / where / "planted.ignored").write_text("left over\n")
+    err = refused(env, False)
+    assert "ignored files" in err and f"{where}/planted.ignored" in err

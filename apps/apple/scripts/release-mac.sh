@@ -21,7 +21,9 @@
 # Every release with updates on proves that the signing key's public half is the app's public key (make-appcast.sh --check-app):
 # a well-formed key that matches nothing is refused. The build record then says "updates: on", the feed address and the public key.
 # Before anything is built it refuses to start unless the checkout is exactly what git shows: `git status --porcelain` empty, no
-# ignored file under apps/apple/Mac, MidstoryKit, iOS, midstory, modules or demo (a __pycache__ folder does not count), and
+# ignored file under apps/apple/Mac, MidstoryKit, iOS, midstory, modules or demo (two kinds do not count: a __pycache__ folder
+# under midstory/, which the wheel leaves out and the install compiles afresh, and SwiftPM's own MidstoryKit/.build, which no build
+# reads as source; modules/ and demo/ hold no Python and are copied into the package whole, so a cache there is refused), and
 # Signing.local.xcconfig holding nothing but comments and DEVELOPMENT_TEAM, SPARKLE_FEED_URL and SPARKLE_PUBLIC_KEY settings. The
 # dry run checks and reports these too. The test overrides (MIDSTORY_RUNTIME_PIN, PYTHON, MIDSTORY_SIGNING_LOCAL, and the stand-in
 # scripts) are dropped unless MIDSTORY_TESTING=1 is set, and the record says "test_overrides: on" when it was.
@@ -85,7 +87,7 @@ inputs_ok() {
   st="$(git -C "$repo" status --porcelain)" || die "git status failed"
   [ -z "$st" ] || die "the tree is not clean, so the build would take files git does not show as committed. Commit, stash or delete these (git status --porcelain):
 $(printf '%s\n' "$st" | head -10)"
-  ign="$(git -C "$repo" ls-files --others --ignored --exclude-standard -- apps/apple/Mac apps/apple/MidstoryKit apps/apple/iOS midstory modules demo | grep -Ev '(^|/)__pycache__/' | head -10 || true)"
+  ign="$(git -C "$repo" ls-files --others --ignored --exclude-standard -- apps/apple/Mac apps/apple/MidstoryKit apps/apple/iOS midstory modules demo | grep -Ev '^midstory/(.*/)?__pycache__/|^apps/apple/MidstoryKit/\.build/' | head -10 || true)"
   [ -z "$ign" ] || die "ignored files sit in folders the build reads, so the build would take files git never shows. Delete them (git clean -fdX on those folders, after looking at the list):
 $ign"
   if [ -f "$sl_local_file" ]; then
