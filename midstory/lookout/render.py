@@ -84,6 +84,13 @@ rec_attr = ' class="recommended"'
 def plan_html(plan: tuple[str, list[tuple[str, str]]]) -> str:
     """The diffs an apply ask will make, from its run's plan, collapsed by default (a long list is hard on a phone)."""
     state, diffs = plan
+    if state == "cut":
+        body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs)
+        return (
+            '<div class="notice error">Part of this change is too long to show here, so it cannot be approved here. '
+            "Review it with the midstory command line, which prints the whole change.</div>"
+            f'<details class="plan"><summary>See the changes ({len(diffs)})</summary>{body}</details>'
+        )
     if state != "ok":
         return '<div class="notice error">The planned changes for this question could not be shown, so it cannot be approved here.</div>'
     if not diffs:
@@ -232,9 +239,17 @@ def status_page(text: str, jobs: Iterable) -> str:
     return layout("Status", "/status", f"<pre>{esc(text)}</pre>{table}")
 
 
+MAX_DIFF_LINES = 3000
+
+
+def diff_is_cut(diff: str) -> bool:
+    return diff.count("\n") + 1 > MAX_DIFF_LINES
+
+
 def diff_html(diff: str) -> str:
     lines = []
-    for line in diff.split("\n")[:3000]:
+    all_lines = diff.split("\n")
+    for line in all_lines[:MAX_DIFF_LINES]:
         if line.startswith("+") and not line.startswith("+++"):
             cls = "add"
         elif line.startswith("-") and not line.startswith("---"):
@@ -242,7 +257,10 @@ def diff_html(diff: str) -> str:
         else:
             cls = "ctx"
         lines.append(f'<span class="{cls}">{esc(line)}</span>')
-    return "<pre>" + "".join(lines) + "</pre>"
+    out = "<pre>" + "".join(lines) + "</pre>"
+    if len(all_lines) > MAX_DIFF_LINES:
+        out += f'<div class="notice error">{len(all_lines) - MAX_DIFF_LINES} more lines not shown.</div>'
+    return out
 
 
 def changes_page(changes: Iterable, shadows: Iterable[tuple[str, str, list[tuple[str, str]]]], token: str, flash) -> str:

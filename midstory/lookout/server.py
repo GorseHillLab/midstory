@@ -492,7 +492,7 @@ class _Handler(BaseHTTPRequestHandler):
 
 
 def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:
-    """For an apply ask: ("ok", [(path, diff)]) when the run's plan.json matches the ask's plan hash, else ("bad", []). None for other asks."""
+    """For an apply ask: ("ok", [(path, diff)]) when the run's plan.json matches the ask's plan hash, ("cut", diffs) when a diff is too long to show whole, else ("bad", []). None for other asks."""
     action = getattr(ask, "action", None)
     if action is None or action.do != "apply_proposal":
         return None
@@ -511,6 +511,8 @@ def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:
             return ("bad", [])
         name = op.get("path")
         diffs.append((name if isinstance(name, str) else "", op["diff"]))
+    if any(render.diff_is_cut(d) for _, d in diffs):
+        return ("cut", diffs)
     return ("ok", diffs)
 
 
