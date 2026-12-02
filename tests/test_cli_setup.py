@@ -1,6 +1,7 @@
 """`midstory init`, `doctor` and `demo`. Invented data only; temporary folders only; no network and never a real `claude`."""
 
 import io
+import json
 import os
 import stat
 import subprocess
@@ -45,7 +46,7 @@ def env(tmp_path, monkeypatch):
     return tmp_path
 
 
-def fake_claude(env, flags=CLAUDE_FLAGS):
+def fake_claude(env, flags=CLAUDE_FLAGS, record=None):
     script = env / "bin" / "claude"
     help_text = "Usage: claude [options]\n" + "\n".join(f"  {f}  something" for f in flags)
     script.write_text(
@@ -53,7 +54,8 @@ def fake_claude(env, flags=CLAUDE_FLAGS):
         "import sys\n"
         "if '--version' in sys.argv: print('9.9.9 (Fake)'); sys.exit(0)\n"
         f"if '--help' in sys.argv: print({help_text!r}); sys.exit(0)\n"
-        "sys.stdin.read(); print('ready')\n"
+        + (f"import json, os; open({str(record)!r}, 'w').write(json.dumps([sys.argv, os.getcwd()]))\n" if record else "")
+        + "sys.stdin.read(); print('ready')\n"
     )
     script.chmod(script.stat().st_mode | stat.S_IXUSR)
     return script
@@ -362,3 +364,18 @@ def test_demo_with_empty_stdin_applies_nothing(env, capsys, monkeypatch):
     monkeypatch.setattr(sys, "stdin", io.StringIO(""))
     code, out, err = run(capsys, "demo")
     assert code == 0 and "Nothing was applied" in out
+
+
+@needs_git
+def test_doctor_live_uses_the_locked_down_command_in_a_private_folder(env, capsys):
+    home = make_home(env, capsys)
+    approve_all(home)
+    rec = env / "call.json"
+    fake_claude(env, record=rec)
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert code == 0 and "sign-in works" in out
+    argv, cwd = json.loads(rec.read_text())
+    assert "--strict-mcp-config" in argv and ("--safe-mode" in argv or "--bare" in argv)
+    assert "--restricted" in argv and argv[argv.index("--tools") + 1] == ""
+    assert Path(cwd).name.startswith("midstory-doctor-") and Path(cwd) != Path(tempfile.gettempdir())
+    assert not Path(cwd).exists()  # removed afterwards

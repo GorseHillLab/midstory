@@ -294,7 +294,7 @@ _NEXT = {
 }
 
 
-def _failing_line(h: JobHealth, now: datetime) -> str:
+def _failing_line(h: JobHealth, now: datetime, *, with_reason: bool = True) -> str:
     what = {
         "blocked_privacy": "was blocked by your privacy settings",
         "refused": "was refused",
@@ -305,7 +305,8 @@ def _failing_line(h: JobHealth, now: datetime) -> str:
     if h.consecutive_failures > 1 and h.failing_since is not None:
         since = f" {h.consecutive_failures} times in a row, since {_ago(h.failing_since, now)}"
     nxt = _NEXT.get(h.streak_status or "", _NEXT["failed"])
-    return f"{h.job} {what}{since}.{_safe_reason(h.streak_reason)} {nxt}"
+    reason = _safe_reason(h.streak_reason) if with_reason else ""  # alerts leave the machine: fixed text only
+    return f"{h.job} {what}{since}.{reason} {nxt}"
 
 
 def render_text(s: Summary) -> str:
@@ -369,7 +370,7 @@ def alerts(s: Summary, now: datetime, failing_hours: float = 6) -> list[Alert]:
             hours = int((now - h.failing_since).total_seconds() // 3600)
             out.append(Alert(
                 "failing", f"failing:{h.job}", f"{h.job} has been failing for {hours} hours"[:79],
-                _failing_line(h, now)[:599],
+                _failing_line(h, now, with_reason=False)[:599],
             ))
     return out
 

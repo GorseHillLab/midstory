@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 from midstory import approvals, asks, data, homegit, jobstate, privacy, runner, scheduler
 from midstory import config as config_mod
 from midstory import home as home_mod
-from midstory.agents import CLAUDE_FLAGS, RecordedAdapter
+from midstory.agents import CLAUDE_FLAGS, ClaudeAdapter, RecordedAdapter
 from midstory.cli import common
 from midstory.cli.common import NoHome, open_home
 from midstory.errors import ConfigError, MidstoryError, Refused
@@ -213,6 +213,19 @@ def _run_quiet(cmd: list[str], timeout: float, stdin: str | None = None) -> subp
     return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=timeout, input=stdin, cwd=tempfile.gettempdir())
 
 
+def _live_call(claude: str) -> subprocess.CompletedProcess:
+    """One word to Claude through the same locked-down command the jobs use (CONTRACTS.md section 3), no tools, from a fresh
+    private folder (never the shared temp folder, where another user could plant settings, hooks or a CLAUDE.md)."""
+    work = Path(tempfile.mkdtemp(prefix="midstory-doctor-"))
+    try:
+        cmd = ClaudeAdapter(claude, notes_root=work, home=work).command("haiku", 0.05, {"type": "object"})
+        i = cmd.index("--tools")
+        cmd[i + 1] = ""  # no tools at all
+        return subprocess.run(cmd, capture_output=True, text=True, check=False, timeout=60, input="Reply with one word: ready", cwd=work)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def _check_claude(live: bool) -> list[tuple[bool, str]]:
     claude = shutil.which("claude")
     if claude is None:
@@ -242,7 +255,7 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
             out.append((True, "Claude Code has every option Midstory needs."))
     if live:
         try:
-            r = _run_quiet([claude, "-p", "--model", "haiku"], 60, "Reply with one word: ready")
+            r = _live_call(claude)
         except subprocess.TimeoutExpired:
             out.append((False, "The test call to Claude took longer than 60 seconds; check your network, then try again."))
         except (OSError, subprocess.SubprocessError):

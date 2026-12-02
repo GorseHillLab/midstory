@@ -184,3 +184,15 @@ def test_text_has_no_paths_or_run_ids(tmp_path):
 
 def rid_placeholder():
     return "20261202T040000Z-0123abcd"
+
+
+def test_alerts_never_carry_the_run_reason(tmp_path):
+    reason = "Pay Pat today.md is outside the folders it may read"  # no slash or newline: an agent-chosen name
+    record(tmp_path, "notes.daily", "refused", 8, reason=reason)
+    record(tmp_path, "notes.daily", "refused", 1, reason=reason)
+    s = status.summary(tmp_path, JOBS, NOW)
+    found = [a for a in status.alerts(s, NOW) if a.kind == "failing"]
+    assert found
+    for a in found:
+        assert "Pat" not in a.title + a.body and "outside the folders" not in a.body
+        assert "was refused" in a.body
