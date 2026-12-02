@@ -115,6 +115,13 @@ EXECUTABLE = [
     "> - ```dataviewjs\n>   dv.paragraph('ran')\n>   ```",
     "- * 2) ~~~templater\n  x\n  ~~~",
     "intro\r```dataviewjs\rdv.paragraph(1)\r```\r",
+    "```datacorejs\nx\n```",
+    "```datacorejsx\nx\n```",
+    "```datacorets\nx\n```",
+    "```meta-bind-js-view\nx\n```",
+    "```js\nx\n```",
+    "```{dataviewjs}\nx\n```",
+    "```button\nname Run\n```",
     "Total: `$= dv.pages().length`",
     "Name <% tp.date.now() %>",
     "<script>alert(1)</script>",
@@ -162,6 +169,11 @@ def test_plain_content_allowed():
         "```python\nprint('hi')\n```\nInline `code` and `$5` and [ref][r].\n\n[r]: https://example.com\n"
     )
     validate(prop(create(content=ok)))
+
+
+@pytest.mark.parametrize("lang", ["", "text", "markdown", "python", "bash", "json", "yaml", "mermaid", "Python", "diff", "dataview"])
+def test_plain_code_blocks_allowed(lang):
+    validate(prop(create(content=f"- Steps:\n  ```{lang}\n  x = 1\n  ```\n\n```{lang}\nx\n```\n")))
 
 
 def test_limits():

@@ -221,6 +221,13 @@ def path_problem(path: object) -> str | None:
 # ---------------------------------------------------------------- executable content
 
 _FENCE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t>]+)*(?:`{3,}|~{3,})[ \t]*([^\s]*)")
+# Fence languages that Obsidian only shows. Anything else is refused: plugins run blocks named for them (dataviewjs, datacorejs,
+# meta-bind-js-view, templater, js-engine, run-*, button ...) and the list of such plugins keeps growing. JavaScript and
+# TypeScript are left off on purpose; a note written by a job can describe code in plain text instead.
+_SAFE_FENCES = frozenset(
+    "text txt plain plaintext markdown md python py bash sh shell zsh console json jsonc yaml yml toml ini csv tsv mermaid diff "
+    "sql css xml html latex tex c cpp java go rust ruby php swift kotlin dataview tasks".split()
+) | {""}
 _BARE_CR = re.compile(r"\r(?!\n)")  # a lone carriage return can start a line in a renderer but not in our line split
 _INLINE_JS = re.compile(r"`\s*\$=")  # one backtick is enough; `+ was quadratic on a long run of backticks
 _IMG_START = re.compile(r"!\[(?!\[[^\]\n]*\]\])")  # an image, not a [[wiki]] embed
@@ -293,8 +300,8 @@ def _executable_problem_once(text: str) -> str | None:
         m = _FENCE.match(line)
         if m:
             word = m.group(1).lower()
-            if word in ("dataviewjs", "js-engine", "templater") or word.startswith("run-"):
-                return f"The text has a code-running block ({word}); notes written by jobs cannot hold code."
+            if word not in _SAFE_FENCES:
+                return f"The text has a code block tagged {word!r}, which a plugin may run; use a plain tag such as text or python."
     if _INLINE_JS.search(text):
         return "The text has inline Dataview JavaScript; notes written by jobs cannot hold code."
     for tag in _BAD_TAGS:
