@@ -36,7 +36,7 @@ PLANNED: dict[str, str] = {
     "tick": "run what is due now (the timers call this every minute)",
     "calendar": "add a private calendar link or refresh the calendar",
     "transcripts": "choose the transcripts folder or sync it now",
-    "hub": "start the Hub, the phone app",
+    "lookout": "start the Lookout, the phone app",
 }
 
 

@@ -1,4 +1,4 @@
-"""HTML for the Hub's pages. Every piece of text that came from a note, an ask, a card, a run or a feed goes through `esc`;
+"""HTML for the Lookout's pages. Every piece of text that came from a note, an ask, a card, a run or a feed goes through `esc`;
 no raw HTML from any of them is ever put on a page. No inline scripts or styles."""
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ def layout(title: str, here: str, body: str) -> str:
         '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">'
         f"<title>{esc(title)} - Midstory</title>"
-        '<link rel="stylesheet" href="/static/hub.css">'
+        '<link rel="stylesheet" href="/static/lookout.css">'
         '<link rel="manifest" href="/manifest.webmanifest">'
         '<link rel="apple-touch-icon" href="/icon-180.png">'
         '<meta name="theme-color" content="#2f5fd0">'

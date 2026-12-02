@@ -69,8 +69,8 @@ help = "Folder where notes on people live"
 - **`[settings.<name>]`**: optional. `type` is `string`, `int`, `float`, `bool` or `list`, with a `default` of that type and a
   `help` sentence. The person sets a value under `[modules.<module id>.settings]` in their `config.toml`.
 
-Anything not listed here is refused when the module loads, with a sentence saying what to fix. `hub.toml`, a page for the
-module in the Hub, is described in the contracts but is coming, not built yet.
+Anything not listed here is refused when the module loads, with a sentence saying what to fix. `lookout.toml`, a page for the
+module in the Lookout, is described in the contracts but is coming, not built yet.
 
 ## The prompt
 

@@ -22,7 +22,7 @@ _STATUS_WORDS = {
     "timed_out": "ran out of time",
 }
 
-_WAITING = "A question is waiting for you (ask {short}). Answer it in the Hub or with: midstory ask"
+_WAITING = "A question is waiting for you (ask {short}). Answer it in the Lookout or with: midstory ask"
 
 
 def job_states(home: Home) -> dict[str, str]:

@@ -41,7 +41,7 @@ own_answers = ["claude"]
 `["claude"]` lets a kind go to Claude. `[]` lets it go nowhere. `["local"]` is for a model running on your own computer; the
 setting exists, but Midstory has no local model adapter yet, so a kind allowed only there blocks the jobs that read it
 (coming). Run `midstory privacy` after any change to see the result. You can also change these in answer to a question in the
-Hub; those changes are kept in `state/overrides.json` and shown by `doctor`.
+Lookout; those changes are kept in `state/overrides.json` and shown by `doctor`.
 
 ## Where secrets live
 
@@ -54,10 +54,10 @@ Midstory refuses to use a secrets file that other users can read; `midstory doct
 are never printed, logged or put in an error message, and `secrets/` is kept out of the home's git history. Jobs never read
 the home at all.
 
-## The Hub stays off the internet
+## The Lookout stays off the internet
 
-The Hub can approve changes to your notes, so it only listens on this computer or on your own private Tailscale network, and
-refuses to start anywhere else. See [the Hub on your phone](hub-on-your-phone.md). Do not use `tailscale funnel`.
+The Lookout can approve changes to your notes, so it only listens on this computer or on your own private Tailscale network, and
+refuses to start anywhere else. See [the Lookout on your phone](lookout-on-your-phone.md). Do not use `tailscale funnel`.
 
 ## Notifications (optional)
 

@@ -314,7 +314,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             if approved:
                 add((True, f"The {m.name} module is allowed."))
             else:
-                note(f"The {m.name} module is waiting for you to allow it, so its jobs don't run yet: answer it in the Hub or with `midstory ask`.")
+                note(f"The {m.name} module is waiting for you to allow it, so its jobs don't run yet: answer it in the Lookout or with `midstory ask`.")
         _check_secrets(home.path, add)
         if home.config.overridden:
             add((True, "Settings changed by your answers are in force: " + ", ".join(home.config.overridden) + "."))
@@ -480,7 +480,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
                 go = input("Apply these changes to the demo notes? [y/N] ").strip().lower() in ("y", "yes")
             except EOFError:
                 go = False
-        _answer(home_dir, asks.get(home_dir, rec.ask_id), "yes" if go else "no", handlers)  # the same ask path the Hub uses
+        _answer(home_dir, asks.get(home_dir, rec.ask_id), "yes" if go else "no", handlers)  # the same ask path the Lookout uses
         if go:
             applied += 1
             print(f"{full_id}: applied.")

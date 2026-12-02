@@ -1,4 +1,4 @@
-"""tick, schedule, calendar, transcripts, notify and hub. Nothing touches the OS, the network or a real `claude`."""
+"""tick, schedule, calendar, transcripts, notify and lookout. Nothing touches the OS, the network or a real `claude`."""
 
 import io
 import json
@@ -14,7 +14,7 @@ from midstory import asks, scheduler
 from midstory.agents import RecordedAdapter
 from midstory.cli import background, main
 from midstory.cli.common import Home
-from midstory.hub import server as hub_server
+from midstory.lookout import server as lookout_server
 
 JOB = "meeting-notes.daily"
 LINK = "https://calendar.example.com/private/abc123secret/basic.ics"
@@ -264,20 +264,20 @@ def test_notify_set_reads_stdin_and_never_prints_it(env, monkeypatch, capsys):
     assert f.read_text().strip() == TOPIC and stat.S_IMODE(os.stat(f).st_mode) == 0o600
 
 
-# ------------------------------------------------------------------ hub
+# ------------------------------------------------------------------ lookout
 
 
-def test_hub_builds_its_context_and_prints_a_local_address(env, monkeypatch, capsys):
+def test_lookout_builds_its_context_and_prints_a_local_address(env, monkeypatch, capsys):
     calls = {}
-    monkeypatch.setattr(hub_server._Server, "serve_forever", lambda self, *a, **k: calls.update(served=True))
-    real = hub_server.make_server
+    monkeypatch.setattr(lookout_server._Server, "serve_forever", lambda self, *a, **k: calls.update(served=True))
+    real = lookout_server.make_server
 
     def spy(home, ctx, host, port, allowed):
         calls.update(home=home, ctx=ctx, host=host, allowed=allowed)
         return real(home, ctx, host, port, allowed)
 
-    monkeypatch.setattr(hub_server, "make_server", spy)
-    assert main(["hub", "--port", "0", "--allow-host", "laptop.example.com"]) == 0
+    monkeypatch.setattr(lookout_server, "make_server", spy)
+    assert main(["lookout", "--port", "0", "--allow-host", "laptop.example.com"]) == 0
     out = capsys.readouterr().out
     assert calls["served"] and calls["host"] == "127.0.0.1" and calls["allowed"] == ("laptop.example.com",)
     assert "http://127.0.0.1:" in out
@@ -287,6 +287,6 @@ def test_hub_builds_its_context_and_prints_a_local_address(env, monkeypatch, cap
     assert ctx.now().tzinfo is not None and ctx.writer() is not None
 
 
-def test_hub_refuses_a_public_address(env, capsys):
-    assert main(["hub", "--host", "0.0.0.0", "--port", "0"]) == 1
+def test_lookout_refuses_a_public_address(env, capsys):
+    assert main(["lookout", "--host", "0.0.0.0", "--port", "0"]) == 1
     assert capsys.readouterr().err.strip()

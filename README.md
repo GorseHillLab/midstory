@@ -36,7 +36,7 @@ midstory ask
 - [Your first hour](docs/first-hour.md)
 - [What keeps your notes safe](docs/safety.md)
 - [Privacy: what may leave your computer](docs/privacy.md)
-- [The Hub on your phone](docs/hub-on-your-phone.md)
+- [The Lookout on your phone](docs/lookout-on-your-phone.md)
 - [Writing a module](docs/writing-a-module.md)
 - [The design](CONTRACTS.md) and [the plan](ROADMAP.md)
 

@@ -1,4 +1,4 @@
-"""Commands that run in the background or set up what feeds them: tick, schedule, calendar, transcripts, hub, notify."""
+"""Commands that run in the background or set up what feeds them: tick, schedule, calendar, transcripts, lookout, notify."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from midstory.feeds import audio as audio_feed
 from midstory.feeds import calendar as calendar_feed
 from midstory.feeds import secrets as feed_secrets
 from midstory.feeds import transcripts as transcripts_feed
-from midstory.hub import server as hub_server
+from midstory.lookout import server as lookout_server
 from midstory.runner import run_job
 from midstory.storage.fsio import write_atomic
 
@@ -349,23 +349,23 @@ def _notify_set(args: argparse.Namespace) -> int:
     return 0
 
 
-# ------------------------------------------------------------------ hub
+# ------------------------------------------------------------------ lookout
 
 
-def _hub(args: argparse.Namespace) -> int:
+def _lookout(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    ctx = hub_server.HubContext(
+    ctx = lookout_server.LookoutContext(
         handlers=home.handlers,
         jobs=lambda: job_states(home),
         writer=home.writer,
         now=lambda: datetime.now(timezone.utc),
     )
-    host = args.host if args.host is not None else home.config.hub_host
-    port = args.port if args.port is not None else home.config.hub_port
-    allowed = tuple(args.allow_host) if args.allow_host else home.config.hub_allowed_hosts
+    host = args.host if args.host is not None else home.config.lookout_host
+    port = args.port if args.port is not None else home.config.lookout_port
+    allowed = tuple(args.allow_host) if args.allow_host else home.config.lookout_allowed_hosts
     shown = f"[{host}]" if ":" in host else host
-    server = hub_server.make_server(home.path, ctx, host, port, allowed)
-    print(f"The Hub is running. Open http://{shown}:{server.server_address[1]}/ (stop it with Ctrl-C).", flush=True)
+    server = lookout_server.make_server(home.path, ctx, host, port, allowed)
+    print(f"The Lookout is running. Open http://{shown}:{server.server_address[1]}/ (stop it with Ctrl-C).", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -421,8 +421,8 @@ def register(subparsers) -> None:
     s = sub.add_parser("set", help="save the ntfy topic address, read from standard input", parents=[hp()])
     s.set_defaults(func=_notify_set)
 
-    p = subparsers.add_parser("hub", help="start the Hub, the phone app", parents=[hp()])
-    p.add_argument("--host", default=None, help="address to listen on (default: [hub] host in config.toml, else 127.0.0.1)")
-    p.add_argument("--port", type=int, default=None, help="port (default: [hub] port in config.toml, else 8765)")
-    p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Hub may answer to (repeatable)")
-    p.set_defaults(func=_hub)
+    p = subparsers.add_parser("lookout", help="start the Lookout, the phone app", parents=[hp()])
+    p.add_argument("--host", default=None, help="address to listen on (default: [lookout] host in config.toml, else 127.0.0.1)")
+    p.add_argument("--port", type=int, default=None, help="port (default: [lookout] port in config.toml, else 8765)")
+    p.add_argument("--allow-host", action="append", default=[], metavar="NAME", help="a host name the Lookout may answer to (repeatable)")
+    p.set_defaults(func=_lookout)

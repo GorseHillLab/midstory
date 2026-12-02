@@ -1,4 +1,4 @@
-"""The Hub: pages, escaping, answering, checks and headers. Invented data only; the only network is 127.0.0.1 on port 0."""
+"""The Lookout: pages, escaping, answering, checks and headers. Invented data only; the only network is 127.0.0.1 on port 0."""
 
 import http.client
 import json
@@ -12,8 +12,8 @@ from apply_env import NOON, POLICY, make_env, op, proposal, put
 
 from midstory import asks
 from midstory.errors import Refused
-from midstory.hub import render
-from midstory.hub.server import HubContext, HubError, make_server
+from midstory.lookout import render
+from midstory.lookout.server import LookoutContext, LookoutError, make_server
 from midstory.writer import Writer
 
 XSS = "<script>alert(1)</script>"
@@ -39,7 +39,7 @@ def env(tmp_path):
             raise Refused("The notes changed, so nothing was done.")
 
     e.handlers = {"set_setting": handler}
-    ctx = HubContext(handlers=lambda: e.handlers, jobs=lambda: {"notes.daily": "shadow"}, writer=lambda: e.writer, now=lambda: NOON)
+    ctx = LookoutContext(handlers=lambda: e.handlers, jobs=lambda: {"notes.daily": "shadow"}, writer=lambda: e.writer, now=lambda: NOON)
     e.server = make_server(e.home, ctx, port=0)
     e.port = e.server.server_port
     t = threading.Thread(target=e.server.serve_forever, daemon=True)
@@ -165,7 +165,7 @@ def test_answer_with_token_and_origin_runs_handler_once_and_closes(env):
     assert "Done" in follow(env, resp)[2]
     assert env.calls == [a.id]
     assert asks.list_open(env.home, NOON) == []
-    assert asks.get(env.home, a.id).answer.via == "hub"
+    assert asks.get(env.home, a.id).answer.via == "lookout"
     # the same page cannot be used twice
     again = req(env, "POST", f"/asks/{a.id}/answer", body={"option": "yes", "nonce": a.nonce, "token": token(env)}, headers=origin(env))
     assert "nothing was changed" in follow(env, again)[2] and env.calls == [a.id]
@@ -280,7 +280,7 @@ def test_security_headers_on_every_response(env):
     a = raise_ask(env)
     responses = [
         req(env, "GET", p)
-        for p in ("/", "/today", "/status", "/changes", "/static/hub.css", "/manifest.webmanifest", "/icon-180.png", "/nope")
+        for p in ("/", "/today", "/status", "/changes", "/static/lookout.css", "/manifest.webmanifest", "/icon-180.png", "/nope")
     ]
     responses.append(req(env, "GET", "/", host="evil.example.com"))
     responses.append(req(env, "POST", f"/asks/{a.id}/answer", body={"a": "b"}))
@@ -319,13 +319,13 @@ def test_manifest_and_icon(env):
     ["0.0.0.0", "192.168.1.20", "10.0.0.5", "8.8.8.8", "100.128.0.1", "example.com", "::", "fd7b::1"],
 )
 def test_non_tailscale_bind_refused(env, host):
-    with pytest.raises(HubError) as exc:
+    with pytest.raises(LookoutError) as exc:
         make_server(env.home, env.server.ctx, host=host, port=0)
-    assert "hub-on-your-phone" in str(exc.value)
+    assert "lookout-on-your-phone" in str(exc.value)
 
 
 def test_tailscale_address_passes_the_check_but_may_not_exist_here(env):
-    from midstory.hub.server import check_bind_address
+    from midstory.lookout.server import check_bind_address
 
     for ok in ("127.0.0.1", "::1", "100.64.0.1", "100.127.255.254", "fd7a:115c:a1e0::1"):
         check_bind_address(ok)
