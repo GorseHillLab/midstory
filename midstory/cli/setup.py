@@ -22,40 +22,15 @@ from midstory.cli import common
 from midstory.cli.common import NoHome, open_home
 from midstory.errors import ConfigError, MidstoryError, Refused
 from midstory.feeds.transcripts import sync_folder
-
-GITIGNORE = """\
-# Written by midstory init. Secrets, scratch files and the prior copies kept for undo stay out of git.
-secrets/
-trash/
-runs/
-logs/
-changes/*/prior/
-changes/*/journal.json
-*.lock
-state/scheduler.json
-"""
-
-CONFIG_TEMPLATE = """\
-schema = "{schema}"
-
-[notes]
-root = {root}
-
-[time]
-zone = {zone}
-
-# What may leave this computer. Each line names a kind of data and where it may go: "claude" means Claude Code, which
-# sends it to Anthropic to be read by the model; [] means it goes nowhere. A kind that is not listed goes nowhere.
-# Change a line here, then run `midstory privacy` to see the result.
-[privacy]
-calendar = ["claude"]
-transcripts = ["claude"]
-notes = ["claude"]
-own_answers = ["claude"]
-"""
-
-MANAGED_FOLDERS = ("Daily", "Meetings", "People")
-
+from midstory.setup_actions import (
+    CONFIG_TEMPLATE,
+    GITIGNORE,  # noqa: F401 - kept importable from here
+    MANAGED_FOLDERS,  # noqa: F401
+    default_home_path,
+    init_home,
+    refuse_if_home_exists,
+)
+from midstory.setup_actions import valid_zone as _valid_zone
 
 def register(subparsers) -> None:
     from midstory.cli import home_parent
@@ -84,31 +59,6 @@ def register(subparsers) -> None:
 # ------------------------------------------------------------------ init
 
 
-def _valid_zone(name: str) -> bool:
-    try:
-        ZoneInfo(name)
-        return True
-    except Exception:
-        return False
-
-
-def _system_zone() -> str:
-    candidates = []
-    tz = os.environ.get("TZ", "").lstrip(":")
-    if tz:
-        candidates.append(tz)
-    try:
-        target = os.readlink("/etc/localtime")
-        if "zoneinfo/" in target:
-            candidates.append(target.split("zoneinfo/", 1)[1])
-    except OSError:
-        pass
-    for name in candidates:
-        if _valid_zone(name):
-            return name
-    return "UTC"
-
-
 def _ask_notes_folder() -> Path | None:
     """One question, only at a terminal. Returns the typed folder, or None for a new notes folder."""
     print("Do you keep notes in a folder already? Type its path, or press Enter for a new notes folder.")
@@ -121,8 +71,7 @@ def _ask_notes_folder() -> Path | None:
 
 def cmd_init(args: argparse.Namespace) -> int:
     home = Path(args.home_folder).expanduser().resolve()
-    if (home / "config.toml").exists():
-        raise Refused(f"There is already a Midstory home at {home}; pick a new folder, or use this one with the other commands.")
+    refuse_if_home_exists(home)
     vault = args.vault
     managed = args.managed
     if vault is None and not managed:
@@ -131,43 +80,12 @@ def cmd_init(args: argparse.Namespace) -> int:
             managed = vault is None
         else:
             raise Refused("Say where your notes are: use --vault PATH for an existing notes folder, or --managed for a new one.")
-    zone = args.zone or _system_zone()
-    if not _valid_zone(zone):
-        raise ConfigError(f'"{zone}" is not a known time zone name; use one such as "Europe/London", or leave --zone out.')
-    if vault is not None:
-        notes = Path(vault).expanduser().resolve()
-        if not notes.is_dir():
-            raise Refused(f"The notes folder {notes} doesn't exist or isn't a folder; check the path.")
-    else:
-        notes = home / "notes"
-
-    made_home = not home.exists()
-    try:
-        home.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(home, 0o700)
-        if managed:
-            for folder in MANAGED_FOLDERS:
-                (notes / folder).mkdir(parents=True, exist_ok=True)
-        home_mod.ensure_home_id(home)
-        home_mod.claim_notes_root(notes, home)
-    except BaseException:
-        if made_home:
-            shutil.rmtree(home, ignore_errors=True)
-        raise
-    for sub in ("state", "asks", "logs"):
-        (home / sub).mkdir(exist_ok=True, mode=0o700)
-    (home / "config.toml").write_text(
-        CONFIG_TEMPLATE.format(schema=config_mod.SCHEMA, root=json.dumps(str(notes)), zone=json.dumps(zone)), encoding="utf-8"
-    )
-    (home / ".gitignore").write_text(GITIGNORE, encoding="utf-8")
-
-    git_note = _start_git(home)
-    opened = open_home(home)
-    approvals.review(home, opened.modules, now=datetime.now(timezone.utc))  # asks you to allow each module; none runs before
+    done = init_home(home, vault=vault, managed=managed, zone=args.zone)
+    opened, notes, zone = done.opened, done.notes, done.zone
     print(f"Your Midstory home is ready: {home}")
     print(f"Your notes folder is: {notes}" + (" (new)" if managed else ""))
     print(f"Time zone: {zone}")
-    print(git_note)
+    print(done.git_note)
     print()
     print("What may leave this computer:")
     for line in privacy.report(opened.modules, opened.config).splitlines()[2:]:
@@ -180,26 +98,6 @@ def cmd_init(args: argparse.Namespace) -> int:
     if home != default_home_path():
         print(f"This home isn't the default one, so add --home {home} to each command, or set MIDSTORY_HOME={home}.")
     return 0
-
-
-def default_home_path() -> Path:
-    env = os.environ.get("MIDSTORY_HOME")
-    return (Path(env).expanduser() if env else Path.home() / "midstory-home").resolve()
-
-
-def _start_git(home: Path) -> str:
-    git = homegit.git_path()
-    if git is None:
-        return "git isn't installed, so the home keeps no change history; install git and run `git init` in the home later."
-    try:
-        done = subprocess.run([git, "-c", "init.defaultBranch=main", "init", "--quiet"], cwd=home, capture_output=True, text=True,
-                              check=False, timeout=homegit.GIT_TIMEOUT)
-    except (OSError, subprocess.SubprocessError):
-        return "git could not be started, so the home keeps no change history."
-    if done.returncode != 0:
-        return "git could not set up the home, so it keeps no change history."
-    homegit.commit(home, [home / "config.toml", home / ".gitignore", home / "home.json"], "Start the Midstory home")
-    return "The home keeps a git history of what Midstory changes."
 
 
 # ------------------------------------------------------------------ doctor
@@ -270,12 +168,19 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
     return out
 
 
-def cmd_doctor(args: argparse.Namespace) -> int:
-    results: list[tuple[bool | None, str]] = []  # True ok, False a problem, None a note: waiting on you, not broken
-    add = results.append
+def collect_doctor(home_path: Path, live: bool = False) -> list[tuple[bool | None, str, str | None]]:
+    """Doctor's lines as (status, text, fix): status True ok, False a problem, None a note (waiting on you, not broken); fix names
+    the setup page button that helps ("modules", "timers", "lookout"), or None. `midstory doctor` and the Lookout both use this."""
+    results: list[tuple[bool | None, str]] = []
+    fixes: dict[str, str] = {}
 
-    def note(text: str) -> None:
-        results.append((None, text))
+    def add(item: tuple) -> None:
+        results.append((item[0], item[1]))
+        if len(item) > 2 and item[2]:
+            fixes[item[1]] = item[2]
+
+    def note(text: str, fix: str | None = None) -> None:
+        add((None, text, fix))
 
     if sys.version_info >= (3, 10):
         add((True, f"Python {sys.version_info[0]}.{sys.version_info[1]} is new enough."))
@@ -286,7 +191,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
 
     home = None
     try:
-        home = open_home(args.home)
+        home = open_home(home_path)
         add((True, f"The home opens: {home.path}."))
     except MidstoryError as e:
         add((False, str(e) if isinstance(e, NoHome) else f"The home can't be opened: {e}"))
@@ -314,7 +219,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             if approved:
                 add((True, f"The {m.name} module is allowed."))
             else:
-                note(f"The {m.name} module is waiting for you to allow it, so its jobs don't run yet: answer it in the Lookout or with `midstory ask`.")
+                note(f"The {m.name} module is waiting for you to allow it, so its jobs don't run yet: answer it in the Lookout or with `midstory ask`.", "modules")
         _check_secrets(home.path, add)
         if home.config.overridden:
             add((True, "Settings changed by your answers are in force: " + ", ".join(home.config.overridden) + "."))
@@ -337,9 +242,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
         if background.transcripts_app(home.path) == lokalbot_feed.APP:
             results.append(lokalbot_feed.doctor_line(background.transcripts_folder(home.path), transcripts_feed.walk_files))
 
-    results.extend(_check_claude(args.live))
+    results.extend(_check_claude(live))
+    return [(ok, text, fixes.get(text)) for ok, text in results]
+
+
+def cmd_doctor(args: argparse.Namespace) -> int:
     bad = 0
-    for ok, text in results:
+    for ok, text, _fix in collect_doctor(args.home, args.live):
         print({True: "ok: ", False: "PROBLEM: ", None: "note: "}[ok] + text)
         bad += ok is False
     print()
@@ -375,15 +284,15 @@ def _check_scheduler(home: Path, add, note) -> None:
     lookout_problems = [p for p in problems if p.startswith("The Lookout service")]
     problems = [p for p in problems if p not in lookout_problems]
     if lookout_problems and all(_NOT_INSTALLED.search(p) for p in lookout_problems):
-        note("The Lookout isn't set up to run in the background yet: `midstory schedule install` sets it up.")
+        note("The Lookout isn't set up to run in the background yet: `midstory schedule install` sets it up.", "lookout")
     else:
         for p in lookout_problems:
-            add((False, p))
+            add((False, p, "lookout"))
     if problems and all(_NOT_INSTALLED.search(p) for p in problems):
-        note("The timers aren't installed yet, so jobs only run when you start them: `midstory schedule install` sets them up.")
+        note("The timers aren't installed yet, so jobs only run when you start them: `midstory schedule install` sets them up.", "timers")
     elif problems:
         for p in problems:
-            add((False, p))
+            add((False, p, "timers"))
     else:
         add((True, f"The timers ({backend}) are installed and current."))
     if not lookout_problems and backend != "cron":
@@ -400,20 +309,20 @@ def _use_colour() -> bool:
     return sys.stdout.isatty() and "NO_COLOR" not in os.environ
 
 
-def _paint(text: str, code: str) -> str:
-    return f"\033[{code}m{text}\033[0m" if _use_colour() else text
+def _paint(text: str, code: str, colour: bool | None = None) -> str:
+    return f"\033[{code}m{text}\033[0m" if (_use_colour() if colour is None else colour) else text
 
 
-def _show_diff(diff: str) -> None:
+def _show_diff(diff: str, say=print, colour: bool | None = None) -> None:
     for line in diff.splitlines():
         if line.startswith("+++") or line.startswith("---"):
-            print(_paint(line, "1"))
+            say(_paint(line, "1", colour))
         elif line.startswith("+"):
-            print(_paint(line, "32"))
+            say(_paint(line, "32", colour))
         elif line.startswith("-"):
-            print(_paint(line, "31"))
+            say(_paint(line, "31", colour))
         else:
-            print(line)
+            say(line)
 
 
 def _snapshot(notes: Path) -> dict[str, bytes | None]:
@@ -441,7 +350,7 @@ def cmd_demo(args: argparse.Namespace) -> int:
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
+def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colour: bool | None = None) -> int:
     notes, home_dir, cache = tmp / "notes", tmp / "home", tmp / "cache"
     now = datetime.now(timezone.utc)
     shutil.copytree(src / "notes", notes)
@@ -453,8 +362,8 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
     home_mod.claim_notes_root(notes, home_dir)
     shutil.copytree(src / "feeds" / "calendar", home_dir / "feeds" / "calendar")
     sync_folder(src / "feeds" / "transcripts", home_dir, now=now - timedelta(hours=1))
-    print(f"Midstory demo: invented notes and a temporary home in {tmp}")
-    print("Nothing here is yours, and nothing is sent anywhere: the agent's answers are recorded in advance.")
+    say(f"Midstory demo: invented notes and a temporary home in {tmp}")
+    say("Nothing here is yours, and nothing is sent anywhere: the agent's answers are recorded in advance.")
 
     home = open_home(home_dir)
     handlers = home.handlers()
@@ -464,7 +373,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
             _answer(home_dir, ask, "allow", handlers)  # as if you had pressed Allow on the module question
     if any(not approvals.is_approved(home_dir, m) for m in home.modules.values()):
         raise Refused("The demo's modules could not be allowed; reinstall Midstory.")
-    print(f"The built-in modules ({', '.join(sorted(home.modules))}) are allowed here, as if you had said yes.")
+    say(f"The built-in modules ({', '.join(sorted(home.modules))}) are allowed here, as if you had said yes.")
 
     jobs = [("meeting-notes.daily", "meeting-notes"), ("morning-brief.daily", "morning-brief")]
     for full_id, mid in jobs:
@@ -472,7 +381,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
         jobstate.set_state(home_dir, full_id, "ask", prompt_sha256=job.prompt_sha256)
     before = _snapshot(notes)
 
-    print()
+    say()
     def run(full_id: str) -> runner.RunRecord:
         rec = runner.run_job(home_dir, full_id, modules=home.modules, adapter=RecordedAdapter(src / "recorded" / f"{full_id}.json"),
                              now=now, cache_dir=cache)
@@ -480,16 +389,16 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
             raise Refused(f"The demo job {full_id} did not finish: {rec.reason or rec.status}")
         return rec
 
-    print("Each job runs on the notes as they are now, shows what it proposes, and waits for your yes (both are set to ask).")
+    say("Each job runs on the notes as they are now, shows what it proposes, and waits for your yes (both are set to ask).")
     applied = 0
     for n, (full_id, _) in enumerate(jobs, 1):
         rec = run(full_id)
-        print()
-        print(_paint(f"Step {n}: {full_id} proposes {len(rec.plan.ops)} change(s)", "1"))
+        say()
+        say(_paint(f"Step {n}: {full_id} proposes {len(rec.plan.ops)} change(s)", "1", colour))
         for po in rec.plan.ops:
-            print(f"  {po.op} {po.path_on_disk}")
-            _show_diff(po.diff)
-        print()
+            say(f"  {po.op} {po.path_on_disk}")
+            _show_diff(po.diff, say, colour)
+        say()
         if assume_yes:
             go = True
         else:
@@ -500,39 +409,54 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
         _answer(home_dir, asks.get(home_dir, rec.ask_id), "yes" if go else "no", handlers)  # the same ask path the Lookout uses
         if go:
             applied += 1
-            print(f"{full_id}: applied.")
+            say(f"{full_id}: applied.")
         else:
-            print(f"{full_id}: not applied.")
+            say(f"{full_id}: not applied.")
 
     if not applied:
-        print("Nothing was applied. The demo notes are as they were.")
-        _finish(tmp, keep)
+        say("Nothing was applied. The demo notes are as they were.")
+        _finish(tmp, keep, say)
         return 0
 
     writer = home.writer()
     changes = writer.history(20)
-    print()
-    print("What changed in the demo notes:")
+    say()
+    say("What changed in the demo notes:")
     for ch in changes:
         for f in ch.files:
-            print(f"  {','.join(f.ops)} {f.path}")
+            say(f"  {','.join(f.ops)} {f.path}")
     if _snapshot(notes) == before:
         raise Refused("The demo applied nothing; this is a bug, please report it.")
-    print()
-    print("Now undo. Every change is reversible, so the writer puts the notes back.")
+    say()
+    say("Now undo. Every change is reversible, so the writer puts the notes back.")
     for ch in changes:  # newest first
         writer.undo(ch.run_id)
     if _snapshot(notes) != before:
         raise Refused("After the undo the demo notes differ from the start; this is a bug, please report it.")
-    print("The demo notes are back exactly as they were.")
-    _finish(tmp, keep)
+    say("The demo notes are back exactly as they were.")
+    _finish(tmp, keep, say)
     return 0
 
 
-def _finish(tmp: Path, keep: bool) -> None:
-    print()
+def _finish(tmp: Path, keep: bool, say=print) -> None:
+    say()
     if keep:
-        print(f"The demo folder is kept at {tmp}. Delete it when you are done.")
+        say(f"The demo folder is kept at {tmp}. Delete it when you are done.")
     else:
-        print("The demo folder is removed.")
-    print("Next: midstory init <your home> --vault <your notes folder>")
+        say("The demo folder is removed.")
+    say("Next: midstory init <your home> --vault <your notes folder>")
+
+
+def run_demo_text() -> str:
+    """Run the demo in a temporary folder, applying its changes and undoing them, and return what the command prints. For the
+    Lookout's Setup page: no questions are asked, no model is called and nothing leaves this computer."""
+    src = data.demo_dir()
+    if not (src / "notes").is_dir():
+        raise Refused("The demo files are missing from this install; reinstall Midstory.")
+    tmp = Path(tempfile.mkdtemp(prefix="midstory-demo-")).resolve()
+    lines: list[str] = []
+    try:
+        _demo(tmp, src, assume_yes=True, keep=False, say=lambda text="": lines.append(text), colour=False)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    return "\n".join(lines)

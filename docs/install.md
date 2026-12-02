@@ -32,6 +32,9 @@ midstory --version
 
 ## Make your home
 
+The quickest way is from your browser: run `midstory setup`, pick your notes folder on the page that opens, and carry on in
+the Lookout (see [the Lookout on your desktop](lookout-on-your-desktop.md)). From the terminal instead:
+
 Midstory keeps its own files in a **home** folder, apart from your notes. Pick a new folder and say where your notes are:
 
 ```

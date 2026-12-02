@@ -37,6 +37,7 @@ PLANNED: dict[str, str] = {
     "calendar": "add a private calendar link or refresh the calendar",
     "transcripts": "choose the transcripts folder or sync it now",
     "lookout": "start the Lookout, the phone app",
+    "setup": "set Midstory up from your browser (no terminal needed after this)",
 }
 
 

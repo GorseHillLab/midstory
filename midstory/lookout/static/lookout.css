@@ -1,7 +1,7 @@
 :root { color-scheme: light dark; --bg:#fafafa; --fg:#1b1b1f; --muted:#62626b; --card:#fff; --line:#d9d9e0; --accent:#2f5fd0; --bad:#b3261e; --add:#e3f4e5; --del:#fbe4e2; }
 @media (prefers-color-scheme: dark) { :root { --bg:#111114; --fg:#ececf1; --muted:#a0a0ab; --card:#1c1c21; --line:#34343c; --accent:#8fb0ff; --bad:#ff8a80; --add:#17301c; --del:#3a1b19; } }
 * { box-sizing: border-box; }
-body { margin:0; padding:0 0 5rem; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,-apple-system,sans-serif; }
+body { margin:0; padding:0 0 8rem; background:var(--bg); color:var(--fg); font:16px/1.5 system-ui,-apple-system,sans-serif; }
 main { max-width:40rem; margin:0 auto; padding:1rem; }
 h1 { font-size:1.4rem; margin:.5rem 0 1rem; } h2 { font-size:1.1rem; margin:1.5rem 0 .5rem; }
 .card { background:var(--card); border:1px solid var(--line); border-radius:.75rem; padding:.9rem 1rem; margin:.75rem 0; }
@@ -17,8 +17,12 @@ pre { overflow-x:auto; background:var(--card); border:1px solid var(--line); bor
 pre .add { background:var(--add); display:block; } pre .del { background:var(--del); display:block; } pre .ctx { display:block; }
 table { width:100%; border-collapse:collapse; font-size:.9rem; } th,td { text-align:left; padding:.35rem .4rem; border-bottom:1px solid var(--line); }
 a { color:var(--accent); }
-nav.tabs { position:fixed; left:0; right:0; bottom:0; display:flex; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
-nav.tabs a { flex:1; text-align:center; padding:.9rem 0; text-decoration:none; color:var(--muted); }
+nav.tabs { position:fixed; left:0; right:0; bottom:0; display:flex; flex-wrap:wrap; background:var(--card); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); }
+nav.tabs a { flex:1 1 25%; text-align:center; padding:.7rem 0; text-decoration:none; color:var(--muted); }
 nav.tabs a.here { color:var(--accent); font-weight:600; }
 .note-body h1,.note-body h2,.note-body h3 { font-size:1.05rem; margin:1rem 0 .3rem; }
 details.plan summary { min-height:2.75rem; padding:.6rem 0; cursor:pointer; color:var(--accent); }
+input[type=text], input[type=password], select { width:100%; font:inherit; min-height:2.75rem; padding:.4rem .6rem; margin:.25rem 0 .5rem; border-radius:.5rem; border:1px solid var(--line); background:var(--bg); color:var(--fg); }
+label { display:block; margin-top:.5rem; } label.check { display:flex; align-items:center; gap:.5rem; min-height:2.75rem; }
+.card.line.error { border-left:.35rem solid var(--bad); } .card.line p { margin:.2rem 0; }
+code { word-break:break-all; }
