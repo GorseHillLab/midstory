@@ -131,7 +131,22 @@ def items_today(writer: Writer, paths: tuple[str, ...]) -> list[Item]:
 # ------------------------------------------------------------------ the person's words
 
 
-def check_text(text: str) -> str:
+_VOICE_SHAPE = re.compile(r"\A(?:\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}[ \t]*)?\(voice\)", re.I)
+_HIDDEN = ("Cf", "Cs", "Co", "Cn", "Zl", "Zp")  # direction overrides, zero-width and tag characters, U+2028, U+2029, and the like
+
+
+def check_line(text: str, *, prefix: bool = False) -> None:
+    """The refusals every typed line shares (`today add`, `note`, the page form, the Lookout's note route). Voice text is cleaned
+    first (`voice.clean`) and held, never cut, if it still fails. `prefix` is for Midstory's own `<date> (voice)` prefix."""
+    if any(unicodedata.category(c) in _HIDDEN for c in text):
+        raise Refused("A note can't hold hidden characters (direction marks, zero-width or invisible ones), so nothing was added.")
+    if "%%" in text or "<!--" in text:
+        raise Refused("A note can't hold %% or <!--: they start a comment that would hide the notes after it, so nothing was added.")
+    if not prefix and _VOICE_SHAPE.match(text):
+        raise Refused("A typed note can't start like a voice note's line (a date and time, then (voice)), so nothing was added.")
+
+
+def check_text(text: str, *, prefix: bool = False) -> str:
     text = (text or "").strip()
     if not text:
         raise Refused("There is nothing to add; give the words of the note.")
@@ -139,6 +154,7 @@ def check_text(text: str) -> str:
         raise Refused(f"That is {len(text)} characters; a note can be at most {MAX_TEXT}.")
     if any(unicodedata.category(c) == "Cc" for c in text):
         raise Refused("A note must be plain text on one line; it can't hold line breaks or control characters.")
+    check_line(text, prefix=prefix)
     return text
 
 
@@ -191,7 +207,7 @@ def add_detail(
     text = check_text(text)
     via = check_via(via)
     if prefix is not None:
-        text = f"{check_text(prefix)} {text}"
+        text = f"{check_text(prefix, prefix=True)} {text}"
     note, item = _find(writer, ident, allowed)
     lines = note.text.split("\n")
     sub = f"{detail_indent(lines, item)}- {text}"
