@@ -39,7 +39,7 @@ def test_dry_run_prints_files_and_commands_and_changes_nothing(env, capsys, monk
     assert (tree(env.home), tree(tmp_path / "userhome")) == before
     assert "Dry run: nothing is written and nothing is run" in out and "without --dry-run" in out
     assert str(env.home) in out  # the unit names the home it ticks
-    expect = {"launchd": ["launchctl bootstrap", ".plist", "midstory.lookout"],
+    expect = {"launchd": ["/bin/launchctl bootstrap", ".plist", "midstory.lookout"],
               "systemd": ["systemctl --user daemon-reload", "OnCalendar", "midstory-lookout"],
               "cron": ["crontab -", "* * * * *", "tick --home"]}[backend]
     for text in expect:
@@ -61,7 +61,7 @@ def test_what_it_describes_is_what_install_does(tmp_path, backend):
     assert said_backend == backend and where
     run = FakeRun()
     written = scheduler.install(backend, run=run, lookout=True, spawn=lambda *a, **k: SimpleNamespace(), **kw)
-    done = [c for c in run.calls if c[0] in ("launchctl", "systemctl", "crontab")]
+    done = [c for c in run.calls if c[0] in ("/bin/launchctl", "systemctl", "crontab")]
     assert done == commands
     if backend != "cron":
         assert sorted(written) == sorted(p for p, _ in where)

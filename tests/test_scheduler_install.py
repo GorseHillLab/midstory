@@ -33,7 +33,7 @@ class FakeRun:
                 return SimpleNamespace(returncode=0, stdout=self.crontab, stderr="")
             self.crontab = kw["input"]
             return ok
-        if exe == "launchctl":
+        if exe == "/bin/launchctl":
             target = rest[-1]
             lbl = os.path.basename(target)
             if lbl.endswith(".plist"):
@@ -143,10 +143,10 @@ def test_launchd_install_twice_equals_once_and_uninstall(env):
     snap = {p.name: p.read_text() for p in env.units.iterdir()}
     second = install("launchd", **kw(env, "launchd"))
     assert first == second and {p.name: p.read_text() for p in env.units.iterdir()} == snap
-    cmds = [c for c in env.run.calls if c[0] == "launchctl"]
+    cmds = [c for c in env.run.calls if c[0] == "/bin/launchctl"]
     gui = f"gui/{os.getuid()}"
-    assert cmds[0] == ["launchctl", "bootout", f"{gui}/{sch.label(env.home)}"]
-    assert cmds[1] == ["launchctl", "bootstrap", gui, first[0]]
+    assert cmds[0] == ["/bin/launchctl", "bootout", f"{gui}/{sch.label(env.home)}"]
+    assert cmds[1] == ["/bin/launchctl", "bootstrap", gui, first[0]]
     assert check("launchd", **kw(env, "launchd")) == []
     removed = uninstall("launchd", **kw(env, "launchd"))
     assert removed == first and not list(env.units.iterdir())
@@ -164,7 +164,7 @@ def test_launchd_check_finds_missing_changed_and_unloaded(env):
     env.run.loaded.clear()
     probs = check("launchd", **kw(env, "launchd"))
     assert len(probs) == 1 and "not loaded" in probs[0]
-    assert ["launchctl", "print", f"gui/{os.getuid()}/{sch.label(env.home)}"] in env.run.calls
+    assert ["/bin/launchctl", "print", f"gui/{os.getuid()}/{sch.label(env.home)}"] in env.run.calls
 
 
 # ---------------------------------------------------------------- systemd
@@ -270,7 +270,7 @@ def test_launchd_lookout_install_check_uninstall(env):
     written = install("launchd", **lookout_kw(env))
     assert len(written) == 2 and check("launchd", **lookout_kw(env)) == []
     gui = f"gui/{os.getuid()}"
-    assert ["launchctl", "bootstrap", gui, str(env.units / (sch.lookout_label(env.home) + ".plist"))] in env.run.calls
+    assert ["/bin/launchctl", "bootstrap", gui, str(env.units / (sch.lookout_label(env.home) + ".plist"))] in env.run.calls
     assert install("launchd", **lookout_kw(env)) == written  # twice equals once
     env.run.stopped.add(sch.lookout_label(env.home))
     (probs,) = check("launchd", **lookout_kw(env))
@@ -345,7 +345,7 @@ def test_a_deferred_lookout_stop_is_left_to_a_detached_child(env, backend):
     env.run.calls.clear()
     removed = uninstall(backend, defer_lookout=True, spawn=lambda argv, **k: spawned.append((argv, k)), **lookout_kw(env))
     assert removed and not list(env.units.iterdir())
-    assert not any("stop" in c or (c[:2] == ["launchctl", "bootout"] and sch.lookout_label(env.home) in c[-1]) for c in env.run.calls)
+    assert not any("stop" in c or (c[:2] == ["/bin/launchctl", "bootout"] and sch.lookout_label(env.home) in c[-1]) for c in env.run.calls)
     [(argv, k)] = spawned
     assert k["start_new_session"] is True
     assert ("stop" in argv[-1] and "midstory-lookout-" in argv[-1]) if backend == "systemd" else sch.lookout_label(env.home) in argv[-1]

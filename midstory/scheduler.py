@@ -561,10 +561,10 @@ def install(
         for name, path in sorted(zip(files, written), key=lambda p: p[0].startswith(lookout_label(home_s))):  # the Lookout last
             lbl = name[: -len(".plist")]
             if defer_lookout and lbl == lookout_label(home_s):
-                later = [["launchctl", "bootout", f"{_gui()}/{lbl}"], ["launchctl", "bootstrap", _gui(), path]]
+                later = [["/bin/launchctl", "bootout", f"{_gui()}/{lbl}"], ["/bin/launchctl", "bootstrap", _gui(), path]]
                 continue
-            _run(run, ["launchctl", "bootout", f"{_gui()}/{lbl}"])  # an old copy may not be loaded; fine
-            _must(_run(run, ["launchctl", "bootstrap", _gui(), path]), "launchctl bootstrap")
+            _run(run, ["/bin/launchctl", "bootout", f"{_gui()}/{lbl}"])  # an old copy may not be loaded; fine
+            _must(_run(run, ["/bin/launchctl", "bootstrap", _gui(), path]), "launchctl bootstrap")
         if later:
             _later(spawn, backend, later)
     else:
@@ -591,7 +591,7 @@ def restart(
         return []
     if backend == "launchd":
         names = [label(home_s)] + ([lookout_label(home_s)] if lookout else [])
-        cmds = [["launchctl", "kickstart", "-k", f"{_gui()}/{n}"] for n in names]
+        cmds = [["/bin/launchctl", "kickstart", "-k", f"{_gui()}/{n}"] for n in names]
     else:
         names = [_names(home_s)[2]] + ([lookout_service(home_s)] if lookout else [])
         cmds = [["systemctl", "--user", "restart", n] for n in names]
@@ -622,8 +622,8 @@ def describe_install(
     if backend == "launchd":
         for name, path in sorted(zip(files, [w for w, _ in where]), key=lambda p: p[0].startswith(lookout_label(home_s))):
             lbl = name[: -len(".plist")]
-            commands.append(["launchctl", "bootout", f"{_gui()}/{lbl}"])
-            commands.append(["launchctl", "bootstrap", _gui(), path])
+            commands.append(["/bin/launchctl", "bootout", f"{_gui()}/{lbl}"])
+            commands.append(["/bin/launchctl", "bootstrap", _gui(), path])
     else:
         commands = [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", timer]]
         if lookout:
@@ -652,7 +652,7 @@ def uninstall(
     if backend == "launchd":
         for name in files:
             if name != lookout_name:
-                _run(run, ["launchctl", "bootout", f"{_gui()}/{name[: -len('.plist')]}"])
+                _run(run, ["/bin/launchctl", "bootout", f"{_gui()}/{name[: -len('.plist')]}"])
     else:
         _run(run, ["systemctl", "--user", "disable", "--now", timer])
         if lookout:
@@ -667,7 +667,7 @@ def uninstall(
         _run(run, ["systemctl", "--user", "daemon-reload"])
     if lookout:
         stop = (
-            ["launchctl", "bootout", f"{_gui()}/{lookout_label(home_s)}"]
+            ["/bin/launchctl", "bootout", f"{_gui()}/{lookout_label(home_s)}"]
             if backend == "launchd"
             else ["systemctl", "--user", "stop", lookout_service(home_s)]
         )
@@ -754,14 +754,14 @@ def check(
             f"{who} {p} is different from what Midstory writes now; {fix}." if paths else f"{who} is out of date; {fix}."
         )
     if backend == "launchd":
-        loaded = _run(run, ["launchctl", "print", f"{_gui()}/{label(home_s)}"]).returncode == 0
+        loaded = _run(run, ["/bin/launchctl", "print", f"{_gui()}/{label(home_s)}"]).returncode == 0
     else:
         loaded = _run(run, ["systemctl", "--user", "is-enabled", timer]).returncode == 0
     if not loaded:
         problems.append(f"The ticker for this home is not loaded; {fix}.")
     if lookout:
         if backend == "launchd":
-            res = _run(run, ["launchctl", "print", f"{_gui()}/{lookout_label(home_s)}"])
+            res = _run(run, ["/bin/launchctl", "print", f"{_gui()}/{lookout_label(home_s)}"])
             known = res.returncode == 0
             running = known and "state = running" in (res.stdout or "")
         else:

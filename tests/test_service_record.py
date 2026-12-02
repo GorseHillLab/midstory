@@ -114,8 +114,8 @@ def test_restart_kickstarts_launchd_services(env, capsys):
     assert main(["schedule", "restart"]) == 0
     h = scheduler.unit_hash(env.home)
     gui = scheduler._gui()
-    assert env.run.calls == [["launchctl", "kickstart", "-k", f"{gui}/midstory.tick.{h}"],
-                             ["launchctl", "kickstart", "-k", f"{gui}/midstory.lookout.{h}"]]
+    assert env.run.calls == [["/bin/launchctl", "kickstart", "-k", f"{gui}/midstory.tick.{h}"],
+                             ["/bin/launchctl", "kickstart", "-k", f"{gui}/midstory.lookout.{h}"]]
     assert "Restarted" in capsys.readouterr().out
 
 
@@ -209,7 +209,7 @@ def test_an_older_unit_without_I_is_still_noticed_when_B_is_on(env, monkeypatch,
 def test_install_proves_the_command_with_version_before_writing_anything(env, capsys):
     assert main(["schedule", "install"]) == 0
     assert env.run.calls[0] == [*_command(), "--version"]
-    assert env.run.calls[1][0] == "launchctl"  # only then the units
+    assert env.run.calls[1][0] == "/bin/launchctl"  # only then the units
 
 
 def test_install_that_fails_the_proof_writes_nothing_and_says_why(env, monkeypatch, capsys):
