@@ -62,6 +62,10 @@ final class AppModel: ObservableObject {
         didSet { if gitFound != oldValue { AppLog.log(.ui, "git was \(gitFound == true ? "found" : "not found")") } }
     }
     @Published var busy = false
+    /// The result of "Remove background services", shown in the window where the services page is (no second alert).
+    @Published var removalNote: String? {
+        didSet { if removalNote != oldValue, let n = removalNote { AppLog.log(.ui, "window note (services removed): \(n)") } }
+    }
     @Published var devices: DevicesState = .loading {
         didSet { if devices != oldValue { AppLog.log(.ui, "devices window: \(devices.logText)") } }
     }
@@ -90,15 +94,17 @@ final class AppModel: ObservableObject {
     private var home: String? { didSet { AppLog.setHome(home) } }
     private var ownDeviceIds: Set<String> = []
     private var lastMenuLog = ""
+    private var lastNoNoteLog = ""
 
     /// The items that are disabled until the app is ready; the window's views read these too, so the log can't disagree with them.
     var devicesMenuEnabled: Bool { phase == .ready }
     var pairButtonEnabled: Bool { phase == .ready }
+    var menuStatus: MenuStatusItem { MenuStatusItem(waiting: waiting, statusLine: statusLine) }
 
     /// The menu bar as it is now, written to the log when it changes: the count on its icon and each item and whether it is enabled.
     private func logMenu() {
         let d = devicesMenuEnabled ? "enabled" : "disabled"
-        let text = "menu bar: icon \(waiting > 0 ? "shows \(waiting)" : "has no count"); status line \"\(waiting > 0 ? "\(waiting) waiting — \(statusLine)" : statusLine)\""
+        let text = "menu bar: icon \(waiting > 0 ? "shows \(waiting)" : "has no count"); status line \"\(menuStatus.title)\" \(menuStatus.enabled ? "enabled (opens the Waiting page)" : "plain text")"
             + "\(servicesNote.map { "; note \"\($0)\"" } ?? ""); items: Open Midstory enabled, Devices… \(d), "
             + "Install the midstory command enabled, Remove background services enabled, Quit Midstory enabled; window toolbar: Pair a phone… \(pairButtonEnabled ? "enabled" : "disabled")"
         if text != lastMenuLog { lastMenuLog = text; AppLog.log(.ui, text) }
@@ -231,6 +237,7 @@ final class AppModel: ObservableObject {
         let decision = MoveToApplications.decide(bundlePath: Bundle.main.bundlePath, userHome: NSHomeDirectory(),
                                                  systemApplicationsWritable: fm.isWritableFile(atPath: "/Applications"),
                                                  declinedForever: defaults.bool(forKey: "moveDeclined"),
+                                                 launchedWithHome: CommandLine.arguments.contains("--home"),
                                                  exists: { fm.fileExists(atPath: $0) })
         AppLog.log(.move, "decision from \(Bundle.main.bundlePath): \(decision)")
         guard case .offer(let destination, let replaces, let mustMove, let canRemove) = decision else { return false }
@@ -489,6 +496,7 @@ final class AppModel: ObservableObject {
         busy = true
         defer { busy = false }
         AppLog.log(.services, "install: starting")
+        removalNote = nil
         var r = await Runner.run(commands.scheduleInstall())
         if r.status != 0, r.text.contains("belong to the command line") {
             guard Dialogs.confirm("Midstory is already running from the command line for this home. Run it from the app instead?",
@@ -515,7 +523,8 @@ final class AppModel: ObservableObject {
         waiting = 0
         AppLog.log(.services, "removal: \(r.status == 0 ? "done" : "failed")", error: r.status != 0)
         if r.status == 0 {
-            Dialogs.show("Background services removed", r.text.isEmpty ? "The timer and the Lookout service are gone." : r.text)
+            // Success is shown in the window, not in a second alert after the confirmation.
+            removalNote = r.text.isEmpty ? "The timer and the Lookout service are gone. Your notes and your Midstory home stay." : r.text
             if configExists { phase = .needsServices; statusLine = "Background services not installed"; web.clear() }
         } else {
             Dialogs.show("Midstory could not remove the services", r.text)
@@ -580,14 +589,16 @@ final class AppModel: ObservableObject {
             waiting = s.waiting
             statusLine = s.waiting == 0 ? (s.allWell ? "All well" : "Needs a look") : "\(s.waiting) waiting"
             if notify {
-                if s.blocking > lastBlocking {
-                    AppLog.log(.ui, "notification wanted: blocking questions \(lastBlocking) -> \(s.blocking)")
-                    await Notifier.shared.post(title: "Midstory", body: s.blocking == 1 ? "1 question is waiting for you." : "\(s.blocking) questions are waiting for you.", id: "blocking")
-                } else if s.blocking == 0, !s.allWell {
-                    let first = String(s.status.split(separator: "\n").first ?? "")
-                    if first != lastAlert { AppLog.log(.ui, "notification wanted: needs a look"); await Notifier.shared.post(title: "Midstory", body: "Midstory needs a look. Open the app.", id: "status") }
-                    lastAlert = first
+                let first = String(s.status.split(separator: "\n").first ?? "")
+                if let note = NotificationPlan.decide(previousBlocking: lastBlocking, blocking: s.blocking, allWell: s.allWell,
+                                                      statusFirstLine: first, lastAlert: lastAlert) {
+                    AppLog.log(.ui, "notification wanted (\(note.id)): blocking questions \(lastBlocking) -> \(s.blocking)")
+                    await Notifier.shared.post(title: "Midstory", body: note.body, id: note.id)
+                } else if s.waiting > 0 {
+                    let why = "no notification: \(s.waiting) waiting, \(s.blocking) holding a job up; only a rise in blocking questions posts one"
+                    if why != lastNoNoteLog { lastNoNoteLog = why; AppLog.log(.ui, why) }
                 }
+                if s.blocking == 0, !s.allWell { lastAlert = first }
             }
             if s.allWell { lastAlert = "" }
             lastBlocking = s.blocking
@@ -595,6 +606,15 @@ final class AppModel: ObservableObject {
             AppLog.log(.services, "summary: could not reach the Lookout: \(error.localizedDescription)", error: true)
             statusLine = "Can't reach the Lookout"
         }
+    }
+
+    /// The menu bar's "N waiting" line: the window shows the Waiting page.
+    func openWaitingPage() async {
+        guard phase == .ready, let o = origin, let url = o.url?.appendingPathComponent(LookoutPages.waitingPath) else {
+            AppLog.log(.ui, "menu: the Waiting page was asked for, but the window is not ready")
+            return
+        }
+        await web.show(url, origin: o, cookie: nil)
     }
 
     func openSetupTab() async {

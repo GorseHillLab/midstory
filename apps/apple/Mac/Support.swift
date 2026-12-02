@@ -1,5 +1,6 @@
 import AppKit
 import UserNotifications
+import MidstoryKit
 
 enum Dialogs {
     @MainActor
@@ -70,6 +71,11 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.title = title
         content.body = body
         let settings = await center.notificationSettings()
+        let authorized = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+        guard NotificationPlan.canShow(authorized: authorized, alertsOn: settings.alertSetting == .enabled) else {
+            AppLog.log(.ui, "notification (\(id)) NOT posted: macOS authorization is \(Self.describe(settings.authorizationStatus)), alerts \(Self.describe(settings.alertSetting)); the menu bar count still shows", error: true)
+            return
+        }
         do {
             try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
             AppLog.log(.ui, "notification posted (\(id)): \(title) | \(body); macOS authorization is \(Self.describe(settings.authorizationStatus)), alerts \(Self.describe(settings.alertSetting))")

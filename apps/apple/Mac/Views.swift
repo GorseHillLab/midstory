@@ -50,6 +50,7 @@ struct MainView: View {
         case .needsServices:
             VStack(spacing: 12) {
                 Text("Midstory's background services aren't running").font(.title2)
+                if let done = model.removalNote { Text(done).foregroundStyle(.green).multilineTextAlignment(.center).frame(maxWidth: 460) }
                 Text("They keep the timer and the Lookout going when this window is closed. Installing them runs the same step as the Setup tab's button.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 460)
                 HStack {
@@ -181,7 +182,17 @@ struct MenuBarContent: View {
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
-        Text(model.waiting > 0 ? "\(model.waiting) waiting — \(model.statusLine)" : model.statusLine)
+        let status = model.menuStatus
+        if status.enabled {
+            Button(status.title) {
+                AppLog.log(.ui, "menu: \(status.title) clicked: opening the window on the Waiting page")
+                openWindow(id: "main")
+                NSApp.activate(ignoringOtherApps: true)
+                Task { await model.openWaitingPage() }
+            }
+        } else {
+            Text(status.title)
+        }
         if let note = model.servicesNote { Text(note) }
         Divider()
         Button("Open Midstory") {

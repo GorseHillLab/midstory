@@ -51,14 +51,31 @@ final class HomeChoiceTests: XCTestCase {
 final class MoveToApplicationsTests: XCTestCase {
     let home = "/Users/user"
 
-    func decide(_ path: String, writable: Bool = true, declined: Bool = false, existing: Set<String> = []) -> MoveToApplications.Decision {
-        MoveToApplications.decide(bundlePath: path, userHome: home, systemApplicationsWritable: writable, declinedForever: declined, exists: { existing.contains($0) })
+    func decide(_ path: String, writable: Bool = true, declined: Bool = false, withHome: Bool = false, existing: Set<String> = []) -> MoveToApplications.Decision {
+        MoveToApplications.decide(bundlePath: path, userHome: home, systemApplicationsWritable: writable, declinedForever: declined, launchedWithHome: withHome, exists: { existing.contains($0) })
     }
 
     func testInApplicationsNothingIsOffered() {
         XCTAssertEqual(decide("/Applications/Midstory.app"), .none)
         XCTAssertEqual(decide("/Users/user/Applications/Midstory.app"), .none)
         XCTAssertEqual(decide("/Applications/Utilities/Midstory.app"), .none)
+    }
+
+    func testALaunchWithHomeIsNeverOfferedAMove() {
+        XCTAssertEqual(decide("/Users/user/Downloads/Midstory.app", withHome: true), .none)
+        XCTAssertEqual(decide("/private/tmp/x/Midstory.app", withHome: true), .none)  // a temporary place: the install check still blocks services
+        XCTAssertNotEqual(decide("/Users/user/Downloads/Midstory.app", withHome: false), .none)
+    }
+
+    func testADeveloperBuildIsNeverOfferedAMove() {
+        for path in ["/Users/user/Code/x/apps/apple/build/Midstory.app", "/Users/user/Library/Developer/Xcode/DerivedData/Midstory-abc/Build/Products/Debug/Midstory.app",
+                     "/Users/user/Code/x/Build/Midstory.app"] {
+            XCTAssertEqual(decide(path), .none, path)
+            XCTAssertEqual(decide(path, declined: true), .none, path)
+        }
+        // a folder merely named like it is not a build folder
+        XCTAssertNotEqual(decide("/Users/user/Downloads/rebuild/Midstory.app"), .none)
+        XCTAssertNotEqual(decide("/Users/user/Downloads/Midstory.app"), .none)
     }
 
     func testDownloadsOffersApplications() {
@@ -153,5 +170,48 @@ final class PairingWatchTests: XCTestCase {
     func testTheAppsOwnNewDeviceIsNotAPhone() {
         let mine = record("dddddddd", "Midstory Mac app", kind: "app")
         XCTAssertNil(PairingWatch.newPhone(before: [], after: [mine], ownIds: ["dddddddd"]))
+    }
+}
+
+final class MenuStatusItemTests: XCTestCase {
+    func testWaitingQuestionsMakeTheLineAButtonForTheWaitingPage() {
+        let item = MenuStatusItem(waiting: 1, statusLine: "1 waiting")
+        XCTAssertTrue(item.enabled)
+        XCTAssertEqual(item.action, .openWaiting)
+        XCTAssertEqual(item.title, "1 waiting — 1 waiting")
+        XCTAssertEqual(LookoutPages.waitingPath, "/")
+    }
+
+    func testNothingWaitingIsPlainText() {
+        let item = MenuStatusItem(waiting: 0, statusLine: "All well")
+        XCTAssertFalse(item.enabled)
+        XCTAssertEqual(item.action, .none)
+        XCTAssertEqual(item.title, "All well")
+    }
+}
+
+final class NotificationPlanTests: XCTestCase {
+    func testTheFirstBlockingQuestionPostsTheCount() {
+        XCTAssertEqual(NotificationPlan.decide(previousBlocking: 0, blocking: 1, allWell: false, statusFirstLine: "", lastAlert: ""),
+                       NotificationPlan.Note(id: "blocking", body: "1 question is waiting for you."))
+        XCTAssertEqual(NotificationPlan.decide(previousBlocking: 1, blocking: 3, allWell: false, statusFirstLine: "", lastAlert: "")?.body,
+                       "3 questions are waiting for you.")
+    }
+
+    func testNoRiseNoBanner() {
+        XCTAssertNil(NotificationPlan.decide(previousBlocking: 2, blocking: 2, allWell: false, statusFirstLine: "x", lastAlert: ""))
+        XCTAssertNil(NotificationPlan.decide(previousBlocking: 2, blocking: 1, allWell: false, statusFirstLine: "x", lastAlert: ""))
+    }
+
+    func testAStatusAlertPostsOnceUntilItChanges() {
+        XCTAssertEqual(NotificationPlan.decide(previousBlocking: 0, blocking: 0, allWell: false, statusFirstLine: "A job failed", lastAlert: "")?.id, "status")
+        XCTAssertNil(NotificationPlan.decide(previousBlocking: 0, blocking: 0, allWell: false, statusFirstLine: "A job failed", lastAlert: "A job failed"))
+        XCTAssertNil(NotificationPlan.decide(previousBlocking: 0, blocking: 0, allWell: true, statusFirstLine: "", lastAlert: ""))
+    }
+
+    func testNothingIsPostedWhenMacOSDeniesIt() {
+        XCTAssertTrue(NotificationPlan.canShow(authorized: true, alertsOn: true))
+        XCTAssertFalse(NotificationPlan.canShow(authorized: false, alertsOn: true))
+        XCTAssertFalse(NotificationPlan.canShow(authorized: true, alertsOn: false))
     }
 }
