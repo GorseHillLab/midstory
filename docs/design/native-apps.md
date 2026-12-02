@@ -44,8 +44,8 @@ one item. Linux keeps the browser Lookout.
    limit, with notes sent by the system for up to 7 days without a fresh check.
 8. A sent spoken reply keeps its spoken label: while one is kept, `own_answers` also carries `voice_notes`, so a job not
    allowed voice notes doesn't read it.
-9. A job in `shadow` that was shown a reword request asks about that one line only: the change to the requested line becomes
-   an apply ask with its diff, and the rest of the run stays shadow.
+9. A job in `shadow` that was shown reword requests asks about the requested lines only: the change to them becomes one
+   apply ask per note with its diff, and the rest of the run stays shadow.
 10. The iPhone app signs in to its pages (Today, Changes, Status) with a short one-time code it asks the Mac for, instead of a
     second pairing link pasted once (section 2).
 11. A throwaway debug build of the watch app tests whether the watch reaches the Mac over Tailscale on its own (the direct-path
@@ -786,7 +786,7 @@ So:
 3. **A reword is the existing request.** It is read by the Commitments job as data, which holds no write tools. The runner
    adds a rule (brief 4): a run that was shown a reword request never applies anything without an ask, whatever its state. So a
    `live` run can't apply a create or append on the strength of spoken text, and the job's `replace` needs the person's yes with
-   the diff shown. Typed rewords get the same rule. A `shadow` run shown a request asks about that one line only (decision 9).
+   the diff shown. Typed rewords get the same rule. A `shadow` run shown requests asks about the requested lines only, one ask per note (decision 9).
 4. **A draft reply becomes an answer only after the person has read it** and pressed Send, never from the watch. Until then it
    is not an answer and never reaches `own_answers`.
 5. **Later jobs** treat voice-note text like any untrusted notes, through the `voice_notes` kind.

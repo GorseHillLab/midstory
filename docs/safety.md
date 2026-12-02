@@ -37,7 +37,7 @@ default (`keep_days` under `[writer]` in `config.toml`); after that a change is 
 ## New jobs start in shadow
 
 A job in **shadow** runs and keeps its proposal, so you can read what it would have done. It applies nothing and never asks you
-to apply, with one exception: if you asked it to reword a line, it asks you about the change to just that line, with the diff.
+to apply, with one exception: if you asked it to reword lines, it asks you about the change to just those lines, one question per note, with the diff.
 Moving a job on is always your decision:
 
 - **ask**: each proposal becomes a question, and nothing is applied until you say yes.
