@@ -64,7 +64,8 @@ struct AskDetail: View {
     @State private var reply = ""
     @State private var recording = false
 
-    private var planUnavailable: Bool { ask.plan?.ok == false }
+    /// Exactly the options the Mac would apply a change for, when it can't show the change (the Mac says which: `applies`).
+    private var blocked: Set<String> { ask.blockedOptionIds }
 
     var body: some View {
         List {
@@ -92,7 +93,7 @@ struct AskDetail: View {
                         Button("Send with “\(o.label)”") {
                             Task { await model.sendDraft(draft.record.id, ask: ask, option: o.id); dismiss() }
                         }
-                        .disabled(o.id == "yes" && planUnavailable)
+                        .disabled(blocked.contains(o.id))
                     }
                     Button("Send the draft only") { Task { await model.sendDraft(draft.record.id, ask: ask, option: nil); dismiss() } }
                     Button("Discard the draft", role: .destructive) { Task { await model.discardNote(draft.record.id) } }
@@ -107,7 +108,7 @@ struct AskDetail: View {
                         } label: {
                             HStack { Text(o.label); if o.recommended { Spacer(); Text("Suggested").font(.caption).foregroundStyle(.secondary) } }
                         }
-                        .disabled(model.busy || (o.id == "yes" && planUnavailable))
+                        .disabled(model.busy || blocked.contains(o.id))
                     }
                 }
                 Section("Reply by voice") {

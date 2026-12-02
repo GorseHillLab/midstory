@@ -207,8 +207,20 @@ public struct Ask: Decodable, Equatable, Sendable {
     public let expires: String
     /// Only an apply question has a plan; nil otherwise.
     public let plan: AskPlan?
+    /// The option ids that make the Mac apply a change (empty for any other question). Absent from a Mac that doesn't say.
+    public let applies: [String]?
     /// A spoken draft reply waiting for Send; absent when there is none.
     public let draft: AskDraft?
+}
+
+extension Ask {
+    /// The options the phone must not offer, because the Mac would apply a change it can't show. Exactly the options in `applies`
+    /// when the plan can't be shown. A Mac that doesn't say which options apply (no `applies` field) gets every option blocked, rather
+    /// than a guess; the person can answer on the Mac.
+    public var blockedOptionIds: Set<String> {
+        guard plan?.ok == false else { return [] }
+        return applies.map(Set.init) ?? Set(options.map(\.id))
+    }
 }
 
 /// A voice note's transcript kept as a draft reply to a question. Nothing is answered until the person sends it.

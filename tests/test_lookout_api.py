@@ -519,3 +519,24 @@ def test_an_error_json_matches_the_golden_file(app, golden):
     status, _, body = call(app, "GET", "/api/v1/hello")
     assert status == 401
     golden("api/error.json", body)
+
+
+def test_the_asks_json_says_which_options_the_server_would_apply(app):
+    """`applies` is the rule the server refuses by when a plan can't be shown: the action's own option and its `also_on` ones."""
+    from midstory.asks import Action, Option
+
+    opts = [Option("yes", "Do it", True), Option("later", "Do it, and keep it on"), Option("no", "Not now")]
+    act = Action(on="yes", do="apply_proposal", params={"run_id": RUN, "plan_sha256": "b" * 64, "also_on": ["later"]})
+    ask = asks.raise_ask(app.home, module="demo", title="File 1 change?", body="One change.", options=opts, action=act,
+                         dedupe_key="apply-2", now=NOON)
+    plain = raise_ask(app, title="Move the files?", blocks=False)
+    body = call(app, "GET", "/api/v1/asks", token=app.app_token)[2]
+    by_id = {a["id"]: a for a in body["asks"]}
+    assert by_id[ask.id]["applies"] == ["yes", "later"]
+    assert by_id[plain.id]["applies"] == []
+    assert by_id[ask.id]["plan"]["ok"] is False  # no plan on disk: those two options are refused...
+    for option in ("yes", "later"):
+        status = call(app, "POST", f"/api/v1/asks/{ask.id}/answer", {"option": option, "nonce": ask.nonce}, token=app.app_token)[0]
+        assert status == 409, option
+    status = call(app, "POST", f"/api/v1/asks/{ask.id}/answer", {"option": "no", "nonce": ask.nonce}, token=app.app_token)[0]
+    assert status == 200  # ...and "no" isn't

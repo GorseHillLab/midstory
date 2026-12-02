@@ -215,6 +215,7 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
 
     private static func render(_ a: DemoAsk) -> [String: Any] {
         ["id": a.id, "nonce": nonce(a.id), "kind": a.kind, "title": a.title, "body": a.body, "options": a.options, "blocks": a.blocks,
+         "applies": a.plan == nil ? [String]() : ["yes"],
          "created": "2026-12-02T12:00:00+00:00", "expires": "2026-12-09T12:00:00+00:00", "plan": (a.plan as Any?) ?? NSNull()]
     }
 

@@ -46,6 +46,30 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(try APICodec.decode(UndoneResponse.self, from: d("{\"schema\":\"midstory.api.undone/1\",\"run_id\":\"r1\"}")).runId, "r1")
     }
 
+    func askJSON(options: [String], plan: String, applies: String) -> Data {
+        let opts = options.map { "{\"id\":\"\($0)\",\"label\":\"\($0)\",\"recommended\":false}" }.joined(separator: ",")
+        return d("""
+        {"schema":"midstory.api.asks/1","asks":[{"id":"a1","nonce":"n1","kind":"question","title":"t","body":"b","options":[\(opts)],\(applies)
+        "blocks":false,"created":"c","expires":"e","plan":\(plan)}]}
+        """)
+    }
+
+    func testOnlyTheOptionsTheMacWouldApplyAreBlockedWhenTheChangeCantBeShown() throws {
+        let bad = "{\"ok\":false,\"diffs\":[]}", good = "{\"ok\":true,\"diffs\":[]}"
+        // "go" and "also" apply; "yes" is only a name. The block follows the Mac's list, not the option's name.
+        let one = try APICodec.decode(AsksResponse.self, from: askJSON(options: ["yes", "go", "also", "no"], plan: bad, applies: "\"applies\":[\"go\",\"also\"],")).asks[0]
+        XCTAssertEqual(one.blockedOptionIds, ["go", "also"])
+        // The plan can be shown: nothing is blocked.
+        let fine = try APICodec.decode(AsksResponse.self, from: askJSON(options: ["go", "no"], plan: good, applies: "\"applies\":[\"go\"],")).asks[0]
+        XCTAssertEqual(fine.blockedOptionIds, [])
+        // A Mac that doesn't say which options apply: every option is blocked, not guessed at.
+        let silent = try APICodec.decode(AsksResponse.self, from: askJSON(options: ["go", "no"], plan: bad, applies: "")).asks[0]
+        XCTAssertEqual(silent.blockedOptionIds, ["go", "no"])
+        // No plan at all (an ordinary question): nothing is blocked.
+        let plain = try APICodec.decode(AsksResponse.self, from: askJSON(options: ["yes", "no"], plan: "null", applies: "\"applies\":[],")).asks[0]
+        XCTAssertEqual(plain.blockedOptionIds, [])
+    }
+
     func testTargets() throws {
         let t = try APICodec.decode(TargetsResponse.self, from: d("{\"schema\":\"midstory.api.targets/1\",\"asks\":[],\"lines\":[{\"item\":\"Notes/a.md@00ff00ff\",\"path\":\"Notes/a.md\",\"text\":\"Call Pat\",\"can_reword\":false}]}"))
         XCTAssertEqual(t.lines.first?.text, "Call Pat")

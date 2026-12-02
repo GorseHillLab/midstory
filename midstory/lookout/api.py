@@ -263,6 +263,15 @@ def _plan_json(plan) -> dict | None:
     return {"ok": plan[0] == "ok", "diffs": [{"path": path, "diff": diff} for path, diff in plan[1]]}
 
 
+def _applying_options(ask) -> list:
+    """The option ids that make the server run an apply action (and so need a plan it can show). The one rule: `_answer` and a
+    voice reply refuse exactly these when the plan can't be shown, and the apps block exactly these (the `applies` field)."""
+    action = ask.action
+    if action is None or action.do != "apply_proposal":
+        return []
+    return [action.on, *action.params.get("also_on", [])]
+
+
 def _asks(h, _device, _body):
     from midstory.lookout.server import _apply_plan
 
@@ -273,6 +282,7 @@ def _asks(h, _device, _body):
         item = {
             "id": a.id, "nonce": a.nonce, "kind": "card" if a.is_card else "question", "title": a.title, "body": a.body,
             "options": [{"id": o.id, "label": o.label, "recommended": bool(o.recommended)} for o in a.options],
+            "applies": [o for o in _applying_options(a) if isinstance(o, str)],
             "blocks": a.blocks, "created": a.created, "expires": a.expires, "plan": _plan_json(_apply_plan(home, a)),
         }
         if a.id in drafts:  # a spoken draft reply waiting for Send; absent when there is none
@@ -296,7 +306,7 @@ def _answer(h, device, body: dict, ask_id: str):
             raise ApiError(404, "That question is no longer open.")
         action = ask.action
         if option and action is not None and action.do == "apply_proposal":
-            runs_it = option == action.on or option in action.params.get("also_on", [])
+            runs_it = option in _applying_options(ask)
             plan = _apply_plan(home, ask)
             if runs_it and (plan is None or plan[0] != "ok"):
                 raise ApiError(409, "The planned changes for this question could not be shown, so it cannot be approved here.")
@@ -500,7 +510,7 @@ def _voice_send(h, device: dict, body: dict, note_id: str) -> tuple[int, dict]:
     def plan_ok(ask, chosen):
         action = ask.action
         if action is not None and action.do == "apply_proposal":
-            runs_it = chosen == action.on or chosen in action.params.get("also_on", [])
+            runs_it = chosen in _applying_options(ask)
             plan = _apply_plan(home, ask)
             if runs_it and (plan is None or plan[0] != "ok"):
                 raise ApiError(409, "The planned changes for this question could not be shown, so it cannot be approved here.")
