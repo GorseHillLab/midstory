@@ -14,6 +14,7 @@ from typing import Callable
 
 from midstory import actions, approvals, asks, itemnotes, notify, offers, scheduler, setup_actions, status
 from midstory.cli import common, home_parent
+from midstory.cli import wispr as wispr_cli
 from midstory.cli.common import Home
 from midstory.cli.jobs import job_states
 from midstory.errors import MidstoryError
@@ -136,6 +137,12 @@ def _tick_steps(home: Home, now: datetime) -> None:
     _guard(path, now, "audio", lambda: _tick_audio(home, now))
     _guard(path, now, "prune", lambda: _tick_prune(home, now))
     _guard(path, now, "alerts", lambda: _tick_alerts(home, now))
+    _guard(path, now, "wispr", lambda: _tick_wispr(home, now))
+
+
+def _tick_wispr(home: Home, now: datetime) -> None:
+    """Fetch from Wispr Flow if it is set up and due (the last step, so jobs, prune and alerts go first). See cli/wispr.py."""
+    wispr_cli.tick(home, now)
 
 
 def _tick_audio(home: Home, now: datetime) -> None:
@@ -609,6 +616,9 @@ def register(subparsers) -> None:
     s.set_defaults(func=_transcripts_folder)
     s = sub.add_parser("sync", help="copy new transcripts in now", parents=[hp()])
     s.set_defaults(func=_transcripts_sync)
+
+    s = sub.add_parser("wispr", help="fetch your meetings from Wispr Flow's notetaker", parents=[hp()])
+    wispr_cli.register(s, hp)
 
     s = sub.add_parser("audio", help="set the folder where you drop audio recordings to be transcribed here", parents=[hp()])
     s.add_argument("path")

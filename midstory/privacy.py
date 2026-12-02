@@ -7,6 +7,9 @@ raises no ask (the runner does that with the sentences returned here).
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 from midstory.config import DESTINATIONS, Config
 from midstory.errors import ConfigError
 from midstory.manifest import Job, Module, input_words, job_kinds
@@ -61,8 +64,41 @@ def privacy_note(config: Config) -> str:
     )
 
 
-def report(modules: dict[str, Module], config: Config) -> str:
-    """Plain-language text for `midstory privacy`: for each job what it reads, where that data may go, allowed or blocked."""
+def wispr_set_up(home: Path) -> bool:
+    """True when `state/sources.json` has a `wispr` entry (midstory transcripts wispr setup). Reads only; never raises."""
+    try:
+        data = json.loads((Path(home) / "state" / "sources.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return isinstance(data, dict) and isinstance(data.get("wispr"), dict)
+
+
+def wispr_blocked(config: Config) -> bool:
+    """True when meeting transcripts may not go to Claude, so no Wispr Flow run may start."""
+    return "claude" not in config.allowed_destinations("transcripts")
+
+
+def sources_lines(config: Config) -> list[str]:
+    """The "Sources" part of the report: what the Wispr Flow source sends, and whether the privacy rule allows it."""
+    status = (
+        "blocked. Your privacy settings don't allow meeting transcripts to go to Claude, so nothing is fetched."
+        if wispr_blocked(config)
+        else "allowed."
+    )
+    return [
+        "Sources",
+        "Wispr Flow: fetches your meeting transcripts through Claude. Claude reads each transcript once while fetching it,",
+        "  and once more if a job then writes notes from it.",
+        f"  Meeting transcripts may go to: {_where(config, 'transcripts')}",
+        f"  Status: {status}",
+        "",
+    ]
+
+
+def report(modules: dict[str, Module], config: Config, wispr: bool = False) -> str:
+    """Plain-language text for `midstory privacy`: for each job what it reads, where that data may go, allowed or blocked.
+
+    With `wispr` (Wispr Flow is set up) a "Sources" part follows the jobs."""
     lines = ["Midstory privacy report", ""]
     jobs = [(m, j) for m in modules.values() for j in m.jobs]
     if not jobs:
@@ -80,6 +116,8 @@ def report(modules: dict[str, Module], config: Config) -> str:
         else:
             lines.append("  Status: allowed to run with Claude.")
         lines.append("")
+    if wispr:
+        lines.extend(sources_lines(config))
     if config.privacy_dropped:
         lines.append(privacy_note(config))
     return "\n".join(lines).rstrip() + "\n"
