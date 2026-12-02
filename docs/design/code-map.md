@@ -229,6 +229,9 @@ Run by the maintainer, never by an automated helper. The tests run them with sta
 - `apps/apple/scripts/signing-lib.sh` (110 lines) **(S)**: Shared helpers: reads the team file and the keychain's list of identities.
 - `apps/apple/scripts/signing-setup.sh` (110 lines): Says what is ready for signing and what is missing.
 - `apps/apple/scripts/make-appcast.sh` (140 lines) **(S)**: Signs a zip with Sparkle's `sign_update`, adds it to the feed, and verifies both signatures.
+- `apps/apple/scripts/sparkle-lib.sh` (50 lines) **(S)**: Copies a Sparkle tool into a private temporary folder and checks the copy against the pin; the scripts run the copy.
+- `apps/apple/scripts/sparkle-keys.sh` (60 lines) **(S)**: Makes, reads or backs up the real update key through the pinned tool (generate, public, export).
+- `apps/apple/scripts/make-test-key.sh` (50 lines): Makes a throwaway test key (account `midstory-test`) for the local update test.
 - `apps/apple/scripts/appcast.py` (110 lines) **(S)**: Adds one release to an appcast, refusing a build number that is not higher.
 - `apps/apple/scripts/sparkle-tools.pin` (10 lines) **(S)**: The SHA-256 the scripts require of Sparkle's tools before they run.
 - `apps/apple/scripts/build-runtime.sh` (180 lines) **(S)**: Builds the bundled Python runtime from the pinned archive (hash checked).

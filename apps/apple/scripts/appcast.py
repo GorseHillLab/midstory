@@ -5,7 +5,8 @@
     appcast.py add FEED --title T --version V --build N --length BYTES --signature SIG --file NAME [--min-os 14.0] [--date RFC822]
 
 `add` makes the feed if it is not there, drops an earlier item with the same version and build (so running a release again replaces
-its item) and refuses a build number that is not higher than every other item's, and puts the newest item first. The download address is the file's name alone: Sparkle resolves it against the
+its item) and refuses a build number that is not higher than every other item's (an item whose own build number is not a number is refused too,
+not skipped), and puts the newest item first. The download address is the file's name alone: Sparkle resolves it against the
 feed's own address, so no host is written here. The script only reads and writes the one feed file it is given.
 Standard library only; Python 3.8 or newer (it runs on the Mac's own python3)."""
 
@@ -62,7 +63,14 @@ def add(path: Path, args: argparse.Namespace) -> None:
             channel.remove(old)
             continue
         old_key = _build_key(old_build)
-        if old_key is not None and old_key >= new_key:
+        if old_key is None:
+            # Skipping it would let a new build slip under an item whose number cannot be compared.
+            raise SystemExit(
+                "appcast: an item already in the feed (version %r) has the build number %r, which is not whole numbers joined by dots, "
+                "so the build number cannot be checked to rise. Fix or remove that item by hand."
+                % (old.findtext(q("shortVersionString")) or "", old_build)
+            )
+        if old_key >= new_key:
             raise SystemExit(
                 "appcast: build %s is not higher than build %s already in the feed; a build number must rise with every release"
                 % (args.build, old_build)

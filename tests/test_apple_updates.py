@@ -51,10 +51,16 @@ def make_key(path: Path) -> Path:
     return path
 
 
-def appcast(tmp: Path, zip_: Path, key: Path, version: str, build: str, feed_dir: Path):
+def sha256_of(path: Path) -> str:
+    import hashlib
+
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def appcast(tmp: Path, zip_: Path, key: Path, version: str, build: str, feed_dir: Path, *extra):
     return subprocess.run(
         ["bash", str(SCRIPTS / "make-appcast.sh"), "--zip", str(zip_), "--dir", str(feed_dir), "--version", version, "--build", build,
-         "--ed-key-file", str(key), "--sparkle-bin", str(sparkle_bin())],
+         "--ed-key-file", str(key), "--sparkle-bin", str(sparkle_bin()), "--zip-sha256", sha256_of(zip_), *extra],
         capture_output=True, text=True, cwd=tmp, timeout=60,
     )
 
@@ -106,7 +112,9 @@ def test_appcast_stays_well_formed_across_two_releases(tmp_path):
         sig = i.find("enclosure").get("{%s}edSignature" % NS["sparkle"])
         assert verify([feed / i.find("enclosure").get("url"), sig], key).returncode == 0
     # a release run again replaces its item, and the feed still verifies
-    assert appcast(tmp_path, fake_zip(tmp_path, "Midstory-0.3.0.zip", b"two again"), key, "0.3.0", "8", feed).returncode == 0
+    refused = appcast(tmp_path, fake_zip(tmp_path, "Midstory-0.3.0.zip", b"two again"), key, "0.3.0", "8", feed)
+    assert refused.returncode != 0 and "--replace" in refused.stderr
+    assert appcast(tmp_path, fake_zip(tmp_path, "Midstory-0.3.0.zip", b"two again"), key, "0.3.0", "8", feed, "--replace").returncode == 0
     items = ET.parse(feed / "appcast.xml").getroot().findall("channel/item")
     assert [i.findtext("sparkle:version", namespaces=NS) for i in items] == ["8", "7"]
     assert verify([feed / "appcast.xml"], key).returncode == 0
@@ -167,13 +175,14 @@ def test_release_dry_run_prints_the_appcast_step_and_changes_nothing(tmp_path):
     before = tree_hash(out)
     r = env.run("release-mac.sh", "--dry-run", "--out", out, "--appcast", feed, "--ed-key-file", key)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "7. Appcast" in r.stdout and "make-appcast.sh" in r.stdout and str(feed) in r.stdout and "--ed-key-file" in r.stdout
+    assert "8. Appcast" in r.stdout and "make-appcast.sh" in r.stdout and str(feed) in r.stdout and "--ed-key-file" in r.stdout
     assert not feed.exists() and tree_hash(out) == before
     assert not any(c.startswith("sign_update") for c in env.calls())
-    # without --appcast there is no such step, and a key file alone is refused
+    # without --appcast there is no such step; a key file alone is allowed now, for the check of the app's public key
     plain = env.run("release-mac.sh", "--dry-run", "--out", out)
     assert "Appcast" not in plain.stdout
-    assert env.run("release-mac.sh", "--dry-run", "--out", out, "--ed-key-file", key).returncode != 0
+    alone = env.run("release-mac.sh", "--dry-run", "--out", out, "--ed-key-file", key)
+    assert alone.returncode == 0 and "--check-app" in alone.stdout and "Appcast" not in alone.stdout
 
 
 # ---- the local feed server ----------------------------------------------------------------------------------------------
@@ -318,7 +327,7 @@ def test_release_script_adds_the_zip_to_the_appcast(tmp_path):
     r = env.run("release-mac.sh", "--out", out, "--appcast", feed, "--ed-key-file", key,
                 extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pub_of(key))), "MIDSTORY_SPARKLE_BIN": str(sparkle_bin())})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert r.stdout.index("Record:") < r.stdout.index("7. Appcast")  # after the final zip
+    assert r.stdout.index("Record:") < r.stdout.index("8. Appcast")  # after the final zip
     item = ET.parse(feed / "appcast.xml").getroot().find("channel/item")
     sig = item.find("enclosure").get("{%s}edSignature" % NS["sparkle"])
     assert item.find("enclosure").get("url") == "Midstory-0.1.0.zip"
@@ -329,15 +338,20 @@ def test_release_script_adds_the_zip_to_the_appcast(tmp_path):
 
 # ---- Sparkle's tools are pinned, the key stays out of the feed, the app and the key must match ---------------------------------
 
-needs_openssl = pytest.mark.skipif(shutil.which("openssl") is None or shutil.which("xxd") is None, reason="needs openssl and xxd")
+needs_openssl = pytest.mark.skipif(shutil.which("openssl") is None, reason="needs openssl")
 
 FAKE_SIGN = """#!/bin/bash
 echo "sign_update $*" >> "$FAKE_TOOL_LOG"
-case " $* " in *" --verify "*) exit 0 ;; esac
+echo "$0" >> "$FAKE_TOOL_LOG.paths"
+# --verify passes, except for a file whose name FAKE_VERIFY_FAIL holds (the zip's signature check can be made to fail)
+case " $* " in *" --verify "*) [ -n "${FAKE_VERIFY_FAIL:-}" ] && case " $* " in *"$FAKE_VERIFY_FAIL"*) exit 1 ;; esac; exit 0 ;; esac
 echo 'sparkle:edSignature="c2lnbmF0dXJl" length="21"'
 """
 FAKE_KEYS = """#!/bin/bash
 echo "generate_keys $*" >> "$FAKE_TOOL_LOG"
+echo "$0" >> "$FAKE_TOOL_LOG.paths"
+# -x FILE writes the (invented) private key; the file's mode is the umask's
+while [ $# -gt 0 ]; do if [ "$1" = -x ]; then echo "invented-private-key-seed" > "$2"; exit 0; fi; shift; done
 [ "$FAKE_KEYS_PUB" = none ] && exit 0
 echo "$FAKE_KEYS_PUB"
 """
@@ -387,7 +401,7 @@ def run_appcast(tmp: Path, fake: FakeSparkle, *args, extra_env=None):
 
 
 def appcast_args(zip_: Path, feed: Path, key: Path, build="7"):
-    return ["--zip", zip_, "--dir", feed, "--version", "0.2.0", "--build", build, "--ed-key-file", key]
+    return ["--zip", zip_, "--dir", feed, "--version", "0.2.0", "--build", build, "--ed-key-file", key, "--zip-sha256", sha256_of(zip_)]
 
 
 def test_the_pin_file_names_both_tools_with_real_looking_hashes():
@@ -477,7 +491,8 @@ def test_the_appcast_refuses_a_build_number_that_does_not_rise(tmp_path):
     feed = tmp_path / "feed"
     assert run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), feed, key, build="7")).returncode == 0
     before = (feed / "appcast.xml").read_text()
-    r = run_appcast(tmp_path, fake, "--zip", fake_zip(tmp_path, "Midstory-0.1.0.zip", b"old"), "--dir", feed, "--version", "0.1.0", "--build", "6", "--ed-key-file", key)
+    old = fake_zip(tmp_path, "Midstory-0.1.0.zip", b"old")
+    r = run_appcast(tmp_path, fake, "--zip", old, "--dir", feed, "--version", "0.1.0", "--build", "6", "--ed-key-file", key, "--zip-sha256", sha256_of(old))
     assert r.returncode != 0 and "must rise" in r.stderr
     assert "6" not in [i.findtext("sparkle:version", namespaces=NS) for i in ET.parse(feed / "appcast.xml").getroot().findall("channel/item")]
     assert before == (feed / "appcast.xml").read_text()  # the feed is untouched
@@ -574,7 +589,7 @@ def test_release_stops_before_signing_when_the_key_does_not_match_the_app(tmp_pa
     r = env.run("release-mac.sh", "--out", tmp_path / "out", "--appcast", tmp_path / "feed", "--ed-key-file", key,
                 extra_env={**fake.env, "MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pub_of(key)))})
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "matches the signing key" in r.stdout and "7. Appcast" in r.stdout
+    assert "matches the signing key" in r.stdout and "8. Appcast" in r.stdout
     assert fake.calls() and all(" --account midstory " in c for c in fake.calls())
 
 
@@ -590,3 +605,233 @@ def test_the_updater_takes_its_feed_address_only_from_the_app():
     # the stored value is cleared before the updater starts
     assert text.index("clearFeedURLFromUserDefaults") < text.index("startUpdater()")
     assert "startingUpdater: false" in text and "updaterDelegate: feedAddress" in text
+
+
+# ---- the re-check's fixes: private tool copies, the feed and the zip are not trusted, the key scripts ---------------------------
+
+
+def run_script(tmp: Path, fake: FakeSparkle, script: str, *args, extra_env=None):
+    return subprocess.run(
+        ["bash", str(SCRIPTS / script), *map(str, args)],
+        capture_output=True, text=True, cwd=tmp, timeout=60, env={**os.environ, **fake.env, **(extra_env or {})},
+    )
+
+
+def tool_paths(fake: FakeSparkle):
+    p = Path(str(fake.log) + ".paths")
+    return p.read_text().splitlines() if p.exists() else []
+
+
+def fake_key(tmp: Path) -> Path:
+    key = tmp / "keys" / "k.b64"
+    key.parent.mkdir(exist_ok=True)
+    key.write_text("invented\n")
+    return key
+
+
+@needs_bash
+def test_make_appcast_runs_a_private_copy_of_the_tool_and_removes_it(tmp_path):
+    fake = FakeSparkle(tmp_path)
+    root = tmp_path / "tmproot"
+    root.mkdir()
+    r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), tmp_path / "feed", fake_key(tmp_path)), extra_env={"TMPDIR": str(root)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    paths = tool_paths(fake)
+    assert paths and all(p.startswith(str(root.resolve())) or p.startswith(str(root)) for p in paths), paths
+    assert all(Path(p).parent != fake.bin and "midstory-sparkle." in p for p in paths)  # never the folder it was found in
+    assert list(root.iterdir()) == []  # the private folder is gone at the end
+
+
+@needs_bash
+def test_the_copy_is_the_thing_that_is_hashed(tmp_path):
+    text = (SCRIPTS / "sparkle-lib.sh").read_text()
+    # copy first, then hash the copy; the path handed back is the copy's
+    assert text.index('cp "$src" "$sp_priv/$name"') < text.index('sp_sha_of "$sp_priv/$name"') < text.index('SP_TOOL="$sp_priv/$name"')
+    assert "chmod 700" in text and "sha_of \"$path\"" not in (SCRIPTS / "make-appcast.sh").read_text()
+    # a tool that changes after the hash cannot matter: a planted one never runs (see the wrong-hash test), and the copy is a
+    # separate file, so changing the original later does not change what runs
+    fake = FakeSparkle(tmp_path)
+    r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), tmp_path / "feed", fake_key(tmp_path)))
+    assert r.returncode == 0 and all(Path(p) != fake.bin / "sign_update" for p in map(Path, tool_paths(fake)))
+
+
+@needs_bash
+def test_the_published_feed_must_still_verify_before_anything_is_added(tmp_path):
+    key = fake_key(tmp_path)
+    fake = FakeSparkle(tmp_path)
+    feed = tmp_path / "feed"
+    assert run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"one"), feed, key, build="7")).returncode == 0
+    before = (feed / "appcast.xml").read_text()
+    two = fake_zip(tmp_path, "Midstory-0.3.0.zip", b"two")
+    r = run_appcast(tmp_path, fake, *appcast_args(two, feed, key, build="8"), extra_env={"FAKE_VERIFY_FAIL": "appcast.xml"})
+    assert r.returncode == 1 and "published feed was changed by someone else" in r.stderr
+    assert (feed / "appcast.xml").read_text() == before and not (feed / "Midstory-0.3.0.zip").exists()
+    # nothing was signed after the failed check
+    assert not [c for c in fake.calls() if c.startswith("sign_update") and "--verify" not in c and "Midstory-0.3.0" in c]
+
+
+@needs_bash
+def test_the_source_zip_is_signed_and_the_copy_is_checked_before_the_item_is_written(tmp_path):
+    key = fake_key(tmp_path)
+    fake = FakeSparkle(tmp_path)
+    feed = tmp_path / "feed"
+    zip_ = fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x")
+    r = run_appcast(tmp_path, fake, *appcast_args(zip_, feed, key))
+    assert r.returncode == 0, r.stdout + r.stderr
+    signs = [c for c in fake.calls() if "--verify" not in c]
+    assert str(zip_) in signs[0] and str(feed) not in signs[0]  # the source zip is what is signed
+    verifies = [c for c in fake.calls() if "--verify" in c]
+    assert f"{feed.resolve()}/.Midstory-0.2.0.zip.new" in verifies[0]  # the copy's signature is verified before it is moved in
+    assert (feed / "Midstory-0.2.0.zip").read_bytes() == zip_.read_bytes() and not (feed / ".Midstory-0.2.0.zip.new").exists()
+
+
+@needs_bash
+def test_a_copy_whose_signature_does_not_verify_is_never_published(tmp_path):
+    key = fake_key(tmp_path)
+    fake = FakeSparkle(tmp_path)
+    feed = tmp_path / "feed"
+    r = run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x"), feed, key), extra_env={"FAKE_VERIFY_FAIL": ".Midstory-0.2.0.zip.new"})
+    assert r.returncode == 1 and "not the zip that was signed" in r.stderr
+    assert not (feed / "appcast.xml").exists() and not (feed / "Midstory-0.2.0.zip").exists() and not (feed / ".Midstory-0.2.0.zip.new").exists()
+
+
+@needs_bash
+def test_the_source_zip_must_match_the_build_record_or_the_given_hash(tmp_path):
+    key = fake_key(tmp_path)
+    fake = FakeSparkle(tmp_path)
+    feed = tmp_path / "feed"
+    zip_ = fake_zip(tmp_path, "Midstory-0.2.0.zip", b"x")
+    base = ["--zip", zip_, "--dir", feed, "--version", "0.2.0", "--build", "7", "--ed-key-file", key]
+    # neither a record nor an option: refused
+    r = run_appcast(tmp_path, fake, *base)
+    assert r.returncode == 1 and "no hash to check the zip against" in r.stderr and not feed.exists()
+    # a wrong option
+    r = run_appcast(tmp_path, fake, *base, "--zip-sha256", "0" * 64)
+    assert r.returncode == 1 and "is not the file the release made" in r.stderr and not feed.exists() and fake.calls() == []
+    # a record beside the zip is used
+    record = zip_.with_suffix(".build.txt")
+    record.write_text(f"Midstory 0.2.0\nzip: {zip_.name}\nzip_sha256: {'1' * 64}\n")
+    r = run_appcast(tmp_path, fake, *base)
+    assert r.returncode == 1 and "is not the file the release made" in r.stderr and not feed.exists()
+    record.write_text(f"Midstory 0.2.0\nzip: {zip_.name}\nzip_sha256: {sha256_of(zip_)}\n")
+    assert run_appcast(tmp_path, fake, *base).returncode == 0
+    # the record and the option must agree
+    shutil.rmtree(feed)
+    r = run_appcast(tmp_path, fake, *base, "--zip-sha256", "2" * 64)
+    assert r.returncode == 1 and "does not agree" in r.stderr
+
+
+@needs_bash
+def test_a_published_zip_is_not_replaced_with_other_bytes_without_replace(tmp_path):
+    key = fake_key(tmp_path)
+    fake = FakeSparkle(tmp_path)
+    feed = tmp_path / "feed"
+    assert run_appcast(tmp_path, fake, *appcast_args(fake_zip(tmp_path, "Midstory-0.2.0.zip", b"one"), feed, key)).returncode == 0
+    published = (feed / "Midstory-0.2.0.zip").read_bytes()
+    feed_text = (feed / "appcast.xml").read_text()
+    other = fake_zip(tmp_path, "Midstory-0.2.0.zip", b"other bytes")
+    r = run_appcast(tmp_path, fake, *appcast_args(other, feed, key))
+    assert r.returncode == 1 and "--replace" in r.stderr and "different bytes" in r.stderr
+    assert (feed / "Midstory-0.2.0.zip").read_bytes() == published and (feed / "appcast.xml").read_text() == feed_text
+    # the same bytes again are fine, and --replace is the way to put new bytes
+    same = fake_zip(tmp_path, "Midstory-0.2.0.zip", b"one")
+    assert run_appcast(tmp_path, fake, *appcast_args(same, feed, key)).returncode == 0
+    r = run_appcast(tmp_path, fake, *appcast_args(other, feed, key), "--replace")
+    assert r.returncode == 0, r.stderr
+    assert (feed / "Midstory-0.2.0.zip").read_bytes() == other.read_bytes()
+
+
+def test_the_appcast_refuses_an_existing_item_with_a_build_number_that_is_not_a_number(tmp_path):
+    feed = tmp_path / "appcast.xml"
+    assert add_item(feed, "0.2.0", "7").returncode == 0
+    feed.write_text(feed.read_text().replace(">7</sparkle:version>", ">seven</sparkle:version>"))
+    before = feed.read_text()
+    r = add_item(feed, "0.3.0", "8")
+    assert r.returncode != 0 and "not whole numbers" in r.stderr and "seven" in r.stderr
+    assert feed.read_text() == before
+    # an item with no build number at all is refused the same way
+    feed.write_text(before.replace("<sparkle:version>seven</sparkle:version>", ""))
+    assert add_item(feed, "0.3.0", "8").returncode != 0
+
+
+# sparkle-keys.sh and make-test-key.sh (the real keychain is never touched: the tool is a fake)
+
+
+@needs_bash
+@pytest.mark.parametrize("action,expected", [(["generate"], "generate_keys --account midstory"), (["public"], "generate_keys --account midstory -p")])
+def test_sparkle_keys_runs_a_checked_private_copy_with_the_midstory_account(tmp_path, action, expected):
+    fake = FakeSparkle(tmp_path, pubkey="cHVibGljLWludmVudGVk")
+    root = tmp_path / "tmproot"
+    root.mkdir()
+    r = run_script(tmp_path, fake, "sparkle-keys.sh", *action, extra_env={"TMPDIR": str(root)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fake.calls() == [expected]
+    assert all(Path(p).parent != fake.bin and "midstory-sparkle." in p for p in tool_paths(fake))
+    assert list(root.iterdir()) == []
+
+
+@needs_bash
+def test_sparkle_keys_refuses_a_tool_that_is_not_the_pinned_one_and_never_runs_it(tmp_path):
+    fake = FakeSparkle(tmp_path)
+    (fake.bin / "generate_keys").write_text(FAKE_KEYS + "# planted\n")
+    for action in (["generate"], ["public"], ["export", tmp_path / "backup.key"]):
+        r = run_script(tmp_path, fake, "sparkle-keys.sh", *action)
+        assert r.returncode == 1 and "not the pinned Sparkle generate_keys" in r.stderr, action
+    assert fake.calls() == [] and not (tmp_path / "backup.key").exists()
+    # the pin override counts only with the test switch
+    (tmp_path / "ok").mkdir()
+    fine = FakeSparkle(tmp_path / "ok")
+    r = run_script(tmp_path, fine, "sparkle-keys.sh", "public", extra_env={"MIDSTORY_TESTING": ""})
+    assert r.returncode == 1 and "not the pinned" in r.stderr and fine.calls() == []
+
+
+@needs_bash
+def test_sparkle_keys_export_writes_a_private_file_outside_the_repo_and_never_overwrites(tmp_path):
+    fake = FakeSparkle(tmp_path)
+    backup = tmp_path / "backup" / "midstory.key"
+    backup.parent.mkdir()
+    r = run_script(tmp_path, fake, "sparkle-keys.sh", "export", backup)
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert fake.calls() == [f"generate_keys --account midstory -x {backup.resolve()}"]
+    assert backup.read_text().strip() == "invented-private-key-seed" and (backup.stat().st_mode & 0o077) == 0
+    r = run_script(tmp_path, fake, "sparkle-keys.sh", "export", backup)
+    assert r.returncode == 1 and "never overwrites" in r.stderr and len(fake.calls()) == 1
+    inside = ROOT / "tests" / "_never_written.key"
+    r = run_script(tmp_path, fake, "sparkle-keys.sh", "export", inside)
+    assert r.returncode == 1 and "inside this checkout" in r.stderr and not inside.exists() and len(fake.calls()) == 1
+    assert run_script(tmp_path, fake, "sparkle-keys.sh").returncode == 1
+    assert run_script(tmp_path, fake, "sparkle-keys.sh", "export").returncode == 1
+    assert run_script(tmp_path, fake, "sparkle-keys.sh", "generate", "public").returncode == 1
+
+
+@needs_bash
+def test_make_test_key_uses_the_test_account_only_and_prints_the_public_half(tmp_path):
+    fake = FakeSparkle(tmp_path, pubkey="dGVzdC1wdWJsaWMtaW52ZW50ZWQ=")
+    root = tmp_path / "tmproot"
+    root.mkdir()
+    r = run_script(tmp_path, fake, "make-test-key.sh", extra_env={"TMPDIR": str(root)})
+    assert r.returncode == 0, r.stdout + r.stderr
+    calls = fake.calls()
+    assert len(calls) == 3 and all(" --account midstory-test" in c or c.endswith("--account midstory-test") for c in calls), calls
+    assert not any(re.search(r"--account midstory( |$)", c) for c in calls)  # never the real account
+    keyfile = Path(next(ln for ln in r.stdout.splitlines() if ln.startswith("Test key file")).split(": ", 1)[1])
+    assert keyfile.read_text().strip() == "invented-private-key-seed" and (keyfile.stat().st_mode & 0o077) == 0
+    assert (keyfile.parent.stat().st_mode & 0o077) == 0 and keyfile.parent.parent.resolve() == root.resolve()
+    assert "SPARKLE_PUBLIC_KEY for a Debug build): dGVzdC1wdWJsaWMtaW52ZW50ZWQ=" in r.stdout
+    # the tool copy is gone; only the key folder remains
+    assert [p.name for p in root.iterdir()] == [keyfile.parent.name]
+    assert all(Path(p).parent != fake.bin for p in tool_paths(fake))
+
+
+@needs_bash
+def test_make_test_key_refuses_a_tool_that_is_not_the_pinned_one(tmp_path):
+    fake = FakeSparkle(tmp_path)
+    (fake.bin / "generate_keys").write_text(FAKE_KEYS + "# planted\n")
+    r = run_script(tmp_path, fake, "make-test-key.sh")
+    assert r.returncode == 1 and "not the pinned Sparkle generate_keys" in r.stderr and fake.calls() == []
+
+
+def test_the_key_scripts_never_name_the_real_account_for_a_test_key():
+    text = (SCRIPTS / "make-test-key.sh").read_text()
+    assert "account=midstory-test" in text and "account=midstory\n" not in text
+    assert "account=midstory\n" in (SCRIPTS / "sparkle-keys.sh").read_text()
