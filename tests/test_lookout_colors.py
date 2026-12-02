@@ -270,7 +270,10 @@ def test_the_csp_is_unchanged_and_no_page_has_an_inline_style(env):
 def test_the_title_bar_word_is_only_ever_two_hex_digits_or_std(env):
     for word in ("<b>x</b>", "4e", "ZZ", "4E4E", "STD "):
         page = req(env, "GET", "/today?c=" + quote(word))[2]
-        assert bar_text(page) == "Today" and word not in page
+        # The page holds a random token and hex class names, which can contain "4e" or "ZZ" by chance, so look at the page
+        # without those: what is left must not carry the word.
+        rest = re.sub(r'cc-[0-9a-f]{12}|name="token" value="[^"]*"', "", page)
+        assert bar_text(page) == "Today" and word not in rest
     assert bar_text(req(env, "GET", "/today?c=STD")[2]) == "STANDARD COLORS"
 
 
