@@ -99,6 +99,17 @@ midstory transcripts sync
 `sync` copies new and changed transcripts into the home now. The timers do it every minute after that. Your original files
 are only read.
 
+No transcription app? Drop recordings (`.m4a`, `.mp3`, `.wav` and similar) into a folder and Midstory transcribes them on
+this computer with a speech-to-text program you install yourself (`parakeet-mlx` or `mlx_whisper` on a Mac, `whisper-cli` or
+`whisper` elsewhere). The recordings never leave the computer and are never changed or deleted:
+
+```
+midstory transcripts audio ~/Recordings
+midstory transcripts audio-run
+```
+
+`doctor` says which program it found, or how to install one.
+
 ## 7. Start the timers
 
 ```
@@ -164,14 +175,16 @@ version first.
 
 ## 11. After a clean week in shadow
 
-Watch a job in shadow for a week. If what it proposes is what you would have wanted, you can let it file changes. Until the
-offer arrives, you can always ask for it yourself:
+Watch a job in shadow for a week. When it has run cleanly for seven days (at least five good runs, none failed or refused),
+Midstory asks you once whether to let it file its changes: **ask** (it asks before each change), **live** (it files new notes
+and additions on its own; replacing a note still asks) or **not now** (asked again in two weeks). You don't have to wait for
+the offer:
 
 ```
 midstory ask live meeting-notes.daily
 ```
 
-Coming: Midstory raising that offer on its own after a clean week. To go back at any time:
+To go back at any time:
 
 ```
 midstory ask shadow meeting-notes.daily
