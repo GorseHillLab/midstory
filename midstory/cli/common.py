@@ -3,6 +3,8 @@ handlers the same way everywhere."""
 
 from __future__ import annotations
 
+import os
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -48,3 +50,17 @@ def open_home(path: Path) -> Home:
         raise NoHome(f"There is no Midstory home at {path}; make one with: midstory init {path}")
     cfg = config_mod.load(path)
     return Home(path, cfg, load_modules(module_folders(path)))
+
+
+def unit_dir(backend: str) -> Path:
+    """Where the timer files go: ~/Library/LaunchAgents for launchd, the user's systemd folder otherwise (unused by cron)."""
+    if backend == "launchd":
+        return Path.home() / "Library" / "LaunchAgents"
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user"
+
+
+def scheduler_args(home_path: Path, backend: str) -> dict:
+    """The command, PATH and unit folder that `schedule install`, `uninstall`, `check` and `doctor` all use, so doctor checks
+    exactly what install writes."""
+    return dict(home=home_path, command=[sys.executable, "-m", "midstory"], path_env=os.environ.get("PATH", ""),
+                unit_dir=unit_dir(backend))

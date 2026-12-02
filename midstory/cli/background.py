@@ -179,20 +179,8 @@ def _tick(args: argparse.Namespace) -> int:
 # ------------------------------------------------------------------ schedule
 
 
-def _unit_dir(backend: str) -> Path:
-    if backend == "launchd":
-        return Path.home() / "Library" / "LaunchAgents"
-    return Path.home() / ".config" / "systemd" / "user"
-
-
 def _scheduler_args(home: Home) -> dict:
-    backend = scheduler.resolve_backend("auto")
-    return dict(
-        home=home.path,
-        command=[sys.executable, "-m", "midstory"],
-        path_env=os.environ.get("PATH", ""),
-        unit_dir=_unit_dir(backend),
-    )
+    return common.scheduler_args(home.path, scheduler.resolve_backend("auto"))
 
 
 def _schedule_install(args: argparse.Namespace) -> int:

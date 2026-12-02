@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from midstory import approvals, config as config_mod, homegit
+from midstory import approvals, asks, config as config_mod, homegit
 from midstory.agents import CLAUDE_FLAGS
 from midstory.cli import main
 from midstory.cli import setup as setup_cli
@@ -235,11 +235,14 @@ def test_doctor_claim_of_another_home(env, capsys):
 
 
 @needs_git
-def test_doctor_module_not_approved(env, capsys):
+def test_doctor_module_not_approved_is_a_note_and_init_already_asked(env, capsys):
     home = make_home(env, capsys)
     fake_claude(env)
     code, out, err = run(capsys, "doctor", "--home", str(home))
-    assert code == 1 and "waiting for you: answer it in the Hub or with `midstory ask`" in out
+    assert code == 0, out  # a fresh home passes doctor: a module waiting for you is a decision, not a fault
+    assert "note: The Meeting notes module is waiting for you to allow it" in out and "PROBLEM" not in out
+    allow = [a for a in asks.list_open(home) if a.action is not None and a.action.do == "approve_module_change"]
+    assert len(allow) == len(open_home(home).modules)  # init raised one ask per module, so `midstory ask` shows them
 
 
 @needs_git
@@ -266,10 +269,41 @@ def test_doctor_names_a_timer_problem_and_an_override(env, capsys, monkeypatch):
     approve_all(home)
     fake_claude(env)
     overrides.set_setting(home, {"key": "writer.enabled", "value": False})
-    problem = "The crontab has no line for this home; run `midstory schedule install` to fix it."
+    problem = "The crontab line for this home is different from what Midstory writes now; run `midstory schedule install` to fix it."
     monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: [problem])
     code, out, err = run(capsys, "doctor", "--home", str(home))
-    assert code == 1 and "The crontab has no line" in out and "writer.enabled" in out
+    assert code == 1 and "PROBLEM: The crontab line for this home is different" in out and "writer.enabled" in out
+
+
+@needs_git
+@pytest.mark.parametrize("missing", [
+    ["The crontab has no line for this home; run `midstory schedule install` to fix it."],
+    ["The unit file midstory-tick.service is missing; run `midstory schedule install` to fix it.",
+     "The ticker for this home is not loaded; run `midstory schedule install` to fix it."],
+])
+def test_doctor_timers_not_installed_yet_is_a_note(env, capsys, monkeypatch, missing):
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: missing)
+    code, out, err = run(capsys, "doctor", "--home", str(home))
+    assert code == 0, out
+    assert "note: The timers aren't installed yet" in out and "midstory schedule install" in out and "PROBLEM" not in out
+
+
+def test_doctor_checks_the_timers_install_writes(env, capsys, monkeypatch):
+    from midstory.cli import background, common
+
+    home = make_home(env, capsys)
+    seen = {}
+    monkeypatch.setattr(setup_cli.scheduler, "check", lambda backend, **k: (seen.update(doctor=k), [])[1])
+    run(capsys, "doctor", "--home", str(home))
+    monkeypatch.setattr(background.scheduler, "resolve_backend", lambda *a, **k: "systemd")
+    monkeypatch.setattr(setup_cli.scheduler, "resolve_backend", lambda *a, **k: "systemd")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(env / "xdg"))
+    k = background._scheduler_args(open_home(home))
+    assert k == common.scheduler_args(home, "systemd") and k["unit_dir"] == env / "xdg" / "systemd" / "user"
+    assert {key: seen["doctor"][key] for key in ("home", "command", "path_env")} == {key: k[key] for key in ("home", "command", "path_env")}
 
 
 def test_doctor_without_a_home(env, capsys):
@@ -297,6 +331,8 @@ def test_demo_yes_applies_undoes_and_touches_nothing_else(env, capsys):
     assert "as if you had said yes" in out
     assert "+++ b/Meetings/2026-12-01 Budget review.md" in out and "\033[" not in out
     assert "applied" in out and "create Meetings/2026-12-01 Budget review.md" in out
+    assert "meeting-notes.daily: applied." in out and "morning-brief.daily: applied." in out  # both jobs, each on the notes as they are
+    assert "refused" not in out
     assert "back exactly as they were" in out and "The demo folder is removed." in out
     assert tree(env) == before  # the person's home, their folders and the temporary folder are all as they were
 

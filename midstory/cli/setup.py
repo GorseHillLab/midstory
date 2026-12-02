@@ -18,6 +18,7 @@ from midstory import approvals, asks, data, homegit, jobstate, privacy, runner, 
 from midstory import config as config_mod
 from midstory import home as home_mod
 from midstory.agents import CLAUDE_FLAGS, RecordedAdapter
+from midstory.cli import common
 from midstory.cli.common import NoHome, open_home
 from midstory.errors import ConfigError, MidstoryError, Refused
 from midstory.feeds.transcripts import sync_folder
@@ -162,6 +163,7 @@ def cmd_init(args: argparse.Namespace) -> int:
 
     git_note = _start_git(home)
     opened = open_home(home)
+    approvals.review(home, opened.modules, now=datetime.now(timezone.utc))  # asks you to allow each module; none runs before
     print(f"Your Midstory home is ready: {home}")
     print(f"Your notes folder is: {notes}" + (" (new)" if managed else ""))
     print(f"Time zone: {zone}")
@@ -173,7 +175,8 @@ def cmd_init(args: argparse.Namespace) -> int:
     print("Next steps:")
     print("  1. midstory doctor   (checks that everything is in place)")
     print("  2. midstory demo     (tries Midstory on invented notes; nothing of yours is touched)")
-    print("  3. midstory schedule install   (starts the timers)")
+    print("  3. midstory ask      (allow the built-in modules; their jobs start in shadow, so they change nothing yet)")
+    print("  4. midstory schedule install   (starts the timers)")
     if home != default_home_path():
         print(f"This home isn't the default one, so add --home {home} to each command, or set MIDSTORY_HOME={home}.")
     return 0
@@ -204,12 +207,6 @@ def _start_git(home: Path) -> str:
 
 def _flag_listed(flag: str, help_text: str) -> bool:
     return re.search(r"(?<![\w-])" + re.escape(flag) + r"(?![\w-])", help_text) is not None
-
-
-def _unit_dir(backend: str) -> Path:
-    if backend == "launchd":
-        return Path.home() / "Library" / "LaunchAgents"
-    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "systemd" / "user"
 
 
 def _run_quiet(cmd: list[str], timeout: float, stdin: str | None = None) -> subprocess.CompletedProcess:
@@ -261,8 +258,12 @@ def _check_claude(live: bool) -> list[tuple[bool, str]]:
 
 
 def cmd_doctor(args: argparse.Namespace) -> int:
-    results: list[tuple[bool, str]] = []
+    results: list[tuple[bool | None, str]] = []  # True ok, False a problem, None a note: waiting on you, not broken
     add = results.append
+
+    def note(text: str) -> None:
+        results.append((None, text))
+
     if sys.version_info >= (3, 10):
         add((True, f"Python {sys.version_info[0]}.{sys.version_info[1]} is new enough."))
     else:
@@ -300,7 +301,7 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             if approved:
                 add((True, f"The {m.name} module is allowed."))
             else:
-                add((False, f"The {m.name} module is waiting for you: answer it in the Hub or with `midstory ask`."))
+                note(f"The {m.name} module is waiting for you to allow it, so its jobs don't run yet: answer it in the Hub or with `midstory ask`.")
         _check_secrets(home.path, add)
         if home.config.overridden:
             add((True, "Settings changed by your answers are in force: " + ", ".join(home.config.overridden) + "."))
@@ -308,13 +309,13 @@ def cmd_doctor(args: argparse.Namespace) -> int:
             add((True, f"The time zone {home.config.zone} is valid."))
         else:
             add((False, f'The time zone "{home.config.zone}" is not valid; set zone in [time] to a name such as "Europe/London".'))
-        _check_scheduler(home.path, add)
+        _check_scheduler(home.path, add, note)
 
     results.extend(_check_claude(args.live))
     bad = 0
     for ok, text in results:
-        print(("ok: " if ok else "PROBLEM: ") + text)
-        bad += not ok
+        print({True: "ok: ", False: "PROBLEM: ", None: "note: "}[ok] + text)
+        bad += ok is False
     print()
     print("Everything is in place." if not bad else f"{bad} thing(s) need attention; the lines marked PROBLEM say what to do.")
     return 0 if not bad else 1
@@ -338,19 +339,23 @@ def _check_secrets(home: Path, add) -> None:
         add((True, "The files in secrets/ are private (mode 600)."))
 
 
-def _check_scheduler(home: Path, add) -> None:
+def _check_scheduler(home: Path, add, note) -> None:
     try:
         backend = scheduler.resolve_backend("auto", subprocess.run)
-        problems = scheduler.check(backend, home=home, command=[sys.executable, "-m", "midstory"], path_env=os.environ.get("PATH", ""),
-                                   unit_dir=_unit_dir(backend), run=subprocess.run)
+        problems = scheduler.check(backend, **common.scheduler_args(home, backend), run=subprocess.run)
     except Exception as e:
         add((False, f"The timers couldn't be checked: {e}"))
         return
-    if problems:
+    if problems and all(_NOT_INSTALLED.search(p) for p in problems):
+        note("The timers aren't installed yet, so jobs only run when you start them: `midstory schedule install` sets them up.")
+    elif problems:
         for p in problems:
             add((False, p))
     else:
         add((True, f"The timers ({backend}) are installed and current."))
+
+
+_NOT_INSTALLED = re.compile(r"is missing;|has no line for this home;|is not loaded;")
 
 
 # ------------------------------------------------------------------ demo
@@ -440,51 +445,46 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
             raise Refused(f"The demo job {full_id} did not finish: {rec.reason or rec.status}")
         return rec
 
-    print("Step 1: the two jobs run and propose changes (they are set to ask, so nothing is changed yet).")
-    pending: list[tuple[str, str]] = []
-    for full_id, _ in jobs:
+    print("Each job runs on the notes as they are now, shows what it proposes, and waits for your yes (both are set to ask).")
+    applied = 0
+    for n, (full_id, _) in enumerate(jobs, 1):
         rec = run(full_id)
-        pending.append((full_id, rec.ask_id))
         print()
-        print(_paint(f"{full_id}: {len(rec.plan.ops)} proposed change(s)", "1"))
+        print(_paint(f"Step {n}: {full_id} proposes {len(rec.plan.ops)} change(s)", "1"))
         for po in rec.plan.ops:
             print(f"  {po.op} {po.path_on_disk}")
             _show_diff(po.diff)
+        print()
+        if assume_yes:
+            go = True
+        else:
+            try:
+                go = input("Apply these changes to the demo notes? [y/N] ").strip().lower() in ("y", "yes")
+            except EOFError:
+                go = False
+        _answer(home_dir, asks.get(home_dir, rec.ask_id), "yes" if go else "no", handlers)  # the same ask path the Hub uses
+        if go:
+            applied += 1
+            print(f"{full_id}: applied.")
+        else:
+            print(f"{full_id}: not applied.")
 
-    print()
-    if assume_yes:
-        go = True
-    else:
-        try:
-            go = input("Apply these changes to the demo notes? [y/N] ").strip().lower() in ("y", "yes")
-        except EOFError:
-            go = False
-    if not go:
-        for _, ask_id in pending:
-            _answer(home_dir, asks.get(home_dir, ask_id), "no", handlers)
+    if not applied:
         print("Nothing was applied. The demo notes are as they were.")
         _finish(tmp, keep)
         return 0
 
-    for full_id, ask_id in pending:
-        try:
-            _answer(home_dir, asks.get(home_dir, ask_id), "yes", handlers)  # through the same ask path the Hub uses
-        except MidstoryError:
-            # Both recorded runs write the same new daily note under their own heading, so once the first is applied the
-            # second plan is stale and the writer refuses it. That is the guard working; the second stays unapplied.
-            print(f"{full_id}: the notes changed after it was proposed, so the writer refused it and left the notes alone.")
-            print("  (In real use the job runs again on the new notes and proposes again.)")
-            _answer(home_dir, asks.get(home_dir, ask_id), "no", handlers)
     writer = home.writer()
     changes = writer.history(20)
-    print("Step 2: applied. What changed in the demo notes:")
+    print()
+    print("What changed in the demo notes:")
     for ch in changes:
         for f in ch.files:
             print(f"  {','.join(f.ops)} {f.path}")
     if _snapshot(notes) == before:
         raise Refused("The demo applied nothing; this is a bug, please report it.")
     print()
-    print("Step 3: undo. Every change is reversible, so the writer puts the notes back.")
+    print("Now undo. Every change is reversible, so the writer puts the notes back.")
     for ch in changes:  # newest first
         writer.undo(ch.run_id)
     if _snapshot(notes) != before:
