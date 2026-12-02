@@ -269,7 +269,7 @@ defaults write org.midstory.Midstory homePath "<the value you wrote down>"
 
 Before you start: the phone has the Tailscale app, signed in to the same tailnet as the Mac. The Mac runs the Mac app (or
 `midstory lookout`) on a temporary home as in Part 1, with its `.ts.net` name set up (`docs/lookout-on-your-phone.md`). Install
-the iPhone app from Xcode with your team.
+the iPhone app from Xcode with your team (put the team ID in `apps/apple/Signing.local.xcconfig`, which git ignores; `apps/apple/scripts/signing-setup.sh` writes it).
 Write down: the phone model and iOS version ___
 
 ### 2.1 Pair by scanning, and by pasting [SAFETY]
@@ -440,8 +440,8 @@ check depends on it. Release builds of the watch app have no network code; this 
 Debug configuration of the watch target; the code is in `apps/apple/Watch/DirectPath/`).
 
 Build and install it:
-1. In Xcode, open `apps/apple/Midstory.xcodeproj`, pick the `MidstoryiOS` scheme, set the signing team on the iOS and watch
-   targets, and choose **Product > Scheme > Edit Scheme > Run > Build Configuration: Debug**.
+1. In Xcode, open `apps/apple/Midstory.xcodeproj`, pick the `MidstoryiOS` scheme, make sure `apps/apple/Signing.local.xcconfig` holds your team (the targets read it; `apps/apple/scripts/signing-setup.sh` writes it),
+   and choose **Product > Scheme > Edit Scheme > Run > Build Configuration: Debug**.
 2. Run it on the paired iPhone; Xcode installs the watch app with it. (On the command line, a Debug build of `MidstoryiOS` with
    your team does the same. The simulator proves only that it builds, not the network path.)
 3. On the Mac, run the Lookout with Tailscale Serve so `https://<name>.<tailnet>.ts.net` answers (the same address the phone pairs with).

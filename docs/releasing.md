@@ -71,3 +71,43 @@ automated helper.
    ```
 
    Until then, [install](install.md) still works from a clone.
+
+## The Mac app
+
+The Mac app is signed with a Developer ID certificate, checked, sent to Apple to be notarized, stapled and zipped by one script,
+`apps/apple/scripts/release-mac.sh`. (Updates through Sparkle come later and are not part of it.) It never creates a
+certificate or registers a device, and no step here should be run by an automated helper: the certificate and the Apple
+account are yours. Every value below is invented.
+
+**Once:**
+
+1. **The certificate.** In Xcode, open Settings, Accounts, pick your team, Manage Certificates, and add a *Developer ID
+   Application* certificate. (For the iPhone and watch apps, add an *Apple Development* one too.)
+2. **Your team ID, in a file git ignores.** The team ID (ten letters and digits, such as `ABCDE12345`) is never committed.
+   Run `apps/apple/scripts/signing-setup.sh`: it asks for the ID and writes `apps/apple/Signing.local.xcconfig`. (Or copy
+   `Signing.local.xcconfig.example` to that name and edit it.) Xcode and `xcodebuild` both read it, so the iPhone and watch apps
+   use your team too. Without the file, the unsigned builds work exactly as before.
+3. **The notarization login.** Run `xcrun notarytool store-credentials midstory-notary`. It asks for your Apple ID and an
+   app-specific password (made at account.apple.com) and keeps them in your keychain. They never go in the repo or on a command
+   line of ours.
+4. Run `apps/apple/scripts/signing-setup.sh --check`. It says, in order, what is present and what is missing. Everything should
+   say OK.
+
+**Each release:**
+
+1. Build the runtime if it is not built (`apps/apple/scripts/build-runtime.sh`).
+2. `apps/apple/scripts/release-mac.sh --dry-run` prints every command and changes nothing. It still looks for your team, the
+   certificate and the notary login, and stops with the one step that fixes a missing one.
+3. `apps/apple/scripts/release-mac.sh` does it for real. It builds the app (the runtime copied in, this tree's package
+   installed), signs every nested program and then the app with the hardened runtime and a secure timestamp, runs
+   `check-signing.sh`, sends the app to Apple and waits, staples the ticket, asks Gatekeeper (`spctl`) whether it will open, and
+   writes `Midstory-<version>.zip` and a short `.build.txt` (version, commit, package hash, team, zip hash; no names) in
+   `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--runtime`.
+
+**What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):
+every program in the app, found by what is inside it and not by its name, is signed with your team, has the hardened runtime
+on and a secure timestamp; none can be attached to by a debugger (`get-task-allow`); only the speech engines' interpreter
+carries `disable-library-validation` (see `apps/apple/Entitlements/entitlements.map`), and nothing carries any other
+entitlement. On the ad hoc build that `build-mac.sh` makes for testing, it fails with a list: no team and no timestamp.
+It does not prove that Apple accepts the app (that is the notarization step) or that the app runs: after a release, run the
+checks in `docs/design/hands-on-checks.md` on the signed build.
