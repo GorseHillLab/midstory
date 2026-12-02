@@ -360,21 +360,28 @@ def run_job(
             return rec
         bad = sorted({t for t in result.tool_calls if t not in READ_ONLY_TOOLS and t != OUTPUT_TOOL})
         if bad:
-            rec.status, rec.reason = "failed", f"The agent tried to use a tool it is not allowed ({', '.join(bad)}), so nothing was proposed."
+            rec.status, rec.reason = "failed", (
+                f"The agent tried to use {_plural(len(bad), 'tool', 'tools')} not on its list, so nothing was proposed."
+            )
             return rec
 
         try:
             proposal = Proposal.from_agent(result.output, run_id, module.id, staged.bases)
             plan = writer.check(proposal, module.writes)
         except (MidstoryError, TypeError, ValueError, KeyError, AttributeError) as e:
-            rec.status, rec.reason = "failed", f"The agent's output could not be used: {e}"
+            rec.status, rec.reason = "failed", "The agent's output could not be used, so nothing was proposed."
             return rec
         rec.plan_sha256, rec.ops, rec.refusals, rec.plan = plan.plan_sha256, len(plan.ops), len(plan.refusals), plan
         if not dry_run:  # the agent answered: the requests it was shown are used once (a shadow run keeps them for a real one)
             itemnotes.after_run(home, module.id, staged.requests, staged.stale_requests, state == "shadow", now)
         if plan.refusals:
             rec.status = "refused"
-            rec.reason = f"The plan was refused, so nothing was applied: {plan.refusals[0].reason}"
+            first = plan.refusals[0].index  # kernel words only: the agent's own words never reach a status line
+            where = f"the first is op {first + 1}" if first >= 0 else "the proposal itself could not be used"
+            rec.reason = (
+                f"The plan was refused, so nothing was applied: {len(plan.refusals)} of {len(proposal.ops)} ops were refused "
+                f"({where})."
+            )
             return rec
 
         rec.status = "ok"

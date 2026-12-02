@@ -118,7 +118,7 @@ def test_commitments_cannot_write_elsewhere_or_hold_a_tool(tmp_path):
     rec = go(env, "commitments.daily", _Scripted(AgentResult(elsewhere, 0.0, ["Read"], "", "ok")))
     assert rec.status == "refused" and rec.refusals == 1
     rec = go(env, "commitments.daily", _Scripted(AgentResult(elsewhere | {"ops": []}, 0.0, ["Read", "Bash"], "", "ok")))
-    assert rec.status == "failed" and "Bash" in (rec.reason or "")
+    assert rec.status == "failed" and "not on its list" in (rec.reason or "")
     rec = go(env, "commitments.weekly", _Scripted(AgentResult(elsewhere, 0.0, ["Read"], "", "ok")))
     assert rec.status == "refused"  # the weekly job may not write at all outside Commitments either
 

@@ -166,5 +166,5 @@ def test_a_tool_outside_the_list_fails_the_run_through_the_fake_claude(tmp_path)
     env = Env(tmp_path)
     script = fake_claude(tmp_path, stream(OUT, tools=("Read", "Bash")))
     rec = run_job(env.home, "meeting-notes.daily", modules=env.modules, adapter=adapter(env, script), now=NOW, cache_dir=env.cache)
-    assert rec.status == "failed" and "Bash" in rec.reason and rec.tool_calls == ["Read", "Bash"]
+    assert rec.status == "failed" and "not on its list" in rec.reason and "Bash" not in rec.reason and rec.tool_calls == ["Read", "Bash"]
     assert not (env.home / "runs" / rec.run_id / "proposal.json").exists()

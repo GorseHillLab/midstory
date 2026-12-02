@@ -23,7 +23,8 @@ MAX_OPS = 50
 MAX_OP_BYTES = 200 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024
 MAX_NOTES = 3
-MAX_TITLE = 80  # a title must be shorter than this
+MAX_SUMMARY = 200  # a summary must be shorter than this
+MAX_TITLE = 80 # a title must be shorter than this
 MAX_BODY = 600  # a body must be shorter than this
 
 HEADING = re.compile(r"^(#{1,6}) (.*)$")
@@ -408,6 +409,7 @@ def validate(proposal: Proposal, untrusted: bool = True) -> None:
     for name in ("schema", "run_id", "module", "summary"):
         _need(isinstance(getattr(p, name), str), f"The proposal's {name} must be text.")
     _need(not _has_control(p.summary), "The proposal's summary has a control character; use plain text on one line.")
+    _need(len(p.summary) < MAX_SUMMARY, f"The proposal's summary must be under {MAX_SUMMARY} characters.")
     _need(p.schema == SCHEMA, f'The proposal must have schema "{SCHEMA}".')
     _need(isinstance(p.ops, tuple) and isinstance(p.notes_for_user, tuple) and isinstance(p.sources, tuple),
           "The proposal's ops, notes_for_user and sources must be lists.")

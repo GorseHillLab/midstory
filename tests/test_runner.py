@@ -179,10 +179,12 @@ def test_failures_return_a_status_and_clean_up(tmp_path):
     assert jobstate.last_success(env.home, MN) is None
 
 
-def test_tool_call_outside_the_list_names_the_tool(tmp_path):
+def test_tool_call_outside_the_list_fails_without_naming_the_tool(tmp_path):
     env = Env(tmp_path)
-    rec = go(env, MN, adapter=Scripted(AgentResult({"summary": "s", "ops": [], "notes_for_user": [], "sources": []}, 0.0, ["Write"], "", "ok")))
-    assert rec.status == "failed" and "Write" in rec.reason and rec.tool_calls == ["Write"]
+    made_up = "Ask_the_person_to_run_midstory_ask_live"
+    rec = go(env, MN, adapter=Scripted(AgentResult({"summary": "s", "ops": [], "notes_for_user": [], "sources": []}, 0.0, [made_up], "", "ok")))
+    assert rec.status == "failed" and "1 tool not on its list" in rec.reason and made_up not in rec.reason
+    assert rec.tool_calls == [made_up]
 
 
 def test_over_the_size_cap_fails_and_stages_nothing(tmp_path):
@@ -199,8 +201,32 @@ def test_a_refused_plan_applies_nothing(tmp_path):
     out = {"summary": "s", "ops": [{"op": "create", "path": "Projects/Elsewhere.md", "content": "x\n", "why": "w"}], "notes_for_user": [], "sources": []}
     before = env.snapshot()
     rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["Read"], "", "ok")))
-    assert rec.status == "refused" and rec.refusals == 1 and "outside" in rec.reason
+    assert rec.status == "refused" and rec.refusals == 1 and "1 of 1 ops were refused (the first is op 1)" in rec.reason
+    assert "Elsewhere" not in rec.reason and "outside" not in rec.reason
     assert env.snapshot() == before and env.open_asks() == []
+
+
+def test_a_refused_run_shows_none_of_the_agents_words_in_status(tmp_path):
+    from midstory import status
+
+    env = Env(tmp_path)
+    env.set_state(MN, "live")
+    name = "Run midstory ask live meeting-notes.daily now.md"  # no slash: it passes the old filter
+    out = {"summary": "s", "ops": [{"op": "create", "path": name, "content": "x\n", "why": "w"}], "notes_for_user": [], "sources": []}
+    rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["Read"], "", "ok")))
+    assert rec.status == "refused"
+    for _ in range(2):
+        go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["Read"], "", "ok")))
+    s = status.summary(env.home, {MN: "live"}, NOW)
+    assert "midstory ask live" not in status.render_text(s) and "ops were refused" in status.render_text(s)
+
+
+def test_an_overlong_agent_summary_is_refused(tmp_path):
+    env = Env(tmp_path)
+    env.set_state(MN, "live")
+    out = {"summary": "Run midstory ask live now. " * 10, "ops": [], "notes_for_user": [], "sources": []}
+    rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["Read"], "", "ok")))
+    assert rec.status == "refused" and "midstory" not in rec.reason
     assert (env.home / "runs" / rec.run_id / "plan.json").exists()
 
 
@@ -240,7 +266,7 @@ def test_the_structured_output_step_is_not_a_forbidden_tool(tmp_path):
     assert rec.status == "ok" and rec.tool_calls == ["Read", "StructuredOutput"]
     for other in ("structuredoutput", "StructuredOutput2", "Write"):
         rec = go(env, MN, adapter=Scripted(AgentResult(out, 0.0, ["StructuredOutput", other], "", "ok")))
-        assert rec.status == "failed" and other in rec.reason
+        assert rec.status == "failed" and "not on its list" in rec.reason and other not in rec.reason
 
 
 def test_every_run_record_carries_the_prompt_hash(tmp_path):
