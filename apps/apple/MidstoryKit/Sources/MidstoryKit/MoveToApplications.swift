@@ -18,13 +18,21 @@ public enum MoveToApplications {
         return false
     }
 
+    /// A copy inside a `build` or `DerivedData` folder is a developer's build: it is never offered a move (and never moved or
+    /// trashed), whatever else is true.
+    public static func isDeveloperBuild(bundlePath: String) -> Bool {
+        InstallLocation.normalize(bundlePath).split(separator: "/").dropLast().contains { $0 == "build" || $0 == "deriveddata" }
+    }
+
     /// - Parameters:
+    ///   - launchedWithHome: the app was opened with `--home <folder>` (a test or scripted launch): no offer, nothing moves.
     ///   - systemApplicationsWritable: the person may write to `/Applications` (an admin account usually may).
     ///   - declinedForever: the person chose "don't ask again" for a place that works. A blocked place is asked about anyway.
     ///   - exists: whether a path already exists (the destination).
     public static func decide(bundlePath: String, userHome: String, systemApplicationsWritable: Bool, declinedForever: Bool,
-                              exists: (String) -> Bool) -> Decision {
+                              launchedWithHome: Bool = false, exists: (String) -> Bool) -> Decision {
         guard bundlePath.hasSuffix(".app") else { return .none }  // not a bundle (a test run, a debugger): nothing to move
+        if launchedWithHome || isDeveloperBuild(bundlePath: bundlePath) { return .none }
         if isInApplications(bundlePath: bundlePath, userHome: userHome) { return .none }
         let location = InstallLocation.check(bundlePath: bundlePath)
         if location.isAllowed && declinedForever { return .none }
