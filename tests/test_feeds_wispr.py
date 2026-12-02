@@ -818,6 +818,12 @@ def test_a_malformed_cut_note_fails_and_is_never_taken_as_complete(tail):
             wispr.assemble_transcript(_page_events((body, 0)), "m1")
 
 
+def test_a_person_saying_truncated_at_the_end_is_not_a_cut_note():
+    said = "Pat Example: The summary got truncated, so send the full one."
+    ev = _page_events((page_text(said, None, "m1"), 0))
+    assert wispr.assemble_transcript(ev, "m1") == said
+
+
 def test_a_note_that_does_not_move_forward_still_fails():
     ev = _page_events((page_text("Pat Example: Hello.", 0, "m1"), 0))
     with pytest.raises(wispr.FetchFailed, match="forward"):

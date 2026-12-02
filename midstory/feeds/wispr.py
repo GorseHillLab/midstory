@@ -629,7 +629,7 @@ def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
       `share_link`, `transcript`. A cut transcript ends with `\n\n(...truncated, N chars remaining; continue with
       view_transcript.start_char=M...)\n<<<END TRANSCRIPT>>>`. Whether an uncut transcript also ends with the END line is
       unknown, so both are accepted. The END line, the note and the newlines around them are stripped and M is returned.
-      If the end of the text still mentions `start_char` or `truncated` in a form that does not match, that is a ShapeError
+      If the end of the text still mentions `start_char` or `(...truncated` in a form that does not match, that is a ShapeError
       (the transcript is never taken as complete).
     - The real results carry no `shared` key. It is still read when present and defaults to False.
     - Never read or kept: `summary`, `content`, `content_excerpt`, `todos`, `share_link` (Midstory reads the full transcript,
@@ -687,7 +687,7 @@ def parse_tool_result(kind: str, text: str) -> list[Meeting] | Page:
         note = _CUT_NOTE.search(body)
         if note is None:
             tail = body[-300:]
-            if "start_char" in tail or "truncated" in tail:
+            if "start_char" in tail or "(...truncated" in tail:  # Wispr's own words; a person saying "truncated" is fine
                 raise ShapeError("The end of a page looked like a cut note but could not be read.")
             return Page(mid, shared, body, None)
         return Page(mid, shared, body[: note.start()], int(note.group(2)))

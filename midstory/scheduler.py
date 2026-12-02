@@ -711,7 +711,7 @@ def check(
     if gone:
         problems.append(
             f"The timers and the Lookout service run {gone if paths else 'a Python'}, which is no longer there (an app moved to "
-            f"the Trash, or a Python that was removed), so nothing runs;{fix.replace('to fix it', 'from a Midstory that works to point them at it')}, "
+            f"the Trash, or a Python that was removed), so nothing runs; {fix.replace('to fix it', 'from a Midstory that works to point them at it')}, "
             f"or `midstory schedule uninstall --home {shlex.quote(home_s)}` to remove them."
         )
     if backend == "cron":
