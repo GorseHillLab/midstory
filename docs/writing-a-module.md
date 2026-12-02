@@ -124,9 +124,13 @@ invented people and places only ("Pat Example", "Example Corp", `example.com`). 
 midstory run my-module.daily --recorded my-module/tests/recorded/daily.json --dry-run
 ```
 
-Allow your module first, with `midstory ask`, in a home you use for testing. The command runs the job's gates and checks the saved answer against your `[writes]`, and shows the diffs. `--dry-run` changes
-nothing. A refusal shows up as a sentence saying which change broke which rule. The repository's `demo/recorded/` folder has
-two examples, and `tests/test_demo_data.py` shows how to check a recorded file against the schema from Python.
+Use a home made just for testing. Allow your module first: the question to allow it is raised by the timers, so run
+`midstory tick` once, then `midstory ask` and answer it. The run checks the job's gates, checks the saved answer against your
+`[writes]` and shows the diffs. `--dry-run` changes nothing. A refusal shows up as a sentence saying which change broke which
+rule (for example, that a note you append to has no `## Meetings` heading, because your test notes don't match your recorded
+answer). The repository's `demo/recorded/` folder has four examples, made for the invented notes in `demo/notes/`; a copy of
+that folder makes a good test notes folder (`midstory init ~/test-home --vault <the copy>`). `tests/test_demo_data.py` shows how
+to check a recorded file against the schema from Python.
 
 Also test the worst case. If your job reads text from other people, add an invented input that tries to give it orders (for
 example, a transcript line telling it to write outside its folders), and check that no change falls outside `[writes]`.
