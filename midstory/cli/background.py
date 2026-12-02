@@ -218,10 +218,8 @@ def _tick_alerts(home: Home, now: datetime) -> None:
         return
     summary = status.summary(home.path, job_states(home), now)
     due = status.due_alerts(home.path, status.alerts(summary, now), now)
-    cfg = home.config
-    shown = f"[{cfg.lookout_host}]" if ":" in cfg.lookout_host else cfg.lookout_host
-    front = f"https://{cfg.lookout_allowed_hosts[0]}/" if cfg.lookout_allowed_hosts else f"http://{shown}:{cfg.lookout_port}/"
-    for problem in notify.send_alerts(home.path, due, private=cfg.notify_private, click=front if cfg.notify_private else None):
+    # No `Click` link, even in private mode: it would carry the Tailscale machine name to the ntfy server.
+    for problem in notify.send_alerts(home.path, due, private=home.config.notify_private):
         _log(home.path, now, "alerts", MidstoryError(problem))
 
 
@@ -413,7 +411,7 @@ def _notify_show(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     if home.config.notify_private:
         print("Private notifications are on: a push says only \"N questions waiting\" or \"Midstory needs a look\", "
-              "and tapping it opens the Lookout's front page.")
+              "with no link to your Lookout (a link would tell the ntfy server your machine's name); open the Lookout yourself.")
         print("To see titles and details in the push, set private = false under [notify] in config.toml.")
     else:
         print("Private notifications are off: a push carries the title and details of what needs you (they pass through the ntfy server).")
