@@ -39,17 +39,36 @@ enum QRState: Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var phase: Phase = .starting
-    @Published var waiting = 0
-    @Published var statusLine = "Starting…"
-    @Published var servicesNote: String?
-    @Published var qr: QRState = .idle
-    @Published var claudeFound: Bool?
-    @Published var gitFound: Bool?
+    // Each of these logs when it changes (not on every poll that leaves it as it was): it is what the window and the menu bar show.
+    @Published var phase: Phase = .starting {
+        didSet { if phase != oldValue { AppLog.log(.ui, "window: \(phase.logText)"); logMenu() } }
+    }
+    @Published var waiting = 0 {
+        didSet { if waiting != oldValue { AppLog.log(.ui, "menu bar: waiting count is now \(waiting)"); logMenu() } }
+    }
+    @Published var statusLine = "Starting…" {
+        didSet { if statusLine != oldValue { AppLog.log(.ui, "status line: \(statusLine)"); logMenu() } }
+    }
+    @Published var servicesNote: String? {
+        didSet { if servicesNote != oldValue { AppLog.log(.ui, "banner (services): \(servicesNote ?? "gone")"); logMenu() } }
+    }
+    @Published var qr: QRState = .idle {
+        didSet { if qr != oldValue { AppLog.log(.pairing, "pair-a-phone sheet: \(qr.logText)") } }
+    }
+    @Published var claudeFound: Bool? {
+        didSet { if claudeFound != oldValue { AppLog.log(.ui, "the claude command was \(claudeFound == true ? "found" : "not found")\(claudeFound == false ? " (the setup page shows a banner)" : "")") } }
+    }
+    @Published var gitFound: Bool? {
+        didSet { if gitFound != oldValue { AppLog.log(.ui, "git was \(gitFound == true ? "found" : "not found")") } }
+    }
     @Published var busy = false
-    @Published var devices: DevicesState = .loading
+    @Published var devices: DevicesState = .loading {
+        didSet { if devices != oldValue { AppLog.log(.ui, "devices window: \(devices.logText)") } }
+    }
     /// A one-line problem or result for the Devices window (for example "that device was forgotten").
-    @Published var devicesNote: String?
+    @Published var devicesNote: String? {
+        didSet { if devicesNote != oldValue, let n = devicesNote { AppLog.log(.ui, "banner (devices): \(n)") } }
+    }
     /// Set when the QR view should close by itself (a phone paired).
     @Published var closeQR = false
 
@@ -68,8 +87,22 @@ final class AppModel: ObservableObject {
     private var lastAlert = ""
     private var started = false
     private var lastPathFolders: [String] = []
-    private var home: String?
+    private var home: String? { didSet { AppLog.setHome(home) } }
     private var ownDeviceIds: Set<String> = []
+    private var lastMenuLog = ""
+
+    /// The items that are disabled until the app is ready; the window's views read these too, so the log can't disagree with them.
+    var devicesMenuEnabled: Bool { phase == .ready }
+    var pairButtonEnabled: Bool { phase == .ready }
+
+    /// The menu bar as it is now, written to the log when it changes: the count on its icon and each item and whether it is enabled.
+    private func logMenu() {
+        let d = devicesMenuEnabled ? "enabled" : "disabled"
+        let text = "menu bar: icon \(waiting > 0 ? "shows \(waiting)" : "has no count"); status line \"\(waiting > 0 ? "\(waiting) waiting — \(statusLine)" : statusLine)\""
+            + "\(servicesNote.map { "; note \"\($0)\"" } ?? ""); items: Open Midstory enabled, Devices… \(d), "
+            + "Install the midstory command enabled, Remove background services enabled, Quit Midstory enabled; window toolbar: Pair a phone… \(pairButtonEnabled ? "enabled" : "disabled")"
+        if text != lastMenuLog { lastMenuLog = text; AppLog.log(.ui, text) }
+    }
 
     // MARK: where things are
 
@@ -101,6 +134,7 @@ final class AppModel: ObservableObject {
     func start() async {
         guard !started else { return }
         started = true
+        AppLog.log(.ui, "start: arguments \(CommandLine.arguments.dropFirst().joined(separator: " "))")
         guard let runtime = runtimeRoot else {
             phase = .failed("This copy of Midstory has no runtime inside it (Contents/Resources/runtime). Build it again with apps/apple/scripts/build-mac.sh.")
             statusLine = "No runtime"
@@ -108,16 +142,19 @@ final class AppModel: ObservableObject {
         }
         if await offerMove() { return }  // the copy is opening; this one is quitting
         if let explanation = location.explanation {
+            AppLog.log(.move, "install location is not allowed: \(explanation)")
             phase = .blocked(explanation)
             statusLine = "Move Midstory to Applications"
             return
         }
         switch HomeChoice.start(arguments: CommandLine.arguments, remembered: defaults.string(forKey: "homePath"),
                                 userHome: NSHomeDirectory(), folderExists: { FileManager.default.fileExists(atPath: $0) }) {
-        case .use(let path, _):
+        case .use(let path, let remembered):
+            AppLog.log(.ui, "home: using \(path) (\(remembered ? "remembered" : "from the command line"))")
             home = path
             await proceed(runtime: runtime)
         case .ask(let forgotten):
+            AppLog.log(.ui, "home: asking the person where it goes\(forgotten.map { "; the remembered folder \($0) is gone" } ?? "")")
             phase = .chooseHome(note: forgotten.map { "The Midstory home you used before (\($0)) isn't there any more." })
             statusLine = "Choose a Midstory home"
         }
@@ -149,7 +186,9 @@ final class AppModel: ObservableObject {
             panel.allowsMultipleSelection = false
             panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
             NSApp.activate(ignoringOtherApps: true)
+            AppLog.log(.ui, "panel shown: \(panel.message) | buttons: \(panel.prompt), Cancel")
             folder = panel.runModal() == .OK ? panel.url?.path : nil
+            AppLog.log(.ui, "panel answered: \(folder.map { "chose \($0)" } ?? "Cancel")")
         } else {
             let panel = NSSavePanel()
             panel.message = "Make a new Midstory home. Midstory keeps its settings and records in this folder, not your notes."
@@ -159,7 +198,9 @@ final class AppModel: ObservableObject {
             panel.canCreateDirectories = true
             panel.directoryURL = URL(fileURLWithPath: NSHomeDirectory())
             NSApp.activate(ignoringOtherApps: true)
+            AppLog.log(.ui, "panel shown: \(panel.message) | buttons: \(panel.prompt), Cancel")
             folder = panel.runModal() == .OK ? panel.url?.path : nil
+            AppLog.log(.ui, "panel answered: \(folder.map { "chose \($0)" } ?? "Cancel")")
         }
         guard let picked = folder else { return }
         let fm = FileManager.default
@@ -172,6 +213,7 @@ final class AppModel: ObservableObject {
         case .refuse(let why):
             Dialogs.show("That folder can't be the Midstory home", why)
         case .useExisting(let path), .makeNew(let path):
+            AppLog.log(.ui, "home: remembering \(path)")
             defaults.set(path, forKey: "homePath")
             home = path
             phase = .starting
@@ -190,6 +232,7 @@ final class AppModel: ObservableObject {
                                                  systemApplicationsWritable: fm.isWritableFile(atPath: "/Applications"),
                                                  declinedForever: defaults.bool(forKey: "moveDeclined"),
                                                  exists: { fm.fileExists(atPath: $0) })
+        AppLog.log(.move, "decision from \(Bundle.main.bundlePath): \(decision)")
         guard case .offer(let destination, let replaces, let mustMove, let canRemove) = decision else { return false }
         let folder = (destination as NSString).deletingLastPathComponent
         let a = NSAlert()
@@ -200,14 +243,16 @@ final class AppModel: ObservableObject {
         a.addButton(withTitle: "Move to Applications")
         a.addButton(withTitle: "Not now")
         if !mustMove { a.addButton(withTitle: "Don't ask again") }
-        NSApp.activate(ignoringOtherApps: true)
-        switch a.runModal() {
+        switch Dialogs.runLogged(a) {
         case .alertFirstButtonReturn:
+            AppLog.log(.move, "the person chose to move to \(destination)")
             return moveApp(to: destination, replacing: replaces, removeOriginal: canRemove)
         case .alertThirdButtonReturn:
+            AppLog.log(.move, "the person chose not to be asked again")
             defaults.set(true, forKey: "moveDeclined")
             return false
         default:
+            AppLog.log(.move, "the person chose not now")
             return false
         }
     }
@@ -220,10 +265,16 @@ final class AppModel: ObservableObject {
             if replacing { try fm.trashItem(at: URL(fileURLWithPath: destination), resultingItemURL: nil) }
             try fm.copyItem(atPath: source, toPath: destination)
         } catch {
+            AppLog.log(.move, "copying to \(destination) failed: \(error.localizedDescription)", error: true)
             Dialogs.show("Midstory could not be moved", error.localizedDescription)
             return false
         }
-        if removeOriginal { try? fm.trashItem(at: URL(fileURLWithPath: source), resultingItemURL: nil) }
+        AppLog.log(.move, "copied to \(destination)")
+        if removeOriginal {
+            do { try fm.trashItem(at: URL(fileURLWithPath: source), resultingItemURL: nil); AppLog.log(.move, "the old copy went to the Trash") } catch {
+                AppLog.log(.move, "the old copy could not go to the Trash: \(error.localizedDescription)", error: true)
+            }
+        }
         let config = NSWorkspace.OpenConfiguration()
         config.createsNewApplicationInstance = true
         // `--home` is passed on; nothing else is.
@@ -231,7 +282,13 @@ final class AppModel: ObservableObject {
         if let i = args.firstIndex(of: "--home"), i + 1 < args.count { config.arguments = ["--home", args[i + 1]] }
         NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: destination), configuration: config) { _, error in
             DispatchQueue.main.async {
-                if let error = error { Dialogs.show("The moved Midstory did not open", error.localizedDescription) } else { NSApp.terminate(nil) }
+                if let error = error {
+                    AppLog.log(.move, "the moved copy did not open: \(error.localizedDescription)", error: true)
+                    Dialogs.show("The moved Midstory did not open", error.localizedDescription)
+                } else {
+                    AppLog.log(.move, "the moved copy is opening; this one quits")
+                    NSApp.terminate(nil)
+                }
             }
         }
         return true
@@ -253,10 +310,12 @@ final class AppModel: ObservableObject {
             claude = saved
         }
         let git = merged.map { $0 + "/git" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        AppLog.log(.ui, "path: login shell \(login.count) folders, merged \(merged.count); claude \(claude ?? "not found"), git \(git ?? "not found")")
         claudeFound = claude != nil
         gitFound = git != nil
         lastPathFolders = RuntimeCommands.pathFolders(login: merged, claudePath: claude)
-        commands = RuntimeCommands(runtimeRoot: runtime, home: homePath, pathFolders: lastPathFolders, environment: ProcessInfo.processInfo.environment)
+        commands = RuntimeCommands(runtimeRoot: runtime, home: homePath, pathFolders: lastPathFolders, environment: ProcessInfo.processInfo.environment,
+                                   dev: AppLog.devOn)
     }
 
     // MARK: first run
@@ -269,6 +328,7 @@ final class AppModel: ObservableObject {
         guard let link = await child.start(commands.setupApp()), let url = link.url else {
             child.stop()
             setupChild = nil
+            AppLog.log(.pairing, "setup page did not start", error: true)
             phase = .failed("Midstory could not start its setup page. Run “Check” from the menu, or try again.")
             return
         }
@@ -288,6 +348,7 @@ final class AppModel: ObservableObject {
             // The services' own record must exist too: something else on the port (another Lookout) is not ours.
             guard configExists, FileManager.default.fileExists(atPath: homePath + "/state/service.json") else { continue }
             if await lookoutAnswers(on: .loopback(port: configuredPort)) {
+                AppLog.log(.services, "setup: the Lookout answers on its port; the app's child steps aside")
                 setupChild?.stop()
                 setupChild = nil
                 setupOrigin = nil
@@ -304,6 +365,7 @@ final class AppModel: ObservableObject {
         guard let commands = commands else { return }
         let target = Origin.loopback(port: configuredPort)
         guard await lookoutAnswers(on: target) else {
+            AppLog.log(.services, "the Lookout does not answer on its port \(configuredPort)")
             phase = .needsServices
             statusLine = "Background services not installed"
             web.clear()
@@ -312,6 +374,7 @@ final class AppModel: ObservableObject {
         do {
             try await pairAndShow(target, commands: commands)
         } catch {
+            AppLog.log(.pairing, "connecting failed: \(error.localizedDescription)", error: true)
             phase = .failed(error.localizedDescription)
             statusLine = "Could not connect"
         }
@@ -324,6 +387,8 @@ final class AppModel: ObservableObject {
         let vault = BrowserTokenVault(store: keychain)
         var appToken = try keychain.token(forAccount: base)
         var windowToken = try vault.load(base: base)
+        let haveApp = appToken != nil, haveWindow = windowToken != nil
+        AppLog.log(.pairing, "credentials in the keychain: app \(haveApp ? "present" : "none"), window \(haveWindow ? "present" : "none")")
 
         // Tokens we hold may have been unpaired (`lookout forget`, or a new home on the same port). The Lookout's device list holds
         // each device's id, the first 8 characters of its token's hash, so both of ours can be checked against it. If the list
@@ -332,6 +397,7 @@ final class AppModel: ObservableObject {
             let appKnown = appToken.map { known.contains(Proof.deviceId(token: $0)) } ?? false
             let windowKnown = windowToken.map { known.contains(Proof.deviceId(token: $0.value)) } ?? false
             if !appKnown || !windowKnown {
+                AppLog.log(.pairing, "the Lookout does not know our token(s) (app known: \(appKnown), window known: \(windowKnown)); pairing again")
                 try keychain.deleteToken(forAccount: base)
                 try vault.delete(base: base)
                 appToken = nil
@@ -340,12 +406,14 @@ final class AppModel: ObservableObject {
         }
         let client = try APIClient(base: baseURL, transport: transport)
         if appToken == nil {
+            AppLog.log(.pairing, "pairing the app")
             let paired = try await client.pair(code: try await mintCode(kind: "app", commands: commands), name: "Midstory Mac app",
                                                platform: "mac", appVersion: Self.version, kind: "app")
             try keychain.saveToken(paired.token, forAccount: base)
             appToken = paired.token
         }
         if windowToken == nil {
+            AppLog.log(.pairing, "pairing the window")
             let paired = try await client.pair(code: try await mintCode(kind: "browser", commands: commands), name: "Midstory window",
                                                platform: "mac", appVersion: Self.version, kind: "browser")
             let fresh = BrowserTokenVault.fresh(fromBrowserPairing: paired.token)
@@ -359,6 +427,7 @@ final class AppModel: ObservableObject {
         // for app devices only, so the app token is the one checked.)
         let authed = try APIClient(base: baseURL, token: appTokenValue, transport: transport)
         try await authed.proveServer()
+        AppLog.log(.pairing, "the Lookout proved it holds the app's token")
         api = authed
         origin = target
 
@@ -372,7 +441,7 @@ final class AppModel: ObservableObject {
 
     private func mintCode(kind: String, commands: RuntimeCommands) async throws -> String {
         let r = await Runner.run(commands.pair(kind: kind, ttl: 120))
-        guard r.status == 0 else { throw Failure(r.text.isEmpty ? "Midstory could not make a pairing code." : r.text) }
+        guard r.status == 0 else { AppLog.log(.pairing, "could not make a \(kind) pairing code", error: true); throw Failure(r.text.isEmpty ? "Midstory could not make a pairing code." : r.text) }
         return try CLIOutput.pairCode(r.stdout).code
     }
 
@@ -383,8 +452,15 @@ final class AppModel: ObservableObject {
         guard let full = c.url else { return false }
         let t = URLSessionTransport(timeout: 3)
         // An unknown device id gives a 404 with the server's own JSON sentence: something that speaks the API is there.
-        guard let r = try? await t.send(HTTPRequest(url: full, method: "GET", headers: ["Accept": "application/json"])) else { return false }
-        return r.status == 404 && (try? JSONSerialization.jsonObject(with: r.body)) is [String: Any]
+        do {
+            let r = try await t.send(HTTPRequest(url: full, method: "GET", headers: ["Accept": "application/json"]))
+            let ours = r.status == 404 && (try? JSONSerialization.jsonObject(with: r.body)) is [String: Any]
+            AppLog.log(.services, "probe of the Lookout: HTTP \(r.status), \(ours ? "it is ours" : "not the Lookout")")
+            return ours
+        } catch {
+            AppLog.log(.services, "probe of the Lookout: no answer (\(error.localizedDescription))")
+            return false
+        }
     }
 
     struct Failure: LocalizedError {
@@ -399,22 +475,29 @@ final class AppModel: ObservableObject {
 
     private func checkServices(commands: RuntimeCommands) async {
         let r = await Runner.run(commands.scheduleCheck())
+        AppLog.log(.services, "services check: \(r.status == 0 ? "all well" : "needs a fix")")
         servicesNote = r.status == 0 ? nil : String(r.text.split(separator: "\n").first ?? "The background services need a fix. Open the Setup tab.")
     }
 
     /// "Install background services": the same command as the Setup tab's button. If the command line owns this home, the person
     /// is asked before the app takes over.
     func installServices() async {
-        guard let commands = commands, location.isAllowed else { return }
+        guard let commands = commands, location.isAllowed else {
+            AppLog.log(.services, "install refused: no commands yet, or the app is not in an allowed place", error: true)
+            return
+        }
         busy = true
         defer { busy = false }
+        AppLog.log(.services, "install: starting")
         var r = await Runner.run(commands.scheduleInstall())
         if r.status != 0, r.text.contains("belong to the command line") {
             guard Dialogs.confirm("Midstory is already running from the command line for this home. Run it from the app instead?",
-                                  detail: r.text, ok: "Run it from the app") else { return }
+                                  detail: r.text, ok: "Run it from the app") else { AppLog.log(.services, "install: the person declined to take over from the command line"); return }
+            AppLog.log(.services, "install: taking over from the command line")
             r = await Runner.run(commands.scheduleInstall(takeOver: true))
         }
-        if r.status != 0 { Dialogs.show("The background services were not installed", r.text); return }
+        if r.status != 0 { AppLog.log(.services, "install: failed", error: true); Dialogs.show("The background services were not installed", r.text); return }
+        AppLog.log(.services, "install: done (dev mode \(AppLog.devOn ? "on, so the units carry MIDSTORY_DEV=1" : "off"))")
         await connect()
     }
 
@@ -423,12 +506,14 @@ final class AppModel: ObservableObject {
         guard let commands = commands else { return }
         guard Dialogs.confirm("Remove Midstory's background services?",
                               detail: "This stops the one-minute timer and the Lookout service and removes their files. Your notes and your Midstory home stay.",
-                              ok: "Remove") else { return }
+                              ok: "Remove") else { AppLog.log(.services, "removal: the person cancelled"); return }
+        AppLog.log(.services, "removal: starting")
         let r = await Runner.run(commands.scheduleUninstall())
         pollTask?.cancel()
         api = nil
         servicesNote = nil
         waiting = 0
+        AppLog.log(.services, "removal: \(r.status == 0 ? "done" : "failed")", error: r.status != 0)
         if r.status == 0 {
             Dialogs.show("Background services removed", r.text.isEmpty ? "The timer and the Lookout service are gone." : r.text)
             if configExists { phase = .needsServices; statusLine = "Background services not installed"; web.clear() }
@@ -455,7 +540,9 @@ final class AppModel: ObservableObject {
             default: state = .regularFile
             }
         }
-        switch CommandLink.decide(existing: state, launcher: launcher, linkPath: linkPath) {
+        let verdict = CommandLink.decide(existing: state, launcher: launcher, linkPath: linkPath)
+        AppLog.log(.ui, "install the midstory command: \(verdict)")
+        switch verdict {
         case .refuse(let why):
             Dialogs.show("The midstory command was not installed", why)
         case .alreadyInstalled:
@@ -467,6 +554,7 @@ final class AppModel: ObservableObject {
                 try fm.createSymbolicLink(atPath: linkPath, withDestinationPath: launcher)
                 Dialogs.show("The midstory command is installed", "\(linkPath) now runs the Midstory inside this app. Open a new Terminal window and run: midstory --help")
             } catch {
+                AppLog.log(.ui, "install the midstory command failed: \(error.localizedDescription)", error: true)
                 Dialogs.show("The midstory command was not installed", error.localizedDescription)
             }
         }
@@ -493,16 +581,18 @@ final class AppModel: ObservableObject {
             statusLine = s.waiting == 0 ? (s.allWell ? "All well" : "Needs a look") : "\(s.waiting) waiting"
             if notify {
                 if s.blocking > lastBlocking {
+                    AppLog.log(.ui, "notification wanted: blocking questions \(lastBlocking) -> \(s.blocking)")
                     await Notifier.shared.post(title: "Midstory", body: s.blocking == 1 ? "1 question is waiting for you." : "\(s.blocking) questions are waiting for you.", id: "blocking")
                 } else if s.blocking == 0, !s.allWell {
                     let first = String(s.status.split(separator: "\n").first ?? "")
-                    if first != lastAlert { await Notifier.shared.post(title: "Midstory", body: "Midstory needs a look. Open the app.", id: "status") }
+                    if first != lastAlert { AppLog.log(.ui, "notification wanted: needs a look"); await Notifier.shared.post(title: "Midstory", body: "Midstory needs a look. Open the app.", id: "status") }
                     lastAlert = first
                 }
             }
             if s.allWell { lastAlert = "" }
             lastBlocking = s.blocking
         } catch {
+            AppLog.log(.services, "summary: could not reach the Lookout: \(error.localizedDescription)", error: true)
             statusLine = "Can't reach the Lookout"
         }
     }
@@ -525,6 +615,7 @@ final class AppModel: ObservableObject {
             let before = await self.deviceList(commands)
             let r = await Runner.run(commands.pair(kind: "app", ttl: 120))
             guard r.status == 0, let pair = try? CLIOutput.pairCode(r.stdout) else {
+                AppLog.log(.pairing, "pair-a-phone: no code could be made (exit \(r.status))", error: true)
                 self.qr = .failed(r.text.isEmpty ? "Midstory could not make a pairing code." : r.text); return
             }
             // The view may have closed while the code was being made: then nobody holds it, so revoke it here.
@@ -541,6 +632,7 @@ final class AppModel: ObservableObject {
                     let now = await self.deviceList(commands)
                     if let d = PairingWatch.newPhone(before: before, after: now, ownIds: self.ownDeviceIds) {
                         // Show who paired inside the view, revoke the code now, then close the view.
+                        AppLog.log(.pairing, "pair-a-phone: a new device paired")
                         await self.finishQR(revoke: pair.code)
                         self.qr = .paired(name: d.name)
                         try? await Task.sleep(nanoseconds: 2_500_000_000)
@@ -550,6 +642,7 @@ final class AppModel: ObservableObject {
                 }
                 if !Task.isCancelled { await self.finishQR(revoke: pair.code); self.qr = .expired }
             } catch {
+                AppLog.log(.pairing, "pair-a-phone: drawing the code failed: \(error.localizedDescription)", error: true)
                 await self.revoke(pair.code)
                 self.qr = .failed(error.localizedDescription)
             }
@@ -562,6 +655,7 @@ final class AppModel: ObservableObject {
         guard let commands = commands else { devices = .failed("Midstory isn't ready yet."); return }
         let r = await Runner.run(commands.devices())
         guard r.status == 0, let list = try? CLIOutput.devices(r.stdout) else {
+            AppLog.log(.ui, "devices: the list could not be read (exit \(r.status))", error: true)
             devices = .failed(r.text.isEmpty ? "Midstory could not read the device list." : r.text)
             return
         }
@@ -579,6 +673,7 @@ final class AppModel: ObservableObject {
             return
         }
         guard Dialogs.confirm(row.forgetQuestion, detail: row.forgetDetail, ok: "Forget") else { return }
+        AppLog.log(.pairing, "forgetting device \(row.id)")
         let r = await Runner.run(commands.forget(deviceId: row.id))
         devicesNote = r.status == 0 ? "Forgot “\(row.name)”." : (r.text.isEmpty ? "Midstory could not forget that device." : r.text)
         await loadDevices()
@@ -597,7 +692,8 @@ final class AppModel: ObservableObject {
 
     private func revoke(_ code: String) async {
         guard let commands = commands else { return }
-        _ = await Runner.run(commands.revoke(code: code))
+        let r = await Runner.run(commands.revoke(code: code))
+        AppLog.log(.pairing, "a pairing code was \(r.status == 0 ? "cancelled" : "not cancelled")", error: r.status != 0)
     }
 
     private func finishQR(revoke code: String) async {

@@ -18,6 +18,15 @@ struct KeychainTokenStore: TokenStore {
          kSecAttrSynchronizable as String: false]
     }
 
+    /// `ok`, `not found`, or the OSStatus code and Apple's words for it. Never the item or its account.
+    static func result(_ status: OSStatus) -> String {
+        switch status {
+        case errSecSuccess: return "ok"
+        case errSecItemNotFound: return "not found"
+        default: return "OSStatus \(status) (\((SecCopyErrorMessageString(status, nil) as String?) ?? "unknown error"))"
+        }
+    }
+
     struct Failure: LocalizedError {
         let status: OSStatus
         var errorDescription: String? {
@@ -31,6 +40,7 @@ struct KeychainTokenStore: TokenStore {
         q[kSecMatchLimit as String] = kSecMatchLimitOne
         var item: CFTypeRef?
         let status = SecItemCopyMatching(q as CFDictionary, &item)
+        AppLog.log(.keychain, "read: \(Self.result(status))", error: status != errSecSuccess && status != errSecItemNotFound)
         if status == errSecItemNotFound { return nil }
         guard status == errSecSuccess, let data = item as? Data else { throw Failure(status: status) }
         return String(data: data, encoding: .utf8)
@@ -39,16 +49,19 @@ struct KeychainTokenStore: TokenStore {
     func saveToken(_ token: String, forAccount account: String) throws {
         let data = Data(token.utf8)
         let update = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data] as CFDictionary)
+        AppLog.log(.keychain, "update: \(Self.result(update))", error: update != errSecSuccess && update != errSecItemNotFound)
         if update == errSecSuccess { return }
         guard update == errSecItemNotFound else { throw Failure(status: update) }
         var add = query(account)
         add[kSecValueData as String] = data
         let status = SecItemAdd(add as CFDictionary, nil)
+        AppLog.log(.keychain, "add: \(Self.result(status))", error: status != errSecSuccess)
         guard status == errSecSuccess else { throw Failure(status: status) }
     }
 
     func deleteToken(forAccount account: String) throws {
         let status = SecItemDelete(query(account) as CFDictionary)
+        AppLog.log(.keychain, "delete: \(Self.result(status))", error: status != errSecSuccess && status != errSecItemNotFound)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw Failure(status: status) }
     }
 }

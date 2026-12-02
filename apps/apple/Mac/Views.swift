@@ -12,7 +12,7 @@ struct MainView: View {
                 HStack {
                     Text(note).font(.callout).lineLimit(2)
                     Spacer()
-                    Button("Open Setup") { Task { await model.openSetupTab() } }
+                    Button("Open Setup") { AppLog.log(.ui, "banner button: Open Setup clicked"); Task { await model.openSetupTab() } }
                 }
                 .padding(8)
                 .background(Color.yellow.opacity(0.25))
@@ -21,7 +21,7 @@ struct MainView: View {
         }
         .toolbar {
             ToolbarItem {
-                Button("Pair a phone…") { showQR = true }.disabled(model.phase != .ready)
+                Button("Pair a phone…") { AppLog.log(.ui, "toolbar: Pair a phone… clicked"); showQR = true }.disabled(!model.pairButtonEnabled)
             }
         }
         .sheet(isPresented: $showQR, onDismiss: { model.endQR() }) { QRSheet(model: model, isPresented: $showQR) }
@@ -53,7 +53,7 @@ struct MainView: View {
                 Text("They keep the timer and the Lookout going when this window is closed. Installing them runs the same step as the Setup tab's button.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 460)
                 HStack {
-                    Button("Install background services") { Task { await model.installServices() } }.disabled(model.busy)
+                    Button("Install background services") { AppLog.log(.ui, "button: Install background services clicked"); Task { await model.installServices() } }.disabled(model.busy)
                     Button("Check again") { Task { await model.connect() } }
                 }
             }
@@ -170,9 +170,9 @@ struct MidstoryMenuItems: View {
     @ObservedObject var model: AppModel
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Button("Devices…") { openWindow(id: "devices"); NSApp.activate(ignoringOtherApps: true) }.disabled(model.phase != .ready)
-        Button("Install the midstory command") { model.installCommandLink() }
-        Button("Remove background services") { Task { await model.removeServices() } }
+        Button("Devices…") { AppLog.log(.ui, "menu: Devices… clicked"); openWindow(id: "devices"); NSApp.activate(ignoringOtherApps: true) }.disabled(!model.devicesMenuEnabled)
+        Button("Install the midstory command") { AppLog.log(.ui, "menu: Install the midstory command clicked"); model.installCommandLink() }
+        Button("Remove background services") { AppLog.log(.ui, "menu: Remove background services clicked"); Task { await model.removeServices() } }
     }
 }
 
@@ -185,6 +185,7 @@ struct MenuBarContent: View {
         if let note = model.servicesNote { Text(note) }
         Divider()
         Button("Open Midstory") {
+            AppLog.log(.ui, "menu: Open Midstory clicked")
             openWindow(id: "main")
             NSApp.activate(ignoringOtherApps: true)
         }

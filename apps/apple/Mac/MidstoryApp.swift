@@ -6,11 +6,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @MainActor static var model: AppModel?
 
     func applicationWillTerminate(_ notification: Notification) {
+        AppLog.log(.ui, "quit")
         MainActor.assumeIsolated { AppDelegate.model?.revokeOnQuit() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { _ in
+            AppLog.log(.ui, "the Mac woke: refreshing the count")
             Task { @MainActor in await AppDelegate.model?.refreshSummary(notify: true) }
         }
     }
@@ -23,7 +25,7 @@ struct MidstoryApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
 
-    init() {}
+    init() { AppLog.start() }
 
     var body: some Scene {
         Window("Midstory", id: "main") {

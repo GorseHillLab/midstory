@@ -24,7 +24,10 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
     func show(_ url: URL, origin: Origin, cookie: HTTPCookie?) async {
         allowed = origin
         if let cookie = cookie { await webView.configuration.websiteDataStore.httpCookieStore.setCookie(cookie) }
-        guard NavigationPolicy.decide(url, allowed: origin) == .allow else { return }
+        guard NavigationPolicy.decide(url, allowed: origin) == .allow else {
+            AppLog.log(.ui, "window: refused to load a page outside the allowed origin", error: true)
+            return
+        }
         webView.load(URLRequest(url: url))
     }
 
@@ -34,14 +37,32 @@ final class WebController: NSObject, WKNavigationDelegate, WKUIDelegate {
     }
 
     private func route(_ url: URL?) -> Bool {
-        guard let allowed = allowed else { return false }
+        guard let allowed = allowed else { AppLog.log(.ui, "window: a navigation was cancelled (nothing is allowed right now)"); return false }
+        let place = "\(url?.scheme ?? "?")://\(url?.host ?? "")"  // never the path or query
         switch NavigationPolicy.decide(url, allowed: allowed) {
         case .allow: return true
         case .openInBrowser:
+            AppLog.log(.ui, "window: handing \(place) to the default browser")
             if let url = url { NSWorkspace.shared.open(url) }
             return false
-        case .block: return false
+        case .block:
+            AppLog.log(.ui, "window: blocked a navigation to \(place)")
+            return false
         }
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError, status = e.code
+        AppLog.log(.ui, "window: the page did not load (\(e.domain) \(status)): \(e.localizedDescription)", error: true)
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        let e = error as NSError, status = e.code
+        AppLog.log(.ui, "window: the page failed (\(e.domain) \(status)): \(e.localizedDescription)", error: true)
+    }
+
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        AppLog.log(.ui, "window: the page's process ended unexpectedly", error: true)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,

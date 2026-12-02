@@ -44,8 +44,17 @@ enum Runner {
                              stderr: String(decoding: errData, as: UTF8.self), timedOut: timedOut.value)
     }
 
+    /// Logs the call's name (`lookout pair`, never its other arguments), its exit status and, when it failed, its error text
+    /// (never its output: that is where a pairing code would be).
     static func run(_ c: RuntimeCommand, timeout: TimeInterval = 60) async -> ProcessResult {
-        await Task.detached { runBlocking(executable: c.executable, arguments: c.arguments, environment: c.environment, timeout: timeout) }.value
+        let r = await Task.detached { runBlocking(executable: c.executable, arguments: c.arguments, environment: c.environment, timeout: timeout) }.value
+        if r.status == 0 {
+            AppLog.log(.services, "ran `\(c.label)`: ok")
+        } else {
+            let err = String(r.stderr.trimmingCharacters(in: .whitespacesAndNewlines).prefix(400))
+            AppLog.log(.services, "ran `\(c.label)`: exit \(r.status)\(r.timedOut ? " (timed out)" : "")\(err.isEmpty ? "" : "; stderr: \(err)")", error: true)
+        }
+        return r
     }
 }
 
@@ -93,7 +102,11 @@ final class SetupChild: @unchecked Sendable {
                 self.lock.lock(); self.buffer.append(data); let text = String(decoding: self.buffer, as: UTF8.self); self.lock.unlock()
                 if text.contains("\n"), let link = try? CLIOutput.setupLink(text) { self.finish(link) }
             }
-            do { try process.run() } catch { finish(nil); return }
+            do { try process.run() } catch {
+                AppLog.log(.pairing, "setup page: could not start `\(c.label)`: \(error.localizedDescription)", error: true)
+                finish(nil); return
+            }
+            AppLog.log(.pairing, "setup page: started `\(c.label)`")
             DispatchQueue.global().asyncAfter(deadline: .now() + 20) { [weak self] in self?.finish(nil) }
         }
     }
@@ -104,11 +117,14 @@ final class SetupChild: @unchecked Sendable {
         finished = true
         continuation = nil
         lock.unlock()
+        let port = link?.port
+        AppLog.log(.pairing, port == nil ? "setup page: no first line arrived (the child ended or 20 seconds passed)" : "setup page: first line arrived (port \(port ?? 0))",
+                   error: port == nil)
         cont.resume(returning: link)
     }
 
     func stop() {
         out.fileHandleForReading.readabilityHandler = nil
-        if process.isRunning { process.terminate() }
+        if process.isRunning { AppLog.log(.pairing, "setup page: stopping the app's child"); process.terminate() }
     }
 }
