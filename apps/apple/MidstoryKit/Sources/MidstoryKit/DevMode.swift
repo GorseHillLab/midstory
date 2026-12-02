@@ -44,7 +44,7 @@ public enum DevRedaction {
             (#"(/(?:pair|setup)/)[^\s"'<>)\]]+"#, "$1" + marker),
             (#"\b([Bb]earer|[Bb]asic)\s+[A-Za-z0-9._~+/=\-]+"#, "$1 " + marker),
             (#"\b([Aa]uthorization)\b(\s*[:=]\s*)(?:(?:[Bb]earer|[Bb]asic)\s+)?[^\s"',;]+"#, "$1$2" + marker),
-            (#"("?\b(?:token|access_token|api[_-]?key|pair(?:ing)?[_-]?code|secret|password|passwd|cookie)"?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)"#, "$1" + marker),
+            (#"("?\b(?:token|access_token|api[_-]?key|pair(?:ing)?[_-]?code|secret|password|passwd|cookie|key|topic)"?\s*[:=]\s*)("[^"]*"|'[^']*'|[^\s,;&]+)"#, "$1" + marker),
         ]
         return table.compactMap { pattern, template in
             (try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive])).map { ($0, template) }

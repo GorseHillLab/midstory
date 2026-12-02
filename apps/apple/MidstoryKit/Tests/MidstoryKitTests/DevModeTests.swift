@@ -70,6 +70,20 @@ final class DevRedactionTests: XCTestCase {
         }
     }
 
+    func testShortSecretsAreRemovedToo() {
+        let cases: [(String, String)] = [
+            ("key=q7x9", "q7x9"), ("topic=pat-alerts", "pat-alerts"), ("{\"topic\": \"pat-alerts\"}", "pat-alerts"),
+            ("{\"key\":\"q7x9\"}", "q7x9"), ("GET /api/summary?key=q7x9", "q7x9"),
+            ("fetch https://example.com/feed?a=1&key=q7x9&b=2", "q7x9"), ("subscribed with Topic: pat-alerts", "pat-alerts"),
+        ]
+        for (line, secret) in cases {
+            let out = DevRedaction.redact(line)
+            XCTAssertFalse(out.contains(secret), "\(line) -> \(out)")
+            XCTAssertTrue(out.contains(DevRedaction.marker), out)
+        }
+        XCTAssertEqual(DevRedaction.redact("a monkey turkey: ready"), "a monkey turkey: ready")
+    }
+
     func testWhatTheBuildNeedsStays() {
         let ask = "abcdefghijklmnopqrstuvwxy2"
         XCTAssertEqual(ask.count, 26)

@@ -222,3 +222,21 @@ def test_the_log_rotates_by_the_open_files_size(tmp_path, monkeypatch):
         devlog.write(home, "ui", f"banner number {i}")
     logs = home / "logs"
     assert (logs / "ui.log.1").exists() and 0 < (logs / "ui.log").stat().st_size <= 400
+
+
+@pytest.mark.parametrize("text,secret", [
+    ("key=q7x9", "q7x9"),
+    ("topic=pat-alerts", "pat-alerts"),
+    ('{"topic": "pat-alerts"}', "pat-alerts"),
+    ('{"key":"q7x9"}', "q7x9"),
+    ("GET /api/summary?key=q7x9", "q7x9"),
+    ("fetch https://example.com/feed?a=1&key=q7x9&b=2", "q7x9"),
+    ("subscribed with Topic: pat-alerts", "pat-alerts"),
+])
+def test_short_secrets_are_redacted_too(text, secret):
+    out = devlog.redact(text)
+    assert secret not in out and devlog.REDACTED in out, out
+
+
+def test_words_that_only_contain_key_are_left_alone():
+    assert devlog.redact("a monkey turkey: ready") == "a monkey turkey: ready"

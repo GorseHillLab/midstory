@@ -66,7 +66,7 @@ _PATTERNS: list[tuple[re.Pattern, str]] = [
     (re.compile(r"(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=\-]+"), r"\1 " + REDACTED),
     (re.compile(r"(?i)\b(authorization)\b(\s*[:=]\s*)(?:(?:bearer|basic)\s+)?[^\s\"',;]+"), r"\1\2" + REDACTED),
     # key=value, key: value, "key": "value" for the words that name a secret
-    (re.compile(r"(?i)(\"?\b(?:token|access_token|api[_-]?key|pair(?:ing)?[_-]?code|secret|password|passwd|cookie)\"?\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)"),
+    (re.compile(r"(?i)(\"?\b(?:token|access_token|api[_-]?key|pair(?:ing)?[_-]?code|secret|password|passwd|cookie|key|topic)\"?\s*[:=]\s*)(\"[^\"]*\"|'[^']*'|[^\s,;&]+)"),
      r"\1" + REDACTED),
 ]
 # A long run of token characters is a secret unless it is a slug (hyphens, only lower-case letters: a file name) or an ask id
