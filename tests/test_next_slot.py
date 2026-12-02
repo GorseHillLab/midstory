@@ -83,7 +83,8 @@ def test_schedule_show_prints_a_plain_days_next_times(tmp_path, monkeypatch, cap
 
     monkeypatch.setenv("HOME", str(tmp_path / "userhome"))
     monkeypatch.setenv("MIDSTORY_HOME", str(tmp_path / "home"))
-    Env(tmp_path)
+    env = Env(tmp_path)
     assert main(["schedule", "show"]) == 0
     lines = capsys.readouterr().out.strip().splitlines()
-    assert len(lines) == 2 and all("; next 20" in line and "(UTC)" in line for line in lines)
+    jobs = sum(len(m.jobs) for m in env.modules.values())
+    assert len(lines) == jobs and all("; next 20" in line and "(UTC)" in line for line in lines)

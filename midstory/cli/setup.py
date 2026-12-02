@@ -434,7 +434,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool) -> int:
             _answer(home_dir, ask, "allow", handlers)  # as if you had pressed Allow on the module question
     if any(not approvals.is_approved(home_dir, m) for m in home.modules.values()):
         raise Refused("The demo's modules could not be allowed; reinstall Midstory.")
-    print("The two built-in modules (meeting-notes and morning-brief) are allowed here, as if you had said yes.")
+    print(f"The built-in modules ({', '.join(sorted(home.modules))}) are allowed here, as if you had said yes.")
 
     jobs = [("meeting-notes.daily", "meeting-notes"), ("morning-brief.daily", "morning-brief")]
     for full_id, mid in jobs:
