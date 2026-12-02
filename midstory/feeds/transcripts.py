@@ -152,6 +152,10 @@ def _lokalbot_text(label: str, path: Path, raw: bytes, zone: str) -> str:
     return lokalbot.header(lokalbot.parse(path.name, text, zone)) + text
 
 
+AUDIO_FOLDER_NAME = "audio-transcripts"
+AUDIO_SOURCE_PREFIX = "audio/"
+
+
 def sync_folder(
     source: Path, home: Path, *, now: datetime | None = None, app: str = "generic", zone: str = "UTC"
 ) -> SyncResult:
@@ -175,6 +179,8 @@ def sync_folder(
     index_path = dest / "index.json"
     files = _read_index(index_path, result)
     by_source = {v.get("source"): name for name, v in files.items()}
+    # The audio fallback's folder shares this index; its sources are keyed "audio/<name>" so a same-named main-folder file is not it.
+    prefix = AUDIO_SOURCE_PREFIX if source == home / "feeds" / AUDIO_FOLDER_NAME else ""
     taken = set(files)
     stamp = _stamp(now)
 
@@ -226,7 +232,8 @@ def sync_folder(
                 skip(label, path, f"is not a readable meeting export: {e}")
                 continue
         digest = hashlib.sha256(raw).hexdigest()
-        copy = by_source.get(label)
+        key = prefix + label
+        copy = by_source.get(key)
         if copy is None:
             copy = _safe_name(path.name)
             if copy in taken:
@@ -234,7 +241,7 @@ def sync_folder(
                 short = hashlib.sha256(label.encode("utf-8", "replace")).hexdigest()[:8]
                 copy = f"{stem[:100]}-{short}.{ext}"
             taken.add(copy)
-            by_source[label] = copy
+            by_source[key] = copy
         entry = files.get(copy)
         if entry is not None and entry.get("sha256") == digest and (dest / copy).is_file():
             entry["last_seen"] = stamp
@@ -249,7 +256,7 @@ def sync_folder(
             text = staged
         atomic_write_text(dest / copy, text)
         if entry is None:
-            files[copy] = {"source": label, "sha256": digest, "size": len(raw), "first_seen": stamp, "last_seen": stamp}
+            files[copy] = {"source": key, "sha256": digest, "size": len(raw), "first_seen": stamp, "last_seen": stamp}
             result.new.append(copy)
         else:
             entry.update(sha256=digest, size=len(raw), last_seen=stamp)

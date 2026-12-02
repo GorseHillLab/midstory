@@ -23,7 +23,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from midstory.feeds.files import FeedError, atomic_write_bytes
-from midstory.feeds.transcripts import _safe_name
+from midstory.feeds.transcripts import AUDIO_FOLDER_NAME, _safe_name
 
 SCHEMA = "midstory.audio/1"
 EXTENSIONS = (".m4a", ".mp3", ".wav", ".aac", ".flac", ".ogg", ".opus", ".webm", ".mp4")
@@ -137,7 +137,7 @@ def audio_folder(home: Path) -> Path | None:
 
 
 def output_folder(home: Path) -> Path:
-    return Path(home) / "feeds" / "audio-transcripts"
+    return Path(home) / "feeds" / AUDIO_FOLDER_NAME
 
 
 def _state_path(home: Path) -> Path:
