@@ -38,7 +38,7 @@ public enum UpdateSettings: Equatable, Sendable {
 /// After an update the first launch rewrites the version stamp the way `schedule install` does, so the Lookout, the tick and
 /// `voice process` see the change, exit cleanly, and launchd starts them on the new code.
 public enum ServiceStamp {
-    public enum Decision: Equatable, Sendable { case rewrite, nothing }
+    public enum Decision: Equatable, Sendable { case rewrite, nothing, older }
 
     /// What this build is: its version, its build number and the hash of the kernel package inside it, so a rebuilt runtime with
     /// the same version number still counts as new.
@@ -46,9 +46,40 @@ public enum ServiceStamp {
         "\(version)|\(build)|\(packageHash ?? "")"
     }
 
-    /// `recorded` is what the app stored after its last rewrite (nil: never). Only a home whose services are installed is touched.
-    public static func decide(current: String, recorded: String?, servicesInstalled: Bool) -> Decision {
+    /// The build number a stamp file records: its fourth line (version, interpreter, package hash, build number), or nil when
+    /// the file is missing, has only the older two lines, or the line is empty.
+    public static func build(inStampText text: String?) -> String? {
+        guard let text = text else { return nil }
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+        guard lines.count > 3 else { return nil }
+        let b = lines[3].trimmingCharacters(in: .whitespaces)
+        return b.isEmpty ? nil : b
+    }
+
+    /// Dotted numbers compare part by part ("10" is newer than "9"); anything else has no order (nil).
+    static func order(_ build: String) -> [Int]? {
+        let parts = build.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
+        return parts.contains(where: { $0 == nil }) ? nil : parts.compactMap { $0 }
+    }
+
+    /// True when both build numbers are known and `mine` is lower than `recorded`.
+    public static func isOlder(mine: String?, recorded: String?) -> Bool {
+        guard let m = mine.flatMap(order), let r = recorded.flatMap(order) else { return false }
+        for i in 0..<max(m.count, r.count) {
+            let a = i < m.count ? m[i] : 0, b = i < r.count ? r[i] : 0
+            if a != b { return a < b }
+        }
+        return false
+    }
+
+    /// `recorded` is what the app stored after its last rewrite (nil: never). `diskBuild` is the build number in the stamp on disk
+    /// (`build(inStampText:)`). Only a home whose services are installed is touched, and never to a lower build number: a newer
+    /// build rewrites, the same one does nothing, an older one is skipped (`.older`, to be logged and said), and an unknown
+    /// number on either side behaves as it did before build numbers were recorded.
+    public static func decide(current: String, recorded: String?, servicesInstalled: Bool,
+                              myBuild: String? = nil, diskBuild: String? = nil) -> Decision {
         guard servicesInstalled else { return .nothing }
+        if isOlder(mine: myBuild, recorded: diskBuild) { return .older }
         return recorded == current ? .nothing : .rewrite
     }
 }

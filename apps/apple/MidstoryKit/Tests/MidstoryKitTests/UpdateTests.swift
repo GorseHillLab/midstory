@@ -59,4 +59,28 @@ final class ServiceStampTests: XCTestCase {
         XCTAssertEqual(ServiceStamp.decide(current: now, recorded: now, servicesInstalled: true), .nothing)
         XCTAssertEqual(ServiceStamp.decide(current: now, recorded: nil, servicesInstalled: false), .nothing)
     }
+
+    func testNeverMovesToOlderCode() {
+        let now = ServiceStamp.current(version: "0.2.0", build: "5", packageHash: "abc")
+        func d(_ mine: String?, _ disk: String?, recorded: String? = nil) -> ServiceStamp.Decision {
+            ServiceStamp.decide(current: now, recorded: recorded, servicesInstalled: true, myBuild: mine, diskBuild: disk)
+        }
+        XCTAssertEqual(d("6", "5"), .rewrite)                 // newer
+        XCTAssertEqual(d("5", "5", recorded: now), .nothing)  // same
+        XCTAssertEqual(d("5", "5"), .rewrite)                 // same build number, rebuilt: as before
+        XCTAssertEqual(d("4", "5"), .older)                   // older
+        XCTAssertEqual(d("9", "10"), .older)                  // numbers, not text
+        XCTAssertEqual(d("10", "9"), .rewrite)
+        XCTAssertEqual(d(nil, "5"), .rewrite)                 // unknown: today's behaviour
+        XCTAssertEqual(d("5", nil), .rewrite)
+        XCTAssertEqual(d("x", "5"), .rewrite)
+        XCTAssertEqual(ServiceStamp.decide(current: now, recorded: nil, servicesInstalled: false, myBuild: "4", diskBuild: "5"), .nothing)
+    }
+
+    func testReadsTheBuildFromAStampFile() {
+        XCTAssertEqual(ServiceStamp.build(inStampText: "0.2.0\n/p/python3\nabc\n12\n"), "12")
+        XCTAssertNil(ServiceStamp.build(inStampText: "0.2.0\n/p/python3\n"))       // an older two-line stamp
+        XCTAssertNil(ServiceStamp.build(inStampText: "0.2.0\n/p/python3\n\n\n"))   // outside an app
+        XCTAssertNil(ServiceStamp.build(inStampText: nil))
+    }
 }

@@ -493,10 +493,24 @@ final class AppModel: ObservableObject {
                                            build: (info?["CFBundleVersion"] as? String) ?? "0", packageHash: hash)
         let key = "serviceStamp:" + homePath
         let installed = FileManager.default.fileExists(atPath: homePath + "/state/service.json")
-        guard ServiceStamp.decide(current: current, recorded: defaults.string(forKey: key), servicesInstalled: installed) == .rewrite else { return }
+        let diskBuild = ServiceStamp.build(inStampText: try? String(contentsOfFile: homePath + "/state/runtime-version", encoding: .utf8))
+        let myBuild = info?["CFBundleVersion"] as? String
+        switch ServiceStamp.decide(current: current, recorded: defaults.string(forKey: key), servicesInstalled: installed,
+                                   myBuild: myBuild, diskBuild: diskBuild) {
+        case .nothing: return
+        case .older:
+            // Never move the services to older code; `schedule check` (the services note) and `doctor` say so too.
+            AppLog.log(.services, "this copy (build \(myBuild ?? "?")) is older than the build the services run (\(diskBuild ?? "?")): leaving the stamp alone", error: true)
+            return
+        case .rewrite: break
+        }
         AppLog.log(.services, "new build since the stamp was last written: rewriting it")
         let r = await Runner.run(commands.scheduleInstall())
-        if r.status == 0 { defaults.set(current, forKey: key) }  // a refusal (the command line owns the home) is tried again next launch
+        if r.status == 0 {
+            defaults.set(current, forKey: key)
+        } else {  // a refusal (the command line owns the home) is tried again next launch
+            AppLog.log(.services, "rewriting the stamp failed (exit status \(r.status)); it is tried again at the next launch", error: true)
+        }
     }
 
     private func checkServices(commands: RuntimeCommands) async {
