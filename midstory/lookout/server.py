@@ -121,8 +121,10 @@ class _Server(ThreadingHTTPServer):
             self._stopping.set()
             threading.Thread(target=self.shutdown, daemon=True).start()
 
+    watch_stamp = False  # set by `midstory lookout --service`; a hand-run or first-run server never leaves because a stamp appeared
+
     def _check_stamp(self) -> None:
-        if not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home, self._started_stamp):
+        if self.watch_stamp and not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home, self._started_stamp):
             log.info("Midstory was updated; the Lookout finishes what it is doing and exits so the new version starts.")
             self.request_stop()
 
@@ -164,6 +166,7 @@ class _Handler(BaseHTTPRequestHandler):
     server_version = "Midstory"
     sys_version = ""
     protocol_version = "HTTP/1.1"
+    timeout = 30  # seconds of silence before a client that stopped sending is dropped (it would hold a thread forever)
 
     # ---------------------------------------------------------------- output
 
@@ -253,7 +256,9 @@ class _Handler(BaseHTTPRequestHandler):
     def _pair(self, code: str) -> None:
         """POST from the pairing page's button: spend the code, give this device its cookie."""
         length_text = self.headers.get("Content-Length") or "0"
-        if not length_text.isdigit() or int(length_text) > MAX_BODY:
+        if not re.fullmatch(r"[0-9]{1,7}", length_text):
+            return self._fail(400, "That request says how long it is in a way that cannot be read.")
+        if int(length_text) > MAX_BODY:
             return self._fail(413, "That request is too large.")
         self.rfile.read(int(length_text))
         if not self._origin_ok():
@@ -407,8 +412,10 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _post(self) -> None:
         length_text = self.headers.get("Content-Length")
-        if length_text is None or not length_text.isdigit():
+        if length_text is None:
             return self._fail(411, "The request must say how long it is.")
+        if not re.fullmatch(r"[0-9]{1,7}", length_text):
+            return self._fail(400, "That request says how long it is in a way that cannot be read.")
         length = int(length_text)
         if length > MAX_BODY:
             return self._fail(413, "That request is too large.")

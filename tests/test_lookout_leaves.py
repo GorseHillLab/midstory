@@ -41,6 +41,7 @@ def get(port, path="/"):
 def _restamp(lookout):
     """Make a Lookout whose server read the stamp at start (the fixture made it before any stamp)."""
     lookout.server._started_stamp = scheduler.read_stamp(lookout.home)
+    lookout.server.watch_stamp = True  # as `midstory lookout --service` sets it
 
 
 def test_it_answers_then_exits_when_the_stamp_changes_while_it_runs(lookout):
@@ -81,6 +82,7 @@ def test_an_idle_lookout_notices_too(lookout):
 
 
 def test_a_stamp_that_appears_after_start_counts(lookout):
+    lookout.server.watch_stamp = True
     threading.Thread(target=lookout.run, daemon=True).start()
     get(lookout.port)
     scheduler.write_runtime_stamp(lookout.home)
@@ -128,3 +130,32 @@ def test_sigterm_finishes_and_returns_and_restores_the_handler(lookout):
     timer.join()
     assert lookout.done.is_set() and time.monotonic() - started < 5
     assert signal.getsignal(signal.SIGTERM) == before
+
+
+def test_a_hand_run_lookout_keeps_serving_after_a_stamp_is_written(lookout):
+    threading.Thread(target=lookout.run, daemon=True).start()  # no --service: watch_stamp stays off
+    get(lookout.port)
+    scheduler.write_runtime_stamp(lookout.home)
+    for _ in range(3):
+        lookout.server._last_stamp_check = -1e9
+        assert get(lookout.port)[0] == 401
+    scheduler.stamp_path(lookout.home).write_text("9.9.9\n/some/newer/python\n")
+    lookout.server._last_stamp_check = -1e9
+    assert get(lookout.port)[0] == 401
+    assert not lookout.done.wait(2.5)
+    lookout.server.request_stop()
+    assert lookout.done.wait(5)
+
+
+def test_a_server_made_for_the_first_run_does_not_watch_the_stamp(lookout):
+    assert srv._Server.watch_stamp is False and lookout.server.watch_stamp is False
+
+
+@pytest.mark.parametrize("argv, watches", [(["lookout"], False), (["lookout", "--service"], True)])
+def test_the_lookout_command_watches_the_stamp_only_with_the_service_marker(lookout, monkeypatch, argv, watches):
+    from midstory.cli import main
+
+    seen = []
+    monkeypatch.setattr(srv, "run_until_stopped", lambda server, *a, **kw: seen.append(server.watch_stamp))
+    assert main([*argv, "--home", str(lookout.home), "--port", "0"]) == 0
+    assert seen == [watches]

@@ -260,7 +260,7 @@ def collect_doctor(home_path: Path, live: bool = False, cached: bool = False) ->
             lines = "".join(f"{n}\\n" for n in missing)
             note(
                 f"The home's .gitignore doesn't list {' and '.join(missing)}, so files kept there could end up in git. "
-                f"Fix it with one line, run inside the home: printf '{lines}' >> .gitignore"
+                f"Fix it with one line, run inside the home: printf '\\n{lines}' >> .gitignore"
             )
         if not _has_notify_private(home.path):
             note(
@@ -353,12 +353,12 @@ def _check_scheduler(home: Path, add, note) -> None:
     lookout_problems = [p for p in problems if p.startswith("The Lookout service")]
     problems = [p for p in problems if p not in lookout_problems]
     if lookout_problems and all(_NOT_INSTALLED.search(p) for p in lookout_problems):
-        note("The Lookout isn't set up to run in the background yet: `midstory schedule install` sets it up.", "lookout")
+        note(f"The Lookout isn't set up to run in the background yet: {_install_hint(home)} sets it up.", "lookout")
     else:
         for p in lookout_problems:
             add((False, p, "lookout"))
     if problems and all(_NOT_INSTALLED.search(p) for p in problems):
-        note("The timers aren't installed yet, so jobs only run when you start them: `midstory schedule install` sets them up.", "timers")
+        note(f"The timers aren't installed yet, so jobs only run when you start them: {_install_hint(home)} sets them up.", "timers")
     elif problems:
         for p in problems:
             add((False, p, "timers"))
@@ -366,6 +366,10 @@ def _check_scheduler(home: Path, add, note) -> None:
         add((True, f"The timers ({backend}) are installed and current."))
     if not lookout_problems and backend != "cron":
         add((True, "The Lookout service is installed and running."))
+
+
+def _install_hint(home: Path) -> str:
+    return "the Setup tab in the Midstory app" if scheduler.held_by_app(home) else "`midstory schedule install`"
 
 
 _NOT_INSTALLED = re.compile(r"is missing;|has no line for this home;|is not loaded;")

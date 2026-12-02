@@ -48,9 +48,11 @@ changes/*/journal.json
 state/scheduler.json
 inbox/
 requests/
+state/lookout-devices.json
+state/pairing-codes.json
 """
 
-GITIGNORE_NEEDED = ("inbox/", "requests/")  # lines a home's .gitignore must have; `doctor` notes an older home without them
+GITIGNORE_NEEDED = ("inbox/", "requests/", "state/lookout-devices.json", "state/pairing-codes.json")  # lines a home's .gitignore must have; `doctor` notes an older home without them
 
 CONFIG_TEMPLATE = """\
 schema = "{schema}"
@@ -341,15 +343,26 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
 def schedule_install(
     home: Home, with_lookout: bool = True, defer_lookout: bool = False, take_over: bool = False, run=None
 ) -> tuple[str, list]:
-    """Install the one-minute timer (and the Lookout service), then record what was installed (`state/service.json`) and stamp the
-    version. Refuses when another owner (the app, or the command line) installed it, unless `take_over`. Returns the backend and
+    """Record what is being installed (`state/service.json`) and stamp the version, then install the one-minute timer (and the
+    Lookout service). Refuses when another owner (the app, or the command line) installed it, unless `take_over`. Returns the backend and
     what was written."""
     backend = scheduler.resolve_backend("auto")
     args = common.scheduler_args(home.path, backend)
     scheduler.refuse_other_owner(home.path, args["command"], take_over)
     scheduler.prove_command(args["command"], **({"run": run} if run else {}))  # before anything is written
-    written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **args)
+    # The record and the stamp go first: a Lookout that starts as the units load must not read an old (or no) stamp and then
+    # find a new one. If installing fails, put back what was there.
+    before = {p: p.read_bytes() if p.exists() else None for p in (scheduler.service_path(home.path), scheduler.stamp_path(home.path))}
     scheduler.write_service(home.path, args["command"], args["path_env"])
+    try:
+        written = scheduler.install("auto", lookout=with_lookout, defer_lookout=defer_lookout, **args)
+    except BaseException:
+        for p, old in before.items():
+            if old is None:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_bytes(old)
+        raise
     return backend, list(written)
 
 

@@ -162,7 +162,7 @@ def test_schedule_install_calls_the_scheduler_with_the_expected_arguments(env, m
     assert main(["schedule", "install"]) == 0
     assert seen["backend"] == "auto"
     assert seen["home"] == env.home
-    assert seen["command"] == [sys.executable, "-I", "-m", "midstory"]
+    assert seen["command"] == [sys.executable, "-I", *(["-B"] if sys.flags.dont_write_bytecode else []), "-m", "midstory"]
     assert seen["path_env"] == "/example/bin:/other/bin"
     assert seen["unit_dir"] == tmp_path / "userhome" / "Library" / "LaunchAgents"
     assert "a-unit-file" in capsys.readouterr().out
@@ -499,15 +499,15 @@ def _tick_with_a_blocking_ask(env, monkeypatch, config_extra):
     return sent
 
 
-def test_tick_in_private_mode_asks_for_a_private_push_that_opens_the_front_page(env, monkeypatch):
+def test_tick_in_private_mode_asks_for_a_private_push_with_no_link(env, monkeypatch):
     sent = _tick_with_a_blocking_ask(env, monkeypatch, "\n[notify]\nprivate = true\n[lookout]\nport = 8123\n")
     ((alerts, kwargs),) = sent
-    assert alerts[0].count == 1 and kwargs == {"private": True, "click": "http://127.0.0.1:8123/"}
+    assert alerts[0].count == 1 and kwargs == {"private": True}
 
 
 def test_tick_without_the_key_keeps_the_old_behaviour(env, monkeypatch):
     ((alerts, kwargs),) = _tick_with_a_blocking_ask(env, monkeypatch, "")
-    assert kwargs == {"private": False, "click": None}
+    assert kwargs == {"private": False}
 
 
 def test_notify_alone_says_which_mode_is_on_and_how_to_change_it(env, monkeypatch, capsys):
@@ -519,6 +519,7 @@ def test_notify_alone_says_which_mode_is_on_and_how_to_change_it(env, monkeypatc
     assert main(["notify"]) == 0
     out = capsys.readouterr().out
     assert "Private notifications are on" in out and "private = false" in out
+    assert "no link to your Lookout" in out
 
 
 # ------------------------------------------------------------------ a tick after an update
@@ -544,7 +545,7 @@ def test_a_stamp_rewritten_during_a_tick_skips_the_later_steps_but_writes_the_he
 
     monkeypatch.setattr(background, "_tick_jobs", jobs)
     monkeypatch.setattr(background, "_tick_prune", lambda home, now: ran.append("prune"))
-    assert main(["tick"]) == 0
+    assert main(["tick", "--service"]) == 0
     assert ran == ["jobs"]
     assert "Midstory was updated" in (env.home / "logs" / "tick.log").read_text()
     assert background.heartbeat_path(env.home).exists()  # still says the timer is alive
@@ -555,3 +556,55 @@ def test_a_tick_changes_nothing_when_there_is_no_stamp(env, monkeypatch):
     monkeypatch.setattr(background, "_tick_jobs", lambda home, now: ran.append("jobs"))
     assert not scheduler.stamp_path(env.home).exists()
     assert main(["tick"]) == 0 and ran == ["jobs"]
+
+
+def test_a_hand_run_tick_ignores_a_changed_stamp(env, monkeypatch):
+    ran = []
+    scheduler.write_runtime_stamp(env.home)
+
+    def jobs(home, now):
+        ran.append("jobs")
+        scheduler.stamp_path(env.home).write_text("9.9.9\n/some/newer/python\n")
+
+    monkeypatch.setattr(background, "_tick_jobs", jobs)
+    monkeypatch.setattr(background, "_tick_prune", lambda home, now: ran.append("prune"))
+    assert main(["tick"]) == 0
+    assert ran == ["jobs", "prune"]
+
+
+def test_a_private_push_carries_no_host_name_anywhere(env, monkeypatch):
+    import urllib.request
+
+    seen = []
+
+    class Opener:
+        def open(self, request, timeout=None):
+            seen.append((request.full_url, dict(request.header_items()), request.data))
+
+            class Resp:
+                status = 200
+
+                def __enter__(self):
+                    return self
+
+                def __exit__(self, *a):
+                    return False
+
+            return Resp()
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a, **k: Opener())
+    extra = '\n[notify]\nprivate = true\n[lookout]\nallowed_hosts = ["laptop.example.com"]\n'
+    p = env.home / "config.toml"
+    p.write_text(p.read_text() + extra)
+    asks.raise_ask(
+        env.home, module="meeting-notes", title="A blocking question?", body="Body.", blocks=True,
+        options=[asks.Option("yes", "Yes"), asks.Option("no", "No", True)], dedupe_key="blk",
+    )
+    monkeypatch.setattr(sys, "stdin", io.StringIO(TOPIC))
+    assert main(["notify", "set"]) == 0
+    assert main(["tick"]) == 0
+    assert seen, "a push should have been sent"
+    for url, headers, data in seen:
+        everything = repr(headers) + data.decode() + url.split("/", 3)[-1]
+        assert "laptop.example.com" not in everything
+        assert not any(k.lower() == "click" for k in headers)

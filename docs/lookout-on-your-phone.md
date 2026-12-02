@@ -67,8 +67,9 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    password: anyone who knows it can read your notifications.
 
    A home made by `midstory init` has `[notify] private = true` in `config.toml`. Then a push says only "3 questions waiting" or
-   "Midstory needs a look", with no title or details (they would pass through the ntfy server), and tapping it opens the
-   Lookout's front page. To see titles and details in the push, set `private = false`. A home made before this setting existed
+   "Midstory needs a look", with no title or details (they would pass through the ntfy server) and no link to the
+   Lookout (a link would tell the ntfy server the name of your Tailscale machine), so tapping it only opens the ntfy app: open
+   the Lookout yourself. To see titles and details in the push, set `private = false`. A home made before this setting existed
    keeps its old pushes until you add the lines. `midstory notify` shows which mode is on.
 
 ## For native apps: the JSON API
