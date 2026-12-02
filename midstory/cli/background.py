@@ -94,6 +94,19 @@ def _heartbeat(home: Path, now: datetime) -> None:
 def tick_once(home: Home, now: datetime, watch_stamp: bool = True) -> None:
     """Everything the minute timer does, then a heartbeat even when nothing was due. Never raises. Only a run a service started
     (`--service`) stops part-way when the version stamp changes; `watch_stamp=False` never does."""
+    if watch_stamp:  # a service tick: if the app was updated in place and nobody opened it, move the stamp to this code
+        def note(line: str) -> None:
+            try:
+                (home.path / "logs").mkdir(parents=True, exist_ok=True)
+                with open(home.path / "logs" / "tick.log", "a", encoding="utf-8") as fh:
+                    fh.write(f"{now.isoformat()} {line}\n")
+            except OSError:
+                pass
+
+        try:
+            scheduler.refresh_stamp(home.path, note)
+        except Exception:  # noqa: BLE001 - never let this stop the tick
+            note("the version stamp could not be checked")
     started = scheduler.read_stamp(home.path) if watch_stamp else None  # what the stamp said when this run began; a different one later means an update
     try:
         _tick_steps(home, now, started)

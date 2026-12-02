@@ -676,3 +676,48 @@ def test_other_devices_do_not_turn_the_app_link_on(env, monkeypatch, kind, platf
 def test_no_device_paired_sends_no_link_and_no_host_name(env, monkeypatch):
     clicks, _ = _clicks_sent(env, monkeypatch, HOSTS)
     assert clicks == [None]
+
+
+# ------------------------------------------------------------------ a tick fixes a stale stamp itself
+
+
+def _fake_app(tmp_path, build, sha):
+    import plistlib
+
+    contents = tmp_path / "Midstory.app" / "Contents"
+    (contents / "Resources" / "runtime" / "bin").mkdir(parents=True, exist_ok=True)
+    (contents / "Resources" / "midstory-build.json").write_text('{"package_sha256": "%s"}' % sha)
+    with open(contents / "Info.plist", "wb") as fh:
+        plistlib.dump({"CFBundleVersion": build}, fh)
+    return str(contents / "Resources" / "runtime" / "bin" / "python3")
+
+
+def test_a_service_tick_moves_the_stamp_to_the_app_it_runs_on_and_a_hand_run_tick_does_not(env, monkeypatch, tmp_path):
+    import sys
+
+    monkeypatch.setattr(background, "_tick_jobs", lambda home, now: None)
+    monkeypatch.setattr(background, "_tick_prune", lambda home, now: None)
+    py = _fake_app(tmp_path, "7", "a" * 64)
+    monkeypatch.setattr(sys, "executable", py)
+    scheduler.write_runtime_stamp(env.home)
+    old = scheduler.read_stamp(env.home)
+    _fake_app(tmp_path, "8", "b" * 64)
+    assert main(["tick"]) == 0 and scheduler.read_stamp(env.home) == old
+    assert main(["tick", "--service"]) == 0
+    assert scheduler.read_stamp(env.home) == scheduler.runtime_stamp(py) != old
+    assert "version stamp" in (env.home / "logs" / "tick.log").read_text()
+
+
+def test_a_service_tick_from_an_older_build_leaves_the_stamp_and_logs_it(env, monkeypatch, tmp_path):
+    import sys
+
+    monkeypatch.setattr(background, "_tick_jobs", lambda home, now: None)
+    monkeypatch.setattr(background, "_tick_prune", lambda home, now: None)
+    py = _fake_app(tmp_path, "9", "a" * 64)
+    monkeypatch.setattr(sys, "executable", py)
+    scheduler.write_runtime_stamp(env.home)
+    kept = scheduler.read_stamp(env.home)
+    _fake_app(tmp_path, "8", "b" * 64)
+    assert main(["tick", "--service"]) == 0 and main(["tick", "--service"]) == 0
+    assert scheduler.read_stamp(env.home) == kept
+    assert (env.home / "logs" / "tick.log").read_text().count("older than the recorded build") == 1

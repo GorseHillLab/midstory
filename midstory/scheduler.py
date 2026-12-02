@@ -513,8 +513,8 @@ def _later(spawn, backend: str, commands: list[list[str]]) -> None:
     """Run commands a couple of seconds from now in a child that outlives this process, so a request served by the very
     service being stopped or restarted can be answered first. Under systemd the child is started by `systemd-run` (a plain child
     would be killed with the service's control group)."""
-    script = "sleep 2; " + "; ".join(" ".join(shlex.quote(a) for a in c) for c in commands)
-    argv = ["sh", "-c", script]
+    script = "/bin/sleep 2; " + "; ".join(" ".join(shlex.quote(a) for a in c) for c in commands)
+    argv = ["/bin/sh", "-c", script]
     if backend == "systemd" and shutil.which("systemd-run"):
         argv = ["systemd-run", "--user", "--collect", "--quiet", *argv]
     spawn(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
@@ -713,6 +713,8 @@ def check(
     else:
         fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
     problems = []
+    if note := older_than_stamp_note(home_s):
+        problems.append(note)
     gone = command[0] if verify_interpreter and command and os.path.isabs(command[0]) and not os.path.exists(command[0]) else None
     if gone:
         problems.append(
@@ -826,11 +828,51 @@ def _write_private(path: Path, text: str) -> None:
         raise
 
 
-def runtime_stamp(interpreter: Optional[str] = None) -> str:
-    """The package version plus the interpreter path: what a running process compares with the file on disk."""
+def _app_contents(interpreter: str) -> Optional[Path]:
+    """`<name>.app/Contents` for an interpreter inside an app bundle (the path as written, symlinks not followed), else None."""
+    parts = Path(interpreter).parts
+    for i, part in enumerate(parts):
+        if part.lower().endswith(".app") and i + 1 < len(parts) and parts[i + 1] == "Contents":
+            return Path(*parts[: i + 2])
+    return None
+
+
+def build_identity(interpreter: str) -> tuple[str, str]:
+    """(package hash, build number) of the app this interpreter is inside: `package_sha256` from `Contents/Resources/midstory-build.json`
+    and the app's `CFBundleVersion` (from that file's `build` when it has one, else `Contents/Info.plist`). ("", "") outside an app or
+    when the files can't be read: a command-line install is identified by its version alone."""
+    contents = _app_contents(interpreter)
+    if contents is None:
+        return "", ""
+    sha = build = ""
+    try:
+        data = json.loads((contents / "Resources" / "midstory-build.json").read_text(encoding="utf-8"))
+        if isinstance(data, dict):
+            sha = data["package_sha256"] if isinstance(data.get("package_sha256"), str) else ""
+            build = str(data["build"]) if isinstance(data.get("build"), (str, int)) else ""
+    except (OSError, ValueError):
+        pass
+    if not build:
+        try:
+            import plistlib
+
+            with open(contents / "Info.plist", "rb") as fh:
+                value = plistlib.load(fh).get("CFBundleVersion")
+            build = value if isinstance(value, str) else ""
+        except Exception:  # noqa: BLE001 - an unreadable plist just means an unknown build number
+            pass
+    one_line = lambda t: "".join(t.split())  # noqa: E731 - the stamp is one value per line
+    return one_line(sha), one_line(build)
+
+
+def runtime_stamp(interpreter: Optional[str] = None, identity: Optional[tuple[str, str]] = None) -> str:
+    """What a running process compares with the file on disk, one value per line: the package version, the interpreter path, the
+    build's package hash and the app's build number (the last two empty outside an app). Older two-line stamps still parse."""
     from midstory import __version__
 
-    return f"{__version__}\n{interpreter or sys.executable}\n"
+    interp = interpreter or sys.executable
+    sha, build = identity if identity is not None else build_identity(interp)
+    return f"{__version__}\n{interp}\n{sha}\n{build}\n"
 
 
 def write_runtime_stamp(home: Union[str, Path], interpreter: Optional[str] = None) -> None:
@@ -848,9 +890,83 @@ def read_stamp(home: Union[str, Path]) -> str:
 def runtime_is_stale(home: Union[str, Path], started: str) -> bool:
     """True when the stamp on disk is readable, non-empty and different from `started`, what this process read when it began
     (a stamp that was missing then and has appeared since counts). Then it should finish what it is doing and exit, so the next
-    process is a fresh one. A command-line upgrade that left the stamp alone changes nothing."""
+    process is a fresh one. A command-line upgrade that left the stamp alone changes nothing (on a Mac, the tick of the app's
+    own services rewrites it: `refresh_stamp`)."""
     now = read_stamp(home)
     return bool(now.strip()) and now != started
+
+
+def stamp_fields(text: str) -> tuple[str, str, str, str]:
+    """(version, interpreter, package hash, build number) of a stamp; missing lines are ""."""
+    lines = (text.split("\n") + ["", "", "", ""])[:4]
+    return lines[0].strip(), lines[1].strip(), lines[2].strip(), lines[3].strip()
+
+
+def _build_key(build: str) -> Optional[tuple[int, ...]]:
+    try:
+        key = tuple(int(p) for p in build.split("."))
+    except ValueError:
+        return None
+    return key or None
+
+
+def stamp_decision(current: str, recorded: str) -> str:
+    """What a copy of the app should do about the stamp on disk (pure): "nothing" when the stamps are the same, "older" when
+    both build numbers are known and this copy's is lower (never move the services to older code), else "rewrite" (a newer or
+    rebuilt copy, or a build number that is unknown on either side: the behaviour from before build numbers were recorded)."""
+    if current == recorded:
+        return "nothing"
+    mine, theirs = _build_key(stamp_fields(current)[3]), _build_key(stamp_fields(recorded)[3])
+    if mine is not None and theirs is not None and mine < theirs:
+        return "older"
+    return "rewrite"
+
+
+def older_than_stamp_note(home: Union[str, Path]) -> Optional[str]:
+    """A sentence when this copy's build is older than the one the stamp records (so the services run newer code and are left
+    there), else None. What `schedule check` and `doctor` say."""
+    recorded = read_stamp(home)
+    if not recorded.strip() or stamp_decision(runtime_stamp(), recorded) != "older":
+        return None
+    return (
+        f"This copy of Midstory (build {stamp_fields(runtime_stamp())[3]}) is older than the one the background services run "
+        f"(build {stamp_fields(recorded)[3]}), so it leaves them alone. Open the newer Midstory app, and move this older copy to the Trash."
+    )
+
+
+def refresh_stamp(home: Union[str, Path], log=None) -> str:
+    """Called by the service tick, a fresh process on whatever code is on disk. When this code's stamp differs from the one
+    recorded, the interpreter is the recorded one (the same app, updated in place) and the build is not older, rewrite the stamp:
+    the Lookout and `voice process` then see it change, finish what they are doing and exit, and launchd starts them on the new
+    code with no one opening the app. Only the app's own services are touched. Returns "rewritten", "older" or "nothing"."""
+    recorded = read_stamp(home)
+    if not recorded.strip() or owner_of(sys.executable) != "app" or stamp_fields(recorded)[1] != sys.executable:
+        return "nothing"
+    current = runtime_stamp()
+    decision = stamp_decision(current, recorded)
+    if decision == "rewrite":
+        try:
+            _write_private(stamp_path(home), current)
+        except OSError as exc:
+            if log:
+                log(f"could not update the version stamp: {exc}")
+            return "nothing"
+        if log:
+            log("the app was updated in place: the version stamp now names the new build, so the services restart on it")
+        return "rewritten"
+    if decision == "older" and log:
+        marker = Path(home) / "state" / "runtime-skipped"
+        try:
+            if marker.read_text(encoding="utf-8") != current:
+                raise OSError
+        except (OSError, ValueError):
+            log(f"this copy (build {stamp_fields(current)[3]}) is older than the recorded build {stamp_fields(recorded)[3]}; "
+                "the services were left on the newer code")
+            try:
+                _write_private(marker, current)
+            except OSError:
+                pass
+    return decision if decision == "older" else "nothing"
 
 
 def write_service(home: Union[str, Path], command: list[str], path_env: str, now: Optional[datetime] = None, dev: bool = False) -> dict:
@@ -871,7 +987,7 @@ def write_service(home: Union[str, Path], command: list[str], path_env: str, now
 
 
 def forget_service(home: Union[str, Path]) -> None:
-    for p in (service_path(home), stamp_path(home)):
+    for p in (service_path(home), stamp_path(home), Path(home) / "state" / "runtime-skipped"):
         try:
             p.unlink()
         except FileNotFoundError:
