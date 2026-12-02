@@ -131,9 +131,6 @@ midstory status
 
 Jobs are in shadow, so the timers change none of your notes yet.
 
-Coming: the built-in jobs' prompts are still being written. Until then, a real run gives only a placeholder result, so use
-the demo to see what the jobs will do.
-
 ## 8. Open the Lookout
 
 ```
@@ -149,18 +146,22 @@ decisions), Today, Status and Changes. To answer from your phone, follow [the Lo
 ## 9. Your first decision
 
 When a job in shadow proposes something, you can see it in the Lookout as "what it would have done". To let a job act, ask to
-move it on:
+move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from Meeting notes?", with a
+count of what changes and where, and the diff to read. Nothing is applied until you say yes.
+
+```
+midstory ask confirm meeting-notes.daily
+```
+
+Or, once you trust a job, **live**: it files new notes and additions on its own (replacing a note still asks), and each run
+prints the id to undo it with (step 10).
 
 ```
 midstory ask live meeting-notes.daily
 ```
 
-That raises one question. Answering it yes moves the job to **live**: from then on it files new notes and additions on its own
-(replacing a note still asks), and prints the id to undo them with (step 10). Until you answer, its changes are only shown.
-
-The middle setting, **ask**, is where each proposal becomes a question like "File 5 changes from Meeting notes?", with a count of
-what changes and where, and the diff to read. Nothing is applied until you say yes. You reach it by answering "ask me before each
-change" to the offer that comes after a clean week (step 11).
+Either command raises one question; nothing changes until you answer it yes. The offer that comes after a clean week (step 11)
+gives you the same two choices.
 
 ## 10. Undo
 

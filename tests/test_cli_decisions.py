@@ -130,3 +130,14 @@ def test_home_given_before_or_after_the_nested_command_is_kept(env, capsys, monk
     out = capsys.readouterr()
     assert "no-such-home" not in out.out + out.err
     assert asks.get(env.home, ask.id) is not None and code in (0, 1)
+
+
+def test_ask_confirm_raises_one_ask_and_answering_makes_the_job_ask(env, capsys):
+    assert main(["ask", "confirm", JOB]) == 0
+    assert main(["ask", "confirm", JOB]) == 0  # the same question isn't raised twice
+    capsys.readouterr()
+    (ask,) = [a for a in env.open_asks() if a["action"] and a["action"]["do"] == "set_job_state"]
+    assert ask["title"] == "Have Meeting notes daily ask before each change?"
+    assert ask["action"]["state"] == "ask"
+    assert main(["ask", "answer", ask["id"][:6], "yes"]) == 0
+    assert jobstate.get_state(env.home, JOB) == "ask"

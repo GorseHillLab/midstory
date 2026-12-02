@@ -79,14 +79,18 @@ def _move(state: str):
         module, job = found
         if state == "live":
             body = "The job would then make its simple changes without asking each time. You can undo every change."
+        elif state == "ask":
+            body = "The job would then propose its changes and ask you before filing each set. You can undo every change."
         else:
             body = "The job would then only keep its proposals and change nothing."
+        title = f"Have {module.name} {job.id} ask before each change?" if state == "ask" else f"Move {module.name} {job.id} to {state}?"
+        label = "Yes, ask me each time" if state == "ask" else f"Move to {state}"
         ask = asks.raise_ask(
             home.path,
             module=module.id,
-            title=f"Move {module.name} {job.id} to {state}?",
+            title=title,
             body=body,
-            options=[asks.Option("yes", f"Move to {state}"), asks.Option("no", "Leave it", True)],
+            options=[asks.Option("yes", label), asks.Option("no", "Leave it", True)],
             action=asks.Action("yes", "set_job_state", {"job": job.full_id, "state": state, "prompt_sha256": job.prompt_sha256}),
             dedupe_key=f"job-state:{job.full_id}:{state}:{job.prompt_sha256[:16]}",
             now=datetime.now(timezone.utc),
@@ -112,7 +116,9 @@ def register(subparsers) -> None:
     d = sub.add_parser("dismiss", help="dismiss an information card", parents=[home_parent()])
     d.add_argument("id")
     d.set_defaults(func=_dismiss)
-    for state in ("live", "shadow"):
-        s = sub.add_parser(state, help=f"ask to move a job to {state}", parents=[home_parent()])
+    for name, state, text in (("live", "live", "ask to let a job file its changes without asking"),
+                              ("confirm", "ask", "ask to have a job ask you before each change"),
+                              ("shadow", "shadow", "ask to move a job back to shadow (it proposes, changes nothing)")):
+        s = sub.add_parser(name, help=text, parents=[home_parent()])
         s.add_argument("job", help="the job, as module.job")
         s.set_defaults(func=_move(state))
