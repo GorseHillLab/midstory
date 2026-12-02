@@ -265,7 +265,7 @@ class _Handler(BaseHTTPRequestHandler):
 
             return common.open_home(home)
 
-        return pages_setup.Env(home=home, now=ctx.now(), open_home=open_home, token=self.server.token, local=self._is_local())
+        return pages_setup.Env(home=home, now=ctx.now(), open_home=open_home, token=self.server.token, local=self._is_local(), port=self.server.server_address[1])
 
     # ---------------------------------------------------------------- routing
 

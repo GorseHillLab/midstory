@@ -342,3 +342,15 @@ def test_midstory_setup_end_to_end(world, monkeypatch, capsys):
     thread.join(10)
     assert result == [0] and open_home(world.home).config.zone == "Europe/London"
     assert "This browser is paired" in capsys.readouterr().out
+
+
+def test_setup_with_a_home_uses_the_configured_port_not_zero(world, monkeypatch, capsys):
+    from midstory.cli import background as bg
+
+    world.home.mkdir()
+    (world.home / "config.toml").write_text(f"schema = 'midstory.config/1'\n[notes]\nroot = '{world.notes}'\n[lookout]\nport = 8123\n")
+    opened = []
+    monkeypatch.setattr(bg, "_open_in_browser", lambda url: opened.append(url) or True)
+    monkeypatch.setattr(bg, "_lookout_is_up", lambda host, port: True)
+    assert main(["setup"]) == 0
+    assert opened and opened[0].startswith("http://127.0.0.1:8123/pair/")

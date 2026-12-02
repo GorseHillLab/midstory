@@ -462,7 +462,7 @@ def _setup(args: argparse.Namespace) -> int:
     if (home_path / "config.toml").is_file():
         print(f"There is already a Midstory home at {home_path}; opening the Lookout instead.")
         return _lookout_open(args)
-    return _first_run(home_path, args.port)
+    return _first_run(home_path, args.port or 0)
 
 
 def _lookout_devices(args: argparse.Namespace) -> int:
@@ -540,7 +540,7 @@ def register(subparsers) -> None:
         "setup", help="set Midstory up from your browser (no terminal needed after this)", parents=[hp()],
         description="Open a setup page in your browser: pick your notes folder, then continue in the Lookout.",
     )
-    p.add_argument("--port", type=int, default=0, help="port for the setup page on this computer (default: any free one)")
+    p.add_argument("--port", type=int, default=None, help="port for the setup page on this computer (default: any free one)")
     p.add_argument("--host", default=None, help=argparse.SUPPRESS)
     p.set_defaults(func=_setup)
 

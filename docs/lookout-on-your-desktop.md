@@ -37,6 +37,10 @@ From then on, use the tabs:
 that comes from this computer, through `127.0.0.1` or `localhost`. Open the same pages from your phone, or through Tailscale,
 and they are read-only and say "Change this on your computer". You can still answer questions from your phone.
 
+The window you are looking at right after `midstory setup` runs inside that terminal, on a port picked for it. Press **Install the
+timers and the Lookout service** on the Setup tab and the Lookout then keeps running without the terminal, on its usual port
+(8765 unless you set another). Run `midstory lookout open` once to open it there, then you can close the terminal.
+
 If `midstory lookout open` finds no home, it starts `midstory setup` for you. If you already have a home, `midstory setup`
 opens the Lookout instead.
 

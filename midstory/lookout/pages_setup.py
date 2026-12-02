@@ -40,6 +40,7 @@ class Env:
     open_home: Callable[[], object]
     token: str
     local: bool
+    port: int = 0
 
 
 # ------------------------------------------------------------------------------------------------ helpers
@@ -161,10 +162,16 @@ def act_timers_install(env: Env, form: dict) -> tuple[str, str, str]:
     home, problem = _opened(env)
     if home is None:
         return "/setup", "error", problem
+    if not setup_actions.schedule_check(home):  # already installed and current: reinstalling would restart this very Lookout
+        return "/setup", "ok", "The timers and the Lookout service are already installed and current."
     backend, written = setup_actions.schedule_install(home, True)
+    where = ""
+    if home.config.lookout_port != env.port:
+        where = (f" The service listens at http://127.0.0.1:{home.config.lookout_port}/ ; this window is on a different address, "
+                 "so reopen the Lookout there with `midstory lookout open` before you close the terminal that started it.")
     if backend == "cron":
         return "/setup", "ok", "The timer is installed. cron can't keep the Lookout running, so start it yourself with `midstory lookout`."
-    return "/setup", "ok", f"The timers are installed ({len(written)} file{'' if len(written) == 1 else 's'} written) and the Lookout now runs in the background."
+    return "/setup", "ok", f"The timers are installed ({len(written)} file{'' if len(written) == 1 else 's'} written) and the Lookout now runs in the background.{where}"
 
 
 def act_timers_remove(env: Env, form: dict) -> tuple[str, str, str]:
@@ -446,7 +453,9 @@ def jobs_page(env: Env, flash) -> str:
         elif spec is None:
             when, nxt = "switched off", "never"
         else:
-            when = j.schedule
+            from midstory.cli import background
+
+            when = background._read_override(home.path, j.full_id) or j.schedule
             try:
                 nxt = scheduler.next_slot(spec, env.now, zone).astimezone(ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M")
             except Exception:

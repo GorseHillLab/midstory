@@ -153,7 +153,7 @@ def test_each_page_renders_with_tabs_and_forms_on_this_computer(lk, path):
     status, headers, page = req(lk, "GET", path)
     assert status == 200 and "script-src 'self'" in headers["Content-Security-Policy"]
     assert "<script" not in page and ' style="' not in page and "<style" not in page
-    assert all(f'href="{p}"' for p in ["/jobs", "/sources", "/privacy", "/setup"])
+    assert all(f'href="{p}"' in page for p in ["/jobs", "/sources", "/privacy", "/setup"])
     assert "Change this on your computer" not in page
     assert 'name="token"' in page and 'method="post"' in page
 
@@ -435,9 +435,10 @@ def test_setup_page_lists_doctor_lines_and_fixes(lk, monkeypatch):
     assert "claude" in page.lower()  # no claude on PATH here: a problem line, never a real call
 
 
-def test_install_and_remove_the_timers_use_the_shared_functions(lk):
+def test_install_and_remove_the_timers_use_the_shared_functions(lk, monkeypatch):
+    monkeypatch.setattr(scheduler, "check", lambda *a, **k: ["The ticker for this home is not loaded; run `midstory schedule install`."])
     _, _, page = post(lk, "/setup/timers/install")
-    assert "The timers are installed" in page
+    assert "The timers are installed" in page and "http://127.0.0.1:8765/" in page  # this test's server is on another port
     kind, backend, kw = lk.calls[0]
     expected = common.scheduler_args(lk.home, "launchd")
     assert kind == "install" and backend == "auto" and kw["lookout"] is True and kw["home"] == expected["home"]
@@ -474,3 +475,14 @@ def test_setup_page_never_makes_a_live_call(lk, monkeypatch):
     monkeypatch.setattr(cli_setup, "_check_claude", lambda live: called.append(live) or real(live))
     req(lk, "GET", "/setup")
     assert called == [False]
+
+
+def test_install_when_everything_is_current_does_not_restart_the_running_lookout(lk):
+    _, _, page = post(lk, "/setup/timers/install")  # scheduler.check says no problems
+    assert "already installed and current" in page and lk.calls == []
+
+
+def test_the_jobs_page_shows_a_schedule_override(lk):
+    (lk.home / "schedule.toml").write_text('schema = "midstory.schedule/1"\n[jobs."meeting-notes.daily"]\nschedule = "07:45"\n')
+    page = req(lk, "GET", "/jobs")[2]
+    assert "Runs 07:45" in page
