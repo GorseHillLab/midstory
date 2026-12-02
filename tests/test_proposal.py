@@ -289,3 +289,12 @@ def test_content_check_is_fast_on_hostile_input():
         start = time.monotonic()
         executable_problem(text)
         assert time.monotonic() - start < 2.0
+
+
+def test_notes_for_user_get_the_control_character_check():
+    note = {"title": "Fine", "body": "Line one\nLine two\twith a tab\r\n"}
+    validate(prop(create(), notes=[note]))
+    bad(prop(create(), notes=[{**note, "title": f"Look {ESC}[2J"}]))
+    bad(prop(create(), notes=[{**note, "title": "Two\nlines"}]))
+    bad(prop(create(), notes=[{**note, "body": f"Hello {ESC}[2J"}]))
+    bad(prop(create(), notes=[{**note, "body": "Hi \x9b2J"}]), untrusted=False)
