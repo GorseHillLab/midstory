@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import random
 import re
+import stat
 import threading
 from pathlib import Path
 
@@ -162,15 +164,29 @@ def _file(home: Path) -> Path:
     return Path(home) / "state" / "card-colors.json"
 
 
+def _read_file(path: Path) -> bytes:
+    """The file's bytes, read through one open: never through a symlink, never blocking on a pipe, only a regular file, and
+    never more than the limit (a file over it raises `ValueError`, like a tampered one)."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("not a regular file")
+        with os.fdopen(fd, "rb", closefd=False) as handle:
+            data = handle.read(_MAX_BYTES + 1)
+    finally:
+        os.close(fd)
+    if len(data) > _MAX_BYTES:
+        raise ValueError("too large")
+    return data
+
+
 def load(home: Path) -> dict[str, dict[str, int]]:
     """The saved schemes, key -> scheme. A missing, unreadable, oversized or tampered file gives nothing (standard colours);
     an entry with a bad key, an unknown role or a value outside 0 to 15 is dropped and the others stay."""
-    path = _file(home)
     try:
-        if path.is_symlink() or path.stat().st_size > _MAX_BYTES:
-            return {}
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        data = json.loads(_read_file(_file(home)))
+    except (OSError, ValueError, RecursionError):
         return {}
     keys = data.get("keys") if isinstance(data, dict) else None
     if not isinstance(keys, dict) or len(keys) > MAX_KEYS:

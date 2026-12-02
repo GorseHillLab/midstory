@@ -405,7 +405,10 @@ class _Handler(BaseHTTPRequestHandler):
     def _get(self) -> None:
         parts = urlsplit(self.path)
         path = parts.path
-        query = parse_qs(parts.query, max_num_fields=5)
+        try:
+            query = parse_qs(parts.query, max_num_fields=5)
+        except ValueError:
+            return self._fail(400, "That address has too many parts.")
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
         word = (query.get("c") or [""])[0]  # what a colour change reports in the title bar: the attribute byte, or STD
         if re.fullmatch(r"[0-9A-F]{2}|STD", word):

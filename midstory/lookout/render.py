@@ -354,7 +354,7 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
 
 _INLINE = re.compile(
     r"\[\[(?P<wiki>[^\[\]\n]{1,200})\]\]"
-    r"|\[(?P<label>[^\[\]\n]{1,200})\]\((?P<url>https:[^()\s<>\"']{1,500})\)"
+    r"|\[(?P<label>[^\[\]\n]{1,200})\]\((?P<url>https://[^/()\s<>\"'][^()\s<>\"']{0,499})\)"
     r"|\*\*(?P<bold>[^*\n]{1,300})\*\*"
     r"|\*(?P<ital>[^*\n]{1,300})\*"
 )
