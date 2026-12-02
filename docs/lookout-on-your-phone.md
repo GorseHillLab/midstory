@@ -2,7 +2,8 @@
 
 The Lookout is a small web page, served by your computer, where Midstory's questions wait for you. You answer them from your phone:
 tap an option, or write a reply. It also shows today's calendar and daily note, a status page, and the last changes, each with an
-Undo button.
+Undo button. It is called the Lookout after the fire lookout above the trees: your AI is the overstory, Midstory is the
+midstory, and your files are the ground.
 
 ## Why it never goes on the open internet
 
@@ -14,10 +15,29 @@ The Lookout can approve changes to your notes. Anyone who could reach it could a
 If you ask it to listen anywhere else, it refuses to start. Every request also has its address and origin checked, and every form
 carries a one-time token, so a web page you visit by accident cannot press its buttons.
 
+## Pairing: each phone or browser once
+
+Reaching the Lookout is not enough. A device has to be **paired** first. Until it is, every page and every button answers
+"this device isn't paired" and shows nothing.
+
+To pair a device, open a one-time pairing link on it:
+
+- `midstory lookout` prints one when it starts.
+- `midstory lookout pair` prints a fresh one while it runs, for a second phone or a new browser.
+
+A link works once and only for 10 minutes. Opening it gives that device a private cookie, so you pair each phone once and it
+stays paired. Treat the link like a password until you have used it: anyone who opens it first is the one who gets paired.
+
+- `midstory lookout devices` lists paired devices (name, when paired, last seen and a short id).
+- `midstory lookout forget ID` unpairs one at once, for example a lost phone. It works while the Lookout runs.
+
+Midstory keeps only scrambled copies of the link code and the device cookie (in `state/pairing-codes.json` and
+`state/lookout-devices.json`, readable only by you), so nobody can pair or impersonate a device by reading those files.
+
 ## Steps
 
-1. **Start the Lookout** on your computer. It listens on `127.0.0.1` port 8765 by default. Open `http://127.0.0.1:8765` in a browser on
-   that computer to see it.
+1. **Start the Lookout** on your computer with `midstory lookout`. It listens on `127.0.0.1` port 8765 by default. Open the pairing
+   link it prints in a browser on that computer to pair it and see the Lookout.
 2. **Install Tailscale** on the computer and on the phone (tailscale.com/download) and sign in to the same account on both.
 3. **Put the Lookout on your tailnet with HTTPS.** On the computer run:
 
@@ -30,7 +50,9 @@ carries a one-time token, so a web page you visit by accident cannot press its b
 4. **Tell the Lookout that name is its own.** Start the Lookout with that name in its allowed hosts: the same address without the
    `https://` part (`<your-computer>.<your-tailnet>` followed by the ending Tailscale printed). Without this the Lookout answers "this address is not one the Lookout
    answers to" and shows nothing.
-5. **Add it to your home screen.** On the phone, open the address in Safari (iPhone) or Chrome (Android), then use Share, then
+5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
+   if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
+   in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then
    "Add to Home Screen". It opens like an app, with the tabs Waiting, Today, Status and Changes along the bottom.
 6. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
    hard-to-guess topic name, subscribe to it in the ntfy app, and save its address (it must start with `https://`) in
@@ -40,5 +62,7 @@ carries a one-time token, so a web page you visit by accident cannot press its b
 ## If something does not work
 
 - "This address is not one the Lookout answers to": the name in your browser is not in the Lookout's allowed hosts (step 4).
+- "This device isn't paired": run `midstory lookout pair` on the computer and open the new link on this device (links work once,
+  for 10 minutes). Using the Lookout from the home-screen icon needs the same: pair in the same browser you added it from.
 - "That page is out of date": the Lookout was restarted since the page loaded. Reload and try again.
 - Do not use `tailscale funnel`; it puts a service on the open internet, which is exactly what the Lookout is built to avoid.

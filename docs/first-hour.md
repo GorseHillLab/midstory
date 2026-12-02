@@ -140,7 +140,9 @@ the demo to see what the jobs will do.
 midstory lookout
 ```
 
-Open the address it prints (`http://127.0.0.1:8765/`) in a browser on this computer. It has four tabs: Waiting (your
+It prints a one-time pairing link (`http://127.0.0.1:8765/pair/...`). Open that link in a browser on this computer: the first
+time, a device has to be paired, and the link does that (it works once, for 10 minutes; `midstory lookout pair` prints a new one).
+Then it has four tabs: Waiting (your
 decisions), Today, Status and Changes. To answer from your phone, follow [the Lookout on your phone](lookout-on-your-phone.md).
 
 ## 9. Your first decision

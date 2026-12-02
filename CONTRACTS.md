@@ -233,7 +233,9 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
 - **Answering** is a compare-and-set under the writer lock: it goes through only if `answer` is still null, the `nonce` matches and
   the kernel's clock is before `expires`. A second answer does nothing. The answer records `option`, optional `text`, `at` and
   `via`; the action runs through the writer; the file moves to `done/`. An action that fails leaves the ask open with the reason.
-  The Lookout checks each request's origin.
+  The Lookout checks each request's origin, and answers only paired devices: a device is paired once by a one-time link (random,
+  10 minutes, used once, stored only as a hash) that sets a private cookie (stored only as a hash). An apply ask's yes option is refused
+  by the server when its plan can't be shown.
 - **Expired asks** close as unanswered and their proposal is discarded; nothing is applied by default.
 - **Information cards** (from a job's `notes_for_user`, or from status) have no options and no action; they are dismissed, not
   answered.

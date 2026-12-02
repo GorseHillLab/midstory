@@ -10,6 +10,7 @@ import hmac
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import socket
 import threading
@@ -25,7 +26,7 @@ from midstory import asks as asks_mod
 from midstory import config as config_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import render
+from midstory.lookout import pairing, render
 from midstory.ids import is_id, is_run_id
 
 log = logging.getLogger("midstory.lookout")
@@ -141,8 +142,11 @@ class _Handler(BaseHTTPRequestHandler):
     def send_error(self, code, message=None, explain=None):  # plain page, no traceback, same headers
         self._fail(code, "That request is not something the Lookout can do.")
 
-    def _redirect(self, where: str) -> None:
-        self._send(303, b"", "text/plain; charset=utf-8", {"Location": where})
+    def _redirect(self, where: str, extra: dict | None = None) -> None:
+        self._send(303, b"", "text/plain; charset=utf-8", {"Location": where, **(extra or {})})
+
+    def _unpaired(self, sentence: str = "Nothing is shown to a device that hasn't been paired.") -> None:
+        self._send(401, render.unpaired_page(sentence).encode("utf-8"), "text/html; charset=utf-8")
 
     # ---------------------------------------------------------------- checks
 
@@ -169,12 +173,45 @@ class _Handler(BaseHTTPRequestHandler):
         given = (form.get("token") or [""])[0]
         return hmac.compare_digest(given.encode("utf-8", "replace"), self.server.token.encode())
 
+    def _paired(self) -> bool:
+        token = ""
+        for part in (self.headers.get("Cookie") or "").split(";"):
+            name, _, value = part.strip().partition("=")
+            if name == pairing.COOKIE:
+                token = value.strip()
+                break
+        try:
+            return pairing.check_device(self.server.home, token, self.server.ctx.now())
+        except OSError:
+            return False
+
+    def _pair(self, code: str) -> None:
+        """Open a pairing link: spend the code, give this device its cookie."""
+        if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
+            return self._unpaired("That pairing link isn't valid.")
+        try:
+            token = pairing.use_code(
+                self.server.home, code, pairing.label_from_agent(self.headers.get("User-Agent")), self.server.ctx.now()
+            )
+        except OSError:
+            log.exception("Pairing failed unexpectedly")
+            return self._unpaired("Pairing could not be saved; check the Midstory log.")
+        if token is None:
+            return self._unpaired("That pairing link was already used or has expired.")
+        cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
+        self._redirect("/", {"Set-Cookie": cookie})
+
     # ---------------------------------------------------------------- routing
 
     def _handle(self) -> None:
         try:
             if not self._host_ok():
                 return self._fail(421, "This address is not one the Lookout answers to.")
+            path = urlsplit(self.path).path
+            if self.command == "GET" and path.startswith("/pair/"):
+                return self._pair(path[len("/pair/"):])
+            if not self._paired():
+                return self._unpaired()
             if self.command == "GET":
                 return self._get()
             if self.command == "POST":
@@ -271,6 +308,15 @@ class _Handler(BaseHTTPRequestHandler):
                 asks_mod.dismiss(home, ask_id, ctx.now())
                 return self._done("/", "ok", "Dismissed.")
             option = (form.get("option") or [""])[0] or None
+            ask = asks_mod.get(home, ask_id)
+            action = getattr(ask, "action", None)
+            if option is not None and action is not None and action.do == "apply_proposal":
+                runs_it = option == action.on or option in action.params.get("also_on", [])
+                plan = _apply_plan(home, ask)
+                if runs_it and (plan is None or plan[0] != "ok"):
+                    return self._done(
+                        "/", "error", "The planned changes for this question could not be shown, so it cannot be approved here."
+                    )
             text = (form.get("text") or [""])[0]
             nonce = (form.get("nonce") or [""])[0]
             asks_mod.answer(

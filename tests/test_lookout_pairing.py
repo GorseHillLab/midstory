@@ -1,0 +1,186 @@
+"""Pairing: unpaired devices see nothing, one-time links pair once, cookies are checked, devices can be listed and forgotten.
+Invented data only; the only network is 127.0.0.1 on port 0."""
+
+import json
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from test_lookout import NOON, RUN, asks, env, origin, raise_apply, raise_ask, req, token, write_plan  # noqa: F401
+
+from midstory.cli import main
+from midstory.lookout import pairing
+
+PAGES = ("/", "/today", "/status", "/changes", "/static/lookout.css", "/manifest.webmanifest", "/icon-180.png", "/nope")
+
+
+def fresh_link(env):
+    return f"/pair/{pairing.new_code(env.home, NOON)}"
+
+
+@pytest.mark.parametrize("path", PAGES)
+def test_unpaired_get_is_401_with_plain_words(env, path):
+    status, headers, body = req(env, "GET", path, paired=False)
+    assert status == 401
+    assert "isn't paired" in body and "midstory lookout pair" in body
+    assert "Set-Cookie" not in headers
+
+
+def test_unpaired_post_is_401_and_changes_nothing(env):
+    a = raise_ask(env)
+    body = {"option": "yes", "nonce": a.nonce, "token": token(env)}
+    assert req(env, "POST", f"/asks/{a.id}/answer", body=body, headers=origin(env), paired=False)[0] == 401
+    assert req(env, "POST", f"/changes/{RUN}/undo", body={"token": token(env)}, headers=origin(env), paired=False)[0] == 401
+    assert asks.get(env.home, a.id).answer is None and env.calls == []
+
+
+@pytest.mark.parametrize("method", ["PUT", "DELETE", "HEAD", "OPTIONS"])
+def test_unpaired_other_methods_are_401(env, method):
+    assert req(env, method, "/", paired=False)[0] == 401
+
+
+def test_the_link_pairs_once_and_sets_a_safe_cookie(env):
+    link = fresh_link(env)
+    agent = {"User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) Safari/605.1"}
+    status, headers, _ = req(env, "GET", link, paired=False, headers=agent)
+    assert status == 303 and headers["Location"] == "/"
+    cookie = headers["Set-Cookie"]
+    for part in ("HttpOnly", "SameSite=Strict", "Path=/", "Max-Age="):
+        assert part in cookie
+    name_value = cookie.split(";")[0]
+    # the new cookie works on every page
+    for path in ("/", "/today", "/status", "/changes", "/static/lookout.css", "/manifest.webmanifest", "/icon-180.png"):
+        assert req(env, "GET", path, paired=False, headers={"Cookie": name_value})[0] == 200
+    # a second use of the same link is refused and gives no cookie
+    status, headers, body = req(env, "GET", link, paired=False)
+    assert status == 401 and "Set-Cookie" not in headers and "already used or has expired" in body
+    assert pairing.list_devices(env.home)[-1]["label"] == "Safari on iPhone"
+
+
+def test_an_expired_link_is_refused(env):
+    code = pairing.new_code(env.home, NOON - timedelta(minutes=11))
+    status, headers, _ = req(env, "GET", f"/pair/{code}", paired=False)
+    assert status == 401 and "Set-Cookie" not in headers
+    assert pairing.use_code(env.home, code, "x", NOON) is None
+
+
+def test_a_link_works_until_ten_minutes_are_up(env):
+    code = pairing.new_code(env.home, NOON)
+    assert pairing.use_code(env.home, code, "x", NOON + timedelta(minutes=9, seconds=59)) is not None
+    code = pairing.new_code(env.home, NOON)
+    assert pairing.use_code(env.home, code, "x", NOON + timedelta(minutes=10, seconds=1)) is None
+
+
+@pytest.mark.parametrize("code", ["", "x", "a" * 24, "../../etc/passwd", "a%20b" * 8, "%00" * 10, "a" * 500])
+def test_made_up_codes_are_refused(env, code):
+    assert req(env, "GET", f"/pair/{code}", paired=False)[0] == 401
+
+
+@pytest.mark.parametrize("cookie", ["", "midstory_device=", "midstory_device=forged", "midstory_device=" + "A" * 43, "other=1", "midstory_device"])
+def test_forged_cookies_are_refused(env, cookie):
+    headers = {"Cookie": cookie} if cookie else {}
+    assert req(env, "GET", "/", paired=False, headers=headers)[0] == 401
+
+
+def test_a_forgotten_device_is_refused_at_once(env):
+    cookie = req(env, "GET", fresh_link(env), paired=False)[1]["Set-Cookie"].split(";")[0]
+    assert req(env, "GET", "/", paired=False, headers={"Cookie": cookie})[0] == 200
+    pairing.forget(env.home, pairing.list_devices(env.home)[-1]["id"])
+    assert req(env, "GET", "/", paired=False, headers={"Cookie": cookie})[0] == 401
+    assert req(env, "GET", "/")[0] == 200  # the other device is untouched
+
+
+def test_the_code_and_token_are_never_stored_in_plain_text(env, caplog):
+    code = pairing.new_code(env.home, NOON)
+    resp = req(env, "GET", f"/pair/{code}", paired=False)
+    tok = resp[1]["Set-Cookie"].split(";")[0].split("=", 1)[1]
+    req(env, "GET", "/", paired=False, headers={"Cookie": f"{pairing.COOKIE}={tok}"})
+    seen = 0
+    for path in env.home.rglob("*"):
+        if path.is_file():
+            seen += 1
+            data = path.read_text(errors="replace")
+            assert code not in data and tok not in data, path
+    assert seen
+    for name in ("pairing-codes.json", "lookout-devices.json", "lookout-pairing.lock"):
+        assert (env.home / "state" / name).stat().st_mode & 0o077 == 0
+    assert code not in caplog.text and tok not in caplog.text
+
+
+def test_device_file_holds_only_hashes_and_a_label(env):
+    data = json.loads((env.home / "state" / "lookout-devices.json").read_text())
+    assert data["devices"]
+    for d in data["devices"]:
+        assert set(d) == {"sha256", "label", "paired", "last_seen"} and len(d["sha256"]) == 64
+
+
+def test_last_seen_is_updated_but_not_on_every_request(env):
+    before = pairing.list_devices(env.home)[0]["last_seen"]
+    req(env, "GET", "/")  # the server's clock is NOON too, so a visit right away changes nothing
+    assert pairing.list_devices(env.home)[0]["last_seen"] == before
+    assert pairing.check_device(env.home, env.cookie.split("=", 1)[1], NOON + timedelta(hours=2))
+    assert pairing.list_devices(env.home)[0]["last_seen"] == "2026-12-02T14:00:00Z"
+
+
+def test_forget_rejects_bad_and_unknown_ids(env):
+    for bad in ("", "zz", "0000abcd"):
+        with pytest.raises(pairing.PairingError):
+            pairing.forget(env.home, bad)
+    assert len(pairing.list_devices(env.home)) == 1
+
+
+# ----------------------------------------------------------------------------------------------- apply asks
+
+
+@pytest.mark.parametrize("how", ["missing", "other_hash"])
+def test_apply_yes_is_refused_on_the_server_when_the_plan_cannot_be_shown(env, how):
+    a = raise_apply(env, "a" * 64)
+    if how == "other_hash":
+        write_plan(env, "b" * 64, "+sneaky\n")
+    body = {"option": "yes", "nonce": a.nonce, "token": token(env)}
+    resp = req(env, "POST", f"/asks/{a.id}/answer", body=body, headers=origin(env))
+    assert resp[0] == 303
+    assert "could not be shown" in req(env, "GET", resp[1]["Location"])[2]
+    assert asks.get(env.home, a.id).answer is None  # still waiting; nothing was applied
+
+
+def test_apply_no_still_works_without_a_plan(env):
+    a = raise_apply(env, "a" * 64)
+    body = {"option": "no", "nonce": a.nonce, "token": token(env)}
+    assert req(env, "POST", f"/asks/{a.id}/answer", body=body, headers=origin(env))[0] == 303
+    assert asks.get(env.home, a.id).answer.option == "no"
+
+
+# ----------------------------------------------------------------------------------------------- the command line
+
+
+@pytest.fixture
+def home_env(tmp_path, monkeypatch):
+    from runner_env import Env
+
+    monkeypatch.setenv("HOME", str(tmp_path / "userhome"))
+    monkeypatch.setenv("MIDSTORY_HOME", str(tmp_path / "home"))
+    return Env(tmp_path)
+
+
+def test_pair_devices_and_forget_share_the_same_files(home_env, capsys):
+    assert main(["lookout", "pair", "--port", "8123"]) == 0
+    out = capsys.readouterr().out
+    code = out.split("/pair/")[1].split()[0]
+    assert "http://127.0.0.1:8123/pair/" in out and len(code) >= 32
+    assert code not in (home_env.home / "state" / "pairing-codes.json").read_text()
+    token_ = pairing.use_code(home_env.home, code, "Firefox on Linux", datetime.now(timezone.utc))
+    assert token_
+    assert main(["lookout", "devices"]) == 0
+    listing = capsys.readouterr().out
+    short = listing.split()[0]
+    assert "Firefox on Linux" in listing and token_ not in listing and len(short) == 8
+    assert main(["lookout", "forget", short]) == 0
+    assert "Firefox on Linux" in capsys.readouterr().out
+    assert main(["lookout", "devices"]) == 0
+    assert "No device is paired" in capsys.readouterr().out
+    assert main(["lookout", "forget", short]) == 1
+
+
+def test_pair_shows_the_tailscale_address_when_one_is_allowed(home_env, capsys):
+    assert main(["lookout", "pair", "--allow-host", "laptop.example.com"]) == 0
+    assert "https://laptop.example.com/pair/" in capsys.readouterr().out
