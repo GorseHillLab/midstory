@@ -210,16 +210,21 @@ name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.
    **quits and relaunches** on the new version; a feed or zip changed by one byte is **refused**; and the services, which were
    running during the update, **move to the new code**.
 4. For that last one, before the update note the process ids of the Lookout and the tick (`launchctl list | grep midstory`),
-   then after the first launch of the new app check that:
-   - `<home>/state/runtime-version` was rewritten (its first line is the new version and its second the new app's runtime path);
-   - the Lookout has a **new** process id (it exited cleanly at its next request and launchd started it again), and the next tick
-     runs on the new code (`midstory schedule check` is quiet);
+   then after the update (with "Install on Quit" the app does not relaunch, so try that once without opening it) check that:
+   - `<home>/state/runtime-version` was rewritten. It has four lines: the version, the app's runtime path, the build's
+     `package_sha256` (from `midstory-build.json`) and the app's build number (`CFBundleVersion`). The last three are the new
+     app's, so a new build with the same version and path still changes the file;
+   - within about a minute, **even if the app is not opened**, the Lookout has a **new** process id (the next tick saw its own build
+     differ from the stamp, the same app's interpreter and a build not older, and rewrote the stamp; the Lookout and `voice
+     process` saw it change, exited cleanly and launchd started them again), and `midstory schedule check` is quiet;
    - no process still has the old `Midstory.app` runtime open (`lsof` on the old path shows none), and the Lookout log shows no
      crash or half-finished request.
 
-   The app does this on the first launch of any new build: it runs `midstory schedule install` through its bundled runtime, the
-   same command the Setup tab uses, which rewrites the stamp. That command also reloads the launchd units (`bootout`, then
-   `bootstrap`), so on the Mac the services restart at that moment even when the kernel version, and so the stamp's text, did not
-   change; watch that a tick or `voice process` that was mid-work is picked up cleanly afterwards (the change journal is what
-   makes a cut-off safe). It skips it when the services are not installed, and tries again
-   next launch if the command refused (for example, because the command line owns that home).
+   The app also does this on the first launch of any new build: it runs `midstory schedule install` through its bundled runtime,
+   the same command the Setup tab uses, which rewrites the stamp. That command also reloads the launchd units (`bootout`, then
+   `bootstrap`), so on the Mac the services restart at that moment; watch that a tick or `voice process` that was mid-work is
+   picked up cleanly afterwards (the change journal is what makes a cut-off safe). It skips it when the services are not installed,
+   and tries again next launch if the command refused (for example, because the command line owns that home); a refusal is
+   logged. **It never moves the services to older code**: when this copy's build number is lower than the one in the stamp (say
+   an old copy left in Downloads), neither the app nor the tick rewrites the stamp. The app logs it, and the services note and
+   `midstory doctor` say that this copy is older. Try it once by opening the old copy after the update.
