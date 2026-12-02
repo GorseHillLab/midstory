@@ -61,8 +61,9 @@ help = "Folder where notes on people live"
   - `id`: the job's name inside the module. Its full name is `module.job`, such as `meeting-notes.daily`.
   - `schedule`: `"07:15"` (every day), `"hourly"`, or `"weekly mon 08:00"`, in the person's time zone.
   - `prompt`: the prompt file, inside the module folder.
-  - `inputs`: what the job reads, from `calendar`, `transcripts`, `notes:<folder>` and `own_answers` (the person's answers to
-    this module's own questions). The kinds of data, and whether they are untrusted, come from this list, never from the
+  - `inputs`: what the job reads, from `calendar`, `transcripts`, `notes:<folder>`, `own_answers` (the person's answers to
+    this module's own questions) and `requests` (the person's requests to reword one line, written by Midstory and shown only to
+    the module that owns the line; see `notes-on-items.md`). The kinds of data, and whether they are untrusted, come from this list, never from the
     module's own say-so. In this version every job is untrusted, so it only gets read tools.
   - `model`: `small`, `medium` or `large`. The person's config maps these to models (Haiku, Sonnet and Opus by default).
   - `max_minutes` and `max_usd`: hard limits for each run.
