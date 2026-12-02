@@ -341,7 +341,7 @@ def test_claim_of_another_home_refuses(tmp_path):
 
     claim_notes_root(notes, other)
     plan = st.check(proposal(op("create", "Meetings/A.md", "a\n")), POLICY)
-    with pytest.raises(Refused, match="different"):
+    with pytest.raises(Refused, match="claimed by"):
         st.apply(plan)
 
 

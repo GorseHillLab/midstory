@@ -375,7 +375,7 @@ def test_widening_install_lists_everything(tmp_path):
     out = manifest.widening(None, new)
     text = " ".join(out)
     assert '"Meetings"' in text and '"Daily"' in text and "add new notes" in text
-    assert "your meeting transcripts" in text and '"People > Sub"' in text and "medium" in text and "15 minutes" in text
+    assert "your meeting transcripts" in text and '"People > Sub"' in text and "Claude Sonnet" in text and "medium" not in text and "15 minutes" in text
     assert "/" not in text
 
 
@@ -404,7 +404,7 @@ def test_widening_each_case(tmp_path):
     out = one(jobs=[{"inputs": ["transcripts", "notes:People"]}])
     assert len(out) == 1 and '"People"' in out[0]
     out = one(jobs=[{"model": "large"}])
-    assert len(out) == 1 and "large" in out[0]
+    assert len(out) == 1 and "Claude Opus" in out[0] and "large" not in out[0]
     out = one(jobs=[{"max_usd": 3}])
     assert len(out) == 1 and "$3" in out[0] and "$0.75" in out[0]
     out = one(jobs=[{"max_minutes": 60}])

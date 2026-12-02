@@ -363,10 +363,15 @@ def test_lookout_open_uses_xdg_open_on_linux_and_makes_exactly_one_code(env, mon
 
 
 def test_lookout_open_says_how_to_start_the_lookout_when_it_is_not_running(env, monkeypatch, capsys):
-    fake_opener(monkeypatch, up=False)
-    assert main(["lookout", "open"]) == 0
+    calls = fake_opener(monkeypatch, up=False)
+    made = []
+    real = pairing.new_code
+    monkeypatch.setattr(pairing, "new_code", lambda *a, **k: made.append(1) or real(*a, **k))
+    assert main(["lookout", "open"]) == 1
     out = capsys.readouterr().out
-    assert "doesn't seem to be running" in out and "midstory schedule install" in out
+    assert "isn't running" in out and "midstory schedule install" in out and "midstory lookout --home" in out
+    assert calls == [] and made == []  # nothing opened, no pairing code made
+    assert "/pair/" not in out
 
 
 def test_lookout_open_prints_the_link_when_no_browser_opens(env, monkeypatch, capsys):

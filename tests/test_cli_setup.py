@@ -160,7 +160,7 @@ def test_init_rejects_a_missing_vault_and_leaves_no_home(env, capsys):
 def test_init_rejects_a_notes_folder_claimed_by_another_home(env, capsys):
     other = make_home(env, capsys)
     code, out, err = run(capsys, "init", str(env / "second"), "--vault", str(other / "notes"))
-    assert code == 1 and "claimed by a different" in err and not (env / "second").exists()
+    assert code == 1 and "claimed by the Midstory home at" in err and not (env / "second").exists()
 
 
 def test_init_without_git_says_so(env, capsys, monkeypatch):
@@ -315,7 +315,36 @@ def test_doctor_claim_of_another_home(env, capsys):
     fake_claude(env)
     (home / "notes" / ".midstory-writer").write_text(f'{{"schema": "midstory.writer-claim/1", "home_id": "{new_id()}"}}\n')
     code, out, err = run(capsys, "doctor", "--home", str(home))
-    assert code == 1 and "claimed by a different Midstory home" in out
+    assert code == 1 and "claimed by another Midstory home" in out and "deleting the file" in out
+
+
+@needs_git
+def test_init_on_a_notes_folder_another_home_claims_names_that_home_and_how_to_release_it(env, capsys):
+    first = env / "first-home"
+    notes = env / "shared-notes"
+    notes.mkdir()
+    assert run(capsys, "init", str(first), "--vault", str(notes), "--zone", "UTC")[0] == 0
+    second = env / "second-home"
+    code, out, err = run(capsys, "init", str(second), "--vault", str(notes), "--zone", "UTC")
+    assert code == 1 and not second.exists()
+    claim = notes / ".midstory-writer"
+    assert f"the Midstory home at {first}" in err and f"--home {first}" in err
+    assert f"deleting the file {claim}" in err and "pick another notes folder" in err
+    assert "different Midstory home" not in err
+    claim.unlink()  # following the advice works
+    assert run(capsys, "init", str(second), "--vault", str(notes), "--zone", "UTC")[0] == 0
+
+
+@needs_git
+def test_init_on_a_notes_folder_claimed_by_a_home_that_is_not_found(env, capsys):
+    notes = env / "shared-notes"
+    notes.mkdir()
+    gone = new_id()
+    (notes / ".midstory-writer").write_text(f'{{"schema": "midstory.writer-claim/1", "home_id": "{gone}"}}\n')
+    code, out, err = run(capsys, "init", str(env / "new-home"), "--vault", str(notes), "--zone", "UTC")
+    assert code == 1 and f"id {gone}" in err and "wasn't found on this computer" in err
+    assert f"deleting the file {notes / '.midstory-writer'}" in err
+    assert (notes / ".midstory-writer").exists()  # the other home's claim is left alone
 
 
 @needs_git
@@ -422,6 +451,39 @@ def test_demo_yes_applies_undoes_and_touches_nothing_else(env, capsys):
 
 
 @needs_git
+def test_the_module_questions_after_init_name_the_models(env, capsys):
+    home = make_home(env, capsys)
+    bodies = " ".join(a.body for a in asks.list_open(home))
+    assert "uses Claude Sonnet and" in bodies and "the medium model" not in bodies and "the small model" not in bodies
+
+
+@needs_git
+def test_demo_without_a_home_says_to_make_one(env, capsys):
+    code, out, err = run(capsys, "demo", "--yes")
+    assert code == 0 and "Next: midstory init <your home> --vault <your notes folder>" in out
+
+
+@needs_git
+def test_demo_with_a_home_names_the_step_that_fits(env, capsys):
+    home = make_home(env, capsys)
+    code, out, err = run(capsys, "demo", "--yes", "--home", str(home))
+    assert code == 0, out + err
+    last = out[out.index("Next:"):]
+    assert "midstory init" not in last and "already set up" in last and "midstory ask" in last
+    assert "midstory run meeting-notes.daily --dry-run" in last
+    assert f"midstory ask --home {home}" in last  # not the default home, so the commands carry --home
+
+
+@needs_git
+def test_demo_with_the_default_home_leaves_out_the_home_option(env, capsys):
+    default = Path(os.environ["MIDSTORY_HOME"])
+    assert run(capsys, "init", str(default), "--managed", "--zone", "UTC")[0] == 0
+    code, out, err = run(capsys, "demo", "--yes")
+    last = out[out.index("Next:"):]
+    assert code == 0 and "already set up" in last and "--home" not in last
+
+
+@needs_git
 def test_demo_keep_leaves_notes_as_they_were(env, capsys):
     code, out, err = run(capsys, "demo", "--yes", "--keep")
     assert code == 0, out + err
@@ -470,6 +532,21 @@ def test_doctor_live_fails_when_claude_answers_with_an_error(env, capsys):
     script.write_text(script.read_text().replace("'is_error': False", "'is_error': True"))
     code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
     assert code == 1 and "The test call to Claude failed" in out
+
+
+@pytest.mark.parametrize("text, sentence", [
+    ("Invalid API key · Please run /login", "Claude Code is not signed in: run `claude` once and sign in."),
+    ("Claude AI usage limit reached|1770000000", "Claude Code has reached its usage limit"),
+])
+def test_doctor_live_says_which_cause_it_saw(env, capsys, text, sentence):
+    home = make_home(env, capsys)
+    script = fake_claude(env)
+    error = {"type": "result", "subtype": "success", "is_error": True, "result": text}
+    script.write_text(script.read_text().replace("print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': '{}'}))",
+                                                 f"print(json.dumps({error!r}))"))
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert code == 1 and f"The test call to Claude failed. {sentence}" in out
+    assert "/login" not in out and "1770000000" not in out
 
 
 @needs_git

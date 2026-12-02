@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 
 from midstory import asks, setup_actions
 from midstory.cli import common, home_parent
+from midstory.cli.jobs import _plain
 
 SHORT = 6
 
@@ -43,9 +44,45 @@ def _list(args: argparse.Namespace) -> int:
         if a.is_card:
             print(f"   dismiss with: midstory ask dismiss {a.id[:SHORT]}")
         else:
+            if a.action is not None and a.action.do == "apply_proposal":
+                print(f"   see the changes with: midstory ask show {a.id[:SHORT]}")
             print(f"   answer with: midstory ask answer {a.id[:SHORT]} OPTION")
         if a.last_error:
             print(f"   Last problem: {a.last_error}")
+    print()
+    print("To read one in full, with the changes it would make: midstory ask show ID")
+    return 0
+
+
+def _show(args: argparse.Namespace) -> int:
+    from midstory.lookout.server import _apply_plan
+
+    home = common.open_home(args.home)
+    ask = resolve(home.path, args.id)
+    kind = "card" if ask.is_card else ("blocker" if ask.blocks else "question")
+    print(_plain(f"[{ask.id[:SHORT]}] {ask.title} ({kind})"))
+    if ask.body:
+        print(_plain(ask.body))
+    for o in ask.options:
+        print(_plain(f"- {o.id}: {o.label}" + (" (recommended)" if o.recommended else "")))
+    plan = _apply_plan(home.path, ask)  # the same check the Lookout makes: the run's plan must match the question's plan hash
+    if plan is None:
+        return 0
+    state, diffs = plan
+    print()
+    if state == "bad":
+        print("The planned changes for this question could not be shown, so it cannot be approved. Run the job again for a fresh question.")
+        return 1
+    if not diffs:
+        print("No file changes are planned.")
+        return 0
+    if state == "cut":  # the Lookout sends the person here: this prints the whole change
+        print("Part of this change is long; the Lookout cannot show it whole, so read all of it here before you answer.")
+    print(f"The changes ({len(diffs)}):")
+    for path, diff in diffs:
+        print()
+        print(_plain(path))
+        print(_plain(diff.rstrip("\n")))
     return 0
 
 
@@ -84,6 +121,9 @@ def register(subparsers) -> None:
     )
     p.set_defaults(func=_list)
     sub = p.add_subparsers(dest="ask_command", metavar="action")
+    w = sub.add_parser("show", help="show one ask in full, with the changes it would make", parents=[home_parent()])
+    w.add_argument("id")
+    w.set_defaults(func=_show)
     a = sub.add_parser("answer", help="answer an ask", parents=[home_parent()])
     a.add_argument("id")
     a.add_argument("option")

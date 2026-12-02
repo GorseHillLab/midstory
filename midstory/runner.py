@@ -20,7 +20,7 @@ from zoneinfo import ZoneInfo
 from midstory import asks, itemnotes, jobstate, privacy
 from midstory import config as config_mod
 from midstory import approvals
-from midstory.agents import OUTPUT_TOOL, READ_ONLY_TOOLS, Adapter, AgentResult
+from midstory.agents import FAILURE_SENTENCES, OUTPUT_TOOL, READ_ONLY_TOOLS, Adapter, AgentResult
 from midstory.errors import MidstoryError, PlanStale
 from midstory.ids import new_run_id
 from midstory.manifest import Job, Module, job_kinds
@@ -214,6 +214,11 @@ def _runs_dir(home: Path, run_id: str) -> Path:
     return Path(home) / "runs" / run_id
 
 
+def log_path(home: Path, run_id: str) -> Path:
+    """Where a run's agent log is kept (written for every run except a dry run)."""
+    return _runs_dir(home, run_id) / "log.txt"
+
+
 def plan_to_dict(plan: Plan) -> dict:
     return {
         "plan_sha256": plan.plan_sha256,
@@ -303,9 +308,9 @@ def run_job(
         # widen anything is recorded and runs. Not even a dry run of a waiting module, which would still send its inputs
         # to the model; a dry run changes nothing here.
         if dry_run:
-            waiting = bool(approvals.pending_widening(home, module))
+            waiting = bool(approvals.pending_widening(home, module, cfg.models))
         else:
-            approvals.review(home, {module.id: module}, now=now)
+            approvals.review(home, {module.id: module}, now=now, models=cfg.models)
             waiting = not approvals.is_approved(home, module)
         if waiting:
             return _stopped(rec, f"{module.name} is waiting for you to allow it, so its jobs don't run yet.")
@@ -349,7 +354,8 @@ def run_job(
             rec.status, rec.reason = "timed_out", f"The agent ran past the {job.max_minutes} minute limit and was stopped."
             return rec
         if result.status != "ok" or result.output is None:
-            rec.status, rec.reason = "failed", "The agent run failed, so nothing was proposed."
+            rec.status = "failed"
+            rec.reason = FAILURE_SENTENCES.get(result.cause or "", "The agent run failed, so nothing was proposed.")
             return rec
         bad = sorted({t for t in result.tool_calls if t not in READ_ONLY_TOOLS and t != OUTPUT_TOOL})
         if bad:

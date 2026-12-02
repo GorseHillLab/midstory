@@ -45,9 +45,9 @@ def test_claim_by_other_home_refused(tmp_path):
     for d in (notes, h1, h2):
         d.mkdir()
     claim_notes_root(notes, h1)
-    with pytest.raises(Refused, match="different"):
+    with pytest.raises(Refused, match="claimed by"):
         claim_notes_root(notes, h2)
-    with pytest.raises(Refused, match="different"):
+    with pytest.raises(Refused, match="claimed by"):
         check_claim(notes, h2)
 
 

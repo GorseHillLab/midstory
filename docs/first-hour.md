@@ -154,7 +154,8 @@ midstory schedule install
 
 This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. It also
 keeps the Lookout (step 8) running in the background (add `--no-lookout` to skip that; on a computer that uses cron there is no
-background service, so start it yourself, see step 8). See what runs when:
+background service, so start it yourself, see step 8). To see the files it would write and the commands it would run first,
+without changing anything, add `--dry-run`. See what runs when:
 
 ```
 midstory schedule show
@@ -175,7 +176,8 @@ midstory lookout open
 ```
 
 This opens a one-time pairing page in your browser (it needs the background service from step 7; if you skipped it, run
-`midstory lookout` in a spare terminal first and open the link it prints). The first time, a device has to be paired: the page
+`midstory lookout` in a spare terminal first). If the Lookout isn't running, the command says how to start it and opens
+nothing. The first time, a device has to be paired: the page
 shows a **Pair this device** button, and pressing it pairs that browser (one press, within 10 minutes; `midstory lookout open`
 makes a new link, and `midstory lookout pair` prints one instead of opening it).
 Then it has these tabs: Waiting (your
@@ -193,13 +195,13 @@ midstory run meeting-notes.daily --dry-run
 ```
 
 `--dry-run` prints the changes it would make and changes nothing. (Without it, a job in shadow keeps the proposal and
-changes nothing.) If it says "The agent run failed", the usual cause is that Claude Code is not signed in; see step 2. The
-job's log is in the `runs` folder of your home. If it says "refused", the message names the note or folder it could not
+changes nothing.) If the run fails, Midstory says the cause when it knows it: Claude Code is not signed in (see step 2), its
+usage limit is reached, or `claude` was not found. It also prints the path of the run's log. If it says "refused", the message names the note or folder it could not
 change.
 
 To let a job act, ask to move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from
 Meeting notes?", with a count of what changes and where. The Lookout shows the diff to read; in the terminal, `midstory ask`
-shows the count and places only, so read the diff in the Lookout first. Nothing is applied until you say yes.
+lists the questions and `midstory ask show ID` prints one in full, with the whole diff. Nothing is applied until you say yes.
 
 ```
 midstory ask confirm meeting-notes.daily

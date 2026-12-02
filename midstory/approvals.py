@@ -132,9 +132,10 @@ def _declined(home: Path, dedupe_key: str) -> bool:
     return False
 
 
-def _raise(home: Path, module: Module, fp: str, old: Module | None, first_party: bool, now: datetime | None) -> bool:
+def _raise(home: Path, module: Module, fp: str, old: Module | None, first_party: bool, now: datetime | None,
+           models: Mapping[str, str] | None = None) -> bool:
     name = _shown_name(module.name, module.id)
-    sentences = manifest.widening(old, module)
+    sentences = manifest.widening(old, module, dict(models) if models else None)
     if asks.text_problem(" ".join(sentences).replace(" > ", " - ")):
         sentences = [f"{name} asks for more than it was allowed before."]
     title = f"Allow {name} to start?" if old is None else f"Allow the update to {name}?"
@@ -162,6 +163,7 @@ def review(
     *,
     now: datetime | None = None,
     first_party_root: Path | None = None,
+    models: Mapping[str, str] | None = None,
 ) -> list[str]:
     """Compare each module with what was approved; ask about widening, store the rest. Returns ids still waiting."""
     root = PACKAGE_MODULES if first_party_root is None else Path(first_party_root)
@@ -179,12 +181,12 @@ def review(
         if old is not None and not manifest.widening(old, m):
             _store(home, m, now)
             continue
-        _raise(home, m, fp, old, _first_party(m, root), now)
+        _raise(home, m, fp, old, _first_party(m, root), now, models)
         waiting.append(m.id)  # still waiting even when declined: it doesn't run until allowed
     return waiting
 
 
-def pending_widening(home: Path, module: Module) -> list[str]:
+def pending_widening(home: Path, module: Module, models: Mapping[str, str] | None = None) -> list[str]:
     """What the person still has to allow before this module may run: the widening sentences, or [] if it is approved or
     changed only in ways that don't widen what it can do. Changes nothing (a dry run uses it)."""
     entry = _read(home).get(module.id)
@@ -194,7 +196,7 @@ def pending_widening(home: Path, module: Module) -> list[str]:
         old = manifest.from_snapshot(entry["snapshot"]) if entry is not None else None
     except (KeyError, TypeError, ValueError, ConfigError):
         old = None
-    return manifest.widening(old, module)
+    return manifest.widening(old, module, dict(models) if models else None)
 
 
 def approve_module_change(home: Path, modules: Mapping[str, Module] | list[Module], params: dict[str, Any]) -> str:

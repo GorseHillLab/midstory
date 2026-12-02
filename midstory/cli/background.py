@@ -129,7 +129,7 @@ def _tick_steps(home: Home, now: datetime) -> None:
     _guard(path, now, "requests", lambda: itemnotes.expire_requests(path, now))
     if (path / "STOP").exists():
         return
-    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now))
+    _guard(path, now, "approvals", lambda: approvals.review(path, home.modules, now=now, models=home.config.models))
     _guard(path, now, "offers", lambda: offers.review(path, home.modules, now))
     _guard(path, now, "transcripts", lambda: _tick_transcripts(home, now))
     _guard(path, now, "calendar", lambda: _tick_calendar(home, now))
@@ -227,6 +227,18 @@ def _scheduler_args(home: Home) -> dict:
 def _schedule_install(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
     with_lookout = not args.no_lookout
+    if args.dry_run:
+        backend, where, commands = scheduler.describe_install("auto", lookout=with_lookout, **_scheduler_args(home))
+        print(f"Dry run: nothing is written and nothing is run. With the {backend} scheduler, `midstory schedule install` would "
+              "write these:")
+        for place, content in where:
+            print(f"\n--- {place}")
+            print(content.rstrip("\n"))
+        print("\nand then run these commands, in this order:")
+        for c in commands:
+            print("  " + " ".join(shlex.quote(a) for a in c))
+        print("\nTo do it for real, run the same command without --dry-run.")
+        return 0
     backend, written = setup_actions.schedule_install(home, with_lookout)
     print("The timer is installed. It runs `midstory tick` every minute.")
     for w in written:
@@ -499,6 +511,12 @@ def _lookout_open(args: argparse.Namespace) -> int:
         print("There is no Midstory home yet, so first-time setup opens instead.")
         return _first_run(Path(args.home).expanduser())
     host, port, _allowed = _lookout_address(args, home)
+    if not _lookout_is_up(host, port):  # check first: no dead page, no pairing code
+        quoted = shlex.quote(str(home.path))
+        print("The Lookout isn't running, so there is nothing to open yet. Start it with: "
+              f"midstory schedule install --home {quoted}"
+              f"\n(or, to run it just for now: midstory lookout --home {quoted}). Then run `midstory lookout open` again.")
+        return 1
     code = pairing.new_code(home.path)
     shown = f"[{host}]" if ":" in host else host
     if host in ("0.0.0.0", "::", ""):
@@ -509,9 +527,6 @@ def _lookout_open(args: argparse.Namespace) -> int:
         print(f"Couldn't open a browser. Open this link yourself within 10 minutes (it works once):\n  {url}")
     else:
         print("Opened the pairing page in your browser. Press Pair this device there; the link works once, for 10 minutes.")
-    if not _lookout_is_up(host, port):
-        print(f"The Lookout doesn't seem to be running. Start it with: midstory schedule install --home {shlex.quote(str(home.path))}"
-              f"\n(or, to run it just for now: midstory lookout --home {shlex.quote(str(home.path))})")
     return 0 if opened else 1
 
 
@@ -597,6 +612,7 @@ def register(subparsers) -> None:
         s = sub.add_parser(name, help=text, parents=[hp()])
         if name == "install":
             s.add_argument("--no-lookout", action="store_true", help="install only the timer, not the Lookout background service")
+            s.add_argument("--dry-run", action="store_true", help="print the files and commands it would use, and change nothing")
         s.set_defaults(func=fn)
 
     p = subparsers.add_parser("calendar", help="add a private calendar link or refresh the calendar", parents=[hp()])

@@ -67,6 +67,42 @@ def _claimed_home(notes_root: Path) -> str | None:
     return hid
 
 
+def _find_home(home_id: str, near: Path) -> Path | None:
+    """The folder of the home with this id, looked for where homes usually are: the default home, the folders beside `near`
+    and the folders in the user's own folder. None if it isn't found (it may be on another computer or gone)."""
+    places: list[Path] = []
+    env = os.environ.get("MIDSTORY_HOME")
+    places.append(Path(env).expanduser() if env else Path.home() / "midstory-home")
+    for parent in (Path(near).parent, Path.home()):
+        try:
+            places.extend(sorted(p for p in parent.iterdir() if p.is_dir() and not p.is_symlink())[:300])
+        except OSError:
+            pass
+    for place in places:
+        try:
+            if _read_json(place / HOME_FILE, HOME_SCHEMA, "home").get("id") == home_id:
+                return place
+        except (OSError, Refused):
+            continue
+    return None
+
+
+def other_home_claims(notes_root: Path, claimed: str, home: Path, *, doing: str) -> Refused:
+    """The refusal for a notes folder another home claims: which home (its folder, when found) and how to release the folder."""
+    notes_root, home = Path(notes_root), Path(home)
+    claim = notes_root / CLAIM_FILE
+    owner = _find_home(claimed, home)
+    if owner is not None:
+        who = f"the Midstory home at {owner}"
+        how = (f"If you still use that home, use it (add --home {owner} to the commands) or pick another notes folder. "
+               f"If you don't, release this notes folder by deleting the file {claim}, then run this again.")
+    else:
+        who = f"another Midstory home (id {claimed}), whose folder wasn't found on this computer"
+        how = (f"If that home is on another computer, use it there or pick another notes folder. If it is gone, release this notes "
+               f"folder by deleting the file {claim}, then run this again.")
+    return Refused(f"This notes folder is claimed by {who}, so this one won't {doing}. {how}")
+
+
 def claim_notes_root(notes_root: Path, home: Path) -> None:
     """Write the writer claim if the notes folder has none. Fine if this home already holds it; refuses another home's."""
     notes_root = Path(notes_root)
@@ -78,8 +114,9 @@ def claim_notes_root(notes_root: Path, home: Path) -> None:
         return
     except FileExistsError:
         pass
-    if _claimed_home(notes_root) != mine:
-        raise Refused("This notes folder is already claimed by a different Midstory home, so this one won't write to it.")
+    claimed = _claimed_home(notes_root)
+    if claimed != mine:
+        raise other_home_claims(notes_root, claimed, home, doing="write to it")
 
 
 def check_claim(notes_root: Path, home: Path) -> None:
@@ -88,4 +125,4 @@ def check_claim(notes_root: Path, home: Path) -> None:
     if claimed is None:
         raise Refused("This notes folder hasn't been set up for Midstory; run midstory init.")
     if claimed != ensure_home_id(home):
-        raise Refused("This notes folder is claimed by a different Midstory home, so this one won't write to it.")
+        raise other_home_claims(notes_root, claimed, home, doing="write to it")

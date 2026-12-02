@@ -306,7 +306,7 @@ def init_home(home_folder: str | Path, *, vault: str | Path | None, managed: boo
 
         git_note = _start_git(home)
         opened = open_home(home)
-        approvals.review(home, opened.modules, now=datetime.now(timezone.utc))  # asks you to allow each module; none runs before
+        approvals.review(home, opened.modules, now=datetime.now(timezone.utc), models=opened.config.models)  # asks you to allow each module; none runs before
     except BaseException:
         # Leave nothing half-made: a claim left in the notes folder would lock it to a home that never worked.
         if not claim_was_there:

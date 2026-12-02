@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import signal
 import subprocess
 from dataclasses import dataclass, field
@@ -56,6 +57,43 @@ class AgentResult:
     tool_calls: list[str] = field(default_factory=list)
     log: str = ""
     status: str = "ok"  # ok, failed or timed_out
+    cause: str | None = None  # for a failure: a key of FAILURE_SENTENCES, when the cause is recognised
+
+
+# One plain sentence per recognised cause, with what to do. Fixed text: never a word of what the agent or a note said.
+FAILURE_SENTENCES = {
+    "not_signed_in": "Claude Code is not signed in: run `claude` once and sign in.",
+    "usage_limit": "Claude Code has reached its usage limit: wait for it to reset, then run the job again.",
+    "not_found": "Claude Code (`claude`) was not found: install it and make sure it is on your PATH.",
+}
+_LIMIT_WORDS = re.compile(r"usage limit|hit your limit|limit reached|rate limit|credit balance is too low|quota", re.I)
+_SIGNIN_WORDS = re.compile(
+    r"not logged in|not signed in|run /login|invalid api key|authentication[_ ]?(error|failed)|"
+    r"oauth token (has )?expired|invalid[_ ]bearer|failed to authenticate|\b401\b", re.I)
+
+
+def failure_cause(stdout: str, stderr: str) -> str | None:
+    """Name the usual reason a run failed, from Claude Code's own error text only: its stderr and an error `result` event.
+    Never the assistant's or a tool's text (a note could say anything). Returns a key of FAILURE_SENTENCES, or None."""
+    texts = [stderr or ""]
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            ev = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(ev, dict) and ev.get("type") == "result" and ev.get("is_error"):
+            for key in ("result", "error"):
+                if isinstance(ev.get(key), str):
+                    texts.append(ev[key])
+    text = "\n".join(texts)
+    if _LIMIT_WORDS.search(text):
+        return "usage_limit"
+    if _SIGNIN_WORDS.search(text):
+        return "not_signed_in"
+    return None
 
 
 class Adapter(Protocol):
@@ -179,7 +217,7 @@ class ClaudeAdapter:
                 text=True, encoding="utf-8", errors="replace", start_new_session=True,
             )
         except OSError:
-            return AgentResult(None, None, [], "Claude Code could not be started; check that `claude` is installed.", "failed")
+            return AgentResult(None, None, [], "Claude Code could not be started; check that `claude` is installed.", "failed", "not_found")
         timed_out = False
         try:
             out, err = proc.communicate(input=prompt, timeout=max_minutes * 60.0)
@@ -195,7 +233,7 @@ class ClaudeAdapter:
         if timed_out:
             return AgentResult(None, cost, tools, log, "timed_out")
         if proc.returncode != 0 or not ok or output is None:
-            return AgentResult(None, cost, tools, log, "failed")
+            return AgentResult(None, cost, tools, log, "failed", failure_cause(out or "", err or ""))
         return AgentResult(output, cost, tools, log, "ok")
 
     @staticmethod
