@@ -647,15 +647,23 @@ def uninstall(
 
 def check(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False,
+    lookout: bool = False, verify_interpreter: bool = False,
 ) -> list[str]:
-    """Plain sentences, one per problem, each saying what to run. An empty list means all is well."""
+    """Plain sentences, one per problem, each saying what to run. An empty list means all is well. With `verify_interpreter`,
+    also say so when the Python the units run no longer exists."""
     backend = resolve_backend(backend, run)
     home_s = str(home)
     files = render(backend, home=home_s, command=command, path_env=path_env, lookout=lookout)
     _, _, timer, tag = _names(home_s)
     fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
     problems = []
+    gone = command[0] if verify_interpreter and command and os.path.isabs(command[0]) and not os.path.exists(command[0]) else None
+    if gone:
+        problems.append(
+            f"The timers and the Lookout service run {gone}, which is no longer there (an app moved to the Trash, or a Python "
+            f"that was removed), so nothing runs; {fix.replace('to fix it', 'from a Midstory that works to point them at it')}, "
+            f"or `midstory schedule uninstall --home {shlex.quote(home_s)}` to remove them."
+        )
     if backend == "cron":
         want = files["crontab"].rstrip("\n")
         mine = [ln for ln in _crontab_lines(run) if ln.rstrip().endswith("# " + tag)]

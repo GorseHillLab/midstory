@@ -76,4 +76,5 @@ def scheduler_args(home_path: Path, backend: str, installed: bool = False) -> di
     record = scheduler.read_service(home_path) if installed else None
     if record is not None:
         command, path_env = list(record["command"]), record["path"]
-    return dict(home=home_path, command=command, path_env=path_env, unit_dir=unit_dir(backend))
+    extra = dict(verify_interpreter=True) if installed else {}  # only `check` takes it; `installed` is for checking
+    return dict(home=home_path, command=command, path_env=path_env, unit_dir=unit_dir(backend), **extra)

@@ -145,3 +145,35 @@ def test_restart_on_cron_has_nothing_to_do(env, monkeypatch, capsys):
     monkeypatch.setattr(scheduler, "resolve_backend", lambda b, run=None: "cron")
     assert main(["schedule", "restart"]) == 0
     assert env.run.calls == [] and "Nothing to restart" in capsys.readouterr().out
+
+
+def test_uninstall_removes_the_record_and_the_stamp(env, capsys):
+    assert main(["schedule", "install"]) == 0
+    assert scheduler.service_path(env.home).exists() and scheduler.stamp_path(env.home).exists()
+    assert main(["schedule", "uninstall"]) == 0
+    assert not scheduler.service_path(env.home).exists() and not scheduler.stamp_path(env.home).exists()
+    assert main(["schedule", "uninstall"]) == 0  # nothing left to remove is fine
+
+
+def test_check_flags_a_unit_whose_python_is_gone_and_says_what_to_run(env, monkeypatch, tmp_path, capsys):
+    py = as_app(monkeypatch, tmp_path)
+    assert main(["schedule", "install"]) == 0
+    assert main(["schedule", "check"]) == 0
+    py.unlink()  # the app went to the Trash
+    monkeypatch.setattr(sys, "executable", "/usr/local/bin/python3")
+    assert main(["schedule", "check"]) == 1
+    out = capsys.readouterr().out
+    assert str(py) in out and "no longer there" in out and "midstory schedule install" in out and "midstory schedule uninstall" in out
+
+
+def test_doctor_reports_the_missing_python(env, monkeypatch, tmp_path):
+    from midstory.cli import setup as cli_setup
+
+    py = as_app(monkeypatch, tmp_path)
+    assert main(["schedule", "install"]) == 0
+    py.unlink()
+    monkeypatch.setattr(sys, "executable", "/usr/local/bin/python3")
+    monkeypatch.setattr(cli_setup.subprocess, "run", env.run)
+    seen = []
+    cli_setup._check_scheduler(env.home, lambda r: seen.append(r), lambda *a: seen.append(("note",) + a))
+    assert any(not r[0] and "no longer there" in r[1] and r[2] == "timers" for r in seen if r[0] != "note")

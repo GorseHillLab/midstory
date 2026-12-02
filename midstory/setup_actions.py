@@ -344,6 +344,7 @@ def schedule_install(home: Home, with_lookout: bool = True, defer_lookout: bool 
 def schedule_uninstall(home: Home, defer_lookout: bool = False) -> tuple[str, list]:
     backend = scheduler.resolve_backend("auto")
     removed = scheduler.uninstall("auto", lookout=True, defer_lookout=defer_lookout, **common.scheduler_args(home.path, backend))
+    scheduler.forget_service(home.path)  # the owner record and the version stamp go with the units
     return backend, list(removed)
 
 

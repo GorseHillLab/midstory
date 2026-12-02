@@ -112,20 +112,44 @@ It is separate from your notes so that:
 - Midstory's jobs are never given the home to read. It holds your secrets and your settings;
 - you can back up, move or delete the home without touching your notes.
 
-## Uninstall
+## Removing Midstory
 
-Stop the timers, then remove the home. Your notes stay as they are, with every change you approved.
+Your notes stay exactly as they are, with every change you approved. Take these steps in this order.
+
+**1. Undo anything you want undone.** The prior copies of your notes live in the home, and they go when the home goes (step 3),
+so do this first (see [safety](safety.md)).
+
+**2. Stop the timers and the Lookout service.**
 
 ```
 midstory schedule uninstall
+```
+
+This unloads the one-minute timer and the Lookout background service, deletes their files, and deletes the two small records
+Midstory kept about them (`state/service.json` and `state/runtime-version` in the home). If the Mac app installed them and the app
+was since moved to the Trash, `midstory doctor` says the services point at something that is gone; run
+`midstory schedule uninstall` from any working copy of Midstory (installed with `uv tool install`, below) to clear them.
+
+**3. Remove the home.**
+
+```
 rm -r ~/midstory-home
 ```
 
-If you want to undo any changes, do that first: the prior copies live in the home (see [safety](safety.md)). You can delete
-the `.midstory-writer` marker file from your notes folder too. Then remove the program:
+Use the folder you made with `midstory init`. It holds your settings, the questions and answers, the history, the logs and the
+`secrets/` folder. You can also delete the small `.midstory-writer` marker file from your notes folder.
+
+**4. Remove the Claude Code plugin,** if you added it (see [the plugin](claude-code-plugin.md)):
+
+```
+claude plugin uninstall midstory@midstory
+claude plugin marketplace remove midstory
+```
+
+**5. Remove the program.**
 
 ```
 uv tool uninstall midstory
 ```
 
-(or `pipx uninstall midstory`).
+(or `pipx uninstall midstory`). If you used the Mac app, drag it to the Trash after step 2.
