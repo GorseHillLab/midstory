@@ -50,7 +50,18 @@ def _token(token: str) -> str:
 rec_attr = ' class="recommended"'
 
 
-def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None) -> str:
+def plan_html(plan: tuple[str, list[tuple[str, str]]]) -> str:
+    """The diffs an apply ask will make, from its run's plan, collapsed by default (a long list is hard on a phone)."""
+    state, diffs = plan
+    if state != "ok":
+        return '<div class="notice error">The planned changes for this question could not be shown, so it cannot be approved here.</div>'
+    if not diffs:
+        return '<p class="muted">No file changes are planned.</p>'
+    body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs)
+    return f'<details class="plan"><summary>See the changes ({len(diffs)})</summary>{body}</details>'
+
+
+def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: dict | None = None) -> str:
     parts = [flash_html(flash)]
     count = 0
     for a in asks:
@@ -62,6 +73,10 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None) -> str:
         out.append("".join(f"<p>{esc(line)}</p>" for line in a.body.split("\n") if line.strip()))
         if a.last_error:
             out.append(f'<div class="notice error">{esc(a.last_error)}</div>')
+        plan = (plans or {}).get(a.id)
+        blocked = plan is not None and plan[0] != "ok"
+        if plan is not None:
+            out.append(plan_html(plan))
         if a.is_card:
             out.append(
                 f'<form method="post" action="/asks/{esc(a.id)}/dismiss">{_token(token)}<button type="submit">Dismiss</button></form>'
@@ -70,6 +85,8 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None) -> str:
             buttons = "".join(
                 f'<button type="submit" name="option" value="{esc(o.id)}"{rec_attr if o.recommended else ""}>'
                 f'{esc(o.label)}{" (suggested)" if o.recommended else ""}</button>'
+                if not (blocked and a.action is not None and o.id == a.action.on)
+                else f'<button type="button" disabled>{esc(o.label)}</button>'
                 for o in a.options
             )
             out.append(
