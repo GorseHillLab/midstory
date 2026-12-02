@@ -160,7 +160,7 @@ def test_init_rejects_a_missing_vault_and_leaves_no_home(env, capsys):
 def test_init_rejects_a_notes_folder_claimed_by_another_home(env, capsys):
     other = make_home(env, capsys)
     code, out, err = run(capsys, "init", str(env / "second"), "--vault", str(other / "notes"))
-    assert code == 1 and "claimed by a different" in err and not (env / "second").exists()
+    assert code == 1 and "claimed by the Midstory home at" in err and not (env / "second").exists()
 
 
 def test_init_without_git_says_so(env, capsys, monkeypatch):
@@ -315,7 +315,36 @@ def test_doctor_claim_of_another_home(env, capsys):
     fake_claude(env)
     (home / "notes" / ".midstory-writer").write_text(f'{{"schema": "midstory.writer-claim/1", "home_id": "{new_id()}"}}\n')
     code, out, err = run(capsys, "doctor", "--home", str(home))
-    assert code == 1 and "claimed by a different Midstory home" in out
+    assert code == 1 and "claimed by another Midstory home" in out and "deleting the file" in out
+
+
+@needs_git
+def test_init_on_a_notes_folder_another_home_claims_names_that_home_and_how_to_release_it(env, capsys):
+    first = env / "first-home"
+    notes = env / "shared-notes"
+    notes.mkdir()
+    assert run(capsys, "init", str(first), "--vault", str(notes), "--zone", "UTC")[0] == 0
+    second = env / "second-home"
+    code, out, err = run(capsys, "init", str(second), "--vault", str(notes), "--zone", "UTC")
+    assert code == 1 and not second.exists()
+    claim = notes / ".midstory-writer"
+    assert f"the Midstory home at {first}" in err and f"--home {first}" in err
+    assert f"deleting the file {claim}" in err and "pick another notes folder" in err
+    assert "different Midstory home" not in err
+    claim.unlink()  # following the advice works
+    assert run(capsys, "init", str(second), "--vault", str(notes), "--zone", "UTC")[0] == 0
+
+
+@needs_git
+def test_init_on_a_notes_folder_claimed_by_a_home_that_is_not_found(env, capsys):
+    notes = env / "shared-notes"
+    notes.mkdir()
+    gone = new_id()
+    (notes / ".midstory-writer").write_text(f'{{"schema": "midstory.writer-claim/1", "home_id": "{gone}"}}\n')
+    code, out, err = run(capsys, "init", str(env / "new-home"), "--vault", str(notes), "--zone", "UTC")
+    assert code == 1 and f"id {gone}" in err and "wasn't found on this computer" in err
+    assert f"deleting the file {notes / '.midstory-writer'}" in err
+    assert (notes / ".midstory-writer").exists()  # the other home's claim is left alone
 
 
 @needs_git
