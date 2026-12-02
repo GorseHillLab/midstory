@@ -1,5 +1,528 @@
-"""Scheduler: turns each job's `schedule` into launchd (macOS) or systemd (Linux) timers.
+"""Scheduler: decides which jobs are due and installs the one-minute ticker that asks.
 
-Named in CONTRACTS.md section 3 (the `schedule` field, e.g. "07:15", "hourly", "weekly mon 08:00"). New jobs start in shadow.
-Not built yet.
+Named in CONTRACTS.md section 3 (the `schedule` field: "07:15", "hourly", "weekly mon 08:00", in the user's configured zone).
+
+One ticker, not one OS timer per job: the OS runs `midstory tick --home <home>` once a minute (launchd, a systemd user timer,
+or a crontab line). `tick` works out in Python which jobs are due from the schedule and the last slot each job ran, so catch-up
+after sleep and clock changes are plain code. A job missed many times runs once; a local time skipped by a clock change runs
+once; a local time that happens twice runs on its first occurrence only.
 """
+
+from __future__ import annotations
+
+import fcntl
+import hashlib
+import json
+import os
+import plistlib
+import shlex
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+from typing import Callable, Optional, Union
+from zoneinfo import ZoneInfo
+
+try:  # tomllib is 3.11+; tomli is the declared dependency on 3.10
+    import tomllib
+except ModuleNotFoundError:  # pragma: no cover
+    import tomli as tomllib  # type: ignore[no-redef]
+
+try:
+    from midstory.errors import MidstoryError as _Base
+except ImportError:  # errors.py is built in another part; fall back until it lands
+    _Base = Exception  # type: ignore[assignment,misc]
+
+UTC = timezone.utc
+SCHEDULE_SCHEMA = "midstory.schedule/1"
+STATE_SCHEMA = "midstory.scheduler-state/1"
+DAYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+FORMS = (
+    'a schedule is one of: "HH:MM" (every day at that time, 24-hour), "hourly" (every hour on the hour), '
+    'or "weekly <mon|tue|wed|thu|fri|sat|sun> HH:MM"'
+)
+
+
+class SchedulerError(_Base):
+    """A schedule, schedule file, state file or unit is wrong; the message is a plain sentence."""
+
+
+# ---------------------------------------------------------------- specs and slots
+
+
+@dataclass(frozen=True)
+class Spec:
+    kind: str  # "daily" | "hourly" | "weekly"
+    at: Optional[time] = None
+    weekday: Optional[int] = None  # 0 = Monday
+
+
+def _parse_hhmm(text: str, whole: str) -> time:
+    parts = text.split(":")
+    ok = (
+        len(parts) == 2
+        and all(p.isascii() and p.isdigit() for p in parts)
+        and len(parts[0]) in (1, 2)
+        and len(parts[1]) == 2
+        and int(parts[0]) < 24
+        and int(parts[1]) < 60
+    )
+    if not ok:
+        raise SchedulerError(f'"{whole}" is not a schedule: {FORMS}.')
+    return time(int(parts[0]), int(parts[1]))
+
+
+def parse_spec(text: str) -> Spec:
+    if not isinstance(text, str):
+        raise SchedulerError(f"A schedule must be text: {FORMS}.")
+    words = text.strip().split()
+    if len(words) == 1 and words[0] == "hourly":
+        return Spec("hourly")
+    if len(words) == 1 and ":" in words[0]:
+        return Spec("daily", at=_parse_hhmm(words[0], text))
+    if len(words) == 3 and words[0] == "weekly" and words[1] in DAYS:
+        return Spec("weekly", at=_parse_hhmm(words[2], text), weekday=DAYS.index(words[1]))
+    raise SchedulerError(f'"{text}" is not a schedule: {FORMS}.')
+
+
+def _zone(zone: Union[str, ZoneInfo]) -> ZoneInfo:
+    if isinstance(zone, ZoneInfo):
+        return zone
+    try:
+        return ZoneInfo(zone)
+    except Exception as exc:
+        raise SchedulerError(f'"{zone}" is not a time zone this machine knows (try a name like "Europe/Berlin").') from exc
+
+
+def _local_to_utc(day, at: time, zone: ZoneInfo) -> datetime:
+    """The UTC moment of a local wall time. A time in a spring-forward gap maps to the first moment after the gap; a time
+    that happens twice maps to its first occurrence."""
+    naive = datetime.combine(day, at)
+    first = naive.replace(tzinfo=zone, fold=0)
+    as_utc = first.astimezone(UTC)
+    if as_utc.astimezone(zone).replace(tzinfo=None) == naive:
+        return as_utc  # exists (fold=0 is the first occurrence when it happens twice)
+    # In a gap: fold=0 uses the offset from before the change, fold=1 the one after; the change lies between.
+    after = naive.replace(tzinfo=zone, fold=1).utcoffset()
+    lo = naive.replace(tzinfo=zone, fold=1).astimezone(UTC) - timedelta(minutes=1)
+    hi = as_utc
+    while hi - lo > timedelta(minutes=1):
+        mid = (lo + (hi - lo) // 2).replace(second=0, microsecond=0)
+        if mid.astimezone(zone).utcoffset() == after:
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
+def latest_slot(spec: Spec, now: datetime, zone: Union[str, ZoneInfo]) -> datetime:
+    """The most recent scheduled moment at or before `now`, aware, in UTC."""
+    zone = _zone(zone)
+    if now.tzinfo is None:
+        raise SchedulerError("`now` must carry a UTC offset.")
+    now = now.astimezone(UTC)
+    local = now.astimezone(zone)
+    if spec.kind == "hourly":
+        off = int((local.utcoffset() or timedelta(0)).total_seconds())
+        ts = (int(now.timestamp()) + off) // 3600 * 3600 - off
+        return datetime.fromtimestamp(ts, UTC)
+    day = local.date()
+    for back in range(0, 16):
+        d = day - timedelta(days=back)
+        if spec.kind == "weekly" and d.weekday() != spec.weekday:
+            continue
+        slot = _local_to_utc(d, spec.at, zone)
+        if slot <= now:
+            return slot
+    raise SchedulerError("Could not find a schedule slot.")  # pragma: no cover
+
+
+def due(
+    jobs: dict[str, Spec], state: dict[str, datetime], now: datetime, zone: Union[str, ZoneInfo]
+) -> list[str]:
+    """Jobs whose latest slot is later than the last slot they ran. Several missed slots give one run. A job not in `state`
+    is never due (see `first_seen`). Sorted by slot, then id."""
+    out = []
+    for job, spec in jobs.items():
+        if job not in state:
+            continue
+        slot = latest_slot(spec, now, zone)
+        if slot > state[job]:
+            out.append((slot, job))
+    return [job for _, job in sorted(out)]
+
+
+def first_seen(
+    jobs: dict[str, Spec], state: dict[str, datetime], now: datetime, zone: Union[str, ZoneInfo]
+) -> dict[str, datetime]:
+    """For jobs never seen before: their latest slot, to be recorded as done so enabling a schedule starts no burst."""
+    return {job: latest_slot(spec, now, zone) for job, spec in jobs.items() if job not in state}
+
+
+# ---------------------------------------------------------------- schedule file
+
+
+def load_schedule(home: Union[str, Path], defaults: dict[str, str]) -> dict[str, Spec]:
+    """`defaults` maps full job ids to manifest schedules. `schedule.toml` in the home may override or disable per job."""
+    jobs = {job: parse_spec(text) for job, text in defaults.items()}
+    path = Path(home) / "schedule.toml"
+    if not path.exists():
+        return jobs
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+        raise SchedulerError(f"schedule.toml is not valid TOML: {exc}.") from exc
+    if data.get("schema") != SCHEDULE_SCHEMA:
+        raise SchedulerError(f'schedule.toml must start with schema = "{SCHEDULE_SCHEMA}".')
+    extra = set(data) - {"schema", "jobs"}
+    if extra:
+        raise SchedulerError(f"schedule.toml has an unknown key: {sorted(extra)[0]}.")
+    table = data.get("jobs", {})
+    if not isinstance(table, dict):
+        raise SchedulerError("schedule.toml: [jobs] must be a table of jobs.")
+    for job, entry in table.items():
+        if job not in defaults:
+            raise SchedulerError(f'schedule.toml names a job that does not exist: "{job}".')
+        if not isinstance(entry, dict):
+            raise SchedulerError(f'schedule.toml: job "{job}" must be a table.')
+        bad = set(entry) - {"schedule", "enabled"}
+        if bad:
+            raise SchedulerError(f'schedule.toml: job "{job}" has an unknown key: {sorted(bad)[0]} (use schedule or enabled).')
+        if "enabled" in entry:
+            if not isinstance(entry["enabled"], bool):
+                raise SchedulerError(f'schedule.toml: job "{job}": enabled must be true or false.')
+            if not entry["enabled"]:
+                jobs.pop(job, None)
+                continue
+        if "schedule" in entry:
+            jobs[job] = parse_spec(entry["schedule"])
+    return jobs
+
+
+# ---------------------------------------------------------------- state
+
+
+def _iso(dt: datetime) -> str:
+    return dt.astimezone(UTC).isoformat()
+
+
+def state_path(home: Union[str, Path]) -> Path:
+    return Path(home) / "state" / "scheduler.json"
+
+
+def _read_records(home: Union[str, Path]) -> dict:
+    path = state_path(home)
+    if not path.exists():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if data.get("schema") != STATE_SCHEMA:
+            raise SchedulerError(f'state/scheduler.json has an unknown schema; this version reads "{STATE_SCHEMA}".')
+        return {
+            job: {
+                "slot": datetime.fromisoformat(rec["slot"]).astimezone(UTC),
+                "started": datetime.fromisoformat(rec["started"]).astimezone(UTC),
+            }
+            for job, rec in data["jobs"].items()
+        }
+    except SchedulerError:
+        raise
+    except (ValueError, KeyError, TypeError, AttributeError) as exc:
+        raise SchedulerError("state/scheduler.json is damaged; move it aside and the scheduler will start fresh.") from exc
+
+
+def read_state(home: Union[str, Path]) -> dict[str, datetime]:
+    """Job id -> the last slot it ran (aware UTC)."""
+    return {job: rec["slot"] for job, rec in _read_records(home).items()}
+
+
+def write_state(home: Union[str, Path], slots: dict[str, datetime], started: dict[str, datetime]) -> None:
+    """Atomic: temporary file in the same folder, fsync, os.replace."""
+    path = state_path(home)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    jobs = {job: {"slot": _iso(slot), "started": _iso(started.get(job, slot))} for job, slot in sorted(slots.items())}
+    body = json.dumps({"schema": STATE_SCHEMA, "jobs": jobs}, indent=2) + "\n"
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".scheduler-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            fh.write(body)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+# ---------------------------------------------------------------- tick
+
+
+def _home_zone(home: Path) -> str:
+    cfg = home / "config.toml"
+    if cfg.exists():
+        try:
+            return tomllib.loads(cfg.read_text(encoding="utf-8")).get("time", {}).get("zone", "UTC")
+        except (tomllib.TOMLDecodeError, UnicodeDecodeError, AttributeError):
+            return "UTC"
+    return "UTC"
+
+
+def _log(home: Path, now: datetime, message: str) -> None:
+    logs = home / "logs"
+    logs.mkdir(parents=True, exist_ok=True)
+    line = " ".join(message.split())
+    with open(logs / "scheduler.log", "a", encoding="utf-8") as fh:
+        fh.write(f"{_iso(now)} {line}\n")
+
+
+def tick(
+    home: Union[str, Path],
+    *,
+    defaults: dict[str, str],
+    run_job: Callable[[str], object],
+    now: Optional[datetime] = None,
+    zone: Union[str, ZoneInfo, None] = None,
+) -> list[str]:
+    """Start every due job once and return their ids. `zone` defaults to `[time] zone` in the home's config.toml, else UTC."""
+    home = Path(home)
+    now = (now or datetime.now(UTC)).astimezone(UTC)
+    if (home / "STOP").exists():
+        return []
+    home.mkdir(parents=True, exist_ok=True)
+    with open(home / "scheduler.lock", "a+") as lock:
+        try:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return []  # another tick is running; never pile up
+        try:
+            try:
+                zone = _zone(zone if zone is not None else _home_zone(home))
+                jobs = load_schedule(home, defaults)
+                records = _read_records(home)
+            except SchedulerError as exc:
+                _log(home, now, f"scheduler: {exc}")
+                return []
+            slots = {j: r["slot"] for j, r in records.items()}
+            started = {j: r["started"] for j, r in records.items()}
+            new = first_seen(jobs, slots, now, zone)
+            if new:
+                slots.update(new)
+                started.update({j: now for j in new})
+                write_state(home, slots, started)
+            ran = []
+            for job in due(jobs, slots, now, zone):
+                slots[job] = latest_slot(jobs[job], now, zone)
+                started[job] = now
+                write_state(home, slots, started)  # before running, so a crash never loops
+                ran.append(job)
+                try:
+                    run_job(job)
+                except Exception as exc:
+                    _log(home, now, f"job {job} failed: {type(exc).__name__}: {exc}")
+            return ran
+        finally:
+            fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
+
+
+# ---------------------------------------------------------------- installing the ticker
+
+BACKENDS = ("launchd", "systemd", "cron")
+
+
+def unit_hash(home: Union[str, Path]) -> str:
+    return hashlib.sha256(os.path.realpath(home).encode("utf-8")).hexdigest()[:8]
+
+
+def label(home: Union[str, Path]) -> str:
+    return f"midstory.tick.{unit_hash(home)}"
+
+
+def _systemd_quote(arg: str) -> str:
+    return '"' + arg.replace("\\", "\\\\").replace('"', '\\"').replace("%", "%%").replace("$", "$$") + '"'
+
+
+def _names(home) -> tuple[str, str, str, str]:
+    h = unit_hash(home)
+    return f"midstory.tick.{h}.plist", f"midstory-tick-{h}.service", f"midstory-tick-{h}.timer", f"midstory-tick-{h}"
+
+
+def _cron_line(home: str, command: list[str]) -> str:
+    args = " ".join(shlex.quote(a) for a in [*command, "tick", "--home", home])
+    log = shlex.quote(str(Path(home) / "logs" / "tick.log"))
+    body = f"* * * * * {args} >> {log} 2>&1".replace("%", "\\%")  # a bare % means a newline in crontab
+    return f"{body} # {_names(home)[3]}"
+
+
+def render(backend: str, *, home: Union[str, Path], command: list[str], path_env: str) -> dict[str, str]:
+    """File name -> content. No file I/O (the home path is only resolved to name the unit)."""
+    home = str(home)
+    plist_name, service, timer, _tag = _names(home)
+    if backend == "launchd":
+        log = str(Path(home) / "logs" / "tick.log")
+        data = {
+            "Label": label(home),
+            "ProgramArguments": [*command, "tick", "--home", home],
+            "StartInterval": 60,
+            "RunAtLoad": False,
+            "EnvironmentVariables": {"PATH": path_env},
+            "StandardOutPath": log,
+            "StandardErrorPath": log,
+        }
+        return {plist_name: plistlib.dumps(data).decode("utf-8")}
+    if backend == "systemd":
+        exec_start = " ".join(_systemd_quote(a) for a in [*command, "tick", "--home", home])
+        env = "PATH=" + path_env
+        env_line = f"Environment={_systemd_quote(env)}" if any(c in env for c in ' \t"\'\\%$') else f"Environment={env}"
+        svc = (
+            "[Unit]\nDescription=Midstory tick (decides which scheduled jobs are due)\n\n"
+            f"[Service]\nType=oneshot\nExecStart={exec_start}\n{env_line}\n"
+        )
+        tmr = (
+            "[Unit]\nDescription=Midstory tick, every minute\n\n"
+            f"[Timer]\nOnCalendar=*-*-* *:*:00\nUnit={service}\n\n[Install]\nWantedBy=timers.target\n"
+        )
+        return {service: svc, timer: tmr}
+    if backend == "cron":
+        return {"crontab": _cron_line(home, command) + "\n"}
+    raise SchedulerError(f'Unknown scheduler backend "{backend}"; use one of: auto, launchd, systemd, cron.')
+
+
+def _run(run, args, **kw):
+    return run(args, capture_output=True, text=True, check=False, **kw)
+
+
+def resolve_backend(backend: str, run=subprocess.run) -> str:
+    if backend != "auto":
+        if backend not in BACKENDS:
+            raise SchedulerError(f'Unknown scheduler backend "{backend}"; use one of: auto, launchd, systemd, cron.')
+        return backend
+    if sys.platform == "darwin":
+        return "launchd"
+    if sys.platform.startswith("linux"):
+        try:
+            if _run(run, ["systemctl", "--user", "show-environment"]).returncode == 0:
+                return "systemd"
+        except OSError:
+            pass
+    return "cron"
+
+
+def _write_unit(path: Path, content: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(content, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _must(result, what: str) -> None:
+    if result.returncode != 0:
+        detail = " ".join((getattr(result, "stderr", "") or "").split())
+        raise SchedulerError(f"{what} failed{': ' + detail if detail else ''}.")
+
+
+def _crontab_lines(run) -> list[str]:
+    res = _run(run, ["crontab", "-l"])
+    return (res.stdout or "").splitlines() if res.returncode == 0 else []
+
+
+def _crontab_write(run, lines: list[str]) -> None:
+    text = "".join(line + "\n" for line in lines)
+    _must(_run(run, ["crontab", "-"], input=text), "Writing the crontab")
+
+
+def _gui() -> str:
+    return f"gui/{os.getuid()}"
+
+
+def install(
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run
+) -> list[str]:
+    """Write the unit and load it. Safe to run twice. Returns the files written (none for cron)."""
+    backend = resolve_backend(backend, run)
+    home_s = str(home)
+    (Path(home_s) / "logs").mkdir(parents=True, exist_ok=True)
+    files = render(backend, home=home_s, command=command, path_env=path_env)
+    _, _, timer, tag = _names(home_s)
+    if backend == "cron":
+        lines = [ln for ln in _crontab_lines(run) if not ln.rstrip().endswith("# " + tag)]
+        lines.append(files["crontab"].rstrip("\n"))
+        _crontab_write(run, lines)
+        return []
+    written = []
+    for name, content in files.items():
+        _write_unit(Path(unit_dir) / name, content)
+        written.append(str(Path(unit_dir) / name))
+    if backend == "launchd":
+        _run(run, ["launchctl", "bootout", f"{_gui()}/{label(home_s)}"])  # an old copy may not be loaded; fine
+        _must(_run(run, ["launchctl", "bootstrap", _gui(), written[0]]), "launchctl bootstrap")
+    else:
+        _must(_run(run, ["systemctl", "--user", "daemon-reload"]), "systemctl daemon-reload")
+        _must(_run(run, ["systemctl", "--user", "enable", "--now", timer]), "systemctl enable")
+    return written
+
+
+def uninstall(
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run
+) -> list[str]:
+    """Unload and remove the unit. Returns the files removed."""
+    backend = resolve_backend(backend, run)
+    home_s = str(home)
+    files = render(backend, home=home_s, command=command, path_env=path_env)
+    _, _, timer, tag = _names(home_s)
+    if backend == "cron":
+        lines = _crontab_lines(run)
+        keep = [ln for ln in lines if not ln.rstrip().endswith("# " + tag)]
+        if keep != lines:
+            _crontab_write(run, keep)
+        return []
+    if backend == "launchd":
+        _run(run, ["launchctl", "bootout", f"{_gui()}/{label(home_s)}"])
+    else:
+        _run(run, ["systemctl", "--user", "disable", "--now", timer])
+    removed = []
+    for name in files:
+        p = Path(unit_dir) / name
+        if p.exists():
+            p.unlink()
+            removed.append(str(p))
+    if backend == "systemd":
+        _run(run, ["systemctl", "--user", "daemon-reload"])
+    return removed
+
+
+def check(
+    backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run
+) -> list[str]:
+    """Plain sentences, one per problem, each saying what to run. An empty list means all is well."""
+    backend = resolve_backend(backend, run)
+    home_s = str(home)
+    files = render(backend, home=home_s, command=command, path_env=path_env)
+    _, _, timer, tag = _names(home_s)
+    fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` to fix it"
+    problems = []
+    if backend == "cron":
+        want = files["crontab"].rstrip("\n")
+        mine = [ln for ln in _crontab_lines(run) if ln.rstrip().endswith("# " + tag)]
+        if not mine:
+            problems.append(f"The crontab has no line for this home; {fix}.")
+        elif mine != [want]:
+            problems.append(f"The crontab line for this home is different from what Midstory writes now; {fix}.")
+        return problems
+    for name, content in files.items():
+        p = Path(unit_dir) / name
+        if not p.exists():
+            problems.append(f"The unit file {p} is missing; {fix}.")
+        elif p.read_text(encoding="utf-8") != content:
+            problems.append(f"The unit file {p} is different from what Midstory writes now; {fix}.")
+    if backend == "launchd":
+        loaded = _run(run, ["launchctl", "print", f"{_gui()}/{label(home_s)}"]).returncode == 0
+    else:
+        loaded = _run(run, ["systemctl", "--user", "is-enabled", timer]).returncode == 0
+    if not loaded:
+        problems.append(f"The ticker for this home is not loaded; {fix}.")
+    return problems
