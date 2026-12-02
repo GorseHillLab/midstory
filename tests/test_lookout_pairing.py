@@ -191,7 +191,7 @@ def test_pair_devices_and_forget_share_the_same_files(home_env, capsys):
 
 
 def test_pair_and_devices_json(home_env, capsys):
-    assert main(["lookout", "pair", "--json", "--port", "8123"]) == 0
+    assert main(["lookout", "pair", "--json", "--port", "8123", "--kind", "app"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert set(out) == {"link", "expires_at", "code", "base_url", "kind"} and out["link"].startswith("http://127.0.0.1:8123/pair/")
     assert out["expires_at"].endswith("Z")
