@@ -141,6 +141,20 @@ final class DevLogFileTests: XCTestCase {
         XCTAssertTrue(newest.contains("event number 39") || older.contains("event number 39"))
     }
 
+    func testAPlantedLinkAtTheLogNameIsNotFollowed() throws {
+        let home = try temp()
+        defer { try? FileManager.default.removeItem(at: home) }
+        let logs = home.appendingPathComponent("logs")
+        try FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        let elsewhere = home.appendingPathComponent("elsewhere.txt")
+        try "kept\n".write(to: elsewhere, atomically: true, encoding: .utf8)
+        try FileManager.default.createSymbolicLink(at: logs.appendingPathComponent("app.log"), withDestinationURL: elsewhere)
+        let log = DevLogFile(logsFolder: { logs })
+        log.append(category: "ui", message: "something happened")
+        XCTAssertEqual(try String(contentsOf: elsewhere, encoding: .utf8), "kept\n")
+        XCTAssertNotNil(try? FileManager.default.destinationOfSymbolicLink(atPath: logs.appendingPathComponent("app.log").path))
+    }
+
     func testManyThreadsMakeWholeLines() throws {
         let home = try temp()
         defer { try? FileManager.default.removeItem(at: home) }

@@ -121,25 +121,36 @@ public final class DevLogFile: @unchecked Sendable {
         write(text, to: target)
     }
 
+    /// Opens for appending, refusing a symbolic link planted at the log's name (-1 then).
+    private func openLog(_ url: URL) -> Int32 {
+        open(url.path, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600)
+    }
+
     private func write(_ text: String, to url: URL) {
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            let data = Data((text + "\n").utf8)
-            // Rotate first, so the newest line is always in `app.log` and the pair never holds much more than the limit.
-            let size = (try? fm.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
-            if size > 0, size + data.count > maxBytes {
-                let older = url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + ".1")
-                try? fm.removeItem(at: older)
-                try fm.moveItem(at: url, to: older)
-            }
-            if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) }
-            let handle = try FileHandle(forWritingTo: url)
-            defer { try? handle.close() }
-            try handle.seekToEnd()
-            try handle.write(contentsOf: data)
-        } catch {
-            // A log must never break the app.
+        } catch { return }  // A log must never break the app.
+        let data = Array((text + "\n").utf8)
+        var fd = openLog(url)
+        guard fd >= 0 else { return }
+        // Rotate first, so the newest line is always in `app.log` and the pair never holds much more than the limit. The size is
+        // the open file's, never a link's target's.
+        var info = stat()
+        if fstat(fd, &info) == 0, info.st_size > 0, Int(info.st_size) + data.count > maxBytes {
+            close(fd)
+            let older = url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent + ".1")
+            try? fm.removeItem(at: older)
+            guard (try? fm.moveItem(at: url, to: older)) != nil else { return }
+            fd = openLog(url)
+            guard fd >= 0 else { return }
+        }
+        defer { close(fd) }
+        var offset = 0
+        while offset < data.count {
+            let n = data[offset...].withUnsafeBytes { Foundation.write(fd, $0.baseAddress, $0.count) }
+            if n <= 0 { return }
+            offset += n
         }
     }
 }
