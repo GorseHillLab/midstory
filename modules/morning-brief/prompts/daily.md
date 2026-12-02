@@ -29,7 +29,7 @@ One op: `append` to `Daily/<today>.md` with `under` `## Brief` and `create_if_mi
   offset or `Z` is converted to it, a time without one is used as written), the title, the place and the people if given.
   Several events may share a line; with more than six events, use one line per three or four.
 - **Due today** and **Overdue:** open (`[ ]`) lines whose due date is today (Due today) or before today (Overdue), from both
-  sections; say whose it is, since the line's `<who>` is the person doing it. **Owed to you, due soon:** open lines of
+  sections; say whose it is, since the line's `<who>` is the person doing it (write the name as it stands; add "(owes you)" only on lines from `## Owed to me`). **Owed to you, due soon:** open lines of
   `## Owed to me` due after today and within the next three days; never list the same line twice.
 - **Waiting for you:** anything in the recent daily notes that asks the person for a decision or a reply and shows no answer
   yet (check `own_answers` too). One clause each, at most three.
