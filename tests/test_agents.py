@@ -70,7 +70,7 @@ def test_settings_json_blocks_outside_reads_and_denies_home_and_notes(tmp_path):
     assert st["permissions"]["blockReadsOutsideWorkingDirectories"] is True
     deny = st["permissions"]["deny"]
     assert f"Read(/{os.path.abspath(env.home)}/**)" in deny and f"Read(/{os.path.abspath(env.notes)}/**)" in deny
-    assert all(d.startswith(("Read(//", "Glob(//", "Grep(//")) for d in deny)
+    assert all(d.startswith("Read(//") for d in deny)
 
 
 def test_settings_flag_carries_the_settings(tmp_path):
@@ -83,7 +83,7 @@ def test_settings_flag_carries_the_settings(tmp_path):
 
 def test_api_key_uses_bare_instead_of_safe_mode(tmp_path, monkeypatch):
     env = Env(tmp_path)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test-not-real")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "placeholder-value")
     script = fake_claude(tmp_path, stream(OUT))
     run(env, adapter(env, script))
     argv = seen(script)["argv"]
@@ -122,7 +122,7 @@ def test_failures_are_failed(tmp_path):
 
 def test_timeout_kills_the_process_group_and_records_timed_out(tmp_path):
     env = Env(tmp_path)
-    script = fake_claude(tmp_path, stream(OUT), sleep=60)
+    script = fake_claude(tmp_path, stream(OUT), sleep=60, child=True)
     t0 = time.monotonic()
     res, _ = run(env, adapter(env, script), minutes=0.05)  # three seconds
     assert res.status == "timed_out" and res.output is None
@@ -131,6 +131,9 @@ def test_timeout_kills_the_process_group_and_records_timed_out(tmp_path):
     time.sleep(0.2)
     with pytest.raises(ProcessLookupError):
         os.killpg(pid, 0)
+    kid = int((script.parent / "child.pid").read_text())  # a grandchild in the same group dies too, not just the child
+    with pytest.raises(ProcessLookupError):
+        os.kill(kid, 0)
 
 
 def test_timeout_through_the_runner(tmp_path):
@@ -157,3 +160,11 @@ def test_runner_passes_the_run_folder_as_cwd_with_inputs_staged(tmp_path):
 def test_parse_stream_ignores_junk_lines():
     out, cost, tools, ok = parse_stream("not json\n{bad\n[1]\n" + "\n".join(stream(OUT)))
     assert out == OUT and tools == ["Read", "Glob"] and ok and cost == 0.0123
+
+
+def test_a_tool_outside_the_list_fails_the_run_through_the_fake_claude(tmp_path):
+    env = Env(tmp_path)
+    script = fake_claude(tmp_path, stream(OUT, tools=("Read", "Bash")))
+    rec = run_job(env.home, "meeting-notes.daily", modules=env.modules, adapter=adapter(env, script), now=NOW, cache_dir=env.cache)
+    assert rec.status == "failed" and "Bash" in rec.reason and rec.tool_calls == ["Read", "Bash"]
+    assert not (env.home / "runs" / rec.run_id / "proposal.json").exists()

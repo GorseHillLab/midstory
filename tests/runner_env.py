@@ -58,7 +58,7 @@ class Env:
         return json.loads((self.home / "runs" / run_id / "record.json").read_text())
 
 
-def fake_claude(tmp_path, lines=None, sleep=0, exit_code=0, name="claude"):
+def fake_claude(tmp_path, lines=None, sleep=0, exit_code=0, name="claude", child=False):
     """A small executable that stands in for `claude`: it records its argv, environment and stdin, then prints `lines`."""
     script = Path(tmp_path) / name
     script.write_text(
@@ -68,7 +68,10 @@ def fake_claude(tmp_path, lines=None, sleep=0, exit_code=0, name="claude"):
         "prompt = sys.stdin.read()\n"
         "(here / 'seen.json').write_text(json.dumps({'argv': sys.argv[1:], 'cwd': os.getcwd(), 'prompt': prompt,\n"
         "    'mcp': os.environ.get('ENABLE_CLAUDEAI_MCP_SERVERS'), 'pid': os.getpid(), 'pgid': os.getpgid(0)}))\n"
-        f"time.sleep({sleep})\n"
+        + ("import subprocess\n"
+           "kid = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(120)'])\n"
+           "(here / 'child.pid').write_text(str(kid.pid))\n" if child else "")
+        + f"time.sleep({sleep})\n"
         f"for line in {json.dumps(lines or [])}:\n"
         "    print(line, flush=True)\n"
         f"sys.exit({exit_code})\n"
