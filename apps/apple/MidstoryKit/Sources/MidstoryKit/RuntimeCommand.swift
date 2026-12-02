@@ -6,6 +6,13 @@ public struct RuntimeCommand: Equatable, Sendable {
     public var executable: String
     public var arguments: [String]
     public var environment: [String: String]
+
+    /// What a log line may say about this call: the first two words after `-m midstory` (`lookout pair`, `schedule install`),
+    /// never the rest of the arguments (a revoke carries its code there, a forget a device id).
+    public var label: String {
+        let words = arguments.drop(while: { $0 != "midstory" }).dropFirst().prefix(while: { !$0.hasPrefix("-") })
+        return words.prefix(2).joined(separator: " ")
+    }
 }
 
 /// Builds the app's calls of `Contents/Resources/runtime/bin/python3 -I -B -m midstory <args>` (design, section 1).
@@ -20,11 +27,16 @@ public struct RuntimeCommands: Sendable {
     /// The variables of the app's own environment that a call may inherit. Everything else, `PYTHON*` above all, is dropped.
     static let inherited = ["HOME", "USER", "LOGNAME", "TMPDIR", "LANG", "LC_ALL", "LC_CTYPE", "SHELL"]
 
-    public init(runtimeRoot: String, home: String, pathFolders: [String], environment: [String: String] = [:]) {
+    /// Dev mode is on: every Python process the app starts gets `MIDSTORY_DEV=1` (so the pages log, and the services it installs
+    /// carry it). Off, the environment is exactly what it always was; the app's own `MIDSTORY_DEV` is never inherited.
+    public let dev: Bool
+
+    public init(runtimeRoot: String, home: String, pathFolders: [String], environment: [String: String] = [:], dev: Bool = false) {
         self.runtimeRoot = runtimeRoot.hasSuffix("/") && runtimeRoot.count > 1 ? String(runtimeRoot.dropLast()) : runtimeRoot
         self.home = home
         self.pathFolders = pathFolders
         self.baseEnvironment = environment
+        self.dev = dev
     }
 
     public var python: String { runtimeRoot + "/bin/python3" }
@@ -33,6 +45,7 @@ public struct RuntimeCommands: Sendable {
         var out: [String: String] = [:]
         for key in Self.inherited { if let v = baseEnvironment[key] { out[key] = v } }
         out["PATH"] = pathFolders.joined(separator: ":")
+        if dev { out[DevMode.environmentKey] = "1" }
         return out
     }
 

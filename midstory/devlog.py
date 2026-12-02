@@ -104,14 +104,17 @@ def _stamp(when: datetime | None = None) -> str:
 
 def _append(path: Path, line: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
+    data = (line + "\n").encode("utf-8")
+    try:  # rotate first, so the newest line is always in `NAME.log`
+        if 0 < path.stat().st_size and path.stat().st_size + len(data) > MAX_BYTES:
+            os.replace(path, path.with_name(path.name + ".1"))
+    except FileNotFoundError:
+        pass
     fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
     try:
-        os.write(fd, (line + "\n").encode("utf-8"))
-        size = os.fstat(fd).st_size
+        os.write(fd, data)
     finally:
         os.close(fd)
-    if size >= MAX_BYTES:
-        os.replace(path, path.with_name(path.name + ".1"))
 
 
 def write(home: Path | str, name: str, line: str, *, when: datetime | None = None) -> None:
