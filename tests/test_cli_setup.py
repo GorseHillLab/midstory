@@ -472,6 +472,21 @@ def test_doctor_live_fails_when_claude_answers_with_an_error(env, capsys):
     assert code == 1 and "The test call to Claude failed" in out
 
 
+@pytest.mark.parametrize("text, sentence", [
+    ("Invalid API key · Please run /login", "Claude Code is not signed in: run `claude` once and sign in."),
+    ("Claude AI usage limit reached|1770000000", "Claude Code has reached its usage limit"),
+])
+def test_doctor_live_says_which_cause_it_saw(env, capsys, text, sentence):
+    home = make_home(env, capsys)
+    script = fake_claude(env)
+    error = {"type": "result", "subtype": "success", "is_error": True, "result": text}
+    script.write_text(script.read_text().replace("print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'result': '{}'}))",
+                                                 f"print(json.dumps({error!r}))"))
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert code == 1 and f"The test call to Claude failed. {sentence}" in out
+    assert "/login" not in out and "1770000000" not in out
+
+
 @needs_git
 def test_doctor_lookout_service_missing_is_a_note_and_not_running_is_a_problem(env, capsys, monkeypatch):
     home = make_home(env, capsys)

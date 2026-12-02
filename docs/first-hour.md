@@ -193,8 +193,8 @@ midstory run meeting-notes.daily --dry-run
 ```
 
 `--dry-run` prints the changes it would make and changes nothing. (Without it, a job in shadow keeps the proposal and
-changes nothing.) If it says "The agent run failed", the usual cause is that Claude Code is not signed in; see step 2. The
-job's log is in the `runs` folder of your home. If it says "refused", the message names the note or folder it could not
+changes nothing.) If the run fails, Midstory says the cause when it knows it: Claude Code is not signed in (see step 2), its
+usage limit is reached, or `claude` was not found. It also prints the path of the run's log. If it says "refused", the message names the note or folder it could not
 change.
 
 To let a job act, ask to move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from

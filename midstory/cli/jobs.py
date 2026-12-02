@@ -7,7 +7,7 @@ import unicodedata
 from datetime import datetime, timezone
 from pathlib import Path
 
-from midstory import jobstate, privacy, status
+from midstory import jobstate, privacy, runner, status
 from midstory.agents import RecordedAdapter
 from midstory.cli import common, home_parent
 from midstory.cli.common import Home
@@ -47,6 +47,8 @@ def _run(args: argparse.Namespace) -> int:
     print(f"{args.job} {_STATUS_WORDS.get(rec.status, rec.status)}.")
     if rec.reason:
         _show(rec.reason)
+    if rec.status in ("failed", "timed_out") and runner.log_path(home.path, rec.run_id).is_file():
+        print(f"The agent's log: {runner.log_path(home.path, rec.run_id)}")
     if rec.status == "ok":
         print(f"State: {rec.state}. Proposed {rec.ops} change{'' if rec.ops == 1 else 's'}.")
         if args.dry_run:

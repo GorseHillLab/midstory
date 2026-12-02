@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 from midstory import approvals, asks, data, homegit, jobstate, privacy, runner, scheduler
 from midstory import config as config_mod
 from midstory import home as home_mod
-from midstory.agents import CLAUDE_FLAGS, ClaudeAdapter, RecordedAdapter, parse_stream
+from midstory.agents import CLAUDE_FLAGS, FAILURE_SENTENCES, ClaudeAdapter, RecordedAdapter, failure_cause, parse_stream
 from midstory.cli import common
 from midstory.cli.common import NoHome, open_home
 from midstory.errors import ConfigError, MidstoryError, Refused
@@ -189,7 +189,11 @@ def _claude_live_line(claude: str, out: list[tuple[bool, str]], live: bool) -> l
             if r.returncode == 0 and succeeded and not tools_used:  # a success from Claude itself, with no tool calls
                 out.append((True, "The Claude sign-in works (a one-word test call answered)."))
             else:
-                out.append((False, "The test call to Claude failed; run `claude` once in a terminal and sign in."))
+                cause = failure_cause(r.stdout, r.stderr)
+                if cause is None:
+                    out.append((False, "The test call to Claude failed; run `claude` once in a terminal and sign in."))
+                else:
+                    out.append((False, "The test call to Claude failed. " + FAILURE_SENTENCES[cause]))
     else:
         out.append((True, "The Claude sign-in is checked only with `midstory doctor --live`."))
     return out
