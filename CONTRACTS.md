@@ -105,7 +105,7 @@ Declared in the module manifest (section 4). The runner refuses a job whose decl
 | `id` | Job name inside its module; the full id is `module.job`, e.g. `meeting-notes.daily` |
 | `schedule` | `"07:15"`, `"hourly"`, `"weekly mon 08:00"`, in the user's configured time zone |
 | `prompt` | Prompt file in the module; the user may override it in the home |
-| `inputs` | What the runner stages: `calendar`, `transcripts`, `notes:<folder>`, `own_answers` (answers to this module's own asks) |
+| `inputs` | What the runner stages: `calendar`, `transcripts`, `notes:<folder>`, `own_answers` (answers to this module's own asks), `requests` (the person's reword requests for this module's lines) |
 | `model` | `small`, `medium` or `large` (Haiku, Sonnet, Opus by default; mapped in config) |
 | `max_minutes`, `max_usd` | Hard limits per run |
 
@@ -117,6 +117,7 @@ Declared in the module manifest (section 4). The runner refuses a job whose decl
 | `transcripts` | transcripts | yes |
 | `notes:<folder>` | notes, plus the kinds of that folder (below) | yes |
 | `own_answers` | the user's own answers | no |
+| `requests` | the user's own answers (`own_answers`); staged only to the module that owns the line | no |
 
 A folder's kinds are the kinds the user tags on it in config, plus the input kinds of every module allowed to write there. So text
 that came from transcripts or mail and was written into notes keeps its kind when a later job reads those notes. A job is
