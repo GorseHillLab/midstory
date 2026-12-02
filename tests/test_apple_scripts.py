@@ -1,0 +1,202 @@
+"""The Mac app's runtime build scripts (apps/apple/scripts). Headless: no network, no real home, invented archives only."""
+
+import hashlib
+import io
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import zipfile
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS = ROOT / "apps" / "apple" / "scripts"
+BUILD = SCRIPTS / ".." / "build" / "runtime"
+
+pytestmark = pytest.mark.skipif(
+    os.name == "nt" or shutil.which("bash") is None or shutil.which("tar") is None, reason="needs bash and tar"
+)
+
+
+def sha(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def add_file(tf, name, data=b"", mode=0o644):
+    info = tarfile.TarInfo(name)
+    info.size = len(data)
+    info.mode = mode
+    tf.addfile(info, io.BytesIO(data))
+
+
+def fake_archive(path: Path, extra=None) -> Path:
+    """A tiny stand-in for the python-build-standalone archive: python/bin/python3 hands over to the Python running the
+    tests, python/lib/python3.12 holds one module."""
+    shim = f'#!/bin/sh\nexec "{sys.executable}" "$@"\n'.encode()
+    with tarfile.open(path, "w:gz") as tf:
+        add_file(tf, "python/bin/python3", shim, 0o755)
+        add_file(tf, "python/lib/python3.12/os.py", b"x = 1\n")
+        add_file(tf, "python/lib/python3.12/test/test_x.py", b"y = 1\n")
+        add_file(tf, "python/lib/python3.12/tkinter/__init__.py", b"")
+        for name, data in (extra or {}).items():
+            add_file(tf, name, data)
+    return path
+
+
+def fake_wheel(path: Path, requires=()) -> Path:
+    meta = "Metadata-Version: 2.1\nName: midstory\nVersion: 0.0.1\n" + "".join(f"Requires-Dist: {r}\n" for r in requires)
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("midstory/__init__.py", "")
+        z.writestr("midstory-0.0.1.dist-info/METADATA", meta)
+    return path
+
+
+def write_pin(path: Path, archive: Path) -> Path:
+    path.write_text(f"release=test\narchive=a.tar.gz\nsha256={sha(archive)}\npython_minor=3.12\n")
+    return path
+
+
+def build(tmp_path, archive, pin, wheel=None, out=None):
+    out = out or tmp_path / "out"
+    env = dict(os.environ, MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable)
+    cmd = ["bash", str(SCRIPTS / "build-runtime.sh"), "--from", str(archive), "--out", str(out),
+           "--wheel", str(wheel or fake_wheel(tmp_path / "midstory-0.0.1-py3-none-any.whl"))]
+    return subprocess.run(cmd, env=env, capture_output=True, text=True, timeout=120), out
+
+
+def test_from_builds_offline_on_a_fake_archive(tmp_path):
+    arc = fake_archive(tmp_path / "a.tar.gz")
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode == 0, res.stderr
+    assert (out / "bin" / "python3").exists()
+    assert (out / "lib/python3.12/site-packages/midstory/__init__.py").exists()
+    # Trimmed: no test suite, no tkinter, in either copy.
+    for root in (out, out / "engines-python"):
+        assert (root / "lib/python3.12/os.py").exists()
+        assert not (root / "lib/python3.12/test").exists()
+        assert not (root / "lib/python3.12/tkinter").exists()
+    # The engines copy is separate and does not hold the package.
+    assert not (out / "engines-python/lib/python3.12/site-packages/midstory").exists()
+    # Compiled with unchecked-hash bytecode.
+    pycs = list((out / "lib/python3.12").rglob("os.*.pyc"))
+    assert pycs and int.from_bytes(pycs[0].read_bytes()[4:8], "little") & 0b11 == 0b01
+
+
+def test_wrong_hash_is_refused_before_extracting(tmp_path):
+    arc = fake_archive(tmp_path / "a.tar.gz")
+    pin = write_pin(tmp_path / "pin", arc)
+    pin.write_text(pin.read_text().replace(sha(arc), "0" * 64))
+    tmpdir = tmp_path / "tmp"
+    tmpdir.mkdir()
+    env = dict(os.environ, MIDSTORY_RUNTIME_PIN=str(pin), PYTHON=sys.executable, TMPDIR=str(tmpdir))
+    res = subprocess.run(["bash", str(SCRIPTS / "build-runtime.sh"), "--from", str(arc), "--out", str(tmp_path / "out"),
+                          "--wheel", str(fake_wheel(tmp_path / "w.whl"))], env=env, capture_output=True, text=True)
+    assert res.returncode != 0
+    assert "mismatch" in res.stderr and "Nothing was extracted" in res.stderr
+    assert list((tmp_path / "out").iterdir()) == []
+    assert list(tmpdir.iterdir()) == []  # not even a work folder is left behind
+
+
+@pytest.mark.parametrize("name", ["python/../evil.txt", "/abs/evil.txt", "../evil.txt"])
+def test_unsafe_member_is_refused(tmp_path, name):
+    arc = fake_archive(tmp_path / "a.tar.gz", extra={name: b"bad"})
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode != 0
+    assert "unsafe member" in res.stderr
+    assert list(out.iterdir()) == []
+    assert not (tmp_path / "evil.txt").exists()
+
+
+def test_a_link_that_leaves_the_folder_is_refused(tmp_path):
+    arc = tmp_path / "a.tar.gz"
+    with tarfile.open(arc, "w:gz") as tf:
+        info = tarfile.TarInfo("python/bin/evil")
+        info.type = tarfile.SYMTYPE
+        info.linkname = "../../../../etc/passwd"
+        tf.addfile(info)
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc))
+    assert res.returncode != 0 and "unsafe member" in res.stderr
+
+
+def test_wheel_dependencies_stop_the_build(tmp_path):
+    arc = fake_archive(tmp_path / "a.tar.gz")
+    wheel = fake_wheel(tmp_path / "w.whl", requires=["somepkg>=1", "tomli>=2; python_version < '3.11'"])
+    res, out = build(tmp_path, arc, write_pin(tmp_path / "pin", arc), wheel=wheel)
+    assert res.returncode != 0
+    assert "somepkg" in res.stderr and "tomli" not in res.stderr  # tomli does not apply to 3.12
+
+
+def test_a_non_empty_output_folder_is_refused(tmp_path):
+    arc = fake_archive(tmp_path / "a.tar.gz")
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / "keep.txt").write_text("mine")
+    res, _ = build(tmp_path, arc, write_pin(tmp_path / "pin", arc), out=out)
+    assert res.returncode != 0 and (out / "keep.txt").read_text() == "mine"
+
+
+def test_the_committed_pin_is_complete():
+    pin = dict(line.split("=", 1) for line in (SCRIPTS / "runtime.pin").read_text().splitlines()
+               if line and not line.startswith("#"))
+    assert len(pin["sha256"]) == 64 and set(pin["sha256"]) <= set("0123456789abcdef")
+    assert "aarch64-apple-darwin" in pin["archive"] and pin["release"] in pin["archive"] and "url" not in pin
+
+
+# ---- check-bundle.sh -------------------------------------------------------------------------------------------------
+
+
+def fake_runtime(tmp_path: Path, dirty: bool) -> Path:
+    """A venv whose Python imports this tree's midstory through a .pth file: stands in for the bundled runtime. With `dirty`,
+    every start of its Python appends to a file inside it."""
+    rt = tmp_path / "runtime"
+    subprocess.run([sys.executable, "-m", "venv", "--without-pip", str(rt)], check=True, capture_output=True)
+    site = next(rt.glob("lib/python*/site-packages"))
+    paths = [str(ROOT)]
+    if sys.version_info < (3, 11):  # midstory reads TOML with tomli before 3.11; the bare venv lacks it, so lend it this one's
+        import tomli
+
+        paths.append(str(Path(tomli.__file__).resolve().parent.parent))
+    (site / "midstory-src.pth").write_text("\n".join(paths) + "\n")
+    if dirty:
+        (site / "dirty.pth").write_text(f"import sys; open(r'{rt}/dirty.log', 'a').write('x')\n")
+    return rt
+
+
+def check(rt: Path):
+    return subprocess.run(["bash", str(SCRIPTS / "check-bundle.sh"), str(rt)], capture_output=True, text=True, timeout=180)
+
+
+def test_check_bundle_passes_on_a_clean_runtime(tmp_path):
+    res = check(fake_runtime(tmp_path, dirty=False))
+    assert res.returncode == 0, res.stdout + res.stderr
+    assert "OK" in res.stdout and "tick" in res.stdout and "lookout" in res.stdout
+
+
+def test_check_bundle_fails_on_a_runtime_that_writes_into_itself(tmp_path):
+    res = check(fake_runtime(tmp_path, dirty=True))
+    assert res.returncode != 0
+    assert "changed while it ran" in res.stderr
+
+
+def test_check_bundle_fails_when_the_plist_python_is_outside_the_bundle(tmp_path):
+    rt = fake_runtime(tmp_path, dirty=False)
+    # The interpreter a plist names is sys.executable; a runtime whose python3 hands over to another path must not pass.
+    (rt / "bin" / "python3").unlink()
+    (rt / "bin" / "python3").write_text(f'#!/bin/sh\nexec "{sys.executable}" "$@"\n')
+    (rt / "bin" / "python3").chmod(0o755)
+    res = check(rt)
+    assert res.returncode != 0 and "not inside the bundle" in res.stderr
+
+
+# ---- the real bundle (this Mac, after build-runtime.sh has been run once) ---------------------------------------------
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or not (BUILD / "bin" / "python3").exists(),
+                    reason="needs macOS and a runtime built by build-runtime.sh")
+def test_the_real_bundle_passes_and_sizes_report():
+    assert check(BUILD.resolve()).returncode == 0
+    res = subprocess.run(["bash", str(SCRIPTS / "sizes.sh"), str(BUILD)], capture_output=True, text=True)
+    assert res.returncode == 0 and "both:" in res.stdout and "PATH" in res.stdout

@@ -3,3 +3,4 @@ midstory/lookout/server.py tailnet  # Tailscale's published address ranges, used
 tests/test_lookout.py tailnet  # invented tailnet name and addresses inside Tailscale's ranges, for the bind and host tests
 midstory/hub/server.py tailnet  # history only: the Lookout's earlier name; the same published Tailscale ranges
 tests/test_hub.py tailnet  # history only: the Lookout tests' earlier name; the same invented tailnet values
+apps/apple/scripts/build-runtime.sh web-address  # the one download address: the pinned python-build-standalone release on its public GitHub release page

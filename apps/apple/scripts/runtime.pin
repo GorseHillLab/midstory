@@ -1,0 +1,12 @@
+# The pinned CPython for the Mac app's bundled runtime (one key=value per line; build-runtime.sh reads it as text, never runs it).
+#
+# Source: python-build-standalone, Astral's relocatable CPython builds (the same builds uv uses), release 20261201.
+# The sha256 below is this archive's line in that release's own published checksum file, SHA256SUMS. It was also checked
+# against a download of the archive on 2026-12-02. build-runtime.sh makes the download address from `release` and `archive`.
+# To move to a new release, change all four values together from the new release's SHA256SUMS, never from a hash of your own
+# download alone.
+release=20261201
+archive=cpython-3.12.16+20261201-aarch64-apple-darwin-install_only_stripped.tar.gz
+sha256=36a3944fac60849b70a557f7b3ae6bbe71ffd8776a903b836e9517067de83f65
+# The Python minor version inside the archive (the site-packages folder is lib/python<minor>/site-packages).
+python_minor=3.12

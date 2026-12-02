@@ -325,8 +325,13 @@ marker for doctor, and signed builds before anything could be tested. The benefi
 
 ### Size
 
-The Swift app itself is a few MB. The trimmed runtime is roughly 40 to 70 MB on disk and about half that compressed, plus the second engines interpreter. Tauri
-would be the same within a few MB. Brief 6 measures the real numbers.
+The Swift app itself is a few MB. Brief 6 measured the runtime built from python-build-standalone release 20261201 (CPython
+3.12.16, `install_only_stripped`, Apple silicon): **59.4 MB on disk** for the kernel interpreter with the Midstory package
+(22.5 MB as a gzipped tar), **61.3 MB** for the second engines interpreter (which keeps `ensurepip`'s wheels so `venv` works),
+and **120.7 MB** for both (45.9 MB gzipped; a signed, compressed disk image will differ a little). Tauri would be the same
+within a few MB. On the maintainer's Mac, `launchctl getenv PATH` is unset, so an app opened from Finder gets launchd's
+default, understood to be `/usr/bin:/bin:/usr/sbin:/sbin` (that default is from launchd's documented behaviour, not read from a
+running app; checking it with a real app is part of brief 8).
 
 ### Who maintains it, and what helpers can build headlessly
 
