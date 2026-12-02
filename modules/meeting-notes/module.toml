@@ -1,0 +1,22 @@
+schema = "midstory.module/1"
+
+[module]
+id = "meeting-notes"
+name = "Meeting notes"
+version = "0.1.0"
+kernel = ">=0.0,<0.2"
+summary = "Turns meeting transcripts into notes with decisions and follow-ups, proposed for you to file."
+
+[writes]
+"Meetings" = ["create"]
+"Daily" = ["create", "append"]
+"People" = ["append"]
+
+[[jobs]]
+id = "daily"
+schedule = "07:15"
+prompt = "prompts/daily.md"
+inputs = ["transcripts", "notes:People", "notes:Meetings"]
+model = "medium"
+max_minutes = 15
+max_usd = 0.75
