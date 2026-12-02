@@ -79,6 +79,7 @@ def scheduler_args(home_path: Path, backend: str, installed: bool = False) -> di
     record = scheduler.read_service(home_path) if installed else None
     dev = devlog.env_on()  # a unit carries MIDSTORY_DEV=1 only when dev mode was on when it was installed
     if record is not None:
-        command, path_env, dev = list(record["command"]), record["path"], bool(record.get("dev"))
+        # A record that says dev is drift once dev mode is off again (a release install is how the units are refreshed).
+        command, path_env, dev = list(record["command"]), record["path"], bool(record.get("dev")) and dev
     extra = dict(verify_interpreter=True) if installed else {}  # only `check` takes it; `installed` is for checking
     return dict(home=home_path, command=command, path_env=path_env, unit_dir=unit_dir(backend), dev=dev, **extra)

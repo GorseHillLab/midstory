@@ -37,8 +37,13 @@ def test_install_while_dev_is_on_carries_it_and_check_stays_quiet(env, monkeypat
     assert scheduler.read_service(env.home)["dev"] is True
     written = [(common.unit_dir("launchd") / n).read_text() for n in sorted(p.name for p in common.unit_dir("launchd").iterdir())]
     assert written and all("MIDSTORY_DEV" in t for t in written)
-    monkeypatch.delenv("MIDSTORY_DEV")  # dev mode turned off later: the units are still the ones that were installed
     capsys.readouterr()
+    assert main(["schedule", "check"]) == 0, capsys.readouterr().out  # quiet only while dev mode is still on
+    monkeypatch.delenv("MIDSTORY_DEV")  # dev mode off: units from a test build are drift until a release install refreshes them
+    assert main(["schedule", "check"]) != 0
+    capsys.readouterr()
+    assert main(["schedule", "install"]) == 0
+    assert scheduler.read_service(env.home)["dev"] is False
     assert main(["schedule", "check"]) == 0, capsys.readouterr().out
 
 
