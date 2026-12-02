@@ -9,7 +9,10 @@ import struct
 import zlib
 from collections.abc import Iterable
 
-TABS = (("/", "Waiting"), ("/today", "Today"), ("/status", "Status"), ("/changes", "Changes"))
+TABS = (
+    ("/", "Waiting"), ("/today", "Today"), ("/status", "Status"), ("/changes", "Changes"),
+    ("/jobs", "Jobs"), ("/sources", "Sources"), ("/privacy", "Privacy"), ("/setup", "Setup"),
+)
 
 
 def esc(value: object) -> str:
@@ -66,6 +69,8 @@ def flash_html(flash: tuple[str, str] | None) -> str:
     if not flash:
         return ""
     kind, text = flash
+    if kind == "text":  # a block of plain lines (the demo's output), escaped and kept as written
+        return f'<pre role="status">{esc(text)}</pre>'
     return f'<div class="notice{" error" if kind == "error" else ""}" role="status">{esc(text)}</div>'
 
 

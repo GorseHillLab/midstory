@@ -26,7 +26,7 @@ from midstory import asks as asks_mod
 from midstory import config as config_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import pairing, render
+from midstory.lookout import pages_setup, pairing, render
 from midstory.ids import is_id, is_run_id
 
 log = logging.getLogger("midstory.lookout")
@@ -40,6 +40,8 @@ _TAILSCALE = (
     ipaddress.ip_network("fd7a:115c:a1e0::/48"),
 )
 _LOOPBACK_NAMES = ("127.0.0.1", "localhost")
+_FORWARD_HEADERS = ("x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "x-real-ip", "forwarded")
+READ_ONLY_SENTENCE = "Changes to setup are only made from this computer. Change this on your computer."
 _UNKNOWN = "Midstory could not do that because of an unexpected problem; check the Midstory log and try again."
 
 CSP = (
@@ -60,6 +62,7 @@ class LookoutContext:
     jobs: Callable[[], dict]  # full job id -> state, for `status.summary`
     writer: Callable[[], object]  # a `Writer`
     now: Callable[[], datetime]  # the current time, with a UTC offset
+    open_home: Callable[[], object] | None = None  # a fresh `Home` (config and modules); default: open the home folder
 
 
 def check_bind_address(host: str) -> None:
@@ -92,6 +95,7 @@ class _Server(ThreadingHTTPServer):
         self.hosts = frozenset({f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}) | self.extra_hosts
         self._flash: dict[str, tuple[str, str]] = {}
         self._flash_lock = threading.Lock()
+        self.action_lock = threading.Lock()
 
     def put_flash(self, kind: str, text: str) -> str:
         key = secrets.token_urlsafe(12)
@@ -219,6 +223,42 @@ class _Handler(BaseHTTPRequestHandler):
         cookie = f"{pairing.COOKIE}={token}; Max-Age={pairing.COOKIE_MAX_AGE}; Path=/; HttpOnly; SameSite=Strict"
         self._redirect("/", {"Set-Cookie": cookie})
 
+    def _client_ip(self) -> str:
+        """The address the connection came from, as the socket saw it (never a header). Tests replace this method."""
+        return str(self.client_address[0])
+
+    def _is_local(self) -> bool:
+        """True only for a request that comes from this computer: the client address is loopback AND the Host header is one of
+        the three loopback names with the Lookout's own port. A Tailscale name (even through a proxy on this computer, which
+        arrives from loopback) or a forwarded request is not local."""
+        raw = self._client_ip().split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(raw)
+            if ip.version == 6 and ip.ipv4_mapped is not None:
+                ip = ip.ipv4_mapped
+        except ValueError:
+            return False
+        if not ip.is_loopback:
+            return False
+        if any(self.headers.get(h) for h in _FORWARD_HEADERS):
+            return False
+        port = self.server.server_address[1]
+        host = (self.headers.get("Host") or "").strip().lower()
+        return host in {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
+    def _env(self) -> pages_setup.Env:
+        ctx = self.server.ctx
+        home = self.server.home
+
+        def open_home():
+            if ctx.open_home is not None:
+                return ctx.open_home()
+            from midstory.cli import common
+
+            return common.open_home(home)
+
+        return pages_setup.Env(home=home, now=ctx.now(), open_home=open_home, token=self.server.token, local=self._is_local())
+
     # ---------------------------------------------------------------- routing
 
     def _handle(self) -> None:
@@ -263,6 +303,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._status()
         if path == "/changes":
             return self._changes(flash)
+        if path in pages_setup.PAGES:
+            return self._page(200, pages_setup.PAGES[path](self._env(), flash))
         if path == "/static/lookout.css":
             return self._send(200, (_STATIC / "lookout.css").read_bytes(), "text/css; charset=utf-8")
         if path == "/manifest.webmanifest":
@@ -308,7 +350,10 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(400, "That form could not be read.")
         if not self._token_ok(form):
             return self._fail(403, "That page is out of date, so nothing was changed. Go back, reload and try again.")
-        path = urlsplit(self.path).path.split("/")
+        whole = urlsplit(self.path).path
+        if whole in pages_setup.ACTIONS:  # every setup action is local-only; asks and undo below are the only exceptions
+            return self._setup_action(whole, form)
+        path = whole.split("/")
         if len(path) == 4 and path[1] == "asks" and path[3] in ("answer", "dismiss"):
             return self._ask_action(path[2], path[3], form)
         if len(path) == 4 and path[1] == "changes" and path[3] == "undo":
@@ -353,6 +398,25 @@ class _Handler(BaseHTTPRequestHandler):
             if not isinstance(exc, MidstoryError):
                 log.exception("Answering an ask failed unexpectedly")
             return self._done("/", "error", self._sentence(exc))
+
+    def _setup_action(self, route: str, form: dict) -> None:
+        """Run one setup action: only from this computer, always through the same function the command line uses."""
+        if not self._is_local():
+            return self._fail(403, READ_ONLY_SENTENCE)
+        env = self._env()
+        secrets_list = pages_setup.secrets_in_play(self.server.home)
+        for name in ("link", "topic"):  # whatever was typed into a secret field is scrubbed from any message too
+            secrets_list += [v.strip() for v in form.get(name, []) if v.strip()]
+        where = "/" + route.split("/")[1]
+        try:
+            with self.server.action_lock:  # one setup action at a time (the demo and the timers must not overlap)
+                where, kind, text = pages_setup.ACTIONS[route](env, form)
+        except Exception as exc:
+            if not isinstance(exc, MidstoryError):
+                log.exception("A setup action failed unexpectedly")
+            kind, text = "error", self._sentence(exc)
+        secrets_list += pages_setup.secrets_in_play(self.server.home)
+        return self._done(where, kind, pages_setup.scrub(text, secrets_list))
 
     def _undo(self, run_id: str) -> None:
         if not is_run_id(run_id):
