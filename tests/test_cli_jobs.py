@@ -149,3 +149,25 @@ def test_privacy_report_shows_blocked(tmp_path, monkeypatch, capsys):
 def test_no_jobs_command_exists(env, capsys):
     with pytest.raises(SystemExit):
         main(["jobs"])
+
+
+def test_run_text_has_no_control_characters_left():
+    from midstory.cli.jobs import _plain
+
+    assert _plain("a\tb\nc\x1b[2J\x9b\x7f\r") == "a\tb\nc?[2J???"
+
+
+def test_run_prints_a_reason_through_the_plain_helper(env, capsys, monkeypatch):
+    from midstory.cli import jobs
+
+    real = jobs.run_job
+
+    def with_escape(*a, **k):
+        r = real(*a, **k)
+        object.__setattr__(r, "reason", "Stopped \x1b[31mred")
+        return r
+
+    monkeypatch.setattr(jobs, "run_job", with_escape)
+    main(["run", JOB, "--recorded", rec(env)])
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "Stopped ?[31mred" in out
