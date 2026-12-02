@@ -118,3 +118,26 @@ uv tool uninstall midstory
 (or `pipx uninstall midstory`). The calendar link and ntfy topic live only in the home's `secrets` folder, so deleting the home
 deletes them. If you shared a calendar link or a phone notification topic only for this test, you may also want to turn that
 link off in your calendar app.
+
+## The demo video
+
+The repo can make its own short demo video, a silent captioned draft of about three minutes: a proposal, the change shown, your
+yes, the note updated, then undo. From a checkout of the repo:
+
+```
+uv run python tools/demo_video.py
+```
+
+It needs Chrome (or Chromium) and `ffmpeg` on your computer; give their paths with `--chrome` and `--ffmpeg` if it cannot find
+them. Options: `--dark` for the dark look, `--frames-only` to stop after the pictures (no `ffmpeg`), and `--out DIR` to write
+somewhere else.
+
+What it does: it builds the same demo home as `midstory demo` (invented notes, recorded agent answers), starts a Lookout on this
+computer only, and drives a headless Chrome through it, so no window opens. The yes and the undo are real button presses in the
+page, the same form posts a phone makes. Each scene is a phone-sized screenshot beside its caption on a 1920 by 1080 picture, and
+`ffmpeg` joins them with short cross-fades. The scenes and their captions are one list near the top of `tools/demo_video.py`.
+
+It uses only invented data (Pat Example and friends), calls no model and sends nothing anywhere. Before each screenshot it checks
+the page for a file path, this computer's names, your user name and a network name, and stops if one is there; pages that show
+paths (Setup) are not in the video. The output stays in `build/demo-video/` (the `midstory-demo.mp4` and the frames it was made
+from), which git ignores. The tests cover the scenes, the check and the `ffmpeg` command, but never render the whole video.
