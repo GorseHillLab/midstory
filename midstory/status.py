@@ -1,5 +1,427 @@
 """Status: the run record and the quiet status view, showing only what needs attention.
 
 Named in CONTRACTS.md section 3, step 6 (status, cost, duration, proposal, diff and log go to the run record; failures go to
-status). Status stays quiet unless something matters. Not built yet.
+status). Status stays quiet unless something matters: failures show on the status page at once, but a push is sent only for
+something critical, something that needs the person, or a job that has been failing for hours.
+
+Reads (never writes, except `state/status.json` in `due_alerts`): `runs/<run_id>/record.json`, `changes/<run_id>/journal.json`
+and the open asks. Sending an alert is not built here.
 """
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import tempfile
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+from midstory import asks as _asks
+from midstory.errors import MidstoryError
+from midstory.ids import is_run_id
+
+RUN_SCHEMA = "midstory.run/1"
+STATE_SCHEMA = "midstory.status-state/1"
+CRITICAL_DAYS = 7
+
+# Statuses that count toward a failing streak. `ok` ends it; `stopped` (the person stopped it) is neither.
+_FAILING = frozenset({"refused", "failed", "timed_out", "blocked_privacy"})
+_STATUSES = _FAILING | {"ok", "stopped"}
+
+_WORDS = {
+    "ok": "ok",
+    "refused": "refused",
+    "failed": "failed",
+    "timed_out": "timed out",
+    "blocked_privacy": "blocked by privacy settings",
+    "stopped": "stopped",
+}
+
+_RUN_ID_TEXT = re.compile(r"\d{8}T\d{6}Z-[0-9a-f]{8}")
+
+
+class StatusError(MidstoryError):
+    """The status state could not be saved. The message says what to check."""
+
+
+@dataclass(frozen=True)
+class JobHealth:
+    job: str
+    state: str
+    never_run: bool
+    last_run: datetime | None
+    last_status: str | None
+    last_reason: str | None
+    last_ok: datetime | None
+    consecutive_failures: int
+    failing_since: datetime | None
+    streak_status: str | None  # status of the newest run in the failing streak
+    streak_reason: str | None
+    cost_24h: float
+    cost_7d: float
+
+    @property
+    def failing(self) -> bool:
+        return self.consecutive_failures > 0
+
+
+@dataclass(frozen=True)
+class Critical:
+    key: str
+    text: str
+    when: datetime
+
+
+@dataclass(frozen=True)
+class Summary:
+    now: datetime
+    jobs: tuple[JobHealth, ...]
+    open_asks: int
+    blockers: int
+    critical: tuple[Critical, ...]
+    problems: tuple[str, ...]
+    all_well: bool
+
+
+@dataclass(frozen=True)
+class Alert:
+    kind: str  # "critical", "needs_you" or "failing"
+    key: str
+    title: str
+    body: str
+
+
+# ------------------------------------------------------------------------------------------------ reading
+
+
+def _aware(now: datetime) -> datetime:
+    if not isinstance(now, datetime) or now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("now needs a time with a UTC offset")
+    return now
+
+
+def _parse_time(value: object) -> datetime:
+    if not isinstance(value, str):
+        raise ValueError("not a time")
+    dt = datetime.fromisoformat(value)
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError("no UTC offset")
+    return dt
+
+
+def _read_json(path: Path) -> dict:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError("not an object")
+    return data
+
+
+def _run_dirs(home: Path, sub: str) -> list[Path]:
+    base = Path(home) / sub
+    try:
+        return sorted(p for p in base.iterdir() if p.is_dir() and is_run_id(p.name))
+    except OSError:
+        return []
+
+
+@dataclass(frozen=True)
+class _Run:
+    job: str
+    status: str
+    reason: str | None
+    started: datetime
+    finished: datetime
+    cost: float
+
+
+def _load_run(path: Path) -> _Run:
+    d = _read_json(path)
+    if d.get("schema") != RUN_SCHEMA:
+        raise ValueError("other schema")
+    job, status = d.get("job"), d.get("status")
+    if not isinstance(job, str) or status not in _STATUSES:
+        raise ValueError("bad fields")
+    started = _parse_time(d.get("started"))
+    finished = _parse_time(d["finished"]) if d.get("finished") is not None else started
+    cost = d.get("cost_usd")
+    if isinstance(cost, bool) or not isinstance(cost, (int, float)):
+        cost = 0.0
+    reason = d.get("reason")
+    return _Run(job, status, reason if isinstance(reason, str) else None, started, finished, float(cost))
+
+
+def _count_problem(n: int, what: str) -> list[str]:
+    if n == 0:
+        return []
+    if n == 1:
+        return [f"One {what} could not be read and was left out."]
+    return [f"{n} {what}s could not be read and were left out."]
+
+
+def _load_runs(home: Path) -> tuple[list[_Run], list[str]]:
+    runs: list[_Run] = []
+    skipped = 0
+    for d in _run_dirs(home, "runs"):
+        try:
+            runs.append(_load_run(d / "record.json"))
+        except (OSError, ValueError, KeyError, TypeError):
+            skipped += 1
+    return runs, _count_problem(skipped, "run record")
+
+
+def _run_id_time(run_id: str) -> datetime:
+    return datetime.strptime(run_id[:16], "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+
+
+def _critical(home: Path, now: datetime) -> tuple[list[Critical], list[str]]:
+    found: list[Critical] = []
+    unreadable = 0
+    cutoff = now - timedelta(days=CRITICAL_DAYS)
+    for d in _run_dirs(home, "changes"):
+        when = _run_id_time(d.name)
+        if when < cutoff:
+            continue
+        try:
+            state = _read_json(d / "journal.json").get("state")
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            unreadable += 1
+            continue
+        if state == "rolled_back":
+            found.append(Critical(
+                key=f"critical:{d.name}",
+                text=(
+                    f"A change to your notes failed part-way on {when.strftime('%d %b')} and was put back. "
+                    "Your notes should be as they were; look them over, and undo or retry the change."
+                ),
+                when=when,
+            ))
+    return found, _count_problem(unreadable, "change record")
+
+
+# ------------------------------------------------------------------------------------------------ health
+
+
+def _health(job: str, state: str, runs: list[_Run], now: datetime) -> JobHealth:
+    mine = sorted((r for r in runs if r.job == job), key=lambda r: r.started)
+    if not mine:
+        return JobHealth(job, state, True, None, None, None, None, 0, None, None, None, 0.0, 0.0)
+    last = mine[-1]
+    oks = [r for r in mine if r.status == "ok"]
+    streak: list[_Run] = []
+    for r in reversed(mine):
+        if r.status == "stopped":
+            continue
+        if r.status not in _FAILING:
+            break
+        streak.append(r)
+    c24 = sum(r.cost for r in mine if r.started >= now - timedelta(hours=24))
+    c7 = sum(r.cost for r in mine if r.started >= now - timedelta(days=7))
+    return JobHealth(
+        job=job, state=state, never_run=False,
+        last_run=last.started, last_status=last.status, last_reason=last.reason,
+        last_ok=max(r.finished for r in oks) if oks else None,
+        consecutive_failures=len(streak),
+        failing_since=streak[-1].started if streak else None,
+        streak_status=streak[0].status if streak else None,
+        streak_reason=streak[0].reason if streak else None,
+        cost_24h=round(c24, 6), cost_7d=round(c7, 6),
+    )
+
+
+def _health_from(jobs: dict[str, str], runs: list[_Run], now: datetime) -> list[JobHealth]:
+    out = [_health(j, s, runs, now) for j, s in jobs.items()]
+    return sorted(out, key=lambda h: (not h.failing, h.job))
+
+
+def job_health(home: Path, jobs: dict[str, str], now: datetime) -> list[JobHealth]:
+    """Health of each known job, failing first, then by job id."""
+    now = _aware(now)
+    runs, _ = _load_runs(home)
+    return _health_from(jobs, runs, now)
+
+
+def summary(home: Path, jobs: dict[str, str], now: datetime) -> Summary:
+    now = _aware(now)
+    runs, problems = _load_runs(home)
+    health = _health_from(jobs, runs, now)
+    critical, more = _critical(home, now)
+    open_asks = _asks.list_open(home, now)
+    blockers = sum(1 for a in open_asks if a.blocks)
+    all_well = not any(h.failing for h in health) and blockers == 0 and not critical
+    return Summary(
+        now=now, jobs=tuple(health), open_asks=len(open_asks), blockers=blockers,
+        critical=tuple(sorted(critical, key=lambda c: c.when, reverse=True)),
+        problems=tuple(problems + more), all_well=all_well,
+    )
+
+
+# ------------------------------------------------------------------------------------------------ text
+
+
+def _plural(n: int, one: str, many: str) -> str:
+    return f"{n} {one if n == 1 else many}"
+
+
+def _ago(when: datetime | None, now: datetime) -> str:
+    if when is None:
+        return "never"
+    secs = (now - when).total_seconds()
+    if secs < 90:
+        return "just now"
+    if secs < 3600 * 2:
+        return f"{int(secs // 60)} min ago"
+    if secs < 86400 * 2:
+        return f"{int(secs // 3600)} h ago"
+    return f"{int(secs // 86400)} days ago"
+
+
+def _safe_reason(reason: str | None) -> str:
+    """A run's reason, only if it is one plain sentence with no path or run id in it."""
+    if not reason or "/" in reason or "\\" in reason or "\n" in reason or _RUN_ID_TEXT.search(reason):
+        return ""
+    return " " + reason.strip().rstrip(".") + "."
+
+
+_NEXT = {
+    "blocked_privacy": "Change the privacy setting for that data, or pick a model it allows.",
+    "refused": "Read the reason and fix what it names, then run the job again.",
+    "timed_out": "Try it again, or give the job more time.",
+    "failed": "Run it again; if it keeps failing, look at its log.",
+}
+
+
+def _failing_line(h: JobHealth, now: datetime) -> str:
+    what = {
+        "blocked_privacy": "was blocked by your privacy settings",
+        "refused": "was refused",
+        "timed_out": "ran out of time",
+        "failed": "failed",
+    }.get(h.streak_status or "", "had a problem")
+    since = ""
+    if h.consecutive_failures > 1 and h.failing_since is not None:
+        since = f" {h.consecutive_failures} times in a row, since {_ago(h.failing_since, now)}"
+    nxt = _NEXT.get(h.streak_status or "", _NEXT["failed"])
+    return f"{h.job} {what}{since}.{_safe_reason(h.streak_reason)} {nxt}"
+
+
+def render_text(s: Summary) -> str:
+    if s.all_well and not s.problems:
+        total = len(s.jobs)
+        never = sum(1 for h in s.jobs if h.never_run)
+        if total == 0:
+            first = "No jobs are set up yet."
+        elif never == 0:
+            first = f"All {total} jobs ran as planned." if total > 1 else "The job ran as planned."
+        else:
+            first = f"{total - never} of {_plural(total, 'job', 'jobs')} ran as planned; {never} not yet."
+        if s.open_asks == 0:
+            second = "Nothing is waiting on you."
+        else:
+            second = f"{_plural(s.open_asks, 'question is', 'questions are')} waiting for you, but nothing is stuck."
+        return f"{first} {second}\n"
+
+    lines: list[str] = []
+    for c in s.critical:
+        lines.append(f"Critical: {c.text}")
+    if s.blockers:
+        lines.append(
+            f"{_plural(s.blockers, 'job is', 'jobs are')} held up until you answer a question. "
+            "Answer the waiting questions to let the work go on."
+        )
+    for h in s.jobs:
+        if h.failing:
+            lines.append(_failing_line(h, s.now))
+    lines.extend(s.problems)
+
+    if s.jobs:
+        rows = [("Job", "State", "Last run", "Result")]
+        for h in s.jobs:
+            result = "not run yet" if h.never_run else _WORDS.get(h.last_status or "", "unknown")
+            rows.append((h.job, h.state, _ago(h.last_run, s.now), result))
+        widths = [max(len(r[i]) for r in rows) for i in range(4)]
+        lines.append("")
+        for r in rows:
+            lines.append("  ".join(c.ljust(w) for c, w in zip(r, widths)).rstrip())
+    return "\n".join(lines) + "\n"
+
+
+# ------------------------------------------------------------------------------------------------ alerts
+
+
+def alerts(s: Summary, now: datetime, failing_hours: float = 6) -> list[Alert]:
+    """What deserves a push: each rolled-back write, any open blocker, any job failing for `failing_hours` or more."""
+    now = _aware(now)
+    out: list[Alert] = []
+    for c in s.critical:
+        out.append(Alert("critical", c.key, "A change to your notes was put back", c.text[:599]))
+    if s.blockers:
+        out.append(Alert(
+            "needs_you", "needs_you",
+            "A job is waiting for your answer" if s.blockers == 1 else f"{s.blockers} jobs are waiting for your answers",
+            "Some work cannot go on until you answer. Open your questions and answer them.",
+        ))
+    for h in s.jobs:
+        if h.failing_since is not None and now - h.failing_since >= timedelta(hours=failing_hours):
+            hours = int((now - h.failing_since).total_seconds() // 3600)
+            out.append(Alert(
+                "failing", f"failing:{h.job}", f"{h.job} has been failing for {hours} hours"[:79],
+                _failing_line(h, now)[:599],
+            ))
+    return out
+
+
+def _state_path(home: Path) -> Path:
+    return Path(home) / "state" / "status.json"
+
+
+def _load_sent(home: Path) -> dict[str, datetime]:
+    try:
+        d = _read_json(_state_path(home))
+        if d.get("schema") != STATE_SCHEMA or not isinstance(d.get("sent"), dict):
+            return {}
+        return {k: _parse_time(v) for k, v in d["sent"].items()}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
+def _save_sent(home: Path, sent: dict[str, datetime]) -> None:
+    path = _state_path(home)
+    data = {"schema": STATE_SCHEMA, "sent": {k: v.isoformat(timespec="seconds") for k, v in sorted(sent.items())}}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".status-", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(data, f, indent=2)
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
+    except OSError as e:
+        raise StatusError("The status state could not be saved; check that the home folder can be written to.") from e
+
+
+def due_alerts(home: Path, alerts: list[Alert], now: datetime, repeat_hours: float = 24) -> list[Alert]:
+    """The alerts not sent in the last `repeat_hours`. Records them, and forgets keys that no longer alert."""
+    now = _aware(now)
+    sent = _load_sent(home)
+    keep = {a.key for a in alerts}
+    new = {k: v for k, v in sent.items() if k in keep}
+    due: list[Alert] = []
+    for a in alerts:
+        last = new.get(a.key)
+        if last is None or now - last >= timedelta(hours=repeat_hours):
+            due.append(a)
+            new[a.key] = now
+    if new != sent:
+        _save_sent(home, new)
+    return due

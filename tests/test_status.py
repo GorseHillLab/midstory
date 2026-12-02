@@ -1,0 +1,186 @@
+"""Tests for midstory.status: invented data, temporary homes, no network."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta, timezone
+
+from midstory import asks, status
+from midstory.asks import Option
+from midstory.ids import new_run_id
+
+NOW = datetime(2026, 12, 2, 12, 0, 0, tzinfo=timezone.utc)
+JOBS = {"notes.daily": "live", "brief.morning": "ask", "demo.weekly": "shadow"}
+
+
+def record(home, job, st, hours_ago, *, cost=None, reason=None, schema="midstory.run/1"):
+    started = NOW - timedelta(hours=hours_ago)
+    rid = new_run_id(started)
+    d = home / "runs" / rid
+    d.mkdir(parents=True)
+    (d / "record.json").write_text(json.dumps({
+        "schema": schema, "job": job, "module": job.split(".")[0], "state": "live", "status": st,
+        "reason": reason, "started": started.isoformat(), "finished": (started + timedelta(minutes=2)).isoformat(),
+        "cost_usd": cost, "applied": st == "ok",
+    }))
+    return rid
+
+
+def journal(home, state, hours_ago=1):
+    rid = new_run_id(NOW - timedelta(hours=hours_ago))
+    d = home / "changes" / rid
+    d.mkdir(parents=True)
+    (d / "journal.json").write_text(json.dumps({"state": state}))
+    return rid
+
+
+def all_ok(home):
+    for j in JOBS:
+        record(home, j, "ok", 2)
+
+
+def blocker(home, blocks=True):
+    return asks.raise_ask(
+        home, module="notes", title="Which folder?", body="Pick one.", dedupe_key="k1", blocks=blocks, now=NOW,
+        options=[Option("a", "Notes", recommended=True), Option("b", "Archive")],
+    )
+
+
+def test_never_run(tmp_path):
+    s = status.summary(tmp_path, JOBS, NOW)
+    assert all(h.never_run for h in s.jobs) and s.all_well
+    assert "not yet" in status.render_text(s)
+    assert status.job_health(tmp_path, {"a.b": "shadow"}, NOW)[0].last_run is None
+
+
+def test_all_ok_is_calm(tmp_path):
+    all_ok(tmp_path)
+    s = status.summary(tmp_path, JOBS, NOW)
+    assert s.all_well
+    assert status.render_text(s) == "All 3 jobs ran as planned. Nothing is waiting on you.\n"
+    assert status.alerts(s, NOW) == []
+
+
+def test_single_failure_shows_but_no_alert(tmp_path):
+    all_ok(tmp_path)
+    record(tmp_path, "notes.daily", "failed", 1, reason="The model did not answer")
+    s = status.summary(tmp_path, JOBS, NOW)
+    assert not s.all_well
+    text = status.render_text(s)
+    assert "notes.daily failed" in text and "The model did not answer." in text
+    assert s.jobs[0].job == "notes.daily"  # failing first
+    assert status.alerts(s, NOW) == []
+
+
+def test_failing_streak_alert_and_due(tmp_path):
+    record(tmp_path, "notes.daily", "failed", 7)
+    record(tmp_path, "notes.daily", "timed_out", 3)
+    s = status.summary(tmp_path, JOBS, NOW)
+    h = s.jobs[0]
+    assert h.consecutive_failures == 2 and h.failing_since == NOW - timedelta(hours=7)
+    al = status.alerts(s, NOW)
+    assert [a.kind for a in al] == ["failing"] and len(al[0].title) < 80 and len(al[0].body) < 600
+    assert status.due_alerts(tmp_path, al, NOW) == al
+    assert status.due_alerts(tmp_path, al, NOW + timedelta(hours=23)) == []
+    assert status.due_alerts(tmp_path, al, NOW + timedelta(hours=24)) == al
+    # cleared, then back
+    t = NOW + timedelta(hours=30)
+    assert status.due_alerts(tmp_path, [], t) == []
+    assert status.due_alerts(tmp_path, al, t + timedelta(hours=1)) == al
+    state = json.loads((tmp_path / "state" / "status.json").read_text())
+    assert state["schema"] == "midstory.status-state/1"
+
+
+def test_streak_under_threshold_gives_no_alert(tmp_path):
+    record(tmp_path, "notes.daily", "failed", 5)
+    assert status.alerts(status.summary(tmp_path, JOBS, NOW), NOW) == []
+
+
+def test_blocked_privacy_counts_stopped_does_not(tmp_path):
+    record(tmp_path, "notes.daily", "blocked_privacy", 8)
+    record(tmp_path, "notes.daily", "stopped", 4)
+    record(tmp_path, "brief.morning", "stopped", 4)
+    s = status.summary(tmp_path, JOBS, NOW)
+    by = {h.job: h for h in s.jobs}
+    assert by["notes.daily"].consecutive_failures == 1
+    assert by["brief.morning"].consecutive_failures == 0 and not by["brief.morning"].never_run
+    assert "privacy" in status.render_text(s)
+
+
+def test_ok_ends_streak(tmp_path):
+    record(tmp_path, "notes.daily", "failed", 10)
+    record(tmp_path, "notes.daily", "refused", 9)
+    record(tmp_path, "notes.daily", "ok", 2)
+    h = status.job_health(tmp_path, JOBS, NOW)
+    by = {x.job: x for x in h}
+    assert by["notes.daily"].consecutive_failures == 0 and by["notes.daily"].failing_since is None
+    assert by["notes.daily"].last_ok == NOW - timedelta(hours=2) + timedelta(minutes=2)
+
+
+def test_blocker_needs_you_but_plain_ask_does_not(tmp_path):
+    all_ok(tmp_path)
+    blocker(tmp_path, blocks=False)
+    s = status.summary(tmp_path, JOBS, NOW)
+    assert s.open_asks == 1 and s.blockers == 0 and s.all_well
+    assert status.alerts(s, NOW) == []
+    assert "waiting for you" in status.render_text(s)
+    asks.add_card(tmp_path, module="notes", title="FYI", body="Hello.", now=NOW)
+    tmp2 = tmp_path / "h2"
+    tmp2.mkdir()
+    all_ok(tmp2)
+    blocker(tmp2)
+    s2 = status.summary(tmp2, JOBS, NOW)
+    assert s2.blockers == 1 and not s2.all_well
+    assert [a.kind for a in status.alerts(s2, NOW)] == ["needs_you"]
+
+
+def test_rolled_back_is_critical(tmp_path):
+    all_ok(tmp_path)
+    journal(tmp_path, "rolled_back")
+    journal(tmp_path, "applied", 2)
+    journal(tmp_path, "rolled_back", 24 * 9)  # too old
+    s = status.summary(tmp_path, JOBS, NOW)
+    assert len(s.critical) == 1 and not s.all_well
+    al = status.alerts(s, NOW)
+    assert [a.kind for a in al] == ["critical"]
+    assert "put back" in status.render_text(s)
+
+
+def test_bad_records_skipped_with_problem(tmp_path):
+    all_ok(tmp_path)
+    bad = tmp_path / "runs" / new_run_id(NOW - timedelta(hours=5))
+    bad.mkdir()
+    (bad / "record.json").write_text("{not json")
+    record(tmp_path, "notes.daily", "failed", 4, schema="midstory.run/9")
+    (tmp_path / "runs" / new_run_id(NOW - timedelta(hours=6))).mkdir()  # no record at all
+    s = status.summary(tmp_path, JOBS, NOW)
+    assert len(s.problems) == 1 and "3 run records" in s.problems[0]
+    assert s.all_well
+    text = status.render_text(s)
+    assert "3 run records could not be read" in text
+    assert not any(h.failing for h in s.jobs)
+
+
+def test_costs(tmp_path):
+    record(tmp_path, "notes.daily", "ok", 2, cost=0.25)
+    record(tmp_path, "notes.daily", "ok", 30, cost=1.0)
+    record(tmp_path, "notes.daily", "ok", 24 * 9, cost=5.0)
+    record(tmp_path, "notes.daily", "ok", 3, cost=None)
+    h = {x.job: x for x in status.job_health(tmp_path, JOBS, NOW)}["notes.daily"]
+    assert h.cost_24h == 0.25 and h.cost_7d == 1.25
+
+
+def test_text_has_no_paths_or_run_ids(tmp_path):
+    rid = record(tmp_path, "notes.daily", "failed", 8, reason=f"Could not read Notes/a.md in {rid_placeholder()}")
+    record(tmp_path, "notes.daily", "failed", 1, reason="Wrote to Notes/x.md")
+    journal(tmp_path, "rolled_back")
+    blocker(tmp_path)
+    s = status.summary(tmp_path, JOBS, NOW)
+    text = status.render_text(s)
+    assert "/" not in text and rid not in text and "Notes" not in text
+    for a in status.alerts(s, NOW):
+        assert "/" not in a.title + a.body and rid not in a.body
+
+
+def rid_placeholder():
+    return "20261202T040000Z-0123abcd"
