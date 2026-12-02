@@ -89,24 +89,24 @@ but changes nothing. See [safety](safety.md).
 
 ## 5. Connect a calendar
 
-Midstory reads your calendar from a private link ("secret address in iCal format"; most calendar apps have one: look in the
+Midstory reads your calendar from a private link ("secret address in iCal format"). Most calendar apps have one: look in the
 calendar's settings for "secret address", "subscribe" or "publish", and copy the link that starts with `https://` or
-`webcal://`). The link is
-a password for your calendar, so Midstory reads it from standard input, not from the command line. That keeps it out of your
-shell history:
+`webcal://`. The link is a password for your calendar, so Midstory reads it from standard input, not from the command line.
+That keeps it out of your shell history:
 
 ```
 midstory calendar add
 ```
 
-The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable only by you. Only `https:` and `webcal:` links are used. A
-link that starts with `http://` is refused. To fetch the calendar now:
+The command waits. Paste the link, press Enter, then Ctrl-D. Midstory keeps it in `secrets/calendar.urls` in the home, readable
+only by you. Only `https:` and `webcal:` links are used; anything else, including `http://`, is refused. To fetch the calendar
+now:
 
 ```
 midstory calendar refresh
 ```
 
-After this, the timers refresh it every half hour.
+After this, the timers refresh it every half hour. `midstory calendar remove` forgets every saved link.
 
 ## 6. Choose where meeting transcripts come from
 
@@ -155,7 +155,7 @@ midstory schedule install
 This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. It also
 keeps the Lookout (step 8) running in the background (add `--no-lookout` to skip that; on a computer that uses cron there is no
 background service, so start it yourself, see step 8). To see the files it would write and the commands it would run first,
-without changing anything, add `--dry-run`. See what runs when:
+without changing anything, add `--dry-run`. If the Mac app already set up the timers for this home, it refuses unless you add `--take-over`. See what runs when:
 
 ```
 midstory schedule show
