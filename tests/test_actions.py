@@ -231,3 +231,29 @@ def test_a_failed_write_that_leaves_a_note_as_the_person_edited_it_names_the_not
     assert "undo" in text
     assert ("pat example" in text) or ("budget review" in text)
     assert env.record(rec.run_id)["discarded"] is True
+
+
+def test_a_lookout_answer_is_checked_against_the_module_as_it_is_when_approved(tmp_path, monkeypatch):
+    """The Lookout builds its handlers for each answer; narrowing the module after the ask was raised stops the write."""
+    import shutil
+
+    from midstory.cli import background, common
+    from midstory.cli.common import Home
+    from runner_env import ROOT
+
+    env = Env(tmp_path)
+    mod_dir = env.home / "modules" / "meeting-notes"
+    shutil.copytree(ROOT / "modules" / "meeting-notes", mod_dir)
+    monkeypatch.setattr(common, "module_folders", lambda home: [mod_dir])
+    home = common.open_home(env.home)
+    ctx = background._lookout_context(home)  # the Lookout starts here, with the module as it is now
+    env.modules = home.modules
+    env.set_state(MN, "ask")
+    run_job(env.home, MN, modules=home.modules, adapter=RecordedAdapter(env.recorded(MN)), now=NOW, cache_dir=env.cache)
+    ask = apply_ask(env)
+    toml = mod_dir / "module.toml"
+    toml.write_text(toml.read_text().replace('"People" = ["append"]\n', ""))  # the person narrows the module
+    before = env.snapshot()
+    with pytest.raises(Refused):
+        answer(env, ask, "yes", h=ctx.handlers())
+    assert env.snapshot() == before

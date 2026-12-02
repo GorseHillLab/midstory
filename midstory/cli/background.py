@@ -547,7 +547,9 @@ def _print_pairing_links(home_path, host: str, port: int, allowed: tuple[str, ..
 
 def _lookout_context(home: Home) -> lookout_server.LookoutContext:
     return lookout_server.LookoutContext(
-        handlers=home.handlers,
+        # Opened fresh for every answer, so an answer is checked against the module as it is when approved, not as it was
+        # when the Lookout started (CONTRACTS.md section 5).
+        handlers=lambda: common.open_home(home.path).handlers(),
         jobs=lambda: job_states(home),
         writer=home.writer,
         now=lambda: datetime.now(timezone.utc),
