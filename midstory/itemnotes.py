@@ -341,12 +341,50 @@ def request_reword(
     return rid
 
 
-def shadow_wait_line(home: Path) -> str | None:
-    """One plain line when a reword request is open and the job that would propose it is still in its trial stage (`shadow`):
-    a shadow run neither applies nor asks, so the rewording waits for the job to be live. None otherwise."""
-    if open_requests(home) and jobstate.get_state(home, REWORD_JOB) == "shadow":
-        return ("A rewording you asked for is waiting: the Commitments job is still in its trial stage, so the rewording will be "
-                "proposed once the job is live.")
+def _request_file(home: Path, request_id: str) -> Path | None:
+    return requests_dir(home) / f"{request_id}.json" if is_id(request_id) else None
+
+
+def note_ask(home: Path, request_id: str, ask_id: str) -> None:
+    """Remember, in the open request's file, an apply ask raised about it (so a no can close it later). Never raises."""
+    path = _request_file(home, request_id)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["asks"] = [*[a for a in data.get("asks", []) if isinstance(a, str)], ask_id][-10:]
+        write_atomic(path, (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode("utf-8"), 0o600)
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+
+
+def asked_ids(home: Path, request_id: str) -> list[str]:
+    path = _request_file(home, request_id)
+    try:
+        found = json.loads(path.read_text(encoding="utf-8")).get("asks", [])
+    except (OSError, ValueError, AttributeError):
+        return []
+    return [a for a in found if is_id(a)] if isinstance(found, list) else []
+
+
+def close_request(home: Path, request_id: str, outcome: str, now: datetime) -> None:
+    """Close one open request with how it ended (used, declined). Does nothing if it is not open. Never raises."""
+    for r in open_requests(home):
+        if r.id == request_id:
+            _close(home, r, outcome, now)
+
+
+def shadow_wait_line(home: Path, now: datetime | None = None) -> str | None:
+    """One plain line when a reword request is open, the job that would propose it is still in its trial stage (`shadow`), and
+    no question about it is waiting: a shadow run asks only about a change to just the requested line, and none has been proposed."""
+    from midstory import rewordask
+
+    now = now or datetime.now(timezone.utc)
+    if jobstate.get_state(home, REWORD_JOB) != "shadow":
+        return None
+    if any(not rewordask.has_open_ask(home, r.id, now) for r in open_requests(home)):
+        return (
+            "A rewording you asked for is waiting: the Commitments job is in its trial stage and has not proposed a change to "
+            "just that line, so nothing is asked yet."
+        )
     return None
 
 

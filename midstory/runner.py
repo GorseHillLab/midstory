@@ -17,7 +17,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from midstory import asks, itemnotes, jobstate, privacy
+from midstory import asks, itemnotes, jobstate, privacy, rewordask
 from midstory import config as config_mod
 from midstory import approvals
 from midstory.agents import FAILURE_SENTENCES, OUTPUT_TOOL, READ_ONLY_TOOLS, Adapter, AgentResult
@@ -338,6 +338,7 @@ def run_job(
                 jobstate.set_state(home, full_id, "ask", keep_hash=True)
 
         if not dry_run:
+            rewordask.settle(home, now)  # a request whose question was answered no is closed before anything is staged
             itemnotes.expire_requests(home, now)
         try:
             staged = stage(home, job, modules, cfg, writer.storage, run_id, cache_dir, now)
@@ -390,7 +391,12 @@ def run_job(
         rec.status = "ok"
         if dry_run:
             return rec
+        if state != "shadow":  # a run that asks for itself replaces any question an earlier shadow run raised about these lines
+            for rid in staged.requests:
+                asks.withdraw(home, module=module.id, key_prefix=f"{rewordask.KEY_PREFIX}{rid}:", keep="", now=now)
         _by_state(home, rec, module, proposal, plan, writer, state, now)
+        if state == "shadow" and staged.requests:
+            rewordask.raise_for_run(home, module, full_id, proposal, plan, writer, list(staged.requests), now)
         return rec
     except BaseException:
         rec.status, rec.reason = "failed", "Midstory hit an unexpected problem and stopped this run; check the Midstory log."
@@ -409,9 +415,9 @@ def run_job(
 def state_for_run(state: str, reword_shown: bool) -> str:
     """The state a run acts under. The reword rule (CONTRACTS.md section 2): a `live` run shown a reword request, typed or
     spoken, never applies anything without an ask, so it becomes `ask`. A `shadow` run stays `shadow` (section 3: a shadow run
-    never raises an apply ask or card); it proposes nothing the person sees and leaves the request open, so the rewording is
-    proposed once the job is live (the person is told so in status and on the Voice notes page). The job's own state is
-    unchanged. Every decision after staging uses this value, so there is no path past it."""
+    never raises an apply ask or card), with one exception the maintainer decided (12-02): for each request, a change confined
+    to that one line gets its own apply ask (`rewordask`) and nothing else of the run is asked or applied. The request stays
+    open until the person answers. The job's own state is unchanged. Every decision after staging uses this value, so there is no path past it."""
     return "ask" if reword_shown and state == "live" else state
 
 

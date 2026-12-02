@@ -122,7 +122,9 @@ def test_a_dry_run_does_not_use_the_request_and_a_shadow_run_shown_it_stays_shad
     itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
     run(env, Fake(reword_op), "ask", dry_run=True)
     assert len(itemnotes.open_requests(env.home)) == 1 and not env.open_asks()
-    rec = run(env, Fake(reword_op), "shadow")  # a shadow run never raises an apply ask (CONTRACTS section 3): it stays shadow
+    run(env, Fake(reword_op), "shadow", dry_run=True)
+    assert len(itemnotes.open_requests(env.home)) == 1 and not env.open_asks()  # a dry run asks nothing either
+    rec = run(env, Fake(append_op), "shadow")  # nothing for that line: no ask (CONTRACTS section 2); it stays shadow
     assert rec.state == "shadow" and rec.status == "ok" and rec.ask_id is None and not rec.applied
     assert not [a for a in env.open_asks() if a["action"]]
     assert len(itemnotes.open_requests(env.home)) == 1 and done_files(env) == []  # not used up: a live run will see it
@@ -133,7 +135,7 @@ def test_a_dry_run_does_not_use_the_request_and_a_shadow_run_shown_it_stays_shad
 
 def test_a_request_left_open_by_a_shadow_run_is_used_by_the_run_after_the_job_goes_live(env):
     itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
-    run(env, Fake(reword_op), "shadow")
+    run(env, Fake(append_op), "shadow")
     rec = run(env, Fake(reword_op), "live")
     assert rec.ask_id and not rec.applied and itemnotes.open_requests(env.home) == []
     assert json.loads(done_files(env)[0].read_text())["outcome"] == "used"
@@ -147,7 +149,7 @@ def test_status_and_the_voice_page_say_the_job_is_in_its_trial_stage_while_a_req
     itemnotes.request_reword(env.writer, env.ident, "reword please", env.allowed, NOW)
     env.set_state("commitments.daily", "shadow")
     line = itemnotes.shadow_wait_line(env.home)
-    assert line and "trial stage" in line and "once the job is live" in line
+    assert line and "trial stage" in line and "just that line" in line
     assert status_mod.voice_lines(env.home) == [line]
     assert line in pages_voice.page(env.home, NOW, "tok", None)
     env.set_state("commitments.daily", "live")

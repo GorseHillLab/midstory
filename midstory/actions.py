@@ -11,7 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import approvals, asks, jobstate, overrides, runner
+from midstory import approvals, asks, itemnotes, jobstate, overrides, rewordask, runner
 from midstory import config as config_mod
 from midstory.errors import PlanStale, ProposalError, Refused
 from midstory.ids import is_run_id
@@ -111,10 +111,15 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
                 ) from None
             # Nothing was applied. Keep the new plan on the run and ask again about it.
             runner.write_json(Path(home) / "runs" / run_id / "plan.json", runner.plan_to_dict(plan))
-            new = runner.raise_apply_ask(home, module, plan, clock(), dedupe_suffix=f":{plan.plan_sha256[:12]}")
+            if record.get("reword_request"):  # a question about one reworded line stays a question about it
+                new = rewordask.raise_reword_ask(home, module, plan, record["reword_request"], clock(), dedupe_suffix="r")
+            else:
+                new = runner.raise_apply_ask(home, module, plan, clock(), dedupe_suffix=f":{plan.plan_sha256[:12]}")
             runner.update_record(home, run_id, plan_sha256=plan.plan_sha256, ask_id=new.id, applied=False)
             return
         runner.update_record(home, run_id, applied=True, ask_id=ask.id)
+        if record.get("reword_request"):  # the line the person asked about was reworded: the request is used
+            itemnotes.close_request(home, record["reword_request"], "used", clock())
 
     def discard_proposal(ask: asks.Ask, action: asks.Action) -> None:
         run_id = action.params.get("run_id")

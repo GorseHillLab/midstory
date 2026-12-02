@@ -845,6 +845,9 @@ def sweep(home: Path, cfg: config_mod.Config, now: datetime) -> None:
     """Housekeeping that applies nothing: a kept reword whose request ended, a draft whose question closed (held), and the
     retention rules. Never raises."""
     try:
+        from midstory import rewordask
+
+        rewordask.settle(home, now)  # a reword question answered no closes its request
         for note in list_notes(home):
             state = note.get("state")
             if state == "kept" and note.get("request"):
