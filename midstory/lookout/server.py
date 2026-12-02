@@ -559,8 +559,8 @@ class _Handler(BaseHTTPRequestHandler):
         if do not in ("roll", "reset", "reset-all") or (do != "reset-all" and not colors.valid_key(key)):
             return self._fail(400, "That is not a colour change the Lookout can make, so nothing was changed.")
         back = (form.get("back") or [""])[0]
-        if back not in colors.PAGES:
-            back = key[5:] if key.startswith("page:") else "waiting"
+        if back not in colors.PAGES:  # reset-all checks no key, so a page key is used only when it names a real page
+            back = key[5:] if key.startswith("page:") and key[5:] in colors.PAGES else "waiting"
         where = colors.PAGES[back]
         number = (form.get("n") or [""])[0]
         if back == "waiting" and re.fullmatch(r"[0-9]{1,4}", number):

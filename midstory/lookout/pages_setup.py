@@ -2,7 +2,8 @@
 
 Every action here calls the same function the command line calls (`midstory.setup_actions`, `overrides`, `collect_doctor`).
 Every change is local-only: the server runs an action only for a request from this computer (see `server._is_local`); from
-a phone the pages are read-only (the card colors are a display preference and work from a phone). Calendar links and the ntfy topic are write-only: nothing here ever puts one on a page.
+a phone the pages are read-only (the card colors are a display preference and work from a phone). Calendar links and the ntfy
+topic are write-only: nothing here ever puts one on a page.
 """
 
 from __future__ import annotations

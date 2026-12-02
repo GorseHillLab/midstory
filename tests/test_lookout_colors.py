@@ -209,6 +209,10 @@ def test_the_way_back_is_always_a_fixed_local_page(env):
     for name, path in colors.PAGES.items():
         loc = post(env, form(env, f"page:{name}"))[1]["Location"]
         assert loc.startswith(path) and not loc.startswith("//")
+    # reset-all checks no key: a made-up page key, or any other junk, still goes back to a fixed page, never an error
+    for key in ("page:bogus", "page:", "page:__class__", "from:../x", "x" * 300):
+        status, headers, _ = post(env, {"token": token(env), "do": "reset-all", "key": key})
+        assert status == 303 and headers["Location"] == "/?c=STD", key
 
 
 def test_the_200_key_cap_refuses_a_new_key_but_a_known_one_still_rolls(env):
