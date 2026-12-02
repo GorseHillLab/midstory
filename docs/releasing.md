@@ -107,7 +107,11 @@ account are yours. Every value below is invented.
    them), signs every nested program, each nested bundle (`.framework`, `.xpc`, `.app`) and then the app with the hardened runtime and a secure timestamp, runs
    `check-signing.sh`, sends the app to Apple and waits, staples the ticket, asks Gatekeeper (`spctl`) whether it will open, and
    writes `Midstory-<version>.zip` and a short `.build.txt` (version, commit, package hash, team, zip hash; no names) in
-   `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--appcast`, `--ed-key-file`.
+   `apps/apple/build/release`. Options: `--team`, `--notary-profile`, `--out`, `--appcast`, `--ed-key-file`, `--no-updates`.
+   `--no-updates` signs and notarizes a build that can never update itself, for the time before there is an update key and a
+   feed host. It is accepted only when the app was built with neither `SPARKLE_FEED_URL` nor `SPARKLE_PUBLIC_KEY` set (with
+   either one set, the usual check runs), never with `--appcast`, and the build record says `updates: off`. Do not hand such a
+   build out widely: whoever installs it has to fetch every later version by hand.
    A release ignores `MIDSTORY_RELEASE_BUILD` and the other test stand-ins; they work only with the tests' own switch.
 
 **What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):

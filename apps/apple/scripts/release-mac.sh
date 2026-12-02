@@ -2,7 +2,7 @@
 # Build, sign, check, notarize and zip the Mac app. For the maintainer, at the Mac, with a Developer ID certificate.
 #
 # Usage: release-mac.sh [--dry-run] [--team ID] [--notary-profile NAME] [--out DIR] [--no-profile-check]
-#                       [--appcast DIR [--ed-key-file FILE]]
+#                       [--appcast DIR [--ed-key-file FILE] | --no-updates]
 #   --dry-run          print every command it would run and change nothing (it still reads the team file and the keychain's
 #                      list of identities, and stops on a missing one, as the real run would).
 #   --team ID          the Apple team ID. Default: DEVELOPMENT_TEAM in apps/apple/Signing.local.xcconfig (signing-setup.sh makes it).
@@ -12,6 +12,9 @@
 #   --appcast DIR      after the zip, sign it with Sparkle's sign_update and add it to DIR/appcast.xml (make-appcast.sh; the zip is
 #                      copied there too). With no --ed-key-file the key comes from your keychain (made once by generate_keys).
 #   --ed-key-file FILE a file holding the private EdDSA key, for the appcast step (tests; or a key kept outside the keychain).
+#   --no-updates       sign and notarize a build that can never update itself, before there is an update key and a feed host. It
+#                      is accepted only when the built app has no feed address and no public key at all (with either one set, the
+#                      usual check runs and stops on a bad one), never with --appcast, and the build record says "updates: off".
 # Steps: build a fresh runtime from the pinned Python archive (build-runtime.sh, its hash checked) into a temporary folder, and the
 # Release app into a temporary derived-data folder (build-mac.sh: the runtime copied in, this tree's wheel installed), so that nothing
 # left in the reused, git-ignored apps/apple/build folders can be signed and shipped (both temporary folders are removed at the end;
@@ -33,7 +36,7 @@ apple="$sl_apple"
 
 die() { echo "release-mac: $*" >&2; exit 1; }
 
-appcast=""; edkey=""
+appcast=""; edkey=""; noupdates=0
 dry=0; team=""; profile="midstory-notary"; out="$apple/build/release"; profile_check=1
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -45,12 +48,14 @@ while [ $# -gt 0 ]; do
     --no-profile-check) profile_check=0; shift ;;
     --appcast) [ $# -ge 2 ] || die "--appcast needs a folder"; appcast="$2"; shift 2 ;;
     --ed-key-file) [ $# -ge 2 ] || die "--ed-key-file needs a file"; edkey="$2"; shift 2 ;;
+    --no-updates) noupdates=1; shift ;;
     -h|--help) sed -n '2,28p' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) die "unknown argument: $1" ;;
   esac
 done
 
 [ -z "$edkey" ] || [ -n "$appcast" ] || die "--ed-key-file only goes with --appcast"
+[ "$noupdates" -eq 0 ] || [ -z "$appcast" ] || die "--no-updates makes a build that cannot update, so it does not go with --appcast"
 [ -z "$edkey" ] || [ -f "$edkey" ] || die "no key file at $edkey"
 edargs=(); [ -z "$edkey" ] || edargs=(--ed-key-file "$edkey")
 
@@ -102,7 +107,20 @@ sparkle_args=()
 if [ -z "${MIDSTORY_SPARKLE_BIN:-}" ] && [ -d "$work/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin" ]; then
   sparkle_args=(--sparkle-bin "$work/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin")
 fi
-if [ -n "$appcast" ]; then
+if [ "$noupdates" -eq 1 ]; then
+  # Updates off: allowed only for an app built with no feed address and no public key. A half-set or wrong pair is not waved
+  # through here; drop --no-updates and the check below names what is wrong.
+  if [ "$dry" -eq 1 ]; then
+    say plutil -extract SUFeedURL raw "$app/Contents/Info.plist"
+    say plutil -extract SUPublicEDKey raw "$app/Contents/Info.plist"
+  else
+    feedurl="$(plutil -extract SUFeedURL raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || feedurl=""
+    pubkey="$(plutil -extract SUPublicEDKey raw -o - "$app/Contents/Info.plist" 2>/dev/null)" || pubkey=""
+    [ -z "$feedurl" ] && [ -z "$pubkey" ] \
+      || die "--no-updates is only for an app built with no update feed and no public key, and this one has one set (SPARKLE_FEED_URL or SPARKLE_PUBLIC_KEY in Signing.local.xcconfig). Remove them, or drop --no-updates so they are checked."
+  fi
+  echo "Updates are OFF in this build: it will never check for or install an update. Do not hand it out widely."
+elif [ -n "$appcast" ]; then
   step "$here/make-appcast.sh" --check-app "$app" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
 else
   step "$here/make-appcast.sh" --check-app "$app" --plist-only
@@ -168,7 +186,7 @@ zip="$out/Midstory-$version.zip"
 record="$out/Midstory-$version.build.txt"
 step ditto -c -k --keepParent "$app" "$zip"
 if [ "$dry" -eq 1 ]; then
-  echo "+ write $record (version, commit, package hash, team, zip hash)"
+  echo "+ write $record (version, commit, package hash, team, zip hash$([ "$noupdates" -eq 0 ] || echo ', updates: off'))"
   if [ -n "$appcast" ]; then
     echo "7. Appcast"
     say "$here/make-appcast.sh" --zip "$zip" --dir "$appcast" --version "<version>" --build "<build>" "${edargs[@]+"${edargs[@]}"}" "${sparkle_args[@]+"${sparkle_args[@]}"}"
@@ -185,10 +203,12 @@ jget() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" "$sta
   echo "commit: $(jget commit)"
   echo "package_sha256: $(jget package_sha256)"
   echo "team: $team"
+  [ "$noupdates" -eq 0 ] || echo "updates: off"
   echo "zip: $(basename "$zip")"
   echo "zip_sha256: $(sha_tool "$zip" | cut -d' ' -f1)"
 } >"$record"
 echo "Done: $zip"
+[ "$noupdates" -eq 0 ] || echo "Updates are off in this build."
 echo "Record: $record"
 
 if [ -n "$appcast" ]; then

@@ -233,14 +233,19 @@ def nested_bundles(app: Path):
     )
 
 
-def make_app(root: Path, pubkey: str = PUBKEY, nested: bool = False) -> Path:
+def make_app(root: Path, pubkey: str | None = PUBKEY, nested: bool = False, feed: str | None = FEED) -> Path:
     """An invented app: Mach-O files (by content), a link, a text file named like a library, and the engines interpreter.
-    With nested=True also the nested bundles of a release (see NESTED)."""
+    With nested=True also the nested bundles of a release (see NESTED). A feed or key of None leaves that key out of Info.plist."""
     app = root / "Midstory.app"
     shutil.rmtree(app, ignore_errors=True)
     for rel, data in {
         "Contents/Info.plist": plistlib.dumps(
-            {"CFBundleShortVersionString": "0.1.0", "CFBundleVersion": "5", "SUFeedURL": FEED, "SUPublicEDKey": pubkey}
+            {
+                "CFBundleShortVersionString": "0.1.0",
+                "CFBundleVersion": "5",
+                **({} if feed is None else {"SUFeedURL": feed}),
+                **({} if pubkey is None else {"SUPublicEDKey": pubkey}),
+            }
         ),
         **(NESTED if nested else {}),
         "Contents/MacOS/Midstory": MACHO,
@@ -453,7 +458,7 @@ def ready(env: Env):
     env.profile()
 
 
-def fake_build(env: Env, pubkey: str = PUBKEY, nested: bool = False) -> Path:
+def fake_build(env: Env, pubkey: str | None = PUBKEY, nested: bool = False, feed: str | None = FEED) -> Path:
     """A stand-in for build-mac.sh: makes the invented app at --out."""
     script = env.tmp / "fake-build.sh"
     script.write_text(
@@ -462,7 +467,7 @@ def fake_build(env: Env, pubkey: str = PUBKEY, nested: bool = False) -> Path:
         'out=""; rt=""; dd=""; while [ $# -gt 0 ]; do case "$1" in --out) out="$2";; --runtime) rt="$2";; --derived) dd="$2";; esac; shift; done\n'
         '[ -x "$rt/bin/python3" ] || exit 9\n'   # the runtime must be the one the release just built
         'mkdir -p "$dd/SourcePackages"\n'
-        f'mkdir -p "$out" && cp -RP "{make_app(env.tmp / "built", pubkey, nested)}" "$out/Midstory.app"\n'
+        f'mkdir -p "$out" && cp -RP "{make_app(env.tmp / "built", pubkey, nested, feed)}" "$out/Midstory.app"\n'
     )
     script.chmod(0o755)
     return script
@@ -814,3 +819,44 @@ def test_release_stops_on_a_built_app_with_an_unusable_key(env):
         r = env.run("release-mac.sh", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey))})
         assert r.returncode == 1 and "SUPublicEDKey" in r.stderr, pubkey
         assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+
+
+def test_release_without_updates_signs_an_app_with_no_feed_and_no_key(env):
+    ready(env)
+    out = env.tmp / "out"
+    for feed, pubkey in (("", ""), (None, None)):  # the settings unset (empty strings in Info.plist), or the keys absent
+        shutil.rmtree(out, ignore_errors=True)
+        r = env.run("release-mac.sh", "--no-updates", "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey, feed=feed))})
+        assert r.returncode == 0, r.stdout + r.stderr
+        assert "Updates are OFF" in r.stdout and "Updates are off in this build." in r.stdout
+        calls = env.calls()
+        assert not any("make-appcast" in c for c in calls)
+        assert any(c.startswith("codesign") and c.endswith(f"--sign {SHA} {(out / 'Midstory.app').resolve()}") for c in calls)
+        assert any(c.startswith("xcrun notarytool submit") for c in calls) and any(c.startswith("xcrun stapler staple") for c in calls)
+        assert "updates: off" in (out / "Midstory-0.1.0.build.txt").read_text()
+
+
+def test_release_without_updates_refuses_an_app_with_a_feed_or_a_key(env):
+    ready(env)
+    for feed, pubkey in ((FEED, PUBKEY), (FEED, ""), ("", PUBKEY), ("http://127.0.0.1:8123/appcast.xml", None)):
+        r = env.run("release-mac.sh", "--no-updates", "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env, pubkey=pubkey, feed=feed))})
+        assert r.returncode == 1 and "--no-updates is only for an app built with no update feed" in r.stderr, (feed, pubkey)
+        assert not any(c.startswith(("codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+
+
+def test_release_without_updates_does_not_go_with_an_appcast(env):
+    ready(env)
+    for extra in (["--appcast", str(env.tmp / "feed")], ["--appcast", str(env.tmp / "feed"), "--ed-key-file", str(env.tmp / "k")]):
+        (env.tmp / "k").write_text("invented\n")
+        r = env.run("release-mac.sh", "--no-updates", *extra, "--out", env.tmp / "out", extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env))})
+        assert r.returncode == 1 and "does not go with --appcast" in r.stderr
+        assert not (env.tmp / "out").exists() and not (env.tmp / "feed").exists()
+        assert not any(c.startswith(("build", "codesign", "xcrun")) and not c.startswith("xcrun notarytool history") for c in env.calls())
+
+
+def test_release_without_updates_dry_run_says_so_and_changes_nothing(env):
+    ready(env)
+    r = env.run("release-mac.sh", "--dry-run", "--no-updates", "--out", env.tmp / "o")
+    assert r.returncode == 0, r.stdout + r.stderr
+    assert "Updates are OFF" in r.stdout and "updates: off" in r.stdout and "make-appcast.sh" not in r.stdout
+    assert not (env.tmp / "o").exists()
