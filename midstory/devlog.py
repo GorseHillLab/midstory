@@ -104,19 +104,26 @@ def _stamp(when: datetime | None = None) -> str:
     return (when or _now()).isoformat(timespec="milliseconds")
 
 
+def _open(path: Path) -> int:
+    """Open for appending, refusing a symbolic link planted at the log's name (it would send the lines wherever it points)."""
+    return os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, "O_NOFOLLOW", 0), 0o600)
+
+
 def _append(path: Path, line: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     data = (line + "\n").encode("utf-8")
-    try:  # rotate first, so the newest line is always in `NAME.log`
-        if 0 < path.stat().st_size and path.stat().st_size + len(data) > MAX_BYTES:
+    fd = _open(path)  # raises on a link; the caller drops the line
+    try:  # rotate first, so the newest line is always in `NAME.log`; the size is the open file's, never a link's target's
+        size = os.fstat(fd).st_size
+        if 0 < size and size + len(data) > MAX_BYTES:
+            os.close(fd)
+            fd = -1
             os.replace(path, path.with_name(path.name + ".1"))
-    except FileNotFoundError:
-        pass
-    fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-    try:
+            fd = _open(path)
         os.write(fd, data)
     finally:
-        os.close(fd)
+        if fd >= 0:
+            os.close(fd)
 
 
 def write(home: Path | str, name: str, line: str, *, when: datetime | None = None) -> None:

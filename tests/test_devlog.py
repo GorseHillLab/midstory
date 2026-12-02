@@ -199,3 +199,26 @@ def test_a_line_is_cut_to_300_characters(tmp_path, monkeypatch):
     devlog.write(home, "ui", "banner " + "x " * 32_000)  # 64 KB
     lines = (home / "logs" / "ui.log").read_text().splitlines()
     assert len(lines) == 1 and len(lines[0]) <= devlog.MAX_LINE
+
+
+def test_a_planted_link_at_ui_log_is_not_followed(tmp_path, monkeypatch):
+    monkeypatch.setenv("MIDSTORY_DEV", "1")
+    home = home_with_config(tmp_path)
+    elsewhere = tmp_path / "elsewhere.txt"
+    elsewhere.write_text("kept\n")
+    (home / "logs").mkdir()
+    (home / "logs" / "ui.log").symlink_to(elsewhere)
+    devlog.write(home, "ui", "banner error something")
+    assert elsewhere.read_text() == "kept\n"
+    assert (home / "logs" / "ui.log").is_symlink()
+    assert devlog.merged(home) == []  # and reading refuses it too
+
+
+def test_the_log_rotates_by_the_open_files_size(tmp_path, monkeypatch):
+    monkeypatch.setenv("MIDSTORY_DEV", "1")
+    monkeypatch.setattr(devlog, "MAX_BYTES", 400)
+    home = home_with_config(tmp_path)
+    for i in range(20):
+        devlog.write(home, "ui", f"banner number {i}")
+    logs = home / "logs"
+    assert (logs / "ui.log.1").exists() and 0 < (logs / "ui.log").stat().st_size <= 400
