@@ -199,7 +199,7 @@ change.
 
 To let a job act, ask to move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from
 Meeting notes?", with a count of what changes and where. The Lookout shows the diff to read; in the terminal, `midstory ask`
-shows the count and places only, so read the diff in the Lookout first. Nothing is applied until you say yes.
+lists the questions and `midstory ask show ID` prints one in full, with the whole diff. Nothing is applied until you say yes.
 
 ```
 midstory ask confirm meeting-notes.daily
