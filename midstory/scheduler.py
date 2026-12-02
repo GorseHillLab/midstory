@@ -641,13 +641,25 @@ def check(
             problems.append(f"The crontab line for this home is different from what Midstory writes now; {fix}.")
         return problems
     lookout_names = {lookout_label(home_s) + ".plist", lookout_service(home_s)}
+    changed = []
     for name, content in files.items():
         p = Path(unit_dir) / name
         who = "The Lookout service file" if name in lookout_names else "The unit file"
         if not p.exists():
             problems.append(f"{who} {p} is missing; {fix}.")
         elif p.read_text(encoding="utf-8") != content:
-            problems.append(f"{who} {p} is different from what Midstory writes now; {fix}.")
+            changed.append((name, p, who))
+    if changed and "-I" in command:
+        older = [a for a in command if a != "-I"]
+        before = render(backend, home=home_s, command=older, path_env=path_env, lookout=lookout)
+        if all((Path(unit_dir) / n).read_text(encoding="utf-8") == before.get(n) for n, _, _ in changed):
+            problems.append(
+                "The timer and the Lookout service were set up by an older Midstory, without isolated mode (`python -I`), "
+                f"which keeps a stray file in your folders from shadowing Python's own modules; {fix}."
+            )
+            changed = []
+    for _name, p, who in changed:
+        problems.append(f"{who} {p} is different from what Midstory writes now; {fix}.")
     if backend == "launchd":
         loaded = _run(run, ["launchctl", "print", f"{_gui()}/{label(home_s)}"]).returncode == 0
     else:

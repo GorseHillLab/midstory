@@ -162,7 +162,7 @@ def test_schedule_install_calls_the_scheduler_with_the_expected_arguments(env, m
     assert main(["schedule", "install"]) == 0
     assert seen["backend"] == "auto"
     assert seen["home"] == env.home
-    assert seen["command"] == [sys.executable, "-m", "midstory"]
+    assert seen["command"] == [sys.executable, "-I", "-m", "midstory"]
     assert seen["path_env"] == "/example/bin:/other/bin"
     assert seen["unit_dir"] == tmp_path / "userhome" / "Library" / "LaunchAgents"
     assert "a-unit-file" in capsys.readouterr().out

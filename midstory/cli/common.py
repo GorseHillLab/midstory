@@ -69,6 +69,7 @@ def unit_dir(backend: str) -> Path:
 
 def scheduler_args(home_path: Path, backend: str) -> dict:
     """The command, PATH and unit folder that `schedule install`, `uninstall`, `check` and `doctor` all use, so doctor checks
-    exactly what install writes."""
-    return dict(home=home_path, command=[sys.executable, "-m", "midstory"], path_env=os.environ.get("PATH", ""),
+    exactly what install writes. `-I` (isolated mode) keeps a stray `json.py` or `calendar.py` in the person's folders from
+    shadowing a standard module in a service that runs on its own."""
+    return dict(home=home_path, command=[sys.executable, "-I", "-m", "midstory"], path_env=os.environ.get("PATH", ""),
                 unit_dir=unit_dir(backend))
