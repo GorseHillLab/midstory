@@ -10,6 +10,9 @@ Friday". Every note is tied to one line, so Midstory never has to guess which li
     - also bring the Q3 numbers
   ```
 
+  The sub-line is indented the way the note already is: under a numbered item such as `10. Call Pat` it nests four spaces, in a
+  note that indents list lines with tabs it uses a tab, and a second detail lines up under the first.
+
   It is your own change, so it goes through the same guarded writer as `midstory today add`: the same content checks, a record,
   a line in history, and `midstory undo RUN` puts the file back exactly as it was. In the Lookout, the Changes page has an Undo
   button for it.
@@ -47,11 +50,27 @@ the note, Midstory says so in plain words and changes nothing.
   `Commitments/` and only as the module allows, a request cannot widen what it may write, whatever it says.
 - The job proposes one `replace` of `Commitments/Open.md`. Like any replace, it needs your yes, and the Waiting page shows the
   difference first.
-- A request is used once: after a run in which the job answered, it is closed. A run in shadow (a new job) or a dry run does not use
-  it, and a run that failed keeps it for the next.
+- **A run that was shown a request never applies anything without asking you**, whatever the job's state. Even a job you have let
+  file its changes without asking (`live`), and even a new job in `shadow`, raises a question for that run, so words in a request
+  can never make a job write on their own. The rule is one function the runner always passes through (`state_for_run`).
+- A request is used once: after a run in which the job answered, it is closed. A dry run does not use it, and a run that failed
+  keeps it for the next.
 - A request whose line changed before the run is dropped, with a card. A request a week old that no run used is dropped, with a card.
 - Your words are the same kind of data as your answers to a module's questions (`own_answers` in `[privacy]`), because the job
   sends them to the model. If your privacy settings do not allow that kind to go to Claude, the Commitments job will ask you first.
+
+## From a paired app
+
+A paired Midstory app uses the same two kinds through the API. `GET /api/v1/targets` lists the open questions and cards (by id and
+title) and at most 50 lines of the two notes, each with its item id and whether it can be reworded. `POST /api/v1/note` takes
+`{"item", "intent", "text"}` with `intent` set to `detail` or `reword`, and follows the same rules as the page. A line outside the
+two notes is refused (422), and so is a line that changed since the app listed it (409). The server, not the app, says where a
+change came from.
+
+## Where a change came from
+
+Every change made this way records where it came from (`via`): `cli` for the command line, `lookout` for the page, and
+`app-iphone` (and so on) for a paired app. It shows in the app's list of changes. A change a job made has none.
 
 The Commitments module now reads `requests` as well. Changing what a module reads means you are asked to allow the module again; that
 is expected.

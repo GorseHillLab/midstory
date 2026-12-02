@@ -1,5 +1,7 @@
 """Notes on one item: detail (added at once, undoable) and its command line. Invented data, temporary folders, no network."""
 
+import json
+import re
 import threading
 import time
 from datetime import datetime, timezone
@@ -168,3 +170,119 @@ def test_the_command_line_lists_and_adds(env, capsys):
     assert "Undo it with: midstory undo" in capsys.readouterr().out
     assert "Sam Sample\n  - - bring copies\n" in path.read_text()
     assert session.add_note(env.home, "detail", line.split("\t")[0], "again", now=datetime.now(timezone.utc))
+
+
+# ------------------------------------------------------------------ brief 4: the indent from the file, a prefix and a via
+
+LISTS = "# Plan\n\n10. Call Pat Example about the badge\n\n- Send the agenda to Sam Sample\n"
+
+
+def detail_lines(env, path, start, text="a detail", **kw):
+    target = item(env, path, start)
+    itemnotes.add_detail(env.writer, target.id, text, env.allowed, **kw)
+    return (env.notes / path).read_bytes().decode().split("\n")
+
+
+def test_a_detail_nests_under_a_numbered_item(env):
+    (env.notes / DAILY).write_text(LISTS)
+    lines = detail_lines(env, DAILY, "10. Call Pat")
+    assert lines[2:4] == ["10. Call Pat Example about the badge", "    - a detail"]  # four spaces: under the text of "10. "
+
+
+def test_a_detail_nests_under_a_one_digit_numbered_item(env):
+    (env.notes / DAILY).write_text("1. First thing\n")
+    assert detail_lines(env, DAILY, "1. First")[:2] == ["1. First thing", "   - a detail"]
+
+
+def test_a_tab_indented_file_gets_a_tab(env):
+    (env.notes / DAILY).write_text("- Send the agenda\n\t- an older detail\n- Call Pat Example\n")
+    lines = detail_lines(env, DAILY, "- Call Pat")
+    assert lines[:4] == ["- Send the agenda", "\t- an older detail", "- Call Pat Example", "\t- a detail"]
+
+
+def test_a_space_indented_file_keeps_its_own_step(env):
+    (env.notes / DAILY).write_text("- Send the agenda\n    - an older detail\n- Call Pat Example\n")
+    assert detail_lines(env, DAILY, "- Call Pat")[3] == "    - a detail"
+    (env.notes / DAILY).write_text("- Send the agenda\n\n- Call Pat Example\n")  # no nested line anywhere: two spaces, as before
+    assert detail_lines(env, DAILY, "- Call Pat")[3] == "  - a detail"
+
+
+def test_a_second_detail_stacks_under_the_first_with_the_same_indent(env):
+    (env.notes / DAILY).write_text(LISTS)
+    target = item(env, DAILY, "10. Call Pat")
+    itemnotes.add_detail(env.writer, target.id, "first", env.allowed)
+    itemnotes.add_detail(env.writer, target.id, "second", env.allowed)
+    assert (env.notes / DAILY).read_text().startswith("# Plan\n\n10. Call Pat Example about the badge\n    - first\n    - second\n\n")
+
+
+def test_crlf_and_a_byte_order_mark_are_kept(env):
+    raw = b"\xef\xbb\xbf" + LISTS.replace("\n", "\r\n").encode()
+    (env.notes / DAILY).write_bytes(raw)
+    target = item(env, DAILY, "10. Call Pat")
+    run_id = itemnotes.add_detail(env.writer, target.id, "kept", env.allowed)
+    now = (env.notes / DAILY).read_bytes()
+    assert now.startswith(b"\xef\xbb\xbf# Plan\r\n") and b"badge\r\n    - kept\r\n\r\n" in now
+    assert now.count(b"\r\n") == raw.count(b"\r\n") + 1 and now.count(b"\n") == now.count(b"\r\n")
+    env.writer.undo(run_id)
+    assert (env.notes / DAILY).read_bytes() == raw
+
+
+def test_the_prefix_is_written_before_the_text(env):
+    lines = detail_lines(env, DAILY, "- Send the agenda", "the numbers come Monday", prefix="2026-12-02 09:14 (voice)")
+    assert "  - 2026-12-02 09:14 (voice) the numbers come Monday" in lines
+
+
+def test_a_spoken_checkbox_with_the_prefix_is_not_a_checkbox(env):
+    lines = detail_lines(env, DAILY, "- Send the agenda", "[ ] x", prefix="2026-12-02 09:14 (voice)")
+    line = next(ln for ln in lines if "(voice)" in ln)
+    assert line == "  - 2026-12-02 09:14 (voice) [ ] x"
+    assert not re.match(r"^\s*[-*+]\s+\[[ xX]\]", line)
+    assert not [i for i in itemnotes.items_today(env.writer, env.allowed) if "(voice)" in i.text]  # not a new top-level item either
+
+
+def test_a_prefix_is_checked_like_the_text(env):
+    target = item(env, DAILY, "- Send the agenda")
+    before = env.snapshot()
+    for bad in ("", "a\nb", "```js"):
+        with pytest.raises(Refused):
+            itemnotes.add_detail(env.writer, target.id, "text", env.allowed, prefix=bad)
+    assert env.snapshot() == before
+
+
+def test_with_no_prefix_and_no_via_a_two_space_file_is_as_before(env):
+    run_id = itemnotes.add_detail(env.writer, item(env, DAILY, "- Send the agenda").id, "plain", env.allowed)
+    assert "- Send the agenda to Sam Sample\n  - plain\n" in (env.notes / DAILY).read_text()
+    assert env.writer.history(1)[0].via is None
+    assert "via" not in json.loads((env.home / "changes" / run_id / "record.json").read_text())
+
+
+def test_via_is_recorded_on_the_change_and_checked(env):
+    target = item(env, DAILY, "- Send the agenda")
+    run_id = itemnotes.add_detail(env.writer, target.id, "from the watch", env.allowed, via="voice-watch")
+    assert json.loads((env.home / "changes" / run_id / "record.json").read_text())["via"] == "voice-watch"
+    assert env.writer.history(1)[0].via == "voice-watch"
+    for bad in ("Voice Watch", "a\nb", "x" * 41, ""):
+        with pytest.raises(Refused):
+            itemnotes.add_detail(env.writer, target.id, "again", env.allowed, via=bad)
+
+
+def test_via_is_recorded_for_today_add_and_the_note_commands(env):
+    from midstory.cli.session import add_note, add_to_today
+
+    env.writer = Writer(env.home, lock_timeout=0.3)
+    assert main(["today", "add", "--home", str(env.home), "--", "a line from the command line"]) == 0
+    assert env.writer.history(1)[0].via == "cli" and env.writer.history(1)[0].module == "you"
+    run_id = add_to_today(env.home, "about a card from Example Module", via="voice-watch")  # what a card detail and "to today" use
+    assert next(c for c in env.writer.history(5) if c.run_id == run_id).via == "voice-watch"
+    target = item(env, DAILY, "- Send the agenda")
+    add_note(env.home, "detail", target.id, "cli detail")
+    assert env.writer.history(1)[0].via == "cli"
+
+
+def test_the_request_file_keeps_source_and_via(env):
+    ident = itemnotes.item_id(OPEN, next(i.text for i in itemnotes.items_today(env.writer, (OPEN,))))
+    rid = itemnotes.request_reword(env.writer, ident, "shorter please", env.allowed, source="voice", via="voice-watch")
+    (req,) = itemnotes.open_requests(env.home)
+    assert (req.id, req.source, req.via) == (rid, "voice", "voice-watch")
+    with pytest.raises(Refused):
+        itemnotes.request_reword(env.writer, ident, "x", env.allowed, source="telepathy")

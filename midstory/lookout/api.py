@@ -371,8 +371,8 @@ def _note(h, device, body: dict):
         raise ApiError(400, "The intent must be \"detail\" or \"reword\".")
     try:
         path, _digest = itemnotes.parse_id(ident)
-    except Refused as exc:
-        raise ApiError(400, str(exc)) from None
+    except Refused:
+        raise ApiError(400, "That is not an item id; take one from the targets list.") from None
     allowed = allowed_paths(today_day(home, ctx.now()))
     if path not in allowed:
         raise ApiError(422, "That line is not one Midstory can add a note to today.")
