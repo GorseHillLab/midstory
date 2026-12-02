@@ -12,8 +12,10 @@ import json
 import logging
 import re
 import secrets
+import signal
 import socket
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -24,6 +26,7 @@ from zoneinfo import ZoneInfo
 
 from midstory import asks as asks_mod
 from midstory import config as config_mod
+from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
 from midstory.lookout import pages_notes, pages_setup, pairing, render
@@ -104,6 +107,43 @@ class _Server(ThreadingHTTPServer):
         self._flash: dict[str, tuple[str, str]] = {}
         self._flash_lock = threading.Lock()
         self.action_lock = threading.Lock()
+        self._inflight = 0
+        self._idle = threading.Condition()
+        self._stopping = threading.Event()
+        self._last_stamp_check = time.monotonic()
+
+    # ---- leaving cleanly: after an update (the version stamp changed) or on SIGTERM, finish the requests in hand, then stop
+
+    def request_stop(self) -> None:
+        """Stop serving once the requests in flight are done. Safe from a signal handler and from a request thread."""
+        if not self._stopping.is_set():
+            self._stopping.set()
+            threading.Thread(target=self.shutdown, daemon=True).start()
+
+    def _check_stamp(self) -> None:
+        if not self._stopping.is_set() and scheduler_mod.runtime_is_stale(self.home):
+            log.info("Midstory was updated; the Lookout finishes what it is doing and exits so the new version starts.")
+            self.request_stop()
+
+    def service_actions(self) -> None:  # called on every poll of serve_forever (twice a second when idle)
+        if time.monotonic() - self._last_stamp_check >= 2.0:
+            self._last_stamp_check = time.monotonic()
+            self._check_stamp()
+
+    def request_started(self) -> None:
+        with self._idle:
+            self._inflight += 1
+        self._check_stamp()
+
+    def request_finished(self) -> None:
+        with self._idle:
+            self._inflight -= 1
+            self._idle.notify_all()
+
+    def wait_idle(self, seconds: float) -> bool:
+        """Wait until no request is in flight (or `seconds` pass); True when idle."""
+        with self._idle:
+            return self._idle.wait_for(lambda: self._inflight <= 0, timeout=seconds)
 
     def put_flash(self, kind: str, text: str) -> str:
         key = secrets.token_urlsafe(12)
@@ -277,6 +317,13 @@ class _Handler(BaseHTTPRequestHandler):
     # ---------------------------------------------------------------- routing
 
     def _handle(self) -> None:
+        self.server.request_started()  # also where a changed version stamp is noticed; this request is still answered
+        try:
+            self._dispatch()
+        finally:
+            self.server.request_finished()
+
+    def _dispatch(self) -> None:
         try:
             if not self._host_ok():
                 return self._fail(421, "This address is not one the Lookout answers to.")
@@ -597,10 +644,21 @@ def serve(
     home: Path, ctx: LookoutContext, host: str = "127.0.0.1", port: int = 8765, allowed_hosts: tuple[str, ...] = ()
 ) -> None:
     """Run the Lookout until interrupted."""
-    server = make_server(home, ctx, host, port, allowed_hosts)
+    run_until_stopped(make_server(home, ctx, host, port, allowed_hosts))
+
+
+def run_until_stopped(server: ThreadingHTTPServer, drain_seconds: float = 10.0) -> None:
+    """Serve until Ctrl-C, SIGTERM (the service manager stopping or restarting it) or a changed version stamp. The last two
+    finish the requests in flight first, then return, so the process exits 0 and launchd or systemd starts the next one."""
+    previous = None
+    if threading.current_thread() is threading.main_thread():
+        previous = signal.signal(signal.SIGTERM, lambda _signum, _frame: getattr(server, "request_stop", server.shutdown)())
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        if previous is not None:
+            signal.signal(signal.SIGTERM, previous)
+        getattr(server, "wait_idle", lambda _s: True)(drain_seconds)
         server.server_close()

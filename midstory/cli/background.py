@@ -452,12 +452,7 @@ def _lookout(args: argparse.Namespace) -> int:
     print(f"The Lookout is running at http://{shown}:{port}/ (stop it with Ctrl-C).", flush=True)
     print("Only paired devices can use it.", flush=True)
     _print_pairing_links(home.path, host, port, allowed)
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        pass
-    finally:
-        server.server_close()
+    lookout_server.run_until_stopped(server)
     return 0
 
 
