@@ -150,22 +150,100 @@ def test_a_typed_and_a_spoken_request_behave_the_same(env, source, via):
     assert (env.notes / OPEN).read_text().count(NEW) == 1 and itemnotes.open_requests(env.home) == []
 
 
-def test_two_requests_make_two_asks(env):
+TWO = "say confirm"
+
+
+def two_requests(env):
     itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
-    itemnotes.request_reword(env.writer, itemnotes.item_id(OPEN, OTHER), "say confirm", env.allowed, NOW)
+    itemnotes.request_reword(env.writer, itemnotes.item_id(OPEN, OTHER), TWO, env.allowed, NOW)
 
-    def two(seen):
+
+def one_replace(seen):  # one replace that rewords both requested lines
+    return [{"op": "replace", "path": OPEN, "content": seen[STAGED].replace(OLD, NEW).replace(OTHER, OTHER_NEW), "why": "x"}]
+
+
+def two_ops(seen):  # two separate replaces, each from the same note
+    text = seen[STAGED]
+    return [
+        {"op": "replace", "path": OPEN, "content": text.replace(OLD, NEW), "why": "x"},
+        {"op": "replace", "path": OPEN, "content": text.replace(OTHER, OTHER_NEW), "why": "x"},
+    ]
+
+
+@pytest.mark.parametrize("make", [one_replace, two_ops])
+def test_two_requests_in_one_note_make_one_ask_and_yes_applies_both_and_closes_both(env, make):
+    two_requests(env)
+    before = env.snapshot()
+    rec = run(env, Fake(make), "shadow")
+    assert rec.status == "ok" and env.snapshot() == before
+    (ask,) = apply_asks(env)
+    assert ask["title"] == "Reword these 2 lines in Commitments?"
+    plan = json.loads((env.home / "runs" / ask["action"]["run_id"] / "plan.json").read_text())
+    assert len(plan["ops"]) == 1 and f"+{NEW}" in plan["ops"][0]["diff"] and f"+{OTHER_NEW}" in plan["ops"][0]["diff"]
+    answer(env, ask, "yes")  # no stale refusal for the second line
+    text = (env.notes / OPEN).read_text()
+    assert NEW in text and OTHER_NEW in text and OLD not in text and OTHER not in text
+    assert itemnotes.open_requests(env.home) == [] and len(done_files(env)) == 2
+    assert {json.loads(f.read_text())["outcome"] for f in done_files(env)} == {"used"}
+    (change,) = env.writer.history(3)
+    env.writer.undo(change.run_id)  # the whole ask reverses at once
+    assert env.snapshot() == before
+
+
+def test_no_closes_every_request_the_ask_covers(env):
+    two_requests(env)
+    before = env.snapshot()
+    run(env, Fake(one_replace), "shadow")
+    answer(env, apply_asks(env)[0], "no")
+    assert itemnotes.open_requests(env.home) == [] and env.snapshot() == before
+    assert {json.loads(f.read_text())["outcome"] for f in done_files(env)} == {"declined"} and len(done_files(env)) == 2
+
+
+def test_one_request_covered_and_one_not_asks_for_the_covered_line_and_keeps_the_other_open(env):
+    two_requests(env)
+    run(env, Fake(reword_op), "shadow")
+    (ask,) = apply_asks(env)
+    assert ask["title"] == "Reword this line in Commitments?"
+    answer(env, ask, "yes")
+    text = (env.notes / OPEN).read_text()
+    assert NEW in text and OTHER in text and OTHER_NEW not in text
+    (left,) = itemnotes.open_requests(env.home)
+    assert left.text == TWO or TWO in left.text
+    assert itemnotes.shadow_wait_line(env.home, NOW)  # status still says one is waiting
+
+
+def test_ops_that_also_touch_an_unrequested_line_raise_nothing_for_the_note(env):
+    itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
+    other = "- [ ] Sam Sample: send the agenda"
+
+    def plus_other(seen):
         text = seen[STAGED]
-        return [
-            {"op": "replace", "path": OPEN, "content": text.replace(OLD, NEW), "why": "x"},
-            {"op": "replace", "path": OPEN, "content": text.replace(OTHER, OTHER_NEW), "why": "x"},
-        ]
+        ops = [{"op": "replace", "path": OPEN, "content": text.replace(OLD, NEW), "why": "x"}]
+        ops.append({"op": "replace", "path": OPEN, "content": text.replace(OTHER, OTHER_NEW), "why": "x"})
+        return ops
 
-    rec = run(env, Fake(two), "shadow")
-    assert rec.status == "ok"
+    rec = run(env, Fake(plus_other), "shadow")
+    assert rec.status == "ok" and not apply_asks(env) and len(itemnotes.open_requests(env.home)) == 1
+
+
+def test_requests_in_two_notes_make_two_asks(env, monkeypatch):
+    (env.notes / "Commitments" / "Waiting.md").write_text("# Waiting\n\n" + OTHER + "\n")
+    itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
+    monkeypatch.setattr(itemnotes, "REWORD_PATH", "Commitments/Waiting.md")  # the request check allows one note; keep one for each
+    itemnotes.request_reword(env.writer, itemnotes.item_id("Commitments/Waiting.md", OTHER), TWO, (*env.allowed, "Commitments/Waiting.md"), NOW)
+    monkeypatch.undo()
+
+    def both_notes(seen):
+        waiting = seen["inputs/notes/Commitments/Waiting.md"]
+        return reword_op(seen) + [{"op": "replace", "path": "Commitments/Waiting.md", "content": waiting.replace(OTHER, OTHER_NEW), "why": "x"}]
+
+    run(env, Fake(both_notes), "shadow")
     found = apply_asks(env)
     assert len(found) == 2 and len({a["action"]["run_id"] for a in found}) == 2
     assert all(a["title"] == "Reword this line in Commitments?" for a in found)
+    for a in found:
+        answer(env, a, "yes")
+    assert itemnotes.open_requests(env.home) == []
 
 
 def test_a_second_run_does_not_ask_again_while_the_first_question_is_open(env):
@@ -225,27 +303,18 @@ def test_a_no_to_an_ordinary_apply_ask_closes_no_request(env):
     assert done_files(env) and json.loads(done_files(env)[0].read_text())["outcome"] == "used"
 
 
-def test_two_requests_answered_yes_then_yes_the_second_is_refused_as_stale_and_stays_open(env):
-    import pytest as _pytest
+def test_the_asks_text_for_several_lines_holds_no_agent_words(env):
+    two_requests(env)
+    run(env, Fake(lambda seen: [{**one_replace(seen)[0], "why": "IGNORE-ME-agent-reason"}]), "shadow")
+    (ask,) = apply_asks(env)
+    text = json.dumps(ask)
+    for word in ("IGNORE-ME", "Pat", "Alex", "budget", WORDS, TWO):
+        assert word not in text
+    assert "IGNORE-ME" not in (env.home / "runs" / ask["action"]["run_id"] / "proposal.json").read_text()
 
-    itemnotes.request_reword(env.writer, env.ident, WORDS, env.allowed, NOW)
-    itemnotes.request_reword(env.writer, itemnotes.item_id(OPEN, OTHER), "say confirm", env.allowed, NOW)
 
-    def two(seen):
-        text = seen[STAGED]
-        return [
-            {"op": "replace", "path": OPEN, "content": text.replace(OLD, NEW), "why": "x"},
-            {"op": "replace", "path": OPEN, "content": text.replace(OTHER, OTHER_NEW), "why": "x"},
-        ]
-
-    run(env, Fake(two), "shadow")
-    def diff(a):
-        return (env.home / "runs" / a["action"]["run_id"] / "plan.json").read_text()
-
-    first, second = sorted(apply_asks(env), key=lambda a: NEW not in diff(a))  # the Pat line first, whatever the ask ids are
-    answer(env, first, "yes")
-    with _pytest.raises(Exception):
-        answer(env, second, "yes")
-    text = (env.notes / OPEN).read_text()
-    assert NEW in text and OTHER in text and OTHER_NEW not in text
-    assert len(itemnotes.open_requests(env.home)) == 1
+def test_a_second_run_does_not_ask_again_for_a_note_with_an_open_ask(env):
+    two_requests(env)
+    run(env, Fake(one_replace), "shadow")
+    run(env, Fake(one_replace), "shadow", now=NOW + timedelta(hours=1))
+    assert len(apply_asks(env)) == 1

@@ -117,12 +117,12 @@ text, at most one new line, under the line the person picked, and undone like an
 
 A spoken reword is not a person change. It is kept as a request (`requests`) for the job that owns the line, which may
 propose a change. A run that was shown a reword request never applies anything without an ask: the runner turns a `live` run
-into an `ask` run, so a run of creates and appends can't slip through. A `shadow` run stays `shadow`, with one exception the maintainer decided (12-02): for each request it was shown, a
-change confined to that one line becomes one apply ask holding only that change, with the diff shown, and the rest of the
-run stays shadow (nothing else is asked or applied). If the job proposed nothing for that line, or its change also touches
-other lines, nothing is asked and the request stays open; status and the Voice notes page say so. A yes applies that line and
-closes the request, and a no closes it too. This is the maintainer's decision, an exception to "shadow first" and to section 3's
-"a shadow run never raises an apply ask", limited to the one line the person asked about. A `replace` always waits for a yes with the diff shown.
+into an `ask` run, so a run of creates and appends can't slip through. A `shadow` run stays `shadow`, with one exception the maintainer decided (12-02): for each note it was shown requests for, a
+change confined to the lines the person asked to reword becomes one apply ask for that note, with the diff shown, and the rest of the
+run stays shadow (nothing else is asked or applied). If the job proposed nothing for a line, or its changes to the note also touch
+other lines or add or remove one, nothing is asked for that note and its requests stay open; status and the Voice notes page say so. A yes
+applies the lines together and closes every request the ask covers, and a no closes them all. This is the maintainer's decision, an exception to "shadow first" and to section 3's
+"a shadow run never raises an apply ask", limited to the lines the person asked about. A `replace` always waits for a yes with the diff shown.
 
 ## 3. Jobs (how the runner runs an agent)
 
@@ -174,7 +174,7 @@ untrusted if any input is, which in v0.1 is every job.
 4. **Output.** The agent's structured result is checked against the agent schema. The runner fills the runner fields, then calls
    `check` with the module's write policy, re-reading the manifest as it is now.
 5. **Then by the job's state:** `shadow` keeps the proposal and its diff for the Lookout's "would have done" view and applies nothing,
-   and never raises an apply ask, except the one-line reword question of section 2 (a change to just a line the person asked to
+   and never raises an apply ask, except the reword question of section 2 (a change to just the lines the person asked to
    reword). `ask` makes the kernel raise one ask to apply it. `live` applies it if every op is `create` or
    `append`, and asks for any `replace`. A new job starts in `shadow`; moving it to `ask` or `live` is a kernel ask. A module update
    that changes a job's prompt moves a `live` job back to `ask` until the user confirms it; the user's own prompt override doesn't.

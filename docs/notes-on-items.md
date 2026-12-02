@@ -53,12 +53,14 @@ the note, Midstory says so in plain words and changes nothing.
 - **A run that was shown a request never applies anything without asking you**, whatever the job's state. A job you have let
   file its changes without asking (`live`) raises a question for that run, so words in a request can never make a job write on
   their own. The rule is one function the runner always passes through (`state_for_run`).
-- **A new job in `shadow` asks about that one line only.** If the job proposed a change to just the line you asked about, you get
-  one question for it ("Reword this line in Commitments?") with the difference shown; nothing else the job proposed is asked or
-  applied. Yes changes that line, and you can undo it; either answer closes the request. If the job proposed nothing for that line,
-  or its change also touched other lines, nothing is asked and the request stays open, and Status and the Voice notes page say so.
-  This is an exception to "shadow first" that you decided, limited to the line you asked about.
-- A request is used once: after a run in which the job answered, it is closed. (A `shadow` run keeps it open until you answer the question about that line.) A dry run does not use it, and a run that failed
+- **A new job in `shadow` asks about the lines you asked about, and only those.** If the job proposed a change to just the lines
+  you asked to reword in a note, you get one question for that note ("Reword this line in Commitments?", or "Reword these 3 lines
+  in Commitments?") with the difference shown; nothing else the job proposed is asked or applied. Yes changes those lines together,
+  and you can undo them together; either answer closes the requests the question covers. If the job proposed nothing for a line,
+  that request stays open for another run; if its changes to a note also touched other lines, nothing is asked for that note and its
+  requests stay open. Status and the Voice notes page say so. This is an exception to "shadow first" that you decided, limited to
+  the lines you asked about.
+- A request is used once: after a run in which the job answered, it is closed. (A `shadow` run keeps it open until you answer the question about it.) A dry run does not use it, and a run that failed
   keeps it for the next.
 - A request whose line changed before the run is dropped, with a card. A request a week old that no run used is dropped, with a card.
 - Your words are the same kind of data as your answers to a module's questions (`own_answers` in `[privacy]`), because the job

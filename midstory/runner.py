@@ -392,7 +392,7 @@ def run_job(
             return rec
         if state != "shadow":  # a run that asks for itself replaces any question an earlier shadow run raised about these lines
             for rid in staged.requests:
-                asks.withdraw(home, module=module.id, key_prefix=f"{rewordask.KEY_PREFIX}{rid}:", keep="", now=now)
+                rewordask.withdraw_for(home, module.id, rid, now)
         _by_state(home, rec, module, proposal, plan, writer, state, now)
         if state == "shadow" and staged.requests:
             rewordask.raise_for_run(home, module, full_id, proposal, plan, writer, list(staged.requests), now)
@@ -414,8 +414,8 @@ def run_job(
 def state_for_run(state: str, reword_shown: bool) -> str:
     """The state a run acts under. The reword rule (CONTRACTS.md section 2): a `live` run shown a reword request, typed or
     spoken, never applies anything without an ask, so it becomes `ask`. A `shadow` run stays `shadow` (section 3: a shadow run
-    never raises an apply ask or card), with one exception the maintainer decided (12-02): for each request, a change confined
-    to that one line gets its own apply ask (`rewordask`) and nothing else of the run is asked or applied. The request stays
+    never raises an apply ask or card), with one exception the maintainer decided (12-02): for each note, a change confined
+    to the requested lines gets one apply ask (`rewordask`) and nothing else of the run is asked or applied. The request stays
     open until the person answers. The job's own state is unchanged. Every decision after staging uses this value, so there is no path past it."""
     return "ask" if reword_shown and state == "live" else state
 

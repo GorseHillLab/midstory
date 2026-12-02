@@ -111,15 +111,15 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
                 ) from None
             # Nothing was applied. Keep the new plan on the run and ask again about it.
             runner.write_json(Path(home) / "runs" / run_id / "plan.json", runner.plan_to_dict(plan))
-            if record.get("reword_request"):  # a question about one reworded line stays a question about it
-                new = rewordask.raise_reword_ask(home, module, plan, record["reword_request"], clock(), dedupe_suffix="r")
+            if rewordask.request_ids_of(record):  # a question about reworded lines stays a question about them
+                new = rewordask.raise_reword_ask(home, module, plan, rewordask.request_ids_of(record), clock(), dedupe_suffix="r")
             else:
                 new = runner.raise_apply_ask(home, module, plan, clock(), dedupe_suffix=f":{plan.plan_sha256[:12]}")
             runner.update_record(home, run_id, plan_sha256=plan.plan_sha256, ask_id=new.id, applied=False)
             return
         runner.update_record(home, run_id, applied=True, ask_id=ask.id)
-        if record.get("reword_request"):  # the line the person asked about was reworded: the request is used
-            itemnotes.close_request(home, record["reword_request"], "used", clock())
+        for rid in rewordask.request_ids_of(record):  # the lines the person asked about were reworded: the requests are used
+            itemnotes.close_request(home, rid, "used", clock())
 
     def discard_proposal(ask: asks.Ask, action: asks.Action) -> None:
         run_id = action.params.get("run_id")
@@ -131,12 +131,13 @@ def handlers(home: Path, modules: dict[str, Module], now: Callable[[], datetime]
             return  # the record is already gone; there is nothing left to discard
 
     def decline_proposal(ask: asks.Ask, action: asks.Action) -> None:
-        """A no to an apply ask: if it was the question about one reworded line, the person declined that wording, so the
-        request closes. Nothing for an ordinary run. Never raises."""
+        """A no to an apply ask: if it was the question about reworded lines, the person declined that wording, so the
+        requests close. Nothing for an ordinary run. Never raises."""
         try:
             run_id = action.params.get("run_id")
-            if is_run_id(run_id) and (rid := runner.read_record(home, run_id).get("reword_request")):
-                itemnotes.close_request(home, rid, "declined", clock())
+            if is_run_id(run_id):
+                for rid in rewordask.request_ids_of(runner.read_record(home, run_id)):
+                    itemnotes.close_request(home, rid, "declined", clock())
         except (OSError, ValueError, AttributeError):
             pass
 
