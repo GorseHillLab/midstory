@@ -275,7 +275,7 @@ def test_via_is_recorded_for_today_add_and_the_note_commands(env):
     run_id = add_to_today(env.home, "about a card from Example Module", via="voice-watch")  # what a card detail and "to today" use
     assert next(c for c in env.writer.history(5) if c.run_id == run_id).via == "voice-watch"
     target = item(env, DAILY, "- Send the agenda")
-    add_note(env.home, "detail", target.id, "cli detail")
+    add_note(env.home, "detail", target.id, "cli detail", now=NOW)  # the fixture's day: its daily note is Daily/2026-12-02.md
     assert env.writer.history(1)[0].via == "cli"
 
 
