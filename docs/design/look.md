@@ -64,6 +64,8 @@ battery level, and the status rules say never guess.
 - **The owl** has three states: awake while anything waits, asleep with "All clear. The lookout is napping." when nothing does,
   and happy on the page shown right after an answer succeeded. It is drawn in square cells of the ink colour and is decorative
   (`aria-hidden`).
+- **Nothing runs off a card.** `tests/test_layout.py` opens every page at 320, 375, 390 and 1280 px and fails if text runs past
+  its bordered box or the page scrolls sideways.
 
 ## The four buttons and More
 

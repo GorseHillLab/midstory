@@ -28,6 +28,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - The iPhone app's welcome screen says **Pair with your Mac** and **Try the demo (no Mac needed)**, in the same capitals as
   every other button, not the console look's all-caps.
 
+### Tests
+
+- A layout test opens every Lookout page at 320, 375, 390 and 1280 px in headless Chrome and fails if any text runs off its
+  card or the page scrolls sideways (skipped when no Chrome is installed).
+
 ## 0.1.3 - 2026-12-03 (preview)
 
 A fourth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.3`. Like 0.1.1 it is for Apple-silicon
