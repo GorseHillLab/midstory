@@ -31,7 +31,7 @@ battery level, and the status rules say never guess.
 
 - **No sound anywhere,** no glow, no scanlines.
 - **The script is optional.** Every page works without it. It does F1 to F4 for the four buttons, PageUp and PageDown between
-  waiting cards, a pressed class on buttons while a pointer is down, and applying a chosen theme at once. A form saves the theme
+  waiting cards, a pressed class on buttons while a pointer is down, and previewing a chosen theme (choosing previews it; the Save button keeps it). A form saves the theme
   without it. It makes no network calls and keeps nothing.
 - **Safari 17.0 must run it** (the Mac and iPhone apps show these pages in a web view): colours that follow the system use
   `prefers-color-scheme`, never `light-dark()`. (`color-mix()` is fine.)

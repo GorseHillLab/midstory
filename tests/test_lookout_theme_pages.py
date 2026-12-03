@@ -84,9 +84,11 @@ def test_the_themed_pages_have_no_inline_code_and_the_same_csp(env):
         assert headers["Content-Security-Policy"] == server.CSP
 
 
-def test_the_script_previews_a_theme_and_submits_without_network_or_storage():
+def test_the_script_only_previews_a_theme_and_the_picker_keeps_its_save_button(env):
     js = (STATIC / "lookout.js").read_text()
-    assert 'name === "theme"' in js and 'setAttribute("data-theme"' in js and ".submit()" in js
+    assert 'name === "theme"' in js and 'setAttribute("data-theme"' in js and 'getAttribute("action") === "/theme"' in js
+    assert ".submit(" not in js and "requestSubmit" not in js
+    assert '<button type="submit">Save</button>' in req(env, "GET", "/setup")[2]
     for banned in ("fetch(", "XMLHttpRequest", "localStorage", "sessionStorage", "document.cookie", "Audio"):
         assert banned not in js
 
