@@ -5,6 +5,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+- **Easier-to-read text.** The pixel font (DotGothic16) is now only on the big question title and the "All clear" headline,
+  at sizes where its dots stay sharp. The title tab, clock, headings, buttons and badges use Atkinson Hyperlegible Bold, on
+  the Lookout's pages and in the apps' own screens. The README's pictures show the new type.
 - **The iPhone app's pages open after pairing.** The phone's web view signs in to the Lookout's pages with `Origin: null`,
   which the Lookout refused, so the app said the pages couldn't be opened. It now accepts that only together with
   `Sec-Fetch-Site: none`, which a page from another site can't send. The app's messages say "Lookout", not "console".
