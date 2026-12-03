@@ -173,9 +173,14 @@ public struct SummaryResponse: APIModel {
     public let allWell: Bool
     /// ISO time of the newest change, or nil when there is none.
     public let newestChange: String?
+    /// The Lookout's colour theme, one of the six `OrganizerTheme` names. Optional: an older Lookout does not send it.
+    public let theme: String?
+
+    /// The theme to draw the apps' own screens in; missing or unknown means `system`.
+    public var organizerTheme: OrganizerTheme { OrganizerTheme(name: theme) }
 
     enum CodingKeys: String, CodingKey {
-        case schema, waiting, blocking, status
+        case schema, waiting, blocking, status, theme
         case allWell = "all_well"
         case newestChange = "newest_change"
     }
