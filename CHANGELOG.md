@@ -5,7 +5,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
-Changes since 0.1.0 (commit 38b8733):
+## 0.1.1 - 2026-12-03 (preview)
+
+A second signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.1`. Like 0.1.0 it is for
+Apple-silicon Macs on macOS 14 or newer, and **updates are still off**: a new version means downloading the new zip,
+`Midstory-0.1.1.zip`, from the Releases page of the private Midstory repository on GitHub. Changes since 0.1.0 (commit 38b8733):
 
 - **Release zips carry no macOS `._` files.** 0.1.0's first zip held them; Finder's unzip left them in the app, broke the seal
   of its updater framework, and macOS refused to open it. The zip was remade the same night, and `release-mac.sh` now makes

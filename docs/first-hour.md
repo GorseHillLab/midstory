@@ -11,11 +11,11 @@ yet, it says "coming".
 differently, the step has a line that starts "In the Mac app:". The app is for Apple-silicon Macs with macOS 14 or newer.
 [The apps guide](apps.md) covers its window and menus, and the iPhone and Watch apps.
 
-The first signed release is **Midstory 0.1.0**, signed and notarized by Apple, so it opens like any other app. It goes to
-invited testers only: download `Midstory-0.1.0.zip` from the Releases page of the Midstory repository on GitHub (the repository
+The newest signed release is **Midstory 0.1.1**, signed and notarized by Apple, so it opens like any other app. It goes to
+invited testers only: download `Midstory-0.1.1.zip` from the Releases page of the Midstory repository on GitHub (the repository
 is private for now, so you need your invitation to see it). Open the zip and drag **Midstory** into **Applications**. If you
 open it from Downloads instead, it offers to move itself there and asks first; it never moves without your yes. **Updates are
-off in 0.1.0**, so **Check for Updates…** is greyed out. A new version means downloading the new zip.
+off in 0.1.1**, so **Check for Updates…** is greyed out. A new version means downloading the new zip.
 
 When you open the app for the first time it asks where Midstory should keep its home (the folder for its settings, records and
 undo history; not your notes). Press **Make a new home…** (the folder panel suggests the name `midstory-home`) or **Choose an

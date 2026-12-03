@@ -61,8 +61,8 @@ Nothing runs until you answer. See [your first hour](first-hour.md).
 
 ## The Mac app
 
-There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The first release, Midstory 0.1.0, is signed with a Developer ID
-and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.0.zip` on the Releases page of the Midstory
+There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The newest release, Midstory 0.1.1, is signed with a Developer ID
+and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.1.zip` on the Releases page of the Midstory
 repository on GitHub, which is private. There is no public download yet. If you have it: open the zip, drag **Midstory** into
 **Applications**, and open it from there (see [testing Midstory](testing-midstory.md), and [the apps](apps.md) for what each
 screen and menu item does). Otherwise, or if you want your own
@@ -72,7 +72,7 @@ build, you build the app yourself, unsigned. That needs Xcode.
 day); either way it has **Check for Updates…** in its menu. It looks at the feed its build came with, checks
 that the feed and the download carry the maker's signature, and tells you what is new. It installs nothing until you say yes,
 and it never installs in the background. A build with no feed leaves the item greyed out, and hovering over it says why. That is the case for anything you build
-yourself, and for the 0.1.0 preview, which has no feed yet: to update it, download the new zip and replace the app. After an update the app brings the background services onto the new version by itself.
+yourself, and for the 0.1.1 preview, which has no feed yet: to update it, download the new zip and replace the app. After an update the app brings the background services onto the new version by itself.
 
 ```
 apps/apple/scripts/build-runtime.sh     # makes the bundled Python (downloads one pinned archive; add --from FILE to work offline)
