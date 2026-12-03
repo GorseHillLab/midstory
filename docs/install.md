@@ -56,7 +56,8 @@ That makes `Daily`, `Meetings` and `People` folders for you. If you give neither
 
 If your home is not `~/midstory-home`, add `--home <that folder>` to each command, or set `MIDSTORY_HOME` to it.
 
-`init` also asks you to allow each built-in module. Nothing runs until you answer. See [your first hour](first-hour.md).
+`init` also puts one question in your list for each built-in module, asking whether it may run; `midstory ask` shows them.
+Nothing runs until you answer. See [your first hour](first-hour.md).
 
 ## The Mac app
 
