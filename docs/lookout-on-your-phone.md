@@ -60,7 +60,7 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
    if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
    in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then
-   "Add to Home Screen". It opens like an app, with the page keys WAITING, TODAY, STATUS, CHANGES, JOBS, SOURCES, PRIVACY and SETUP along the top (once you turn voice notes on, a VOICE NOTES key appears after TODAY; see [privacy](privacy.md)). WAITING shows one question at a time, with Prev and Next. Four lamps above the keys stay dark while all is well, glow amber when something needs a look and red when something is wrong. The `[▒]` box in the title bar gives the cards from a job new colours on every device; see [the Lookout on your desktop](lookout-on-your-desktop.md). JOBS, SOURCES, PRIVACY and SETUP are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
+   "Add to Home Screen". It opens like an app, with four buttons along the bottom: Waiting, Today, Changes and More. **More** lists Status, Jobs, Sources, Privacy and Setup (and Voice notes once you turn voice notes on; see [privacy](privacy.md)). Waiting shows one question at a time, with Prev and Next, and its count is on its button. A thin line under the title reads "Timer · Lookout · Claude" while all is well; when something needs a look it becomes a dark block that says what is wrong. Themes are coming in the next update; see [the Lookout on your desktop](lookout-on-your-desktop.md) for the look. Jobs, Sources, Privacy and Setup are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
 6. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
    hard-to-guess topic name, subscribe to it in the ntfy app, then save its address (it must start with `https://`) from
    standard input, so it stays out of your shell history:
@@ -84,26 +84,26 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in, instead of the Lookout in the phone's browser
 (steps 1 to 5 above). For now the maintainer installs it on your phone; there is no App Store listing. See
 [the Mac, iPhone and Watch apps](apps.md) for a guide to it, and to the Watch app that records voice notes for it. It needs Tailscale on the phone and
-`tailscale serve` on the Mac, as above. It is one console screen, with no tab bar: the page keys (WAITING, TODAY, CHANGES, STATUS and the rest) are along the top, and
-**RECORD** and **SETTINGS** sit beside them. RECORD opens the recorder (or a typed note about a line or a question); SETTINGS
-opens the app's settings. A web link (`https://`) in a note opens in Safari; no other link does anything.
+`tailscale serve` on the Mac, as above. It is the Lookout's own screen, with no native tab bar: the four buttons (Waiting, Today, Changes and More) are along the bottom,
+and **Record** and **Settings** are the first two rows on **More**. Record opens the recorder (or a typed note about a line or a
+question); Settings opens the app's settings. A web link (`https://`) in a note opens in Safari; no other link does anything.
 
 - **Pair it.** On the Mac, open the Mac app's "Pair a phone…" (it shows a QR code that lives 2 minutes), or run
   `midstory lookout pair` and send the link to your phone. In the app choose "Pair with your Mac", then scan the code or paste the
   link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
   Before it keeps anything, the phone checks that the server can prove it is your Lookout.
-- **The pages sign in by themselves.** The console's pages are web pages, and their view is a browser of its own: the
+- **The pages sign in by themselves.** The Lookout's pages are web pages, and their view is a browser of its own: the
   phone's token never goes into it. Each time the app starts it checks the server, asks the Mac for a short code (it works once,
   for 60 seconds) and the page view uses it. There is nothing to paste or press. The page view's sign-in is a child of the phone:
   `midstory lookout devices` lists it under the phone, and forgetting the phone forgets it. It lasts only as long as the app is
   running.
-- **Answer.** On WAITING, use Prev and Next to find a question, then tap its options. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
+- **Answer.** On Waiting, use Prev and Next to find a question, then tap its options. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
   becomes a draft on the question: nothing is answered until you press Send.
 - **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes; voice notes must be turned on, see [privacy](privacy.md)) waits in the phone's outbox and uploads in the
   background, even when the app is closed. If your Mac is asleep or Tailscale is off, it says "Waiting for your Mac" and tries
   again; nothing is thrown away.
 - **Notifications.** For prompt pushes use ntfy (see the notifications section of the setup guide). Once an iPhone app is paired,
-  each push opens the app when tapped, on that question's work order: `midstory://asks/<id>`, or `midstory://` (the console's first
+  each push opens the app when tapped, on that question's card: `midstory://asks/<id>`, or `midstory://` (the first
   page) in private mode. The link holds no host name and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge
   and posts a notice for a new blocking question when iOS gives it time.
 - **Try it with no Mac.** "Try the demo" on the first screen runs every screen on invented data. It touches no keychain, camera,

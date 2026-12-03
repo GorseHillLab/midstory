@@ -8,25 +8,20 @@ import html
 import re
 import struct
 import zlib
+from datetime import datetime
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit
-
-from midstory.lookout import colors
-
-TABS = (
-    ("/", "Waiting"), ("/today", "Today"), ("/status", "Status"), ("/changes", "Changes"),
-    ("/jobs", "Jobs"), ("/sources", "Sources"), ("/privacy", "Privacy"), ("/setup", "Setup"),
-)
-VOICE_TAB = ("/voice", "Voice notes")
+from zoneinfo import ZoneInfo
 
 # The files the Lookout serves under /static/, by exact request path (never a path built from the request).
 STATIC = {
     "/static/lookout.css": ("lookout.css", "text/css; charset=utf-8"),
     "/static/lookout.js": ("lookout.js", "text/javascript; charset=utf-8"),
-    "/static/fonts/VT323-Regular.woff2": ("fonts/VT323-Regular.woff2", "font/woff2"),
-    "/static/fonts/ArchivoNarrow-Variable.woff2": ("fonts/ArchivoNarrow-Variable.woff2", "font/woff2"),
+    "/static/fonts/DotGothic16-Regular.woff2": ("fonts/DotGothic16-Regular.woff2", "font/woff2"),
+    "/static/fonts/AtkinsonHyperlegible-Regular.woff2": ("fonts/AtkinsonHyperlegible-Regular.woff2", "font/woff2"),
+    "/static/fonts/AtkinsonHyperlegible-Bold.woff2": ("fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2"),
 }
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -39,17 +34,63 @@ def static_asset(path: str) -> tuple[bytes, str] | None:
     return (_STATIC_DIR / entry[0]).read_bytes(), entry[1]
 
 
+# The pages that live under More: the More button is lit while one of them is open.
+MORE_PAGES = ("/more", "/status", "/jobs", "/sources", "/privacy", "/setup", "/voice")
+# The four page buttons: (path, label, the paths that light it).
+BUTTONS = (
+    ("/", "Waiting", ("/",)),
+    ("/today", "Today", ("/today",)),
+    ("/changes", "Changes", ("/changes",)),
+    ("/more", "More", MORE_PAGES),
+)
+APP_LINKS = (  # the app's web view only; the app catches both links and opens its own screens
+    ("/app/record", "Record", "Record a voice note"),
+    ("/app/settings", "Settings", "This app and this phone"),
+)
+MORE_LINKS = (
+    ("/status", "Status", "Is everything running?"),
+    ("/jobs", "Jobs", "What runs, and what it would do"),
+    ("/sources", "Sources", "Calendar, transcripts, recordings"),
+    ("/privacy", "Privacy", "What each job reads, and where it may go"),
+    ("/setup", "Setup", "Timers, data, how it looks"),
+)
+VOICE_LINK = ("/voice", "Voice notes", "Your voice notes")
+
+# The strip's round icons, drawn in the strip's own colour (`currentColor`).
+_RING = '<circle cx="17" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/>'
+ICONS = {
+    "/": _RING + '<path d="M9 16h5l2 3h2l2-3h5M10 16l3-6h8l3 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    "/today": _RING + '<rect x="10" y="9" width="14" height="13" fill="none" stroke="currentColor" stroke-width="2"/>'
+    '<path d="M10 13h14M13 7v4M21 7v4" stroke="currentColor" stroke-width="2"/>',
+    "/changes": _RING + '<path d="M10 12h12l-3-3M24 18H12l3 3" fill="none" stroke="currentColor" stroke-width="2" '
+    'stroke-linecap="round" stroke-linejoin="round"/>',
+    "/more": _RING + '<circle cx="11" cy="15" r="1.8" fill="currentColor"/><circle cx="17" cy="15" r="1.8" fill="currentColor"/>'
+    '<circle cx="23" cy="15" r="1.8" fill="currentColor"/>',
+}
+
+
+@dataclass(frozen=True)
+class Status:
+    """One item of the status line. `state` is "ok" (quiet), "bad" (`words` says what is wrong) or "unknown" (not known cheaply:
+    shown as "--", never guessed)."""
+
+    name: str
+    state: str = "ok"
+    words: str = ""
+
+
 @dataclass(frozen=True)
 class Live:
-    """What the live parts of a page show (the annunciators, the page keys' count, the owl, the title bar's clock). Only a
-    paired device's request has one; every other page is drawn with bare chrome."""
+    """What the live parts of a page show (the status line, the Waiting count, the clock, whether Voice exists). Only a paired
+    device's request has one; every other page is drawn with bare chrome."""
 
     waiting: int = 0
     blockers: int = 0
-    lamps: tuple[tuple[str, str, str], ...] = ()  # (legend, state, "off" | "amber" | "red")
+    status: tuple[Status, ...] = ()
     day: str = ""
     clock: str = ""
     voice: bool = False
+    zone: str = ""  # the time zone the clock is in ("" when not known): used to show when a question was raised
 
 
 class _Source:
@@ -63,23 +104,22 @@ class _Source:
         if self._live is None:
             try:
                 self._live = self._make()
-            except Exception:  # noqa: BLE001 - a page is never lost because its lamps could not be read
-                self._live = Live(lamps=tuple((n, "--", "off") for n in LAMPS))
+            except Exception:  # noqa: BLE001 - a page is never lost because its status could not be read
+                self._live = Live(status=tuple(Status(n, "unknown", "--") for n in STATUS_NAMES))
         return self._live
 
 
-LAMPS = ("TIMER", "LOOKOUT", "CLAUDE", "ASKS")
+STATUS_NAMES = ("Timer", "Lookout", "Claude")
 _source = contextvars.ContextVar("midstory_live_source", default=None)
 
 
 @dataclass(frozen=True)
 class Screen:
-    """What a paired request's pages need besides the live state: the form token (for the colour box), whether the request is an
-    app's own web view (which shows the RECORD and SETTINGS keys), and a word for the title bar's flash (after a roll)."""
+    """What a paired request's pages need besides the live state: the form token, and whether the request is an app's own web
+    view (which also lists Record and Settings on More)."""
 
     token: str = ""
     app: bool = False
-    bar: str = ""
 
 
 _screen = contextvars.ContextVar("midstory_screen", default=None)
@@ -99,74 +139,77 @@ def set_live(make: Callable[[], Live] | None) -> None:
     _source.set(_Source(make) if make is not None else None)
 
 
+def current_live() -> Live | None:
+    """The live state of this request, or None for an unpaired one."""
+    source = _source.get()
+    return source.get() if source is not None else None
+
+
 def esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def _keys(live: Live, here: str) -> str:
-    shown = TABS[:2] + (VOICE_TAB,) + TABS[2:] if live.voice else TABS
+def _strip(live: Live, here: str) -> str:
+    """The four page buttons: fixed to the bottom of a phone, down the left of a computer (CSS alone moves them)."""
     out = []
-    for i, (href, label) in enumerate(shown, 1):
-        lit = " lit-amber" if href == "/" and live.waiting else (" lit-white" if href == here else "")
-        small = str(live.waiting) if href == "/" and live.waiting else f"F{i}"
-        current = ' aria-current="page"' if href == here else ""
-        out.append(f'<a class="key{lit}" href="{href}"{current}>{esc(label.upper())}<small>{small}</small></a>')
-    return f'<nav class="panel bank n{len(shown)}" aria-label="Pages"><span class="plate">PAGE SELECT</span>{"".join(out)}</nav>'
+    for href, label, owns in BUTTONS:
+        current = ' aria-current="page"' if here in owns else ""
+        count = f'<span class="cnt">{live.waiting}</span>' if href == "/" and live.waiting else ""
+        icon = f'<svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true">{ICONS[href]}</svg>'
+        out.append(f'<a href="{href}"{current}><span class="ic">{icon}{count}</span>{label}</a>')
+    return f'<nav class="strip" aria-label="Pages">{"".join(out)}</nav>'
 
 
-def _lamps(live: Live) -> str:
-    wins = "".join(
-        f'<div class="win {esc(level)}"><span class="lg">{esc(name)}</span><small>{esc(state)}</small></div>'
-        for name, state, level in live.lamps
-    )
-    return f'<div class="ann" role="group" aria-label="Annunciators">{wins}</div>'
+def _status_line(live: Live) -> str:
+    """One quiet line while all is well. The item that needs a look becomes a dark block that says what is wrong; a state that
+    is not known shows "--". Waiting asks are not here: they show on Waiting's button and tab."""
+    quiet = [i.name if i.state == "ok" else f"{i.name} {i.words or '--'}" for i in live.status if i.state != "bad"]
+    blocks = [
+        f'<div class="blk"><span><b>{esc(i.words or i.name)}</b></span><a href="/status">Status &#9656;</a></div>'
+        for i in live.status
+        if i.state == "bad"
+    ]
+    if live.blockers:
+        who = "A job is" if live.blockers == 1 else f"{live.blockers} jobs are"
+        blocks.append(f'<div class="blk"><span><b>{who} waiting on you</b></span><a href="/">Waiting &#9656;</a></div>')
+    line = f'<div class="s-ok">{esc(" · ".join(quiet))}</div>' if quiet else ""
+    return f'<div class="status" role="group" aria-label="Status">{"".join(blocks)}{line}</div>'
 
 
-def owl_html(live: Live, mood: str | None = None) -> str:
-    """The lookout, in text characters: awake while anything waits, asleep when nothing does, happy after an answer. Decorative
-    (aria-hidden) except the button, which with a script says "Hoo."."""
-    asleep = not live.waiting and mood != "happy"
-    if mood == "happy":
-        eyes, top, state = '<span class="eye">^</span>,<span class="eye">^</span>', "    ", "happy"
-    elif asleep:
-        eyes, top, state = '<span class="eye">-</span>,<span class="eye">-</span>', " zZ ", "asleep"
-    else:
-        eyes = (
-            '<span class="eyes"><span class="open"><span class="eye">O</span>,<span class="eye">O</span></span>'
-            '<span class="shut"><span class="eye">-</span>,<span class="eye">-</span></span></span>'
-        )
-        top, state = "    ", "awake"
-    art = f" ,_,{top}\n({eyes})   \n(   )   \n-\"-\"-   "
-    say = "All clear. The lookout is napping." if asleep else ""
-    return (
-        f'<div class="perch"><span class="say" id="say" aria-hidden="true">{say}</span>'
-        f'<button type="button" class="owl {state}" id="owl" aria-label="The lookout. Press to say hello.">'
-        f'<span aria-hidden="true">{art}</span></button></div>'
-    )
+OWL_PATHS = {  # the lookout in 14 by 14 square cells: awake, asleep (eyes shut) and happy (eyes smiling)
+    "awake": "M1 0h1v1h-1zM12 0h1v1h-1zM1 1h2v1h-2zM11 1h2v1h-2zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h2v1h-2zM6 4h2v1h-2zM12 4h2v1h-2z"
+    "M0 5h2v1h-2zM3 5h2v1h-2zM6 5h2v1h-2zM9 5h2v1h-2zM12 5h2v1h-2zM0 6h2v1h-2zM3 6h2v1h-2zM6 6h2v1h-2zM9 6h2v1h-2zM12 6h2v1h-2z"
+    "M0 7h2v1h-2zM6 7h2v1h-2zM12 7h2v1h-2zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h1v1h-1zM3 10h2v1h-2zM6 10h2v1h-2zM9 10h2v1h-2z"
+    "M12 10h1v1h-1zM2 11h10v1h-10zM3 12h2v1h-2zM9 12h2v1h-2zM2 13h3v1h-3zM9 13h3v1h-3z",
+    "asleep": "M1 0h1v1h-1zM12 0h1v1h-1zM1 1h2v1h-2zM11 1h2v1h-2zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h14v1h-14zM0 5h14v1h-14z"
+    "M0 6h2v1h-2zM6 6h2v1h-2zM12 6h2v1h-2zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h1v1h-1zM3 10h2v1h-2zM6 10h2v1h-2z"
+    "M9 10h2v1h-2zM12 10h1v1h-1zM2 11h10v1h-10zM3 12h2v1h-2zM9 12h2v1h-2zM2 13h3v1h-3zM9 13h3v1h-3z",
+    "happy": "M1 0h1v1h-1zM12 0h1v1h-1zM1 1h2v1h-2zM11 1h2v1h-2zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h14v1h-14zM0 5h3v1h-3z"
+    "M5 5h4v1h-4zM11 5h3v1h-3zM0 6h2v1h-2zM3 6h2v1h-2zM6 6h2v1h-2zM9 6h2v1h-2zM12 6h2v1h-2zM0 7h14v1h-14zM0 8h14v1h-14z"
+    "M1 9h12v1h-12zM1 10h1v1h-1zM3 10h2v1h-2zM6 10h2v1h-2zM9 10h2v1h-2zM12 10h1v1h-1zM2 11h10v1h-10zM3 12h2v1h-2zM9 12h2v1h-2z"
+    "M2 13h3v1h-3zM9 13h3v1h-3z",
+}
 
 
-_PAGE_OF = {path: name for name, path in colors.PAGES.items()}
-APP_KEYS = (("/app/record", "RECORD"), ("/app/settings", "SETTINGS"))  # the app's web view only; the app opens its own screens
+def owl_state(waiting: int, mood: str | None = None) -> str:
+    """awake while anything waits, asleep when nothing does, happy on the page shown right after an answer."""
+    return "happy" if mood == "happy" else ("awake" if waiting else "asleep")
 
 
-def _color_box(key: str, token: str, n: int | None) -> str:
-    """The [▒] box in the title bar: a small form that rolls new colours for what is on screen. Holding it (with the script)
-    resets them; without the script, Setup lists every coded source and page with a Reset button."""
-    keep = f'<input type="hidden" name="n" value="{int(n)}">' if n else ""
-    return (
-        f'<form class="pal-form" method="post" action="/colors">{_token(token)}'
-        f'<input type="hidden" name="key" value="{esc(key)}">{keep}<input type="hidden" name="do" value="roll">'
-        '<button type="submit" class="pal" id="pal" title="Color this card (hold for the standard colors)" '
-        'aria-label="Color this card. Hold for the standard colors.">[\u2592]</button></form>'
-    )
+def owl_svg(state: str, size: str = "") -> str:
+    """The lookout drawn in square cells of the ink colour. Decorative (aria-hidden): no button, no blink, no sound."""
+    cls = f"owl {state}" + (f" {size}" if size else "")
+    return f'<svg class="{cls}" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="{OWL_PATHS[state]}"/></svg>'
 
 
-def layout(
-    title: str, here: str, body: str, *, mood: str | None = None, bare: bool = False,
-    color_key: str | None = None, color_n: int | None = None,
-) -> str:
-    """One page. With a live source set (a paired device) the page has the annunciators, the page keys and the owl; without
-    one, or with `bare`, only the plate, the title bar and the screen: nothing about this computer's state."""
+THEME_LIGHT = "#C7CDBE"  # the screen's colour in Classic (light) and in Night (dark): the browser bar and the web manifest
+THEME_DARK = "#151A14"
+
+
+def layout(title: str, here: str, body: str, *, bare: bool = False, wide: bool = False) -> str:
+    """One page, on the organizer's screen. With a live source set (a paired device) the page has the clock, the status line and
+    the strip of four buttons; without one, or with `bare`, only the screen and the title tab: nothing about this computer's
+    state. `wide` (the Waiting page) lets the page use the whole screen on a computer; any other page is one centred column."""
     source = None if bare else _source.get()
     live = source.get() if source is not None else None
     head = (
@@ -175,10 +218,7 @@ def layout(
         f"<title>{esc(title)} - Midstory</title>"
         '<link rel="stylesheet" href="/static/lookout.css">'
     )
-    screen = _screen.get() if live is not None else None
-    key = color_key if colors.valid_key(color_key) else (f"page:{_PAGE_OF[here]}" if here in _PAGE_OF else None)
     if live is not None:
-        head += '<link rel="stylesheet" href="/colors.css">'
         head += (
             '<link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials">'
             '<link rel="apple-touch-icon" href="/icon-180.png">'
@@ -188,32 +228,32 @@ def layout(
             '<script src="/static/lookout.js" defer></script>'
         )
     head += "</head>"
-    lamps = _lamps(live) if live is not None else ""
-    keys = _keys(live, here) if live is not None else ""
-    when = (
-        f'<span class="when"><span class="day">{esc(live.day)} </span>{esc(live.clock)}</span>' if live is not None else ""
-    )
-    owl = owl_html(live, mood) if live is not None else ""
-    app_keys = ""
-    if screen is not None and screen.app:  # an app's own web view: the app catches these two links and opens its native screens
-        links = "".join(f'<a class="key" href="{href}">{label}</a>' for href, label in APP_KEYS)
-        app_keys = f'<nav class="appkeys" aria-label="App">{links}</nav>'
-    crt = f'crt {colors.class_name(key)}' if key and live is not None else "crt"
-    slot = _color_box(key, screen.token, color_n) if key and screen is not None and screen.token else ""
-    shown, label = (screen.bar, f' data-label="{esc(title)}"') if screen is not None and screen.bar else (title, "")
+    tab = esc("Waiting" if here == "/" and live is not None else title)
+    if live is not None and here == "/" and live.waiting:
+        tab += f' <span class="tabn">{live.waiting}</span>'
+    when = f'<span class="clock"><span class="day">{esc(live.day)} &middot; </span>{esc(live.clock)}</span>' if live is not None else ""
+    status = _status_line(live) if live is not None else ""
+    strip = _strip(live, here) if live is not None else ""
     return (
-        f'{head}<body><div class="desk">'
-        f'<header class="panel top"><span class="plate">MIDSTORY LOOKOUT</span>{lamps}{app_keys}</header>{keys}'
-        f'<section class="panel"><div class="bezel"><div class="{crt}">'
-        f'<div class="bar"><span class="bl"><span class="bar-slot">{slot}</span>'
-        f'<span class="brand">MIDSTORY <b>│</b> </span><h1 class="where"{label}>{esc(shown)}</h1></span>{when}</div>'
-        f'<main class="body">{body}</main>{owl}'
-        "</div></div></section></div></body></html>"
+        f'{head}<body class="org" data-theme="system"{"" if live is not None else " data-bare"}>'
+        f'<div class="lcd"><header class="hd"><h1 class="tab">{tab}</h1>{when}</header>{status}'
+        f'<main class="page{" wide" if wide else ""}">{body}</main></div>{strip}</body></html>'
     )
 
 
-THEME_LIGHT = "#c3c8bf"  # the panel's colours, light and dark
-THEME_DARK = "#2c302d"
+def more_page() -> str:
+    """The More page: the pages that do not fit on the four buttons. In an app's own web view Record and Settings come first;
+    the app catches those two links and opens its own screens (no other browser is shown them)."""
+    live, screen = current_live(), get_screen()
+    links = list(APP_LINKS) if screen is not None and screen.app else []
+    links += MORE_LINKS
+    if live is not None and live.voice:
+        links.append(VOICE_LINK)
+    rows = "".join(
+        f'<a class="row lnk" href="{href}"><span><b>{esc(name)}</b><small>{esc(note)}</small></span><span class="go">&#9656;</span></a>'
+        for href, name, note in links
+    )
+    return layout("More", "/more", f'<nav class="rows" aria-label="More pages">{rows}</nav>')
 
 
 def error_page(code: int, sentence: str) -> str:
@@ -262,13 +302,8 @@ def _token(token: str) -> str:
 PLAN_OPEN_LINES = 20  # a plan this short is shown open; a longer one is collapsed
 
 
-def dos_label(label: str) -> str:
-    """A button's label with its first letter marked (the DOS hot key look)."""
-    return f"<span><u>{esc(label[:1])}</u>{esc(label[1:])}</span>" if label else ""
-
-
 def plan_html(plan: tuple[str, list[tuple[str, str]]]) -> str:
-    """The diffs an apply ask will make, from its run's plan: a black list, open when short, else collapsed (a long list is hard
+    """The diffs an apply ask will make, from its run's plan: a plain list, open when short, else collapsed (a long list is hard
     on a phone)."""
     state, diffs = plan
     body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs)
@@ -289,65 +324,117 @@ def plan_html(plan: tuple[str, list[tuple[str, str]]]) -> str:
 
 def _option_button(o, disabled: bool) -> str:
     if disabled:  # approving a plan that is cut or unreadable
-        return f'<button type="button" class="tv" disabled>{dos_label(o.label)}</button>'
+        return f'<button type="button" class="btn" disabled>{esc(o.label)}</button>'
     mark = '<span class="sr"> (suggested)</span>' if o.recommended else ""
-    cls = "tv def" if o.recommended else "tv"
-    return f'<button type="submit" name="option" value="{esc(o.id)}" class="{cls}">{dos_label(o.label)}{mark}</button>'
+    cls = "btn on" if o.recommended else "btn"
+    return f'<button type="submit" name="option" value="{esc(o.id)}" class="{cls}">{esc(o.label)}{mark}</button>'
 
 
-def _order_nav(n: int, total: int) -> str:
+def _order_nav(n: int, total: int, state: str) -> str:
+    """Prev and Next (one card is open at a time), with the small owl between them on a phone."""
+    owl = owl_svg(state, "sm")
     if total < 2:
-        return ""
+        return f'<div class="navrow">{owl}</div>'
     prev_n, next_n = (n - 2) % total + 1, n % total + 1
     return (
-        f'<div class="nav"><a class="tv" rel="prev" href="/?n={prev_n}">&#9668; Prev</a>'
-        f'<a class="tv" rel="next" href="/?n={next_n}">Next &#9658;</a></div>'
+        f'<div class="navrow"><a class="btn sm" rel="prev" href="/?n={prev_n}">&#9666; Prev</a>{owl}'
+        f'<a class="btn sm" rel="next" href="/?n={next_n}">Next &#9656;</a></div>'
     )
 
 
+def _when(created: str) -> str:
+    """The time of day a question was raised, in the Lookout's time zone ("8:10"); "" when either is not known (never a guess)."""
+    live = current_live()
+    if live is None or not live.zone:
+        return ""
+    try:
+        moment = datetime.fromisoformat(created.replace("Z", "+00:00")).astimezone(ZoneInfo(live.zone))
+    except (ValueError, OverflowError, OSError, KeyError):
+        return ""
+    return f"{moment.hour}:{moment.minute:02d}"
+
+
+def _waiting_list(waiting: list, n: int) -> str:
+    """The list of waiting cards, one row each linking to its card (`/?n=N`, so it works without the script). Shown beside the
+    open card on a computer; hidden on a phone, which has Prev and Next."""
+    total = len(waiting)
+    rows = "".join(
+        f'<a class="item{" on" if i == n else ""}" href="/?n={i}"{" aria-current=" + chr(34) + "true" + chr(34) if i == n else ""}>'
+        f'<span class="chk"></span><span><span class="t">{esc(a.title)}</span>'
+        f'<span class="s">{esc(a.module)}{" &middot; " + _when(a.created) if _when(a.created) else ""}</span></span></a>'
+        for i, a in enumerate(waiting, 1)
+    )
+    return (
+        f'<aside class="wlist" aria-label="Waiting cards"><div class="lbl">{total} waiting on you</div>{rows}'
+        f'{owl_svg("awake", "lg")}</aside>'
+    )
+
+
+def _done_row(flash: tuple[str, str] | None) -> str:
+    """The row shown right after an answer succeeded: the happy owl and what was recorded."""
+    text = esc(flash[1]) if flash else ""
+    return f'<div class="done" role="status">{owl_svg("happy", "md")}<span>{text}</span></div>'
+
+
 def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: dict | None = None, n: int = 1) -> str:
-    """The Waiting page: one work order at a time. `n` (1-based) is clamped to the orders there are."""
+    """The Waiting page: one card at a time. `n` (1-based) is clamped to the cards there are."""
     waiting = list(asks)
     total = len(waiting)
-    parts = [flash_html(flash)]
-    key, shown_n = None, None  # the card's colour key: its source (the job that raised it); the page's own when nothing waits
-    if total == 0:
-        parts.append('<div class="dlg"><div class="dt"><span>All clear</span></div><p>Nothing is waiting on you.</p></div>')
-    else:
-        n = min(max(int(n), 1), total)
-        a = waiting[n - 1]
-        key, shown_n = f"from:{a.module}", n
-        out = [f'<section class="dlg{" blocker" if a.blocks else ""}"><div class="dt"><span>Work order {n} of {total}</span></div>']
-        out.append(f"<h2>{esc(a.title)}</h2>")
-        if a.blocks:
-            out.append('<p class="muted">A job is waiting on this.</p>')
-        out.append("".join(f"<p>{esc(line)}</p>" for line in a.body.split("\n") if line.strip()))
-        if a.last_error:
-            out.append(f'<div class="notice error">{esc(a.last_error)}</div>')
-        plan = (plans or {}).get(a.id)
-        blocked = plan is not None and plan[0] != "ok"
-        if plan is not None:
-            out.append(plan_html(plan))
-        if a.is_card:
-            out.append(
-                f'<form method="post" action="/asks/{esc(a.id)}/dismiss">{_token(token)}'
-                f'<div class="btns"><button type="submit" class="tv">{dos_label("Dismiss")}</button></div></form>'
-            )
-        else:
-            buttons = "".join(_option_button(o, blocked and a.action is not None and o.id == a.action.on) for o in a.options)
-            out.append(
-                f'<form method="post" action="/asks/{esc(a.id)}/answer">{_token(token)}'
-                f'<input type="hidden" name="nonce" value="{esc(a.nonce)}"><div class="btns">{buttons}</div>'
-                f'<div class="reply"><span aria-hidden="true">&gt;</span>'
-                f'<textarea id="t-{esc(a.id)}" name="text" rows="1" maxlength="2000" aria-label="Or write a reply" '
-                'placeholder="Or write a reply_"></textarea>'
-                f'<button type="submit" name="send" value="text" class="tv">{dos_label("Send")}</button></div></form>'
-            )
-        out.append(_order_nav(n, total))
-        out.append("</section>")
-        parts.append("".join(out))
     mood = "happy" if flash and flash[0] == "ok" else None
-    return layout("Waiting on you", "/", "".join(parts), mood=mood, color_key=key, color_n=shown_n)
+    parts = [_done_row(flash) if mood else flash_html(flash)]
+    if total == 0:
+        if mood:  # the answer just recorded was the last one
+            parts.append('<section class="card"><h2>All clear</h2><p>Nothing is waiting on you.</p></section>')
+        else:
+            parts.append(
+                f'<div class="nap">{owl_svg("asleep", "xl")}<h2 class="big">All clear. The lookout is napping.</h2>'
+                '<p class="p q">Nothing is waiting for you. The next question will show up here.</p>'
+                '<a class="btn" href="/today">See Today</a></div>'
+            )
+        return layout("Waiting on you", "/", "".join(parts), wide=True)
+    n = min(max(int(n), 1), total)
+    a = waiting[n - 1]
+    state = owl_state(total)  # the small owl between Prev and Next; the happy one is in the row that says what was recorded
+    out = [f'<section class="card open" aria-label="Waiting on you, {n} of {total}">']
+    out.append(
+        f'<div class="meta"><span class="chk"></span><span>{n} of {total} &middot; from {esc(a.module)}</span>'
+        '<span class="bang" title="Needs an answer">!</span></div>'
+    )
+    out.append(f"<h2>{esc(a.title)}</h2>")
+    if a.blocks:
+        out.append('<p class="muted">A job is waiting on this.</p>')
+    out.append("".join(f"<p>{esc(line)}</p>" for line in a.body.split("\n") if line.strip()))
+    if a.last_error:
+        out.append(f'<div class="notice error">{esc(a.last_error)}</div>')
+    plan = (plans or {}).get(a.id)
+    blocked = plan is not None and plan[0] != "ok"
+    if plan is not None:
+        out.append(plan_html(plan))
+    out.append("</section>")
+    card = "".join(out)
+    if total > 1:  # the next card shows dimmed under this one
+        nxt = waiting[n % total]
+        card += (
+            f'<a class="card next" href="/?n={n % total + 1}"><span class="chk"></span>'
+            f'<span>{n % total + 1} of {total} &middot; {esc(nxt.title)}</span></a>'
+        )
+    if a.is_card:
+        form = (
+            f'<form class="act" method="post" action="/asks/{esc(a.id)}/dismiss">{_token(token)}'
+            '<div class="btns"><button type="submit" class="btn">Dismiss</button></div></form>'
+        )
+    else:
+        buttons = "".join(_option_button(o, blocked and a.action is not None and o.id == a.action.on) for o in a.options)
+        form = (
+            f'<form class="act" method="post" action="/asks/{esc(a.id)}/answer">{_token(token)}'
+            f'<input type="hidden" name="nonce" value="{esc(a.nonce)}">'
+            f'<div class="reply"><label for="t-{esc(a.id)}">Or write a reply</label>'
+            f'<textarea id="t-{esc(a.id)}" name="text" rows="1" maxlength="2000" placeholder="Type here"></textarea>'
+            '<button type="submit" name="send" value="text" class="btn sm">Send</button></div>'
+            f'<div class="btns">{buttons}</div></form>'
+        )
+    main = f'<div class="wmain">{card}{_order_nav(n, total, state)}{form}</div>'
+    return layout("Waiting on you", "/", f'{parts[0]}<div class="waiting">{_waiting_list(waiting, n)}{main}</div>', wide=True)
 
 
 # ------------------------------------------------------------------------------------------------ markdown
@@ -444,7 +531,7 @@ def markdown(text: str, links: dict[str, str] | None = None) -> str:
 
 
 def _dialog(title: str, inner: str, cls: str = "") -> str:
-    """A grey dialog with a double frame and its title set into the top edge."""
+    """A boxed section with its title across the top."""
     return f'<section class="{("dlg " + cls).strip()}"><div class="dt"><span>{esc(title)}</span></div>{inner}</section>'
 
 
@@ -487,16 +574,16 @@ def diff_is_cut(diff: str) -> bool:
 
 
 def diff_html(diff: str) -> str:
+    """A diff on a one-colour screen: an added line has a bold "+", a removed line a "−" and its text struck through."""
     lines = []
     all_lines = diff.split("\n")
     for line in all_lines[:MAX_DIFF_LINES]:
         if line.startswith("+") and not line.startswith("+++"):
-            cls = "add"
+            lines.append(f'<span class="add"><b>+</b>{esc(line[1:])}</span>')
         elif line.startswith("-") and not line.startswith("---"):
-            cls = "del"
+            lines.append(f'<span class="del"><b>\u2212</b><s>{esc(line[1:])}</s></span>')
         else:
-            cls = "ctx"
-        lines.append(f'<span class="{cls}">{esc(line)}</span>')
+            lines.append(f'<span class="ctx">{esc(line)}</span>')
     out = '<pre class="list">' + "".join(lines) + "</pre>"
     if len(all_lines) > MAX_DIFF_LINES:
         out += f'<div class="notice error">{len(all_lines) - MAX_DIFF_LINES} more lines not shown.</div>'

@@ -50,9 +50,10 @@ public enum ConsoleNavigation {
     /// A raw URL: one `AppLink` refuses (a bad id, a stray query, another scheme) maps to `/`.
     public static func path(for url: URL) -> String { path(for: AppLink.parse(url)) }
 
-    /// Script run (in an isolated content world) after each load: true when the page has its own link to the native recorder, so the
-    /// app's header strip can go.
-    public static let pageHasKeysScript = "document.querySelector('a[href$=\"\(recordPath)\"]') !== null"
+    /// Script run (in an isolated content world) after each load: true when the page has the Lookout's own strip of page buttons
+    /// (it always has a link to `/more`), so the app's native bar can go. Record and Settings are listed on that page for an app's
+    /// web view, so every page of the Lookout has them one tap away.
+    public static let pageHasKeysScript = "document.querySelector('a[href$=\"/more\"]') !== null"
 
     /// The demo has no Lookout: it shows the local page that matches a path.
     public static func demoScreenName(forPath path: String) -> String {

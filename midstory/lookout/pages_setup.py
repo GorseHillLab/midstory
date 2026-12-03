@@ -2,7 +2,7 @@
 
 Every action here calls the same function the command line calls (`midstory.setup_actions`, `overrides`, `collect_doctor`).
 Every change is local-only: the server runs an action only for a request from this computer (see `server._is_local`); from
-a phone the pages are read-only (the card colors are a display preference and work from a phone). Calendar links and the ntfy
+a phone the pages are read-only. Calendar links and the ntfy
 topic are write-only: nothing here ever puts one on a page.
 """
 
@@ -64,7 +64,7 @@ def _button(label: str, *, name: str = "", value: str = "", cls: str = "", disab
 
 
 def _readonly(env: Env) -> str:
-    return "" if env.local else f'<div class="notice">{esc(READ_ONLY)} Setup is read-only from a phone, except the card colors.</div>'
+    return "" if env.local else f'<div class="notice">{esc(READ_ONLY)} Setup is read-only from a phone.</div>'
 
 
 def _local_time(env: Env, when: datetime | None, zone: str) -> str:
@@ -151,7 +151,6 @@ def setup_page(env: Env, flash) -> str:
         + _form(env, "/setup/claude-check", _button("Check the Claude sign-in (makes one call)"))
         + "</div>"
     )
-    parts.append(_colors_section(env))
     return layout("Setup", "/setup", "".join(parts))
 
 

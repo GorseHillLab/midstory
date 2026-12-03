@@ -5,8 +5,12 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
-- **Roadmap.** Phase 4 now includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with
-  five colour themes. Its fonts, DotGothic16 and Atkinson Hyperlegible, are in the Lookout's font folder but not used yet.
+- **The Lookout's pages have the organizer look:** a title tab, one quiet status line that names a problem in words, and four
+  buttons (Waiting, Today, Changes, More), down the left in a wide window. Status, Jobs, Sources, Privacy, Setup and Voice notes
+  moved onto More (with Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone;
+  themes come in the next update.
+- **Roadmap.** Phase 4 includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with five colour
+  themes. The Lookout's pages are done; the theme picker, the Mac app's own windows and the iPhone app's own screens are next.
 
 ## 0.1.1 - 2026-12-03 (preview)
 

@@ -625,9 +625,9 @@ DARK = {"bg": "#232624", "ink": "#d9ddd4", "muted": "#9aa096", "plate": "#2c302d
 
 def _font_css() -> str:
     css = []
-    for family, name in (("Archivo Narrow", "ArchivoNarrow-Variable.woff2"), ("VT323", "VT323-Regular.woff2")):
+    for family, name in (("Atkinson Hyperlegible", "AtkinsonHyperlegible-Regular.woff2"), ("DotGothic16", "DotGothic16-Regular.woff2")):
         data = base64.b64encode((STATIC / name).read_bytes()).decode()
-        weight = "font-weight:400 700;" if "Variable" in name else ""
+        weight = ""
         css.append(f"@font-face{{font-family:'{family}';{weight}src:url(data:font/woff2;base64,{data}) format('woff2');}}")
     return "".join(css)
 
@@ -635,17 +635,17 @@ def _font_css() -> str:
 def stage_html(scene: Scene, index: int, total: int, phone_name: str | None, dark: bool, fonts: str = "") -> str:
     c = DARK if dark else LIGHT
     css = (f"{fonts}html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;background:{c['bg']};color:{c['ink']};"
-           "font-family:'Archivo Narrow',sans-serif;}"
-           ".tag{position:absolute;left:80px;top:48px;font:40px/1 'VT323',monospace;letter-spacing:3px;}"
+           "font-family:'Atkinson Hyperlegible',sans-serif;}"
+           ".tag{position:absolute;left:80px;top:48px;font:40px/1 'DotGothic16',sans-serif;letter-spacing:3px;}"
            f".tag b{{background:#000;color:#fff;padding:2px 14px;}}.tag span{{color:{c['muted']};margin-left:22px;}}"
-           f".count{{position:absolute;right:80px;top:48px;font:40px/1 'VT323',monospace;color:{c['muted']};}}"
+           f".count{{position:absolute;right:80px;top:48px;font:40px/1 'DotGothic16',sans-serif;color:{c['muted']};}}"
            ".phone{position:absolute;left:150px;top:118px;height:940px;width:434px;border-radius:44px;background:#0b0c0b;"
            f"padding:0;box-shadow:0 0 0 6px {c['edge']},12px 14px 0 6px rgba(0,0,0,.35);overflow:hidden;}}"
            ".phone img{display:block;width:434px;height:940px;}"
            ".cap{position:absolute;left:760px;right:130px;top:0;bottom:0;display:flex;align-items:center;}"
            ".cap p{margin:0;font-size:60px;line-height:1.28;font-weight:500;}"
            ".card{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;}"
-           ".card h1{margin:0;font:200px/1 'VT323',monospace;letter-spacing:14px;background:#000;color:#fff;padding:0 50px;}"
+           ".card h1{margin:0;font:200px/1 'DotGothic16',sans-serif;letter-spacing:14px;background:#000;color:#fff;padding:0 50px;}"
            ".card h2{margin:56px 0 0;font-size:64px;font-weight:500;}"
            f".card p{{margin:40px 160px 0;font-size:46px;line-height:1.3;color:{c['muted']};}}")
     tag = f'<div class="tag"><b>MIDSTORY</b><span>DEMO &middot; INVENTED NOTES</span></div><div class="count">{index} / {total}</div>'

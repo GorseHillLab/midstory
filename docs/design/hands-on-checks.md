@@ -464,49 +464,53 @@ Near: ___; Away: ___; Tailscale off: ___
 
 ---
 
-## Console look (a real Mac and a real iPhone)
+## Organizer look (a real Mac and a real iPhone)
 
 Do these with a temporary home and invented data, after Parts 1 and 2 have paired the Mac window and the phone.
 
-### C.1 The lamps
+### C.1 The status line
 With nothing waiting and the timers installed, open the Mac window and the phone.
-Should happen: all four lamps (TIMER, LOOKOUT, CLAUDE, ASKS) are unlit, each with its state ("RUNNING", "ONLINE") still readable,
-and the owl sleeps. Make a question wait (`"$MS" ask live meeting-notes.daily --home <home>`): ASKS turns amber and the owl wakes.
-Then make a lamp go red (remove the timers, or run with no `claude` command on the path).
-Write down: all unlit when well (yes/no) ___; ASKS amber (yes/no) ___; red when wrong (yes/no) ___
+Should happen: under the title tab one pale line reads "Timer · Lookout · Claude" and the owl sleeps. Make a question wait
+(`"$MS" ask live meeting-notes.daily --home <home>`): the Waiting button and the tab show a count and the owl wakes; the status
+line does not change. Then make something wrong (remove the timers, or run with no `claude` command on the path): that item
+becomes a dark block that says what is wrong ("Timer failing" or "Claude not found") with a link to Status.
+Write down: quiet when well (yes/no) ___; count on Waiting (yes/no) ___; the problem named in words (yes/no) ___
 
-### C.2 Page keys, F-keys, Prev and Next
-With two or more questions waiting, press F1 to F9 on the Mac, then press PageDown and PageUp on WAITING.
-Should happen: each F-key opens the page whose key shows that number; PageDown shows the next work order ("Work order 2 of N")
-and PageUp the one before; Prev and Next do the same. On the phone the keys fit in 3 or 4 across with none cut off.
-Write down: F-keys right (yes/no) ___; PageUp and PageDown right (yes/no) ___; no key cut off on the phone (yes/no) ___
+### C.2 Page buttons, F-keys, Prev and Next
+With two or more questions waiting, press F1 to F4 on the Mac, then press PageDown and PageUp on Waiting.
+Should happen: each F-key opens the page whose button is in that place (Waiting, Today, Changes, More); PageDown shows the next
+card ("2 of N") and PageUp the one before; Prev and Next do the same. On the phone the four buttons sit at the bottom, none cut
+off, with nothing hidden under them. In a Mac window about 900 pixels wide or more the buttons run down the left, and Waiting
+shows the list of waiting questions beside the open card.
+Write down: F-keys right (yes/no) ___; PageUp and PageDown right (yes/no) ___; nothing cut off or hidden on the phone (yes/no) ___; two panes in the wide window (yes/no) ___
 
-### C.3 The colour box
-On WAITING press the `[▒]` box once. Then hold it for a second. Then roll again and open SETUP.
-Should happen: a press gives that job's card new colours and the title bar reads "COLORS" and a code for a moment; the next card
-from the same job has the same colours, on the phone too. Holding it puts the standard colours back. On SETUP, **Reset** on one
-line resets that source and **Reset all** resets every one. No note or setup changes.
-Write down: press worked (yes/no) ___; the phone followed (yes/no) ___; hold worked (yes/no) ___; Reset (yes/no) ___; Reset all (yes/no) ___
+### C.3 More
+Open More on the Mac window and on the phone's Safari, then in the iPhone app.
+Should happen: More lists Status, Jobs, Sources, Privacy and Setup, and Voice notes when voice notes are on. Only in the iPhone
+app, Record and Settings are the first two rows. The More button is lit while any of those pages is open.
+Write down: the list right (yes/no) ___; Record and Settings only in the app (yes/no) ___
 
 ### C.4 Light and dark mode
 Switch macOS and the iPhone between light and dark. Check the Mac window and the phone's Safari.
-Should happen: the plates, keys, lamps and desk change with the mode; the screen keeps its DOS blue in both.
+Should happen: the whole screen follows the mode (Classic's pale green by day, Night's dark green after dark), and all text stays
+easy to read.
 Write down: Mac window (yes/no) ___; Safari (yes/no) ___
 
-### C.5 The iPhone's RECORD and SETTINGS
-In the iPhone app, press RECORD, then close it, then press SETTINGS.
-Should happen: RECORD opens the native recorder and SETTINGS the native settings, each over the console; there is no tab bar.
-Write down: RECORD (yes/no) ___; SETTINGS (yes/no) ___
+### C.5 The iPhone's Record and Settings
+In the iPhone app, open More, press Record, then close it, then press Settings.
+Should happen: Record opens the native recorder and Settings the native settings, each over the Lookout; the app shows no second
+bar under the Lookout's own buttons.
+Write down: Record (yes/no) ___; Settings (yes/no) ___; one bar only (yes/no) ___
 
 ### C.6 Links
 Put an `https://example.com` link in a note and a `http://` link or other address in another. Tap each in the iPhone app.
-Should happen: the `https://` link opens in Safari; any other link does nothing, and the app stays on the console.
+Should happen: the `https://` link opens in Safari; any other link does nothing, and the app stays on the Lookout.
 Write down: https opened Safari (yes/no) ___; the other did nothing (yes/no) ___
 
-### C.7 A notification opens its work order
+### C.7 A notification opens its card
 Make two questions wait, then tap the ntfy notification for the second.
-Should happen: the app opens on the console at that question's work order. In private mode it opens the console's first page.
-Write down: the right work order (yes/no) ___; private mode (yes/no) ___
+Should happen: the app opens on the Lookout at that question's card. In private mode it opens the Lookout's first page.
+Write down: the right card (yes/no) ___; private mode (yes/no) ___
 
 ---
 

@@ -157,7 +157,7 @@ def test_each_page_renders_with_tabs_and_forms_on_this_computer(lk, path):
     status, headers, page = req(lk, "GET", path)
     assert status == 200 and "script-src 'self'" in headers["Content-Security-Policy"]
     assert_no_inline_code(page, path)
-    assert all(f'href="{p}"' in page for p in ["/jobs", "/sources", "/privacy", "/setup"])
+    assert all(f'href="{p}"' in req(lk, "GET", "/more")[2] for p in ["/jobs", "/sources", "/privacy", "/setup"])  # on More
     assert "Change this on your computer" not in page
     assert 'name="token"' in page and 'method="post"' in page
 
@@ -539,9 +539,9 @@ def test_the_switch_writes_the_setting_without_rewriting_config_toml_and_the_lin
 
     before = (lk.home / "config.toml").read_text()
     _, _, page = post(lk, "/sources/voice/set", {"enabled": "1"})
-    assert "Voice notes are on." in page and "Turn voice notes off" in page and 'href="/voice"' in page
+    assert "Voice notes are on." in page and "Turn voice notes off" in page
     assert config_mod.load(lk.home).voice_enabled is True and (lk.home / "config.toml").read_text() == before
-    assert 'href="/voice"' in req(lk, "GET", "/jobs")[2]  # the navigation, on every page
+    assert 'href="/voice"' in req(lk, "GET", "/more")[2]  # listed on More
     assert req(lk, "GET", "/voice")[0] == 200
     _, _, page = post(lk, "/sources/voice/set", {"enabled": "0"})
     assert "Voice notes are off." in page and 'href="/voice"' not in page

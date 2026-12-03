@@ -88,4 +88,9 @@ final class ConsoleNavigationTests: XCTestCase {
         XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/changes"), "changes")
         XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/?ask=abc"), "today")
     }
+
+    func testThePageCheckLooksForTheLookoutsOwnStrip() {
+        // The app hides its native bar while the loaded page has the Lookout's strip (its link to More).
+        XCTAssertEqual(ConsoleNavigation.pageHasKeysScript, "document.querySelector('a[href$=\"/more\"]') !== null")
+    }
 }

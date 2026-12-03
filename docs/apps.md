@@ -108,8 +108,8 @@ keychain, camera, microphone or network.
 
 ## The iPhone app
 
-One console screen, no tab bar. The Lookout's pages (WAITING, TODAY, CHANGES, STATUS and the rest) are along the top, with
-**RECORD** and **SETTINGS** beside them. It shows the same pages as the Lookout in the phone's browser; the app signs in to them
+The Lookout's own screen, with no native tab bar. Its four buttons (Waiting, Today, Changes and More) are along the bottom, and
+**Record** and **Settings** are the first two rows on **More**. It shows the same pages as the Lookout in the phone's browser; the app signs in to them
 by itself each time it starts, so there is nothing to paste or press.
 
 ### Answer decisions
