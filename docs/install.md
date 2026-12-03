@@ -60,15 +60,17 @@ If your home is not `~/midstory-home`, add `--home <that folder>` to each comman
 
 ## The Mac app
 
-There is a Mac app for Apple-silicon Macs (macOS 14 or newer). A signed release will be a download: open the zip, drag
-**Midstory** into **Applications**, and open it from there. No release has been published yet and there is no download address
-yet, so for now you build it yourself, unsigned. That needs Xcode.
+There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The first release, Midstory 0.1.0, is signed with a Developer ID
+and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.0.zip` on the Releases page of the Midstory
+repository on GitHub, which is private. There is no public download yet. If you have it: open the zip, drag **Midstory** into
+**Applications**, and open it from there (see [testing Midstory](testing-midstory.md)). Otherwise, or if you want your own
+build, you build the app yourself, unsigned. That needs Xcode.
 
 **Updates ask first.** On its second launch a signed build asks whether it may check for updates by itself (about once a
 day); either way it has **Check for Updates…** in its menu. It looks at the feed its build came with, checks
 that the feed and the download carry the maker's signature, and tells you what is new. It installs nothing until you say yes,
-and it never installs in the background. A build with no feed (anything you build yourself) leaves the item greyed out, and
-hovering over it says why. After an update the app brings the background services onto the new version by itself.
+and it never installs in the background. A build with no feed leaves the item greyed out, and hovering over it says why. That is the case for anything you build
+yourself, and for the 0.1.0 preview, which has no feed yet: to update it, download the new zip and replace the app. After an update the app brings the background services onto the new version by itself.
 
 ```
 apps/apple/scripts/build-runtime.sh     # makes the bundled Python (downloads one pinned archive; add --from FILE to work offline)
@@ -80,7 +82,8 @@ it) and checks the runtime inside. The app carries its own Python, so it needs n
 
 - **Put it in Applications first.** The app won't install background services from a temporary place (a disk image, a temporary
   folder, or the read-only copy macOS makes for an app opened straight from Downloads), because the services would point there.
-- **Because it is unsigned,** an app you downloaded from someone else needs a right-click, **Open**, then **Open** again, or an
+- **Signed or not.** A signed, notarized release opens normally, after the one question macOS asks about an app downloaded
+  from the internet. Only an unsigned build you got from someone else needs a right-click, **Open**, then **Open** again, or an
   allowance in System Settings, Privacy & Security. An app you built yourself is not quarantined, so it opens normally.
 - **It manages one home.** On first launch it asks: make a new home in a folder you pick, or choose an existing one. It
   remembers the choice; `--home <folder>` on the command line overrides it for that launch.
