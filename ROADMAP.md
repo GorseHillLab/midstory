@@ -41,7 +41,8 @@ under way.
 2. Lookout: done.
 3. Modules and sources: done.
 4. Ready for testers: under way. Done: the guides, the safety reviews, the leak protection, the design pass, and the first signed,
-   notarized Mac build. Left: 3 to 5 outside testers and the fixes they need, a 3-minute video, the hands-on checks, the
-   maintainer's read of every file, and Mac app updates (an update key and a download site).
+   notarized Mac build. Left: 3 to 5 outside testers and the fixes they need, the organizer look (a pocket-organizer redesign of
+   the Lookout and the apps, with five colour themes), a 3-minute video, the hands-on checks, the maintainer's read of every
+   file, and Mac app updates (an update key and a download site).
    The bar: three outside testers get through the first hour in under an hour, and their jobs are still running a week later.
 5. Public release.

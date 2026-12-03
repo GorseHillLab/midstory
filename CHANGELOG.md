@@ -5,6 +5,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+- **Roadmap.** Phase 4 now includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with
+  five colour themes. Its fonts, DotGothic16 and Atkinson Hyperlegible, are in the Lookout's font folder but not used yet.
+
 ## 0.1.1 - 2026-12-03 (preview)
 
 A second signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.1`. Like 0.1.0 it is for
