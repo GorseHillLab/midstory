@@ -507,7 +507,7 @@ JSON with a `schema` field (`midstory.api.<kind>/1`). Every error is one plain s
 | `/api/v1/page-code` | POST | A page code for the iPhone app's web view (see "The credential"). Bearer token of an `app` device only. |
 | `/api/v1/proof` | GET | Answers a random challenge with an HMAC keyed by the stored token's hash (see above). Needs no token and reveals nothing. |
 | `/api/v1/hello` | GET | Kernel and API version, this device's id and name, and `local` (true only for a request `_is_local` accepts). |
-| `/api/v1/summary` | GET | Waiting and blocking counts, the quiet status line, the time of the newest change. For the menu bar and the badge. |
+| `/api/v1/summary` | GET | Waiting and blocking counts, the quiet status line, the time of the newest change, and `theme` (the Lookout's one colour theme: `system`, `classic`, `backlight`, `paper`, `night` or `amber`; `system` when none was chosen), so the apps colour their own screens to match. For the menu bar and the badge. |
 | `/api/v1/asks` | GET | Open asks and cards: `id`, `nonce`, `title`, `body`, `options`, `applies` (the option ids that make the Mac apply a change, which the apps block when the plan can't be shown), `blocks`, `created`, `expires`, `kind` (question or card), any draft reply from a voice note, and for an apply ask `plan: {"ok": bool, "diffs": [...]}` from the same `_apply_plan` the page uses. |
 | `/api/v1/asks/<id>/answer` | POST | `{"option", "text", "nonce"}` through `asks.answer`, with `via` set by the server (`app-iphone`, `app-mac`). An apply ask's yes is refused when its plan can't be shown, as on the page. |
 | `/api/v1/asks/<id>/dismiss` | POST | Dismiss a card. |

@@ -96,6 +96,7 @@ Who can reach it, and what they can do. Read `server.py`, `pairing.py`, then `ap
 - `midstory/lookout/pages_notes.py` (100 lines): The "Add a note" page for one item.
 - `midstory/lookout/pages_voice.py` (80 lines): The Voice notes page: draft replies and held notes.
 - `midstory/lookout/colors.py` (240 lines): Card colours: the console look's table and the saved choice. No page shows them any more; retired with the theme picker.
+- `midstory/lookout/theme.py` (60 lines): The Lookout's colour theme: one saved name for the whole Lookout (a display preference; tested in `tests/test_lookout_theme.py`).
 - `midstory/lookout/static/lookout.css` (180 lines): The pages' style sheet: the organizer look, one rule per colour theme, the strip, the companion window from 900px.
 - `midstory/lookout/static/lookout.js` (50 lines): The pages' script (F1 to F4, PageUp and PageDown, a pressed class), served by the Lookout itself (the content security policy allows no other script).
 - `midstory/lookout/static/fonts/AtkinsonHyperlegible-Bold.woff2` (binary): Font file (SIL OFL 1.1).

@@ -31,7 +31,7 @@ from midstory import devlog
 from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import api, colors, live, pages_notes, pages_setup, pairing, render
+from midstory.lookout import api, colors, live, pages_notes, pages_setup, pairing, render, theme
 from midstory.lookout import pages_voice
 from midstory.ids import is_id, is_run_id
 
@@ -505,6 +505,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._setup_action(whole, form)
         if whole == "/colors":  # a display preference: it changes no note and no setup, so a paired phone may do it
             return self._colors_action(form)
+        if whole == "/theme":  # a display preference too (CONTRACTS.md section 5): no note, no setup, so a paired phone may do it
+            return self._theme_action(form)
         if whole == "/note":  # a note on one item is the person's own, undoable change: allowed from a paired phone
             return self._note_action(form)
         path = whole.split("/")
@@ -594,6 +596,18 @@ class _Handler(BaseHTTPRequestHandler):
             log.exception("Saving card colors failed")
             return self._redirect(f"{where}{joiner}m={self.server.put_flash('error', 'The colors could not be saved; check the Midstory log.')}")
         self._redirect(f"{where}{joiner}c={word}")
+
+    def _theme_action(self, form: dict) -> None:
+        """Set the one theme for the whole Lookout. The name must be one of `theme.THEMES`; the way back is always /setup."""
+        name = (form.get("theme") or [""])[0]
+        if name not in theme.THEMES:
+            return self._fail(400, "That is not a theme the Lookout has, so nothing was changed.")
+        try:
+            theme.save(self.server.home, name)
+        except OSError:
+            log.exception("Saving the theme failed")
+            return self._redirect(f"/setup?m={self.server.put_flash('error', 'The theme could not be saved; check the Midstory log.')}")
+        self._redirect(f"/setup?m={self.server.put_flash('ok', f'Theme: {theme.LABELS[name]}.')}")
 
     def _setup_action(self, route: str, form: dict) -> None:
         """Run one setup action: only from this computer, always through the same function the command line uses."""
