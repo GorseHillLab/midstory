@@ -28,7 +28,9 @@ reword** (only on Commitments lines). Adding a note is allowed from a paired pho
 like answering a question. Changing setup is still only done from the computer.
 
 A note can be at most 2,000 characters, on one line, as plain text. It is refused if it holds a code block, a remote image, a
-risky link or control characters. A note that already holds code is not rewritten: Midstory tells you, and changes nothing.
+risky link, control or hidden characters, `%%` or `<!--` (they start a comment that would hide what follows), or if it starts
+like a voice note's line (a date and time, then `(voice)`). A note whose line already holds code is not rewritten: Midstory tells
+you, and changes nothing.
 
 ## From the command line
 
@@ -74,10 +76,27 @@ title) and at most 50 lines of the two notes, each with its item id and whether 
 two notes is refused (422), and so is a line that changed since the app listed it (409). The server, not the app, says where a
 change came from.
 
+## Spoken notes
+
+If you turn voice notes on (the switch on the Lookout's Sources page, or `enabled = true` under `[voice]` in `config.toml`), a
+paired Midstory app can take a note by voice instead of by keyboard. It is tied to the one line, card or question you tapped, as
+a typed note is. The recording is turned into text on this computer, and then:
+
+- **A spoken detail** is added at once under the line, as `- 2026-12-02 09:14 (voice) ...`, with no model involved. The words
+  are cleaned first (line breaks become spaces, hidden characters are removed) and checked like any typed note. If they fail, the
+  note is **held**, not cut. A note about a card is added to today's daily note, naming the card by its module and date.
+- **A spoken reword** is a request, kept for 7 days like a typed one. The words count as `voice_notes` data, so the privacy
+  settings must allow that kind to go to Claude before the Commitments job can use them.
+- **A held note** is never lost: add it to today's note or discard it from the Voice notes page, or with `midstory voice list`,
+  `midstory voice to-today ID` and `midstory voice discard ID`.
+
+What you say never answers a question or changes a setting. See [what keeps your notes safe](safety.md) and [privacy](privacy.md).
+
 ## Where a change came from
 
-Every change made this way records where it came from (`via`): `cli` for the command line, `lookout` for the page, and
-`app-iphone` (and so on) for a paired app. It shows in the app's list of changes. A change a job made has none.
+Every change made this way records where it came from (`via`): `cli` for the command line, `lookout` for the page,
+`app-iphone` (and so on) for a paired app, and `voice-iphone` (and so on) for a spoken note. It shows in the app's list of
+changes. A change a job made has none.
 
-The Commitments module now reads `requests` as well. Changing what a module reads means you are asked to allow the module again; that
-is expected.
+The Commitments module reads `requests` as well as the notes. If you installed it before that was added, you are asked to allow
+the module again; that is expected.
