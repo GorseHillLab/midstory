@@ -7,6 +7,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- Updating on a Mac no longer leaves the background services stopped: Midstory waits for the old copy to stop before starting
+  the new one, and tries again if the Mac is slow to let go.
 - The arrow keys step through the themes in Setup, in the Mac app and in Safari on a Mac. Safari doesn't focus a
   clicked choice, so the keys used to scroll the page instead.
 

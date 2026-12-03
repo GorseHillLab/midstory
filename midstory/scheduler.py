@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time as _time
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
@@ -509,11 +510,45 @@ def _gui() -> str:
     return f"gui/{os.getuid()}"
 
 
-def _later(spawn, backend: str, commands: list[list[str]]) -> None:
+_LAUNCHD_POLLS = 50  # x 0.2 s: about 10 s for launchd to finish removing a service after `bootout`
+_LAUNCHD_BOOTSTRAP_TRIES = 4  # the first try and three retries, a second apart
+
+
+def _launchd_reload(run, sleep, lbl: str, path: str) -> None:
+    """`bootout` returns before launchd has finished removing the service, and a `bootstrap` straight after often fails with
+    "5: Input/output error". So wait until `print` says the label is gone (a label that was never loaded is gone at once), then
+    bootstrap, retrying a few times."""
+    target = f"{_gui()}/{lbl}"
+    _run(run, ["/bin/launchctl", "bootout", target])  # an old copy may not be loaded; fine
+    for _ in range(_LAUNCHD_POLLS):
+        if _run(run, ["/bin/launchctl", "print", target]).returncode != 0:
+            break
+        sleep(0.2)
+    for attempt in range(_LAUNCHD_BOOTSTRAP_TRIES):
+        res = _run(run, ["/bin/launchctl", "bootstrap", _gui(), path])
+        if res.returncode == 0 or attempt == _LAUNCHD_BOOTSTRAP_TRIES - 1:
+            _must(res, "launchctl bootstrap")
+            return
+        sleep(1)
+
+
+def _launchd_reload_script(lbl: str, path: str) -> str:
+    """The same wait-then-bootstrap as `_launchd_reload`, as shell for the detached child (`_later`)."""
+    q = shlex.quote
+    target = q(f"{_gui()}/{lbl}")
+    return (
+        f"/bin/launchctl bootout {target}; i=0; "
+        f"while [ $i -lt {_LAUNCHD_POLLS} ] && /bin/launchctl print {target} >/dev/null 2>&1; do /bin/sleep 0.2; i=$((i+1)); done; "
+        f"n=1; until /bin/launchctl bootstrap {q(_gui())} {q(path)}; do "
+        f"[ $n -ge {_LAUNCHD_BOOTSTRAP_TRIES} ] && break; n=$((n+1)); /bin/sleep 1; done"
+    )
+
+
+def _later(spawn, backend: str, commands: list) -> None:
     """Run commands a couple of seconds from now in a child that outlives this process, so a request served by the very
     service being stopped or restarted can be answered first. Under systemd the child is started by `systemd-run` (a plain child
     would be killed with the service's control group)."""
-    script = "/bin/sleep 2; " + "; ".join(" ".join(shlex.quote(a) for a in c) for c in commands)
+    script = "/bin/sleep 2; " + "; ".join(c if isinstance(c, str) else " ".join(shlex.quote(a) for a in c) for c in commands)
     argv = ["/bin/sh", "-c", script]
     if backend == "systemd" and shutil.which("systemd-run"):
         argv = ["systemd-run", "--user", "--collect", "--quiet", *argv]
@@ -538,7 +573,7 @@ def prove_command(command: list[str], run=subprocess.run, timeout: float = 30) -
 
 def install(
     backend: str, *, home: Union[str, Path], command: list[str], path_env: str, unit_dir: Union[str, Path], run=subprocess.run,
-    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen, dev: bool = False,
+    lookout: bool = False, defer_lookout: bool = False, spawn=subprocess.Popen, dev: bool = False, sleep=_time.sleep,
 ) -> list[str]:
     """Write the unit and load it. Safe to run twice. Returns the files written (none for cron). The Lookout service is
     (re)started last; with `defer_lookout` (called from the Lookout itself) that happens in a detached child after a short wait."""
@@ -557,14 +592,13 @@ def install(
         _write_unit(Path(unit_dir) / name, content)
         written.append(str(Path(unit_dir) / name))
     if backend == "launchd":
-        later: list[list[str]] = []
+        later: list = []
         for name, path in sorted(zip(files, written), key=lambda p: p[0].startswith(lookout_label(home_s))):  # the Lookout last
             lbl = name[: -len(".plist")]
             if defer_lookout and lbl == lookout_label(home_s):
-                later = [["/bin/launchctl", "bootout", f"{_gui()}/{lbl}"], ["/bin/launchctl", "bootstrap", _gui(), path]]
+                later = [_launchd_reload_script(lbl, path)]
                 continue
-            _run(run, ["/bin/launchctl", "bootout", f"{_gui()}/{lbl}"])  # an old copy may not be loaded; fine
-            _must(_run(run, ["/bin/launchctl", "bootstrap", _gui(), path]), "launchctl bootstrap")
+            _launchd_reload(run, sleep, lbl, path)
         if later:
             _later(spawn, backend, later)
     else:
@@ -623,6 +657,8 @@ def describe_install(
         for name, path in sorted(zip(files, [w for w, _ in where]), key=lambda p: p[0].startswith(lookout_label(home_s))):
             lbl = name[: -len(".plist")]
             commands.append(["/bin/launchctl", "bootout", f"{_gui()}/{lbl}"])
+            # waits here until launchd has let go of the old copy (checked every 0.2 s, up to about 10 s), then loads
+            commands.append(["/bin/launchctl", "print", f"{_gui()}/{lbl}"])
             commands.append(["/bin/launchctl", "bootstrap", _gui(), path])
     else:
         commands = [["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", "--now", timer]]

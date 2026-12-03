@@ -146,7 +146,8 @@ def test_launchd_install_twice_equals_once_and_uninstall(env):
     cmds = [c for c in env.run.calls if c[0] == "/bin/launchctl"]
     gui = f"gui/{os.getuid()}"
     assert cmds[0] == ["/bin/launchctl", "bootout", f"{gui}/{sch.label(env.home)}"]
-    assert cmds[1] == ["/bin/launchctl", "bootstrap", gui, first[0]]
+    assert cmds[1] == ["/bin/launchctl", "print", f"{gui}/{sch.label(env.home)}"]
+    assert cmds[2] == ["/bin/launchctl", "bootstrap", gui, first[0]]
     assert check("launchd", **kw(env, "launchd")) == []
     removed = uninstall("launchd", **kw(env, "launchd"))
     assert removed == first and not list(env.units.iterdir())
@@ -359,3 +360,90 @@ def test_a_deferred_lookout_restart_is_left_to_a_detached_child(env):
     assert ["systemctl", "--user", "restart", svc] not in env.run.calls
     [argv] = spawned
     assert "restart" in argv[-1] and svc in argv[-1]
+
+
+# ---------------------------------------------------------------- launchd reload race
+
+
+def _launchd_calls(env):
+    return [c[1] for c in env.run.calls if c[0] == "/bin/launchctl"]
+
+
+def test_bootstrap_waits_until_launchd_has_let_go(env):
+    install("launchd", **kw(env, "launchd"))
+    lbl = sch.label(env.home)
+    lingering = {"n": 2}
+    base = env.run.__call__
+    order = []
+
+    def run(args, **k):
+        if args[:2] == ["/bin/launchctl", "bootout"]:
+            order.append("bootout")
+            return SimpleNamespace(returncode=0, stdout="", stderr="")
+        if args[:2] == ["/bin/launchctl", "print"] and args[-1].endswith(lbl):
+            order.append("print")
+            if lingering["n"] > 0:
+                lingering["n"] -= 1
+                return SimpleNamespace(returncode=0, stdout="", stderr="")
+            return SimpleNamespace(returncode=113, stdout="", stderr="")
+        if args[:2] == ["/bin/launchctl", "bootstrap"]:
+            order.append("bootstrap")
+        return base(args, **k)
+
+    sleeps = []
+    install("launchd", **{**kw(env, "launchd"), "run": run}, sleep=sleeps.append)
+    assert order == ["bootout", "print", "print", "print", "bootstrap"]
+    assert sleeps == [0.2, 0.2]
+
+
+def test_a_label_that_was_never_loaded_does_not_wait(env):
+    sleeps = []
+    install("launchd", **kw(env, "launchd"), sleep=sleeps.append)
+    assert sleeps == []
+    assert _launchd_calls(env) == ["bootout", "print", "bootstrap"]
+
+
+def test_bootstrap_is_retried_after_an_io_error(env):
+    base = env.run.__call__
+    fails = {"n": 1}
+
+    def run(args, **k):
+        if args[:2] == ["/bin/launchctl", "bootstrap"] and fails["n"] > 0:
+            fails["n"] -= 1
+            return SimpleNamespace(returncode=5, stdout="", stderr="Bootstrap failed: 5: Input/output error")
+        return base(args, **k)
+
+    sleeps = []
+    assert install("launchd", **{**kw(env, "launchd"), "run": run}, sleep=sleeps.append)
+    assert sleeps == [1]
+
+
+def test_bootstrap_that_always_fails_raises_launchds_message_after_retries(env):
+    base = env.run.__call__
+    tries = []
+
+    def run(args, **k):
+        if args[:2] == ["/bin/launchctl", "bootstrap"]:
+            tries.append(args)
+            return SimpleNamespace(returncode=5, stdout="", stderr="Bootstrap failed: 5: Input/output error")
+        return base(args, **k)
+
+    sleeps = []
+    with pytest.raises(SchedulerError, match="Input/output error"):
+        install("launchd", **{**kw(env, "launchd"), "run": run}, sleep=sleeps.append)
+    assert len(tries) == 4 and sleeps == [1, 1, 1]
+
+
+def test_the_deferred_lookout_script_waits_and_retries_with_quoted_arguments(env):
+    spawned = []
+    install("launchd", defer_lookout=True, spawn=lambda argv, **k: spawned.append(argv), **lookout_kw(env))
+    [argv] = spawned
+    script = argv[-1]
+    lbl = sch.lookout_label(env.home)
+    path = str(env.units / (lbl + ".plist"))
+    assert script.startswith("/bin/sleep 2; ")
+    assert f"bootout gui/{os.getuid()}/{lbl}" in script
+    assert "while" in script and "launchctl print" in script and ">/dev/null 2>&1" in script and "/bin/sleep 0.2" in script
+    assert "until" in script and "bootstrap" in script and "/bin/sleep 1" in script
+    assert script.index("bootout") < script.index("print") < script.index("bootstrap")
+    assert shlex.quote(path) in script
