@@ -1,7 +1,7 @@
 # The Lookout's look: a pocket organizer
 
-This is the look the Lookout is moving to. Until its pages land (roadmap phase 4) the Lookout still shows the console look, whose
-rules are in [`console-look.md`](console-look.md).
+This is the Lookout's look. Its pages now have it; the theme picker is coming (the pages show "Match the system" until it
+lands). The console look it replaced is described in [`console-look.md`](console-look.md), which is retired with the picker.
 
 ## The reference
 

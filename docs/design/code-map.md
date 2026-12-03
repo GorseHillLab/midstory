@@ -91,19 +91,19 @@ Who can reach it, and what they can do. Read `server.py`, `pairing.py`, then `ap
 - `midstory/lookout/api.py` (540 lines) **(S)**: The `/api/v1/` routes: bearer tokens only, any `Origin` refused, proof of the server, page codes, answers, notes, voice uploads.
 - `midstory/lookout/firstrun.py` (370 lines) **(S)**: The setup-only server for a computer with no home (`midstory setup`), on loopback with its own one-time link.
 - `midstory/lookout/pages_setup.py` (600 lines) **(S)**: Setup, Sources, Privacy and Jobs pages and the actions their buttons run; every action is local-only.
-- `midstory/lookout/render.py` (550 lines) **(S)**: HTML for the pages; everything that came from a note, ask, card, run or feed goes through `esc`; link hosts shown after the words.
-- `midstory/lookout/live.py` (70 lines): The live state a paired device's pages show: annunciators, Waiting count, clock.
+- `midstory/lookout/render.py` (620 lines) **(S)**: HTML for the pages, the organizer chrome (title tab, status line, strip of four buttons, More page, pixel owl); everything that came from a note, ask, card, run or feed goes through `esc`; link hosts shown after the words.
+- `midstory/lookout/live.py` (60 lines): The live state a paired device's pages show: the status line's items (Timer, Lookout, Claude), the Waiting count, blocking asks, the clock.
 - `midstory/lookout/pages_notes.py` (100 lines): The "Add a note" page for one item.
 - `midstory/lookout/pages_voice.py` (80 lines): The Voice notes page: draft replies and held notes.
-- `midstory/lookout/colors.py` (240 lines): Card colours: the console look's table and the saved choice (a display preference).
-- `midstory/lookout/static/lookout.css` (150 lines): The pages' style sheet.
-- `midstory/lookout/static/lookout.js` (100 lines): The pages' script, served by the Lookout itself (the content security policy allows no other script).
+- `midstory/lookout/colors.py` (240 lines): Card colours: the console look's table and the saved choice. No page shows them any more; retired with the theme picker.
+- `midstory/lookout/static/lookout.css` (180 lines): The pages' style sheet: the organizer look, one rule per colour theme, the strip, the companion window from 900px.
+- `midstory/lookout/static/lookout.js` (50 lines): The pages' script (F1 to F4, PageUp and PageDown, a pressed class), served by the Lookout itself (the content security policy allows no other script).
 - `midstory/lookout/static/fonts/AtkinsonHyperlegible-Bold.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/AtkinsonHyperlegible-Regular.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/DotGothic16-Regular.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/OFL-AtkinsonHyperlegible.txt` (90 lines): The font's licence, unchanged.
 - `midstory/lookout/static/fonts/OFL-DotGothic16.txt` (90 lines): The font's licence, unchanged.
-- `midstory/lookout/static/fonts/README.md` (10 lines): Where the fonts came from.
+- `midstory/lookout/static/fonts/README.md` (14 lines): Where the fonts came from.
 
 ## Command line
 
@@ -297,7 +297,7 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `docs/design/hands-on-checks.md` (520 lines): Checks that need a person at a real device.
 - `docs/design/native-apps.md` (1400 lines): The design of the Mac, iPhone and watch apps.
 - `docs/design/look.md` (180 lines): The organizer look's rules (09c): layout, the companion window, themes, the contrast rule, type.
-- `docs/design/console-look.md` (103 lines): The console look's rules, until the organizer pages land.
+- `docs/design/console-look.md` (103 lines): The console look's rules; retired when the theme picker lands.
 - `docs/design/console-mockup.html` (250 lines): The look's reference page; open it in a browser.
 - `docs/design/organizer-mockup.html` (670 lines): The organizer look's reference page (09c); open it in a browser.
 - `docs/design/wispr-flow-source.md` (960 lines): The design of the Wispr Flow source.

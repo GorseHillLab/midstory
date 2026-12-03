@@ -19,8 +19,8 @@ folders and `~/Notes` and `~/Documents/Notes` it finds, you can type a path, or 
 **Set up Midstory**. Midstory makes its home exactly as `midstory init` does, pairs this browser, and carries on as the
 Lookout on the **SETUP** page.
 
-From then on, use the page keys along the top (F1 to F8 on a keyboard; a **VOICE NOTES** key joins them after **TODAY** while
-voice notes are on, and the keys after it move up one):
+From then on, use the four buttons: **Waiting**, **Today**, **Changes** and **More** (F1 to F4 on a keyboard). The pages
+that did not fit on a button are listed on **More** (a **Voice notes** page joins them while voice notes are on):
 
 - **SETUP** shows what `midstory doctor` shows, with a button where one helps: install the timers and the Lookout service,
   try the demo (invented notes in a temporary folder, no model call), or check your Claude sign-in (one tiny real call, only
@@ -39,15 +39,18 @@ voice notes are on, and the keys after it move up one):
 that comes from this computer, through `127.0.0.1` or `localhost`. Open the same pages from your phone, or through Tailscale,
 and they are read-only and say "Change this on your computer". You can still answer questions from your phone.
 
-**The look.** Four lamps sit at the top: TIMER, LOOKOUT, CLAUDE and ASKS. A lamp stays dark while all is well. Amber means
-something needs a look (ASKS, while a question waits). Red means something is wrong (a question that blocks a job, a failing
-timer, no `claude` command). WAITING shows one work order at a time: use **Prev** and **Next**, or PageUp and PageDown. The owl
-at the bottom right sleeps when nothing waits.
+**The look.** The Lookout looks like a pocket organizer: a small screen with a title tab (the page's name, and the time),
+then four round buttons. On a phone they run along the bottom; in a window wider than about 900 pixels they run down the left
+and **Waiting** shows two panes, the list of waiting questions beside the open one. One thin line under the title tab reads
+"Timer · Lookout · Claude" while all is well. When something needs a look, that part turns into a dark block that says what is
+wrong ("Timer failing", "Claude not found"); a state Midstory can't tell cheaply shows as "--". While a question blocks a job,
+a block says "A job is waiting on you". Questions that wait are counted on the **Waiting** button and its tab. **Waiting**
+shows one question at a time: use **Prev** and **Next**, or PageUp and PageDown, and the suggested answer is the filled button.
+The owl sleeps when nothing waits. A change shows as a bold **+** for what is added and a **−** with the text struck through for
+what is removed.
 
-**The `[▒]` box** at the left of the title bar changes the colours. Press it and the cards from that job (or, on any other page,
-that page) get new colours, on every device you use. Hold it for a moment, or press **Reset** (or **Reset all**) in the
-**Card colors** list on the SETUP page, and the standard colours come back. It changes no note and no setup, so it works from a
-phone too.
+**Themes** (more colours for the same screen) are coming in the next update. For now every page follows your computer: light
+in light mode and dark in dark mode.
 
 The window you are looking at right after `midstory setup` runs inside that terminal, on a port picked for it. Press **Install the
 timers and the Lookout service** on the SETUP page and the Lookout then keeps running without the terminal, on its usual port
@@ -84,7 +87,7 @@ opens the Lookout instead.
      **Cast, save and share**, then **Install page as app** (in Edge: Apps, then **Install this site as an app**).
    - **Linux**: Chrome or Chromium, the same way as Chrome above.
 
-   The app opens in its own window with the page keys WAITING, TODAY, STATUS, CHANGES, JOBS, SOURCES, PRIVACY and SETUP along the top. If it shows "This device isn't paired",
+   The app opens in its own window with the four buttons (Waiting, Today, Changes and More) down the left. If it shows "This device isn't paired",
    pair again with `midstory lookout open`: the app uses the same browser's pairing.
 
 ## The Mac app
