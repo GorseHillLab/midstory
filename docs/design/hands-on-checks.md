@@ -184,6 +184,8 @@ with `tailscale serve reset` only if nothing else of yours was served.
 6. Optional: turn Tailscale off in its menu, open **Pair a phone…** and press the button: it says Tailscale isn't running or isn't
    signed in, and shows a **Try again** button. If HTTPS isn't turned on for your tailnet, it says so and **Open Tailscale's page**
    opens a `login.tailscale.com` page.
+7. Optional: if you use Funnel and know how to turn it off, with Funnel on press the button: it says Funnel is on and changes
+   nothing. Turn Funnel off again afterwards.
 Should happen: as above; every stop is one plain sentence and nothing is changed when it stops.
 Write down: ___ (or "no Tailscale on this Mac, skipped")
 

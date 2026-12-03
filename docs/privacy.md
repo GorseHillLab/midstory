@@ -107,6 +107,10 @@ the home at all.
 
 The Lookout can approve changes to your notes, so it only listens on this computer or on your own private Tailscale network, and
 refuses to start anywhere else. See [the Lookout on your phone](lookout-on-your-phone.md). Do not use `tailscale funnel`.
+The command that sets Tailscale up for you refuses while Funnel is on.
+
+Turning on HTTPS for your tailnet (needed for the phone) publishes your computer's `.ts.net` name in public certificate logs;
+Tailscale's own documentation says so. Pick a computer name that says nothing private.
 
 ## Notifications (optional)
 

@@ -20,6 +20,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- **Security:** `midstory lookout tailscale` now refuses while Tailscale Funnel is on (it would have put the Lookout on the open
+  internet), and also stops on output it can't read, on a serve running in a terminal, and when the edit to `config.toml` can't be
+  made, before it changes Tailscale.
+- Ticking a line, or adding a detail, in a note that mixes two kinds of line ending is refused with a plain sentence and changes
+  nothing; a copy of a list line inside a code block no longer gets a checkbox.
 - On Today at phone width, a checklist line's **Add a note** link ran off the edge of its card. It now follows the line's words,
   as on a plain line, and a done line's strike-through doesn't cross it.
 - Today no longer shows the daily note's front matter (the `---` block with its date and tags) as text, as Commitments already

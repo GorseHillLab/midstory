@@ -268,7 +268,8 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
 - `blocks: true` only when a job cannot continue without the answer; blockers sort first in the Lookout. An ask with the same
   `dedupe_key` as an open one is not raised twice.
 - **Actions come from a fixed kernel list:** `apply_proposal`, `discard_proposal`, `set_job_state`, `set_setting`,
-  `approve_module_change`. An `apply_proposal` action carries the `plan_sha256` the person was shown; if the plan has changed by the
+  `approve_module_change`. (Ticking a line from a paired device is not an ask action; it is a person change, see section 2's
+  "Person changes".) An `apply_proposal` action carries the `plan_sha256` the person was shown; if the plan has changed by the
   time it runs, nothing is applied and a new ask is raised.
 - **Answering** is a compare-and-set under the writer lock: it goes through only if `answer` is still null, the `nonce` matches and
   the kernel's clock is before `expires`. A second answer does nothing. The answer records `option`, optional `text`, `at` and

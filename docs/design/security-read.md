@@ -210,6 +210,13 @@ All of this is visible in the repository; none of it replaces an outside read.
   `config.toml` (the rest of the file is kept as it was; the new text is checked by the config loader before it is written). The
   only link it ever hands the app is an `https://login.tailscale.com/` address (for turning on HTTPS), and the app checks that again
   before opening it.
+  It also refuses while Tailscale Funnel is on: if `serve status --json` shows any `AllowFunnel` entry set to true (any host, any
+  port), it stops with the status `funnel_on`, changes nothing and tells the person to turn Funnel off in Tailscale and try again.
+  A `Foreground` serve (one running in a terminal), output that isn't JSON and shapes it can't read are stops too. The
+  `config.toml` text is built and checked before `tailscale serve` runs, and written only after it succeeds.
+  *Only a real tailnet can confirm:* the exact shape of `AllowFunnel` and `Foreground` in `serve status --json` (the code follows
+  the shapes seen on one Mac with Funnel off, plus Tailscale's description), and whether a plain `tailscale serve` clears a
+  Funnel flag left over from an earlier `funnel` run.
 - **What the Lookout trusts about the network.** Over Tailscale it relies on Tailscale for transport encryption and for who can
   reach the port; the Lookout itself speaks plain HTTP, and the phone requires an `https` link from `tailscale serve`. Anyone who can
   reach the port sees only the pairing page and refusals without a valid code or token. On a shared tailnet an attacker can host a
