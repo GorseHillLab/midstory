@@ -404,19 +404,35 @@ in section 2 also works for an iPhone app paired to a Lookout on Linux.
 
 ### Native look
 
-The Mac app's own screens share the console look of the Lookout's pages (`docs/design/console-mockup.html`):
-- **Colours and press states** live in `MidstoryKit/ConsolePalette.swift` as plain numbers (panel in light and dark, plate, caps,
-  the DOS scheme), with tests for their contrast and for the press states. `Mac/ConsoleStyle.swift` turns them into SwiftUI:
-  `ConsolePlate`, `ConsolePushbuttonStyle` (amber and white lamps), `ConsoleScreen` (title bar and DOS blue), `ConsoleDialog`
-  (double white frame, hard black shadow), `ConsoleBanner`, `ConsoleList` and `DOSButtonStyle`.
-- **Where it is used:** the starting, choose-a-home, needs-services, blocked and problem screens, the services banner (a message
-  box at the top, never the bottom), the Pair a phone sheet and the Devices window. The window's background is the panel colour,
-  so the web view and the frame meet without a seam.
-- **Fonts:** the system monospaced font for screen text; bold condensed system font for plate and key legends. No font files.
-- **Left native:** the app menu, the menu bar extra and the toolbar's "Pair a phone…" (the toolbar draws its own button). The
-  pairing code stays dark on a white square, since a phone must scan it.
-- **Accessibility:** every control keeps its label and shortcut; buttons are at least 44 points tall; Reduce Motion turns off
-  the press movement (the shadow still changes); Increase Contrast adds a black edge.
+The Mac app's own screens and the iPhone's native screens share the organizer look of the Lookout's pages
+([`docs/design/look.md`](look.md), mockup `docs/design/organizer-mockup.html`):
+- **Colours and themes** live in `MidstoryKit/OrganizerPalette.swift` as plain numbers: the roles `ink`, `ink2`, `screen`, `strip`,
+  `stripInk`, `stripOn`, `grid` and `tint` for Classic, Backlight, Paper, Night and Amber, copied from `look.md`, and an
+  `OrganizerTheme` type (`system`, `classic`, `backlight`, `paper`, `night`, `amber`). `system` is Classic in light mode and Night
+  in dark mode. The tests check every pair in `look.md`'s contrast table at 4.5:1 or more in every theme (see-through colours
+  blended over the screen) and that `system` in dark mode equals Night.
+- **Which theme:** the summary (`GET /api/v1/summary`) carries an optional `"theme"`, one of the six names; missing or unknown means
+  `system`. Each app reads it with the summary it already fetches and keeps it in `OrganizerThemeSetting`, which the colours read
+  each time they are drawn. Before the app has a summary, or once it is unpaired, the theme is `system`, which follows the device's
+  own light or dark mode. The theme is one setting for the whole Lookout; it is picked in the Lookout's Setup, not in the apps.
+- **Fonts:** DotGothic16 for headings, numbers and buttons at 16 points or more, Atkinson Hyperlegible for all other text at 13
+  points or more (`OrganizerType` holds the names and minimum sizes). The three TTF files and both `OFL-*.txt` licences are copied
+  from `apps/apple/Fonts/` into the Mac and iPhone apps as resources, so the licences ship inside the app. The iPhone lists the
+  fonts in `UIAppFonts` and scales them with Dynamic Type; the Mac registers them at launch. A font that fails to load falls back
+  to the system font. The Watch keeps the watch's standard look.
+- **Building blocks** (`Mac/OrganizerStyle.swift`, `iOS/App/OrganizerStyle.swift`): `OrganizerScreen` (the screen colour and the
+  title tab), `OrganizerCard` (the tint over the screen, an ink outline), `OrganizerButtonStyle` (rounded and outlined; the main
+  action is filled with ink), `OrganizerBanner` and `OrganizerList` on the Mac, and `OrganizerNotice`, `OrganizerStrip` and
+  `organizerForm()` on the iPhone. `OrganizerStrip` is the dark strip of four round icons (Waiting, Changes, Record, Settings) for
+  a page with no strip of its own. The iPhone still has the console look's names (`Console`, `Plate`, `ConsolePanel`,
+  `PushbuttonStyle`, `DOSScreen`, `DOSDialog`, `DOSButtonStyle`) as thin wrappers drawn in the organizer look, because
+  `WebScreens.swift` uses them; they go when that file moves to the new names.
+- **Where it is used:** on the Mac, the starting, choose-a-home, needs-services, blocked and problem screens, the services banner,
+  the Pair a phone sheet and the Devices window; on the iPhone, the welcome screen, Pairing, Settings and the note sheet's form.
+- **Left native:** the app menu, the menu bar extra and the toolbar's "Pair a phone…". The pairing code stays dark on a white
+  square, since a phone must scan it.
+- **Accessibility:** every control keeps its label and shortcut; buttons are at least 44 points tall; pressing dims a button
+  instead of moving it; Increase Contrast thickens the outline. No sound, glow or animation.
 - **Not checked yet:** how it looks. It builds and its palette is tested, but no one has opened the app on a screen.
 
 ## 2. How native apps talk to the Mac
@@ -1320,7 +1336,7 @@ Files:
     top and nothing at the bottom. Waiting, Today, Changes and Status are the console's pages; the native Waiting list is retired. The
     web view cancels `/app/record` and `/app/settings` and opens the native recorder and Settings as sheets; until the page carries a
     link to `/app/record`, a slim strip (MIDSTORY plate, RECORD and SETTINGS pushbuttons) stands in. Another origin or scheme is
-    refused. `midstory://asks/<id>` loads `/?ask=<id>`, `midstory://` loads `/`. Native screens use the console look (`ConsoleStyle.swift`);
+    refused. `midstory://asks/<id>` loads `/?ask=<id>`, `midstory://` loads `/`. Native screens use the organizer look (`OrganizerStyle.swift`);
   - draft replies with Send (never from the watch's path);
   - notes recorded or typed on the phone (typed through `POST /api/v1/note`, recorded through the voice upload);
   - the outbox and background uploads;

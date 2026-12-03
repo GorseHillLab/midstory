@@ -112,6 +112,10 @@ The Lookout's own screen, with no native tab bar. Its four buttons (Waiting, Tod
 **Record** and **Settings** are the first two rows on **More**. It shows the same pages as the Lookout in the phone's browser; the app signs in to them
 by itself each time it starts, so there is nothing to paste or press.
 
+The app's own screens (pairing, Settings, the recorder's sheet and the welcome screen) and the Mac app's own windows use the
+organizer look: a title tab, outlined cards, rounded buttons, and the Lookout's colour theme (or, with "Match the system", your
+device's light or dark mode), in DotGothic16 and Atkinson Hyperlegible. The Watch keeps the watch's standard look.
+
 ### Answer decisions
 
 On **WAITING**, use Prev and Next to find a question, then tap an option. A question that applies a change shows the difference

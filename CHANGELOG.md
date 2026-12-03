@@ -9,8 +9,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   buttons (Waiting, Today, Changes, More), down the left in a wide window. Status, Jobs, Sources, Privacy, Setup and Voice notes
   moved onto More (with Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone;
   themes come in the next update.
+- **The Mac and iPhone apps' own screens get the organizer look.** Pairing, Settings, the welcome screen and the Mac app's own
+  windows now have a title tab, outlined cards and rounded buttons, in the Lookout's colour theme (or your device's light or
+  dark mode), with DotGothic16 and Atkinson Hyperlegible built in. The Watch is unchanged.
 - **Roadmap.** Phase 4 includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with five colour
-  themes. The Lookout's pages are done; the theme picker, the Mac app's own windows and the iPhone app's own screens are next.
+  themes. The Lookout's pages and the apps' own screens are done; the theme picker is next.
 
 ## 0.1.1 - 2026-12-03 (preview)
 

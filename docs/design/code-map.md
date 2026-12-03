@@ -159,7 +159,7 @@ A native shell around the Lookout's pages. No sandbox. The services run beside t
 - `apps/apple/Mac/Support.swift` (100 lines): Dialogs and small helpers.
 - `apps/apple/Fonts/README.md` (15 lines): The organizer look's fonts as TTF for the apps' own screens, with their licences.
 - `apps/apple/Mac/Log.swift` (150 lines): App log and dev-mode log.
-- `apps/apple/Mac/ConsoleStyle.swift` (230 lines): The console look for native screens.
+- `apps/apple/Mac/OrganizerStyle.swift` (190 lines): The organizer look for native screens: colours, fonts, title tab, cards, buttons.
 - `apps/apple/Mac/QRCodeDrawing.swift` (20 lines): Draws the pairing QR code.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/RuntimeCommand.swift` (100 lines) **(S)**: One call of the bundled kernel: program, arguments, environment; never a shell string.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/NavigationPolicy.swift` (60 lines) **(S)**: Where the web view may go: the exact origin, else the browser, else nowhere.
@@ -176,7 +176,7 @@ A native shell around the Lookout's pages. No sandbox. The services run beside t
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/DeviceListing.swift` (60 lines): One row of the Devices window.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/CLIOutput.swift` (110 lines): The shapes the kernel prints for the app (`--json`).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/DevMode.swift` (170 lines): Dev mode: the decision, redaction and rotating log.
-- `apps/apple/MidstoryKit/Sources/MidstoryKit/ConsolePalette.swift` (90 lines): The console look's colours as plain numbers.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/OrganizerPalette.swift` (150 lines): The organizer look's themes, contrast pairs and type rules as plain numbers.
 
 ## iPhone and Apple Watch apps
 
@@ -215,7 +215,7 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/iOS/App/NotesViews.swift` (340 lines): Note recording screens.
 - `apps/apple/iOS/App/SettingsView.swift` (80 lines): Settings.
 - `apps/apple/iOS/App/Support.swift` (150 lines): Launch arguments (`--demo`) and small helpers.
-- `apps/apple/iOS/App/ConsoleStyle.swift` (200 lines): The console look for native screens.
+- `apps/apple/iOS/App/OrganizerStyle.swift` (270 lines): The organizer look for native screens, the dark strip, and the old Console names as wrappers.
 - `apps/apple/Watch/App/MidstoryWatchApp.swift` (10 lines): App entry.
 - `apps/apple/Watch/App/WatchModel.swift` (240 lines): What the watch screens show; records and hands to the phone; holds no token.
 - `apps/apple/Watch/App/Recorder.swift` (100 lines): One recording, AAC, stops at 2 minutes.
