@@ -2,6 +2,7 @@
 """demo_video: make the 3-minute demo video from this repo, on invented notes. Standard library only.
 
   uv run python tools/demo_video.py [--dark] [--frames-only] [--out DIR] [--chrome PATH] [--ffmpeg PATH]
+  uv run python tools/demo_video.py --stills DIR [--dark] [--chrome PATH]
 
 It builds the same demo home `midstory demo` builds (Pat Example and friends), starts a Lookout on 127.0.0.1 for it, pairs a
 headless Chrome, and walks the storyboard below: a proposal, the change shown, your yes (the Yes button pressed in the page, so
@@ -13,6 +14,9 @@ build/). Chrome is always headless with a temporary profile: no window opens. No
 
 Pixels cannot be leak-scanned, so before each screenshot the live page's HTML is checked for a path, this computer's names, the
 user name or a tailnet name, and the run stops if one is there. Pages that show paths (the Setup pages) are not in the storyboard.
+
+With --stills DIR it makes no video. It walks the same storyboard and writes the README's screenshots into DIR (the STILLS list
+below: phone shots and desktop shots), with the same HTML check before each one. Never a Setup page.
 
 Exit codes: 0 done, 1 a step failed or a page failed the leak check, 2 usage error.
 """
@@ -47,6 +51,8 @@ sys.path.insert(0, str(ROOT))
 
 STAGE = (1920, 1080)
 PHONE = (390, 844)  # CSS pixels; screenshots are taken at device scale 2
+DESKTOP = (1280, 800)  # CSS pixels, for the README's desktop stills, at device scale 1
+MAX_STILL_BYTES = 350_000  # a README image stays small; a larger one is shrunk (see shrink_png)
 SCALE = 2
 FPS = 30
 FADE = 0.5  # seconds of cross-fade between scenes
@@ -154,6 +160,43 @@ STORYBOARD: tuple[Scene, ...] = (
           "yourself, on your own machine, with one command.",
           card=("MIDSTORY", "Local-first. Open source. Try it: midstory demo"), hold=5),
 )
+
+
+@dataclass(frozen=True)
+class Still:
+    """One README screenshot. A phone still photographs the storyboard scene `scene` as the video does. A desktop still is taken
+    right after that scene, with the window made desktop-sized, by opening `path` and applying `view`."""
+    name: str            # the file name, without .png
+    scene: str           # the storyboard scene it belongs to
+    desktop: bool = False
+    path: str = ""       # desktop only: the page to open ({meeting} and so on, as in a scene's URL)
+    view: View = field(default_factory=View)
+
+
+STILLS: tuple[Still, ...] = (
+    Still("phone-decision", "waiting"),   # a decision card waiting for a yes
+    Still("phone-change", "diff"),        # the change shown before you approve
+    Still("phone-undo", "undo"),          # the Undo button
+    Still("desktop-lookout", "waiting", desktop=True, path="/?ask={meeting}", view=View(open_details=True)),
+)
+
+
+def stills_plan(stills=STILLS, storyboard=STORYBOARD) -> dict[str, list[Still]]:
+    """Which stills to take after which scene. Raises ValueError for a still whose scene is missing or is a card (no page)."""
+    by_id = {s.id: s for s in storyboard}
+    plan: dict[str, list[Still]] = {}
+    names = set()
+    for still in stills:
+        scene = by_id.get(still.scene)
+        if scene is None or scene.card is not None:
+            raise ValueError(f"still {still.name}: no page scene called {still.scene!r}")
+        if still.name in names or not re.fullmatch(r"[a-z0-9-]+", still.name):
+            raise ValueError(f"still {still.name!r}: a repeated or odd file name")
+        if still.desktop and not still.path:
+            raise ValueError(f"still {still.name}: a desktop still needs a page to open")
+        names.add(still.name)
+        plan.setdefault(still.scene, []).append(still)
+    return plan
 
 
 def scene_seconds(scene: Scene) -> float:
@@ -318,6 +361,7 @@ class Driver:
     def press(self, spec: Press) -> None: ...
     def prepare(self, view: View) -> None: ...
     def screenshot(self, dest: Path) -> None: ...
+    def set_viewport(self, w: int, h: int, scale: float) -> None: ...
 
 
 class HttpDriver(Driver):
@@ -733,6 +777,58 @@ def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | No
     return 0
 
 
+def shrink_png(path: Path, limit: int = MAX_STILL_BYTES, sips: str | None = None) -> None:
+    """Make a PNG smaller with the Mac's own `sips` (halving its size step by step) until it is under `limit` bytes."""
+    sips = shutil.which("sips") if sips is None else sips
+    while path.stat().st_size > limit:
+        if not sips:
+            raise RuntimeError(f"{path.name} is over {limit // 1000} KB and there is no sips to shrink it")
+        width = int(re.search(r"pixelWidth:\s*(\d+)", subprocess.run([sips, "-g", "pixelWidth", str(path)], capture_output=True, text=True).stdout).group(1))  # noqa: S603
+        done = subprocess.run([sips, "--resampleWidth", str(int(width * 0.85)), str(path)], capture_output=True, text=True)  # noqa: S603
+        if done.returncode != 0:
+            raise RuntimeError(f"sips could not shrink {path.name}")
+
+
+def make_stills(out: Path, *, dark: bool, chrome_exe: str | None, say=print) -> int:
+    chrome_path = find_chrome(chrome_exe)
+    if not chrome_path:
+        say("No Chrome or Chromium found. Install one, or pass --chrome PATH.")
+        return 1
+    plan = stills_plan()
+    out.mkdir(parents=True, exist_ok=True)
+    taken = 0
+    with Rig() as rig, tempfile.TemporaryDirectory(prefix="midstory-demo-chrome-") as profile, \
+            Chrome(chrome_path, Path(profile)) as chrome:
+        driver = ChromeDriver(chrome, rig.base, dark)
+        driver.pair(rig.pair_url())
+        before = rig.snapshot()
+        for scene in STORYBOARD:
+            if scene.card is not None:
+                continue
+            here = plan.get(scene.id, [])
+            phone = next((s for s in here if not s.desktop), None)
+            walk_scene(scene, rig, driver, out / f"{phone.name}.png" if phone else None)
+            if phone:
+                shrink_png(out / f"{phone.name}.png")
+                say(f"  {phone.name}.png")
+                taken += 1
+            for still in (s for s in here if s.desktop):
+                driver.set_viewport(*DESKTOP, 1)
+                driver.open(rig.url(still.path))
+                driver.prepare(still.view)
+                check_page(driver.html(), f"still {still.name}")
+                driver.screenshot(out / f"{still.name}.png")
+                shrink_png(out / f"{still.name}.png")
+                driver.set_viewport(*PHONE, SCALE)
+                say(f"  {still.name}.png")
+                taken += 1
+        if rig.snapshot() != before:
+            say("The notes are not back as they were after the undo; the pictures would be wrong. Stopping.")
+            return 1
+    say(f"{taken} pictures in {out}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="demo_video", description="Make the demo video from the repo, on invented notes.")
     p.add_argument("--dark", action="store_true", help="use the dark look")
@@ -740,8 +836,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default=str(ROOT / "build" / "demo-video"), help="where to write (default build/demo-video)")
     p.add_argument("--chrome", help="path to Chrome or Chromium")
     p.add_argument("--ffmpeg", help="path to ffmpeg")
+    p.add_argument("--stills", metavar="DIR", help="make no video; write the README's screenshots into DIR")
     args = p.parse_args(argv)
     try:
+        if args.stills:
+            return make_stills(Path(args.stills).resolve(), dark=args.dark, chrome_exe=args.chrome)
         return make_video(Path(args.out).resolve(), dark=args.dark, frames_only=args.frames_only, chrome_exe=args.chrome,
                           ffmpeg_exe=args.ffmpeg)
     except (LeakError, RuntimeError) as exc:

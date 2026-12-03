@@ -232,3 +232,58 @@ def test_chrome_renders_a_scene_and_presses_the_button(tmp_path):
             for name in ("waiting", "diff", "yes", "yes-pressed"):  # the real button, pressed in the real page
                 dv.walk_scene(by_id[name], rig, driver, work / f"{name}.png")
             assert rig.snapshot() != before
+
+
+# ---------------------------------------------------------------- the README stills (--stills), offline
+
+def test_stills_plan_points_at_real_page_scenes():
+    plan = dv.stills_plan()
+    by_id = {s.id: s for s in dv.STORYBOARD}
+    names = [st.name for group in plan.values() for st in group]
+    assert len(names) == len(set(names)) == len(dv.STILLS)
+    assert sum(1 for st in dv.STILLS if not st.desktop) >= 3 and sum(1 for st in dv.STILLS if st.desktop) >= 1
+    for scene_id in plan:
+        assert by_id[scene_id].card is None
+    assert not any("setup" in (st.path + st.scene).lower() for st in dv.STILLS)  # Setup pages show paths
+
+
+@pytest.mark.parametrize("bad", [
+    dv.Still("x", "title"),                          # a card has no page
+    dv.Still("x", "no-such-scene"),
+    dv.Still("Bad Name", "today"),
+    dv.Still("x", "today", desktop=True),            # a desktop still needs a path
+])
+def test_stills_plan_refuses_a_bad_still(bad):
+    with pytest.raises(ValueError):
+        dv.stills_plan((bad,))
+
+
+def test_stills_plan_refuses_a_repeated_name():
+    with pytest.raises(ValueError):
+        dv.stills_plan((dv.Still("x", "today"), dv.Still("x", "diff")))
+
+
+def test_stills_option_runs_make_stills_and_never_the_video(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(dv, "make_stills", lambda out, **kw: calls.append((out, kw)) or 0)
+    monkeypatch.setattr(dv, "make_video", lambda *a, **k: pytest.fail("no video with --stills"))
+    assert dv.main(["--stills", str(tmp_path / "pics"), "--dark", "--chrome", "/x/chrome"]) == 0
+    assert calls == [((tmp_path / "pics").resolve(), {"dark": True, "chrome_exe": "/x/chrome"})]
+
+
+def test_make_stills_says_so_when_chrome_is_missing(tmp_path, monkeypatch):
+    lines = []
+    monkeypatch.setattr(dv, "find_chrome", lambda given=None: None)
+    assert dv.make_stills(tmp_path, dark=False, chrome_exe=None, say=lines.append) == 1
+    assert "Chrome" in lines[0] and not list(tmp_path.iterdir())
+
+
+def test_shrink_png_leaves_a_small_file_and_needs_sips_for_a_big_one(tmp_path):
+    small = tmp_path / "a.png"
+    small.write_bytes(b"x" * 100)
+    dv.shrink_png(small, limit=1000, sips="/nonexistent")
+    assert small.read_bytes() == b"x" * 100
+    big = tmp_path / "b.png"
+    big.write_bytes(b"x" * 5000)
+    with pytest.raises(RuntimeError, match="sips"):
+        dv.shrink_png(big, limit=1000, sips="")
