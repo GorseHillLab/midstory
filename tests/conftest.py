@@ -7,6 +7,17 @@ import pytest
 
 GOLDEN = Path(__file__).resolve().parent / "fixtures"
 
+# The XDG folder settings point at the real home's folders on some machines (GitHub's Linux runners set XDG_CONFIG_HOME, for
+# one). The code follows them, so a test that only moves HOME would still reach the real folders. Every test starts without
+# them; a test that wants one sets it itself.
+XDG_FOLDERS = ("XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME")
+
+
+@pytest.fixture(autouse=True)
+def _no_real_xdg_folders(monkeypatch):
+    for name in XDG_FOLDERS:
+        monkeypatch.delenv(name, raising=False)
+
 
 def pytest_addoption(parser):
     parser.addoption(
