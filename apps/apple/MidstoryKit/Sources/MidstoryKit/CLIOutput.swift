@@ -133,7 +133,8 @@ public struct TailscaleSetup: Decodable, Equatable, Sendable {
     public var enableURL: URL? {
         guard status == "needs_enabling", let text = link, let url = URL(string: text),
               url.scheme?.lowercased() == "https", url.host?.lowercased() == Self.enableHost,
-              url.user == nil, url.port == nil else { return nil }
+              url.user == nil, url.port == nil,
+              text.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7F }) else { return nil }  // printable ASCII only
         return url
     }
 

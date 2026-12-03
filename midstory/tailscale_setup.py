@@ -28,7 +28,7 @@ SERVE_TIMEOUT = 30.0
 ENABLE_HOST = "login.tailscale.com"
 _ALLOWED_SUBCOMMANDS = ("status", "serve")  # nothing else is ever built; `funnel` in particular is not
 
-STATUSES = ("ok", "not_installed", "not_signed_in", "no_name", "port_in_use", "needs_enabling", "failed", "config_failed")
+STATUSES = ("ok", "funnel_on", "not_installed", "not_signed_in", "no_name", "port_in_use", "needs_enabling", "failed", "config_failed")
 
 
 @dataclass
@@ -94,6 +94,8 @@ def enable_link(output: str) -> str:
     """The `https://login.tailscale.com/...` link in Tailscale's output, or "" (no other address is ever returned)."""
     for match in re.findall(r"https://[^\s\"'<>]+", output):
         url = match.rstrip(".,;)")
+        if not all(" " < c <= "~" for c in url):  # printable ASCII only: no control characters
+            continue
         parts = urlparse(url)
         if parts.scheme == "https" and parts.hostname == ENABLE_HOST and parts.username is None and parts.port is None:
             return url
@@ -117,23 +119,65 @@ def _is_tailnet_name(name: str) -> bool:
     return name.endswith(".ts.net") and len(name) > len(".ts.net") and not any(c.isspace() or c in "/:@" for c in name)
 
 
+FUNNEL_MESSAGE = ("Tailscale Funnel is on for this Mac, which puts it on the public internet. Midstory won't add the Lookout "
+                  "while Funnel is on and changed nothing. Turn Funnel off in Tailscale, then try again.")
+
+
+def _valid_site_key(key: object) -> bool:
+    """A `Web` key is `host:port` with a port from 1 to 65535."""
+    if not isinstance(key, str) or ":" not in key:
+        return False
+    host, _, port = key.rpartition(":")
+    if host.startswith("[") and host.endswith("]"):
+        host = host[1:-1]
+    return bool(host) and "[" not in host and "]" not in host and port.isdigit() and port.isascii() and 0 < int(port) < 65536
+
+
 def serve_state(serve: object, name: str, port: int) -> str:
-    """"empty" (nothing on HTTPS 443), "ours" (443 already proxies to the Lookout's port) or "other"."""
+    """"empty" (nothing on HTTPS 443), "ours" (443 already proxies to the Lookout's port), "other", "funnel_on" (Funnel is on for
+    anything) or "failed" (a shape that can't be read)."""
     if not isinstance(serve, dict):
+        return "failed"
+    funnel = serve.get("AllowFunnel")
+    if funnel:  # first, before anything else: Funnel on means the open internet
+        if not isinstance(funnel, dict):
+            return "failed"
+        if any(funnel.values()):
+            return "funnel_on"
+    tcp, web, fg = serve.get("TCP"), serve.get("Web"), serve.get("Foreground")
+    if (tcp is not None and not isinstance(tcp, dict)) or (web is not None and not isinstance(web, dict)):
+        return "failed"
+    tcp, web = tcp or {}, web or {}
+    if fg:  # a `tailscale serve` running in a terminal: can't tell what it holds, so it counts as someone else's
         return "other"
-    tcp = serve.get("TCP") or {}
-    web = serve.get("Web") or {}
-    on_443 = ("443" in tcp) or any(str(k).endswith(":443") for k in web)
+    if any(not _valid_site_key(k) for k in web):
+        return "failed"
+    on_443 = ("443" in tcp) or any(k.endswith(":443") for k in web)
     if not on_443:
         return "empty"
+    entry = tcp.get("443")
+    if "443" in tcp and not isinstance(entry, dict):
+        return "failed"
     wanted = {f"http://127.0.0.1:{port}", f"http://127.0.0.1:{port}/", f"http://localhost:{port}", f"http://localhost:{port}/"}
-    site = web.get(f"{name}:443") if isinstance(web, dict) else None
+    site = web.get(f"{name}:443")
     handlers = site.get("Handlers") if isinstance(site, dict) else None
-    if (isinstance(tcp, dict) and tcp.get("443", {}).get("HTTPS") and len([k for k in web if str(k).endswith(":443")]) == 1
+    if (isinstance(entry, dict) and entry.get("HTTPS") and len([k for k in web if k.endswith(":443")]) == 1
             and isinstance(handlers, dict) and list(handlers) == ["/"]
             and isinstance(handlers["/"], dict) and handlers["/"].get("Proxy") in wanted):
         return "ours"
     return "other"
+
+
+def _read_serve_status(run: Run) -> object:
+    """The parsed `serve status --json` text: {} for blank, `null` or `{}`; None when it isn't JSON."""
+    text = run.stdout.strip()
+    if not text:
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return None
+    return {} if data is None else data
 
 
 def _add_host_text(raw: str, name: str) -> str:
@@ -175,16 +219,16 @@ def _add_host_text(raw: str, name: str) -> str:
     return "".join(lines)
 
 
-def add_allowed_host(home: Path, name: str) -> bool:
-    """Put `name` in `allowed_hosts` under `[lookout]` in the home's `config.toml`. True when the file changed. The new text is
-    parsed by the real config loader before it is written; if it doesn't hold the name, nothing is written."""
+def prepare_allowed_host(home: Path, name: str) -> Optional[str]:
+    """The new `config.toml` text with `name` in `allowed_hosts` under `[lookout]`, or None when it is already there. The text is
+    parsed by the real config loader first; if it doesn't hold the name, this raises and nothing is to be written."""
     path = Path(home) / "config.toml"
     try:
         raw = path.read_bytes().decode("utf-8")
     except FileNotFoundError:
         raw = ""
     if name in config_mod.load(Path(home)).lookout_allowed_hosts:
-        return False
+        return None
     new = _add_host_text(raw, name)
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:  # check the result in a scratch copy first
@@ -195,7 +239,20 @@ def add_allowed_host(home: Path, name: str) -> bool:
             ok = False
     if not ok:
         raise MidstoryError(f'Midstory could not edit config.toml safely. Add "{name}" to allowed_hosts under [lookout] yourself.')
+    return new
+
+
+def write_allowed_host(home: Path, new: str) -> None:
+    path = Path(home) / "config.toml"
     write_atomic(path, new.encode("utf-8"), 0o600 if not path.exists() else (path.stat().st_mode & 0o777))
+
+
+def add_allowed_host(home: Path, name: str) -> bool:
+    """Put `name` in `allowed_hosts` under `[lookout]` in the home's `config.toml`. True when the file changed."""
+    new = prepare_allowed_host(home, name)
+    if new is None:
+        return False
+    write_allowed_host(home, new)
     return True
 
 
@@ -220,8 +277,15 @@ def setup(
                       "account's DNS settings, then run this again.")
     base = f"https://{name}"
     sv = run(build_command(tool, "serve", "status", "--json"), STATUS_TIMEOUT)
-    served = _json(sv) if not sv.timed_out and sv.returncode == 0 else None
-    state = serve_state(served if served is not None else {}, name, port) if sv.returncode == 0 and not sv.timed_out else "other"
+    if sv.timed_out or sv.returncode != 0:
+        return Result("failed", "Midstory could not read Tailscale's serve settings, so it changed nothing. Check that Tailscale "
+                      "is running, then run this again.", host=name)
+    served = _read_serve_status(sv)
+    state = serve_state(served, name, port) if served is not None else "failed"
+    if state == "funnel_on":
+        return Result("funnel_on", FUNNEL_MESSAGE, host=name)
+    if state == "failed":
+        return Result("failed", "Midstory could not understand Tailscale's serve settings, so it changed nothing.", host=name)
     if state == "other":
         return Result("port_in_use", "Tailscale already serves something else on HTTPS port 443 on this Mac. Midstory changed "
                       "nothing. Turn the other serve off first, or set the Lookout up by hand as the phone guide describes.", host=name)
@@ -233,6 +297,10 @@ def setup(
         would.append(f"add {name} to allowed_hosts under [lookout] in config.toml (if it isn't there)")
         would.append("restart the Lookout service (if one is installed)")
         return Result("ok", "Dry run: nothing was changed.", host=name, base=base, would=would)
+    try:  # build and check the new config before anything is run, so a bad edit leaves Tailscale alone
+        new_config = prepare_allowed_host(home, name)
+    except MidstoryError as e:
+        return Result("config_failed", str(e), host=name)
     if state == "empty":
         r = run(serve_cmd, SERVE_TIMEOUT)
         link = enable_link(r.stdout + "\n" + r.stderr)
@@ -245,14 +313,18 @@ def setup(
             detail = " ".join((r.stderr or r.stdout).split())[:200]
             return Result("failed", "Tailscale could not set up serve" + (f": {detail}" if detail else ".") , host=name)
     try:
-        add_allowed_host(home, name)
-    except MidstoryError as e:
+        if new_config is not None:
+            write_allowed_host(home, new_config)
+    except (MidstoryError, OSError) as e:
         return Result("config_failed", str(e), host=name)
+    restarted = False
     if restart is not None:
         try:
-            restart()
+            restarted = bool(restart())
         except MidstoryError as e:
             return Result("failed", f"The name is saved, but the Lookout did not restart ({e}). Restart it with: midstory schedule restart",
                           host=name)
-    return Result("ok", "Your phone can now pair: open Pair a phone in the Mac app, or run `midstory lookout pair`.",
-                  host=name, base=base)
+    message = "Your phone can now pair: open Pair a phone in the Mac app, or run `midstory lookout pair`."
+    if not restarted:
+        message += " If you started the Lookout by hand, restart it so it picks up the new name."
+    return Result("ok", message, host=name, base=base)

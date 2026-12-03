@@ -139,6 +139,83 @@ def test_something_else_on_443_changes_nothing(home):
     assert (home / "config.toml").read_bytes() == before
 
 
+def _with(base, **extra):
+    return json.dumps({**json.loads(base), **extra})
+
+
+@pytest.mark.parametrize("serve_status", [
+    _with(OURS, AllowFunnel={NAME + ":443": True}),
+    _with(OTHER, AllowFunnel={NAME + ":443": True}),
+    _with(OURS, AllowFunnel={"other.example.ts.net:8443": True}),
+    json.dumps({"AllowFunnel": {NAME + ":443": True}}),  # funnel on with nothing on 443: still a stop
+])
+def test_funnel_on_stops_and_changes_nothing(home, serve_status):
+    before = (home / "config.toml").read_bytes()
+    fake, restarted = Fake(serve_status=serve_status), []
+    r = run(home, fake, restart=lambda: restarted.append(1))
+    assert r.status == "funnel_on" and "Funnel" in r.message
+    assert not fake.serve_calls() and not restarted and (home / "config.toml").read_bytes() == before
+
+
+def test_funnel_false_is_fine(home):
+    r = run(home, Fake(serve_status=_with(OURS, AllowFunnel={NAME + ":443": False})))
+    assert r.status == "ok" and hosts(home) == (NAME,)
+
+
+@pytest.mark.parametrize("out", ["not json", "[1, 2]", '"text"', "42"])
+def test_output_that_is_not_json_stops_without_serving(home, out):
+    fake = Fake(serve_status=out)
+    r = run(home, fake)
+    assert r.status == "failed" and not fake.serve_calls() and hosts(home) == ()
+
+
+@pytest.mark.parametrize("out", ["", "  \n", "null", "{}"])
+def test_blank_null_or_empty_means_nothing_served(home, out):
+    fake = Fake(serve_status=out)
+    assert run(home, fake).status == "ok" and len(fake.serve_calls()) == 1
+
+
+@pytest.mark.parametrize("fg", [{"s1": {"TCP": {"443": {"HTTPS": True}}}}, {"s1": {"TCP": {"8080": {}}}}])
+def test_a_foreground_serve_counts_as_other(home, fg):
+    fake = Fake(serve_status=json.dumps({"Foreground": fg}))
+    assert run(home, fake).status == "port_in_use" and not fake.serve_calls()
+
+
+@pytest.mark.parametrize("bad", [
+    {"Web": {NAME + ":99999": {}}}, {"Web": {NAME + ":abc": {}}}, {"Web": {"[": {}}}, {"TCP": {"443": None}},
+    {"TCP": []}, {"Web": "x"}, {"AllowFunnel": "yes"},
+])
+def test_unreadable_shapes_are_failed_not_a_traceback(home, bad):
+    fake = Fake(serve_status=json.dumps(bad))
+    r = run(home, fake)
+    assert r.status == "failed" and not fake.serve_calls()
+
+
+def test_a_failed_serve_status_call_is_not_called_port_in_use(home):
+    for bad in (ts.Run(1, "", "boom"), ts.Run(-1, "", "", timed_out=True)):
+        fake = Fake(serve_status=bad)
+        r = run(home, fake)
+        assert r.status == "failed" and "already serves" not in r.message and not fake.serve_calls()
+
+
+def test_a_config_that_cannot_be_edited_stops_before_serve_runs(home):
+    (home / "config.toml").write_text((home / "config.toml").read_text() + "lookout = { port = 9000 }\n")
+    fake = Fake()
+    r = run(home, fake)
+    assert r.status == "config_failed" and not fake.serve_calls()
+
+
+def test_without_a_service_the_ok_message_says_to_restart_by_hand(home):
+    assert "restart" in run(home, Fake(), restart=lambda: False).message.lower()
+    assert "restart" not in run(home, Fake(serve_status=OURS), restart=lambda: True).message.lower()
+
+
+def test_a_link_with_a_control_character_is_refused():
+    assert ts.enable_link("https://login.tailscale.com/f/serve\x1b[31m?x=1") == ""
+    assert ts.enable_link("https://login.tailscale.com/f/serve\x07") == ""
+    assert ts.enable_link(LINK) == LINK
+
+
 def test_needs_enabling_returns_only_a_tailscale_link(home):
     fake = Fake(serve=ts.Run(-1, f"Serve is not enabled on your tailnet.\nTo enable, visit:\n  {LINK}\n", timed_out=True))
     r = run(home, fake)

@@ -727,7 +727,7 @@ final class AppModel: ObservableObject {
         qr = .settingUpTailscale
         qrTask = Task { [weak self] in
             guard let self = self else { return }
-            let r = await Runner.run(commands.tailscaleSetup(), timeout: 60)
+            let r = await Runner.run(commands.tailscaleSetup(), timeout: 120)
             if Task.isCancelled { return }
             // The command prints its JSON for every outcome, so it is read whatever the exit status was.
             guard let result = try? CLIOutput.tailscaleSetup(r.stdout) else {

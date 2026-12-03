@@ -23,7 +23,7 @@ final class TailscaleSetupTests: XCTestCase {
     }
 
     func testEveryStoppedStatusShowsItsSentenceWithoutAnExtraButton() throws {
-        for status in ["not_signed_in", "no_name", "port_in_use", "failed", "config_failed", "something_new"] {
+        for status in ["not_signed_in", "no_name", "port_in_use", "funnel_on", "failed", "config_failed", "something_new"] {
             let r = try parse(#"{"status": "\#(status)", "message": "A sentence."}"#)
             XCTAssertEqual(r.message, "A sentence.")
             XCTAssertEqual(r.extra, .none, status)
@@ -40,7 +40,7 @@ final class TailscaleSetupTests: XCTestCase {
         let good = try parse(#"{"status": "needs_enabling", "message": "Turn it on.", "link": "https://login.tailscale.com/f/serve?node=n123"}"#)
         XCTAssertEqual(good.extra, .openTailscalePage(URL(string: "https://login.tailscale.com/f/serve?node=n123")!))
         for bad in ["https://login.tailscale.com.evil.example/x", "http://login.tailscale.com/x", "https://example.com/?a=login.tailscale.com",
-                    "https://login.tailscale.com" + "@evil.example/x", "https://login.tailscale.com:8443/x", "file:///etc/hosts", ""] {
+                    "https://login.tailscale.com" + "@evil.example/x", "https://login.tailscale.com:8443/x", "file:///etc/hosts", "", "https://login.tailscale.com/x\\u001B[31m"] {
             let r = try parse(#"{"status": "needs_enabling", "message": "Turn it on.", "link": "\#(bad)"}"#)
             XCTAssertEqual(r.extra, .none, bad)
         }
