@@ -14,8 +14,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - **The Mac and iPhone apps' own screens get the organizer look.** Pairing, Settings, the welcome screen and the Mac app's own
   windows now have a title tab, outlined cards and rounded buttons, in the Lookout's colour theme (or your device's light or
   dark mode), with DotGothic16 and Atkinson Hyperlegible built in. The Watch is unchanged.
-- **Roadmap.** Phase 4 includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with five colour
-  themes. The Lookout's pages, the apps' own screens and the theme picker are done.
+- **Roadmap.** Phase 4's organizer look is done: a pocket-organizer redesign of the Lookout's pages and the apps' own screens,
+  with five colour themes and the theme picker. Its hands-on check is still to come.
 - **The README's pictures and the demo video's stage show the new look.** The four screenshots were taken again in the organizer
   look (the desktop one now shows the decision with its File them and Not these buttons), and the video's title card and frames
   use the Classic colours (Night for the dark version).
