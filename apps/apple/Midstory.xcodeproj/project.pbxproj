@@ -12,6 +12,16 @@
 		C10000000000000000000001 /* MidstoryKit in Frameworks */ = {isa = PBXBuildFile; productRef = C10000000000000000000020 /* MidstoryKit */; };
 		C10000000000000000000030 /* Midstory.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = C10000000000000000000002 /* Midstory.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		A10000000000000000000050 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000052 /* Sparkle */; };
+		A10000000000000000000100 /* DotGothic16-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000100 /* DotGothic16-Regular.ttf */; };
+		B10000000000000000000100 /* DotGothic16-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000100 /* DotGothic16-Regular.ttf */; };
+		A10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf */; };
+		B10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf */; };
+		A10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf */; };
+		B10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf */; };
+		A10000000000000000000103 /* OFL-DotGothic16.txt in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000103 /* OFL-DotGothic16.txt */; };
+		B10000000000000000000103 /* OFL-DotGothic16.txt in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000103 /* OFL-DotGothic16.txt */; };
+		A10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt */; };
+		B10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt in Resources */ = {isa = PBXBuildFile; fileRef = D10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -19,6 +29,11 @@
 		B10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C10000000000000000000002 /* Midstory.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Midstory.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		D10000000000000000000001 /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		D10000000000000000000100 /* DotGothic16-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = DotGothic16-Regular.ttf; path = Fonts/DotGothic16-Regular.ttf; sourceTree = "<group>"; };
+		D10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = AtkinsonHyperlegible-Regular.ttf; path = Fonts/AtkinsonHyperlegible-Regular.ttf; sourceTree = "<group>"; };
+		D10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; name = AtkinsonHyperlegible-Bold.ttf; path = Fonts/AtkinsonHyperlegible-Bold.ttf; sourceTree = "<group>"; };
+		D10000000000000000000103 /* OFL-DotGothic16.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = OFL-DotGothic16.txt; path = Fonts/OFL-DotGothic16.txt; sourceTree = "<group>"; };
+		D10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt */ = {isa = PBXFileReference; lastKnownFileType = text; name = OFL-AtkinsonHyperlegible.txt; path = Fonts/OFL-AtkinsonHyperlegible.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -81,6 +96,11 @@
 				C10000000000000000000003 /* Watch App */,
 				C10000000000000000000040 /* Watch DirectPath */,
 				D10000000000000000000001 /* Signing.xcconfig */,
+				D10000000000000000000100 /* DotGothic16-Regular.ttf */,
+				D10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf */,
+				D10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf */,
+				D10000000000000000000103 /* OFL-DotGothic16.txt */,
+				D10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt */,
 				A10000000000000000000006 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -244,6 +264,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000100 /* DotGothic16-Regular.ttf in Resources */,
+				A10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf in Resources */,
+				A10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf in Resources */,
+				A10000000000000000000103 /* OFL-DotGothic16.txt in Resources */,
+				A10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -251,6 +276,11 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B10000000000000000000100 /* DotGothic16-Regular.ttf in Resources */,
+				B10000000000000000000101 /* AtkinsonHyperlegible-Regular.ttf in Resources */,
+				B10000000000000000000102 /* AtkinsonHyperlegible-Bold.ttf in Resources */,
+				B10000000000000000000103 /* OFL-DotGothic16.txt in Resources */,
+				B10000000000000000000104 /* OFL-AtkinsonHyperlegible.txt in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

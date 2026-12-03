@@ -30,7 +30,10 @@ final class AppModel: ObservableObject {
 
     @Published private(set) var mode: Mode = .unpaired
     @Published private(set) var asks: [Ask] = []
-    @Published private(set) var summary: SummaryResponse?
+    @Published private(set) var summary: SummaryResponse? {
+        // The Lookout's theme colours this app's own screens; with no summary (unpaired, or before the first read) it is `system`.
+        didSet { OrganizerThemeSetting.shared.current = summary?.organizerTheme ?? .system }
+    }
     @Published private(set) var changes: [Change] = []
     @Published private(set) var targets: TargetsResponse?
     @Published private(set) var outbox: [OutboxItem] = []

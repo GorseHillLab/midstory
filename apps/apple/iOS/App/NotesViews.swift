@@ -96,7 +96,7 @@ struct NotesView: View {
                 outboxSection
                 recentSection
             }
-            .consoleForm()
+            .organizerForm()
             .navigationTitle("Record a note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { if let onDone = onDone { ToolbarItem(placement: .confirmationAction) { Button("Done", action: onDone) } } }

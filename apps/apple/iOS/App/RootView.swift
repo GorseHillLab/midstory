@@ -52,17 +52,15 @@ struct WelcomeView: View {
     @Binding var showPair: Bool
 
     var body: some View {
-        ConsolePanel(title: "Midstory") {
-            DOSScreen(bar: "MIDSTORY") {
-                DOSDialog(title: "Welcome") {
-                    Text("Answer your questions and add notes from your phone.")
-                    Text("Midstory runs on your own Mac; this app only talks to it, over Tailscale.")
-                }
+        OrganizerScreen(title: "Midstory") {
+            OrganizerCard(title: "Welcome") {
+                Text("Answer your questions and add notes from your phone.")
+                Text("Midstory runs on your own Mac; this app only talks to it, over Tailscale.")
             }
             Button("PAIR WITH YOUR MAC") { showPair = true }
-                .buttonStyle(PushbuttonStyle(lit: true))
+                .buttonStyle(OrganizerButtonStyle(filled: true, minHeight: 58, fillsWidth: true))
             Button("TRY THE DEMO (NO MAC NEEDED)") { model.enterDemo() }
-                .buttonStyle(PushbuttonStyle())
+                .buttonStyle(OrganizerButtonStyle(minHeight: 58, fillsWidth: true))
             Spacer(minLength: 0)
         }
     }

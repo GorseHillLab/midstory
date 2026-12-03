@@ -14,40 +14,40 @@ struct PairView: View {
 
     var body: some View {
         ZStack {
-            Console.steel2.ignoresSafeArea()
+            Organizer.screen.ignoresSafeArea()
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack {
-                        Plate(text: "Pair", size: 20)
+                        OrganizerTab(text: "Pair", size: 20)
                         Spacer()
-                        Button("CANCEL") { isPresented = false }.buttonStyle(PushbuttonStyle(minHeight: 40)).frame(width: 110)
+                        Button("CANCEL") { isPresented = false }.buttonStyle(OrganizerButtonStyle(minHeight: 44)).frame(width: 110)
                     }
-                    DOSScreen(bar: "PAIR WITH YOUR MAC") {
+                    VStack(alignment: .leading, spacing: 18) {
                         Text("On your Mac, open Midstory and choose “Pair a phone…”. Then scan the code, or send yourself the link and paste it here.")
-                            .foregroundStyle(Console.screenDim)
-                        DOSDialog(title: "Scan") {
+                            .foregroundStyle(Organizer.ink2)
+                        OrganizerCard(title: "Scan") {
                             Button { scanning = true } label: { Label("Scan the QR code", systemImage: "qrcode.viewfinder") }
-                                .buttonStyle(DOSButtonStyle(def: true))
+                                .buttonStyle(OrganizerButtonStyle(filled: true))
                         }
-                        DOSDialog(title: "Or paste the link") {
+                        OrganizerCard(title: "Or paste the link") {
                             TextField("https://…/pair/…", text: $text, axis: .vertical)
                                 .textInputAutocapitalization(.never).autocorrectionDisabled().lineLimit(1...4)
-                                .foregroundStyle(.white).tint(Console.screenAcc)
-                                .padding(6).background(Color.black)
+                                .foregroundStyle(Organizer.ink).tint(Organizer.ink)
+                                .padding(8).background(Organizer.screen, in: RoundedRectangle(cornerRadius: 8))
+                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Organizer.ink, lineWidth: 1))
                             HStack(spacing: 14) {
-                                Button("Paste") { text = UIPasteboard.general.string ?? text }.buttonStyle(DOSButtonStyle(quiet: true))
-                                Button("Continue") { check(text) }.buttonStyle(DOSButtonStyle(def: true))
+                                Button("Paste") { text = UIPasteboard.general.string ?? text }.buttonStyle(OrganizerButtonStyle())
+                                Button("Continue") { check(text) }.buttonStyle(OrganizerButtonStyle(filled: true))
                                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             }
                         }
-                        if let problem = problem { Text(problem).foregroundStyle(Console.screenAcc) }
+                        if let problem = problem { OrganizerNotice(text: problem) }
                     }
+                    .font(Organizer.body())
+                    .foregroundStyle(Organizer.ink)
                 }
                 .padding(14)
                 .frame(maxWidth: 560)
-                .background(Console.steel, in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).stroke(Console.edge, lineWidth: 1))
-                .padding(12)
             }
         }
         .sheet(isPresented: $scanning) { ScanSheet(isPresented: $scanning) { check($0) } }

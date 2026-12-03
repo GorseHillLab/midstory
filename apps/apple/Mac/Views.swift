@@ -9,14 +9,14 @@ struct MainView: View {
     var body: some View {
         VStack(spacing: 0) {
             if let note = model.servicesNote, model.phase == .ready {
-                ConsoleBanner(text: note, buttonTitle: "Open Setup") {
+                OrganizerBanner(text: note, buttonTitle: "Open Setup") {
                     AppLog.log(.ui, "banner button: Open Setup clicked"); Task { await model.openSetupTab() }
                 }
             }
             content
         }
-        // The panel colour around the web view, so the console and the window frame meet without a seam.
-        .background(Console.panel)
+        // The screen colour around the web view, so the page and the window frame meet without a seam.
+        .background(Organizer.screen)
         .toolbar {
             // The toolbar draws its own button, so "Pair a phone…" stays a native toolbar button.
             ToolbarItem {
@@ -29,23 +29,23 @@ struct MainView: View {
     @ViewBuilder private var content: some View {
         switch model.phase {
         case .starting:
-            ConsoleScreen(title: "Starting") {
+            OrganizerScreen(title: "Starting") {
                 HStack(spacing: 10) {
-                    ProgressView().controlSize(.small).colorScheme(.dark)
-                    Text("Starting…").foregroundStyle(Color(ConsolePalette.screenHighlight))
+                    ProgressView().controlSize(.small).tint(Organizer.ink)
+                    Text("Starting…").foregroundStyle(Organizer.ink)
                 }
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Starting")
             }
         case .chooseHome(let note):
-            ConsoleScreen(title: "Home") {
-                ConsoleDialog(title: "Where should Midstory keep its home?") {
-                    if let note = note { Text(note).fontWeight(.bold).multilineTextAlignment(.center) }
+            OrganizerScreen(title: "Home") {
+                OrganizerCard(title: "Where should Midstory keep its home?") {
+                    if let note = note { Text(note).font(Organizer.bodyBold(15)).multilineTextAlignment(.center) }
                     Text("The home is a folder for Midstory's settings, records and undo history. It is not your notes folder. Make a new one, or choose one you already have.")
                         .multilineTextAlignment(.center)
                     HStack(spacing: 14) {
-                        Button("Make a new home…") { Task { await model.chooseHome(existing: false) } }.buttonStyle(DOSButtonStyle(isDefault: true))
-                        Button("Choose an existing home…") { Task { await model.chooseHome(existing: true) } }.buttonStyle(DOSButtonStyle())
+                        Button("Make a new home…") { Task { await model.chooseHome(existing: false) } }.buttonStyle(OrganizerButtonStyle(filled: true))
+                        Button("Choose an existing home…") { Task { await model.chooseHome(existing: true) } }.buttonStyle(OrganizerButtonStyle())
                     }
                 }
             }
@@ -54,24 +54,24 @@ struct MainView: View {
         case .failed(let why):
             Message(title: "Midstory can't start", text: why)
         case .needsServices:
-            ConsoleScreen(title: "Services") {
-                ConsoleDialog(title: "Midstory's background services aren't running") {
+            OrganizerScreen(title: "Services") {
+                OrganizerCard(title: "Midstory's background services aren't running") {
                     if let done = model.removalNote {
-                        Text(done).foregroundStyle(Color(ConsolePalette.dialogAccent)).multilineTextAlignment(.center)
+                        Text(done).foregroundStyle(Organizer.ink2).multilineTextAlignment(.center)
                     }
                     Text("They keep the timer and the Lookout going when this window is closed. Installing them runs the same step as the Setup tab's button.")
                         .multilineTextAlignment(.center)
                     HStack(spacing: 14) {
                         Button("Install background services") { AppLog.log(.ui, "button: Install background services clicked"); Task { await model.installServices() } }
-                            .buttonStyle(DOSButtonStyle(isDefault: true)).disabled(model.busy)
-                        Button("Check again") { Task { await model.connect() } }.buttonStyle(DOSButtonStyle())
+                            .buttonStyle(OrganizerButtonStyle(filled: true)).disabled(model.busy)
+                        Button("Check again") { Task { await model.connect() } }.buttonStyle(OrganizerButtonStyle())
                     }
                 }
             }
         case .settingUp, .ready:
             VStack(spacing: 0) {
                 if model.phase == .settingUp, model.claudeFound == false {
-                    ConsoleBanner(text: "Midstory didn't find the `claude` command. You can carry on with setup; install Claude Code (https://claude.com/claude-code) before the jobs run.")
+                    OrganizerBanner(text: "Midstory didn't find the `claude` command. You can carry on with setup; install Claude Code (https://claude.com/claude-code) before the jobs run.")
                 }
                 LookoutWebView(controller: model.web)
             }
@@ -83,8 +83,8 @@ struct Message: View {
     let title: String
     let text: String
     var body: some View {
-        ConsoleScreen(title: "Notice") {
-            ConsoleDialog(title: title) {
+        OrganizerScreen(title: "Notice") {
+            OrganizerCard(title: title) {
                 Text(text).multilineTextAlignment(.center)
             }
         }
@@ -96,11 +96,11 @@ struct QRSheet: View {
     @Binding var isPresented: Bool
 
     var body: some View {
-        ConsoleScreen(title: "Pair a phone") {
-            ConsoleDialog(title: "Pair a phone", maxWidth: 440) {
+        OrganizerScreen(title: "Pair a phone") {
+            OrganizerCard(title: "Pair a phone", maxWidth: 440) {
                 switch model.qr {
                 case .idle, .working:
-                    ProgressView().controlSize(.small)
+                    ProgressView().controlSize(.small).tint(Organizer.ink)
                 case .code(let png, let expires):
                     if let image = NSImage(data: png) {
                         // A code needs dark on light to scan, so it sits on white inside a black frame, like a list on the screen.
@@ -112,21 +112,21 @@ struct QRSheet: View {
                     Text("Scan this in the Midstory app on your iPhone.")
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text("Works for \(max(0, Int(expires.timeIntervalSince(context.date)))) more seconds, once.")
-                            .font(Console.screen(13))
+                            .font(Organizer.body(13))
                     }
                 case .paired(let name):
-                    Text("A device just paired: \(name)").fontWeight(.bold)
-                    Text("The code is cancelled. This closes by itself.").font(Console.screen(13))
+                    Text("A device just paired: \(name)").font(Organizer.bodyBold(15))
+                    Text("The code is cancelled. This closes by itself.").font(Organizer.body(13))
                 case .needsTailscale:
                     Text("Your phone can't reach this Mac yet, so there is no code to show. Set up Tailscale serve first, and add your Tailscale name to the Lookout's allowed hosts. The phone guide (docs/lookout-on-your-phone.md) has the steps.")
                         .multilineTextAlignment(.center)
                 case .expired:
                     Text("That code ran out.")
-                    Button("Make a new one") { model.beginQR() }.buttonStyle(DOSButtonStyle(isDefault: true))
+                    Button("Make a new one") { model.beginQR() }.buttonStyle(OrganizerButtonStyle(filled: true))
                 case .failed(let why):
                     Text(why).multilineTextAlignment(.center)
                 }
-                Button("Close") { isPresented = false }.keyboardShortcut(.cancelAction).buttonStyle(DOSButtonStyle())
+                Button("Close") { isPresented = false }.keyboardShortcut(.cancelAction).buttonStyle(OrganizerButtonStyle())
             }
         }
         .frame(minWidth: 480, minHeight: 520)
@@ -140,14 +140,14 @@ struct DevicesView: View {
     @ObservedObject var model: AppModel
 
     var body: some View {
-        ConsoleScreen(title: "Devices") {
+        OrganizerScreen(title: "Devices") {
             VStack(alignment: .leading, spacing: 8) {
                 if let note = model.devicesNote {
-                    Text(note).foregroundStyle(Color(ConsolePalette.screenAccent))
+                    Text(note).foregroundStyle(Organizer.ink)
                 }
                 switch model.devices {
                 case .loading:
-                    ProgressView().controlSize(.small).colorScheme(.dark).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    ProgressView().controlSize(.small).tint(Organizer.ink).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .failed(let why):
                     Text(why).frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .rows(let rows):
@@ -155,19 +155,19 @@ struct DevicesView: View {
                         Text("No device is paired.").frame(maxWidth: .infinity, maxHeight: .infinity)
                     } else {
                         ScrollView {
-                            ConsoleList {
+                            OrganizerList {
                                 ForEach(rows) { row in
                                     HStack {
                                         VStack(alignment: .leading, spacing: 2) {
-                                            Text(row.name).fontWeight(.bold).foregroundStyle(Color(ConsolePalette.screenHighlight))
-                                            Text("\(row.kind) · \(row.platform) · last seen \(row.lastSeen)").font(Console.screen(12))
+                                            Text(row.name).font(Organizer.bodyBold(14))
+                                            Text("\(row.kind) · \(row.platform) · last seen \(row.lastSeen)").font(Organizer.body(13))
                                         }
                                         .accessibilityElement(children: .combine)
                                         Spacer()
                                         if row.isOwn {
-                                            Text("This app's own").font(Console.screen(12))
+                                            Text("This app's own").font(Organizer.body(13))
                                         } else {
-                                            Button("Forget") { Task { await model.forget(row) } }.buttonStyle(DOSButtonStyle())
+                                            Button("Forget") { Task { await model.forget(row) } }.buttonStyle(OrganizerButtonStyle())
                                         }
                                     }
                                     .frame(minHeight: 44)
@@ -178,7 +178,7 @@ struct DevicesView: View {
                 }
                 HStack {
                     Spacer()
-                    Button("Refresh") { Task { await model.loadDevices() } }.buttonStyle(DOSButtonStyle())
+                    Button("Refresh") { Task { await model.loadDevices() } }.buttonStyle(OrganizerButtonStyle())
                 }
             }
             .padding(14)

@@ -25,7 +25,7 @@ struct MidstoryApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @StateObject private var model = AppModel()
 
-    init() { AppLog.start() }
+    init() { AppLog.start(); Organizer.registerFonts() }
 
     var body: some Scene {
         Window("Midstory", id: "main") {

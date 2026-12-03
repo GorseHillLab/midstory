@@ -39,6 +39,11 @@ enum QRState: Equatable {
 
 @MainActor
 final class AppModel: ObservableObject {
+    /// The Lookout's colour theme from the summary, for this app's own screens. `system` until a summary says otherwise.
+    /// It goes into `OrganizerThemeSetting`, which the colours read each time they are drawn.
+    @Published private(set) var theme: OrganizerTheme = .system {
+        didSet { OrganizerThemeSetting.shared.current = theme }
+    }
     // Each of these logs when it changes (not on every poll that leaves it as it was): it is what the window and the menu bar show.
     @Published var phase: Phase = .starting {
         didSet { if phase != oldValue { AppLog.log(.ui, "window: \(phase.logText)"); logMenu() } }
@@ -627,6 +632,7 @@ final class AppModel: ObservableObject {
         guard let api = api else { return }
         do {
             let s = try await api.summary()
+            theme = s.organizerTheme
             waiting = s.waiting
             statusLine = s.waiting == 0 ? (s.allWell ? "All well" : "Needs a look") : "\(s.waiting) waiting"
             if notify {

@@ -21,6 +21,12 @@
 	<array>
 		<string>fetch</string>
 	</array>
+	<key>UIAppFonts</key>
+	<array>
+		<string>DotGothic16-Regular.ttf</string>
+		<string>AtkinsonHyperlegible-Regular.ttf</string>
+		<string>AtkinsonHyperlegible-Bold.ttf</string>
+	</array>
 	<key>NSCameraUsageDescription</key>
 	<string>Midstory uses the camera only to scan the pairing code shown on your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
