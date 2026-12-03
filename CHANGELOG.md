@@ -43,6 +43,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 - A layout test opens every Lookout page at 320, 375, 390 and 1280 px in headless Chrome and fails if any text runs off its
   card or the page scrolls sideways (skipped when no Chrome is installed).
+- A test runs a home unattended for a simulated week across the clocks going back (ticks every 15 minutes, a night asleep, a day
+  shut): no step fails, each daily job runs once per due slot, nothing piles up, the clean-week offer comes once, and the notes
+  stay untouched.
 
 ## 0.1.3 - 2026-12-03 (preview)
 
