@@ -196,8 +196,8 @@ struct WebHost: UIViewRepresentable {
     func updateUIView(_ uiView: WKWebView, context: Context) {}
 }
 
-/// The whole app, once paired: the Lookout's console in one web view, with nothing at the bottom. Until the loaded page carries
-/// its own RECORD and SETTINGS keys, a slim strip at the top gives them.
+/// The whole app, once paired: the Lookout's pages in one web view. The pages carry their own strip of buttons (with Record and
+/// Settings on More); until a loaded page has it (the demo's pages, or a page that failed), the app's own strip sits at the bottom.
 struct ConsoleView: View {
     @ObservedObject var model: AppModel
     @ObservedObject private var session = PagesSession.shared
@@ -210,8 +210,10 @@ struct ConsoleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if !controller.pageHasKeys && ready { ConsoleStrip(waiting: model.summary?.waiting ?? 0, openNative: openNative) }
             content
+            if !controller.pageHasKeys && ready {
+                OrganizerStrip(waiting: model.summary?.waiting ?? 0, current: nil, openPage: { path = $0 }, openNative: openNative)
+            }
         }
         .background(Console.steel2.ignoresSafeArea())
         .task {
@@ -260,30 +262,6 @@ struct ConsoleView: View {
         }
         await model.refresh()
         controller.reloadCurrent(base: base)
-    }
-}
-
-/// The slim header strip until the Lookout's own page has its strip of page buttons: grey-green panel, a black MIDSTORY plate and two
-/// square pushbuttons.
-struct ConsoleStrip: View {
-    let waiting: Int
-    let openNative: (ConsoleNavigation.Native) -> Void
-
-    var body: some View {
-        HStack(spacing: 10) {
-            Plate(text: "Midstory", size: 17)
-                .accessibilityLabel(waiting > 0 ? "Midstory, \(waiting) waiting" : "Midstory")
-            Spacer(minLength: 0)
-            Button("RECORD") { openNative(.record) }
-                .buttonStyle(PushbuttonStyle(lit: true, minHeight: 40)).frame(width: 110)
-                .accessibilityLabel("Record a voice note")
-            Button("SETTINGS") { openNative(.settings) }
-                .buttonStyle(PushbuttonStyle(minHeight: 40)).frame(width: 110)
-                .accessibilityLabel("Settings")
-        }
-        .padding(.horizontal, 12).padding(.top, 8).padding(.bottom, 4)
-        .background(Console.steel)
-        .overlay(alignment: .bottom) { Rectangle().fill(Console.edge).frame(height: 1) }
     }
 }
 
