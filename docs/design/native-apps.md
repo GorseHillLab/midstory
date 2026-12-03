@@ -416,7 +416,7 @@ The Mac app's own screens and the iPhone's native screens share the organizer lo
   each time they are drawn. Before the app has a summary, or once it is unpaired, the theme is `system`, which follows the device's
   own light or dark mode. The theme is one setting for the whole Lookout; it is picked in the Lookout's Setup, not in the apps.
 - **Fonts:** DotGothic16 for headings, numbers and buttons at 16 points or more, Atkinson Hyperlegible for all other text at 13
-  points or more (`OrganizerType` holds the names and minimum sizes). The three TTF files and both `OFL-*.txt` licences are copied
+  points or more (`OrganizerType` holds the names and minimum sizes; the iPhone's font helpers clamp after Dynamic Type scales, so a small text size never takes text under those floors). The three TTF files and both `OFL-*.txt` licences are copied
   from `apps/apple/Fonts/` into the Mac and iPhone apps as resources, so the licences ship inside the app. The iPhone lists the
   fonts in `UIAppFonts` and scales them with Dynamic Type; the Mac registers them at launch. A font that fails to load falls back
   to the system font. The Watch keeps the watch's standard look.
@@ -424,9 +424,12 @@ The Mac app's own screens and the iPhone's native screens share the organizer lo
   title tab), `OrganizerCard` (the tint over the screen, an ink outline), `OrganizerButtonStyle` (rounded and outlined; the main
   action is filled with ink), `OrganizerBanner` and `OrganizerList` on the Mac, and `OrganizerNotice`, `OrganizerStrip` and
   `organizerForm()` on the iPhone. `OrganizerStrip` is the dark strip of four round icons (Waiting, Changes, Record, Settings) for
-  a page with no strip of its own. The iPhone still has the console look's names (`Console`, `Plate`, `ConsolePanel`,
-  `PushbuttonStyle`, `DOSScreen`, `DOSDialog`, `DOSButtonStyle`) as thin wrappers drawn in the organizer look, because
-  `WebScreens.swift` uses them; they go when that file moves to the new names.
+  a page with no strip of its own.
+  The iPhone's web-view screens (`WebScreens.swift`) use these names directly, including `OrganizerErrorView`.
+- **The demo's pages** (Today, Changes, Status in demo mode, `DemoPages`) use the organizer look too, in their own inline style: the
+  screen colour with its faint grid, a title tab, outlined cards, ink text, Atkinson Hyperlegible if the web view finds the app's
+  registered font (else the system font), and "Match the system" colours (Classic, Night in dark mode) from the same numbers as
+  `OrganizerPalette`. They still hold no script and no link.
 - **Where it is used:** on the Mac, the starting, choose-a-home, needs-services, blocked and problem screens, the services banner,
   the Pair a phone sheet and the Devices window; on the iPhone, the welcome screen, Pairing, Settings and the note sheet's form.
 - **Left native:** the app menu, the menu bar extra and the toolbar's "Pair a phone…". The pairing code stays dark on a white

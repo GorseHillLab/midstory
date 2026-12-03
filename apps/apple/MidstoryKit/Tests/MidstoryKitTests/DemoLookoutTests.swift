@@ -155,7 +155,30 @@ final class DemoLookoutTests: XCTestCase {
             let html = DemoPages.html(screen, changes: try await c.changes().changes, status: DemoLookout().summaryStatus)
             XCTAssertTrue(html.contains("Demo: invented notes"))
             XCTAssertFalse(html.contains("href="))
+            XCTAssertFalse(html.contains("<script"), "no script")
+            XCTAssertFalse(html.contains("src="), "nothing is loaded")
+            XCTAssertTrue(html.contains("Demo: invented notes, no Mac."))
         }
+    }
+
+    func testThePagesWearTheOrganizerLookAndFollowLightAndDark() {
+        let page = DemoPages.html(.today, changes: [], status: "x")
+        let light = OrganizerTheme.system.colors(dark: false), dark = OrganizerTheme.system.colors(dark: true)
+        XCTAssertTrue(page.contains("--screen:#C7CDBE") && page.contains("--ink:#22281E"), "Classic in light mode")
+        XCTAssertTrue(page.contains("prefers-color-scheme: dark"))
+        XCTAssertTrue(page.contains("--screen:#151A14") && page.contains("--ink:#C9D8BE"), "Night in dark mode")
+        XCTAssertEqual(light, OrganizerPalette.classic)
+        XCTAssertEqual(dark, OrganizerPalette.night)
+        XCTAssertTrue(page.contains("<h1>Today</h1>"), "the title tab")
+        XCTAssertTrue(page.contains("class=\"card\""), "outlined cards")
+        XCTAssertTrue(page.contains("linear-gradient(var(--grid)"), "the faint grid")
+        XCTAssertTrue(page.contains("Atkinson Hyperlegible"))
+        XCTAssertFalse(page.contains("url("), "no outside font or image")
+    }
+
+    func testACardsTextIsEscapedInsideItsMarkup() {
+        let page = DemoPages.html(.changes, changes: [Change.sample(summary: "<b>x</b>")], status: "")
+        XCTAssertTrue(page.contains("<li class=\"card\">&lt;b&gt;x&lt;/b&gt;"))
     }
 }
 

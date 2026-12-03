@@ -204,18 +204,18 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchInbox.swift` (190 lines): The phone's side of a recording from the watch.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchOutbox.swift` (160 lines): The watch's outbox (pure logic).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchNoteIDs.swift` (20 lines): Which notes came from the watch (ids only).
-- `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift` (280 lines): A stand-in Lookout inside the app, with invented data, for demos.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift` (314 lines): A stand-in Lookout inside the app, with invented data, for demos.
 - `apps/apple/iOS/App/MidstoryPhoneApp.swift` (40 lines): App entry.
 - `apps/apple/iOS/App/AppModel.swift` (550 lines) **(S)**: The phone's state: pairing, token, outbox, refresh.
 - `apps/apple/iOS/App/PairView.swift` (160 lines) **(S)**: Scan or paste a pairing link; ask before pairing.
-- `apps/apple/iOS/App/WebScreens.swift` (310 lines) **(S)**: The one web view of the Lookout and its page sign-in.
+- `apps/apple/iOS/App/WebScreens.swift` (288 lines) **(S)**: The one web view of the Lookout and its page sign-in.
 - `apps/apple/iOS/App/BackgroundUploader.swift` (100 lines) **(S)**: Voice uploads through a background session.
 - `apps/apple/iOS/App/WatchBridge.swift` (100 lines): The phone's side of WatchConnectivity.
 - `apps/apple/iOS/App/RootView.swift` (70 lines): The app's root screen.
 - `apps/apple/iOS/App/NotesViews.swift` (340 lines): Note recording screens.
 - `apps/apple/iOS/App/SettingsView.swift` (80 lines): Settings.
 - `apps/apple/iOS/App/Support.swift` (150 lines): Launch arguments (`--demo`) and small helpers.
-- `apps/apple/iOS/App/OrganizerStyle.swift` (270 lines): The organizer look for native screens, the dark strip, and the old Console names as wrappers.
+- `apps/apple/iOS/App/OrganizerStyle.swift` (256 lines): The organizer look for native screens and the dark strip.
 - `apps/apple/Watch/App/MidstoryWatchApp.swift` (10 lines): App entry.
 - `apps/apple/Watch/App/WatchModel.swift` (240 lines): What the watch screens show; records and hands to the phone; holds no token.
 - `apps/apple/Watch/App/Recorder.swift` (100 lines): One recording, AAC, stops at 2 minutes.

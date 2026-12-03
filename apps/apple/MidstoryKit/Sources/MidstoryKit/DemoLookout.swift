@@ -240,7 +240,7 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
     private static func error(_ status: Int, _ sentence: String) -> HTTPResponse { ok(["error": sentence], status: status) }
 }
 
-/// The three web screens in demo mode: plain local pages made from invented data, so Today, Changes and Status can be shown
+/// The three web screens in demo mode: local pages in the organizer look, made from invented data, so Today, Changes and Status can be shown
 /// without a Mac. Every piece of text is escaped. They hold no script and no link.
 public enum DemoPages {
     public enum Screen: String, CaseIterable, Sendable { case today, changes, status }
@@ -251,16 +251,48 @@ public enum DemoPages {
             .replacingOccurrences(of: "'", with: "&#39;")
     }
 
+    private static func css(_ hex: OrganizerHex) -> String { String(format: "#%06X", hex.value) }
+
+    private static func css(_ colour: OrganizerColour) -> String {
+        let r = Int((colour.hex.red * 255).rounded()), g = Int((colour.hex.green * 255).rounded()), b = Int((colour.hex.blue * 255).rounded())
+        return "rgba(\(r),\(g),\(b),\(colour.alpha))"
+    }
+
+    /// The organizer's colour roles as CSS variables (`docs/design/look.md`), from the same numbers the apps' own screens use.
+    static func variables(dark: Bool) -> String {
+        let c = OrganizerTheme.system.colors(dark: dark)
+        return "--ink:\(css(c.ink));--ink-2:\(css(c.ink2));--screen:\(css(c.screen));--grid:\(css(c.grid));--tint:\(css(c.tint))"
+    }
+
+    /// The organizer look in the page's own inline style (the demo's pages are local, with their own policy): the screen colour with
+    /// its faint grid, a title tab, outlined cards and ink text, "Match the system" (Classic, Night in dark mode). Atkinson
+    /// Hyperlegible is used by name if the app registered it (it lists the font in `UIAppFonts`), else the system font.
+    private static let style = """
+        :root{\(variables(dark: false))}
+        @media (prefers-color-scheme: dark){:root{\(variables(dark: true))}}
+        html{background:var(--screen)}
+        body{margin:0;min-height:100vh;box-sizing:border-box;padding:16px;background-color:var(--screen);
+        background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+        background-size:3px 3px;color:var(--ink);font:17px/1.4 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif}
+        main{max-width:560px;margin:0 auto}
+        h1{display:inline-block;margin:0 0 12px;padding:4px 14px 2px;background:var(--ink);color:var(--screen);
+        font:400 20px/1.3 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;border-radius:0 10px 10px 0}
+        .demo{color:var(--ink-2);font-size:14px;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
+        .card{background:var(--tint);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin:0 0 10px}
+        ul{list-style:none;margin:0;padding:0}
+        pre{background:var(--tint);border:2px solid var(--ink);border-radius:12px;padding:12px;margin:0;overflow-x:auto;
+        font:14px/1.4 ui-monospace,Menlo,monospace}
+        p{margin:0 0 10px}
+        """
+
     private static func page(_ title: String, _ body: String) -> String {
         """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
         <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+        <meta name="color-scheme" content="light dark">
         <title>\(escape(title))</title><style>
-        body{font:17px -apple-system,system-ui,sans-serif;margin:20px;color:#1c1c1e}
-        h1{font-size:28px;margin:0 0 4px} .demo{color:#8e8e93;font-size:14px;margin-bottom:16px}
-        li{margin:8px 0} pre{background:#f2f2f7;padding:12px;border-radius:10px;overflow-x:auto;font-size:14px}
-        @media (prefers-color-scheme: dark){body{background:#000;color:#f2f2f7}pre{background:#1c1c1e}}
-        </style></head><body><h1>\(escape(title))</h1><div class="demo">Demo: invented notes, no Mac.</div>\(body)</body></html>
+        \(style)
+        </style></head><body><main><h1>\(escape(title))</h1><div class="demo">Demo: invented notes, no Mac.</div>\(body)</main></body></html>
         """
     }
 
@@ -269,11 +301,11 @@ public enum DemoPages {
         case .today:
             return page("Today", """
             <p>Wednesday, 2 December</p><ul>
-            <li>Call with Pat Example about the Q3 numbers</li><li>Send the agenda to Sam Sample</li>
-            <li>Review the badge design</li></ul><p>Two questions are waiting for you in Midstory.</p>
+            <li class="card">Call with Pat Example about the Q3 numbers</li><li class="card">Send the agenda to Sam Sample</li>
+            <li class="card">Review the badge design</li></ul><p>Two questions are waiting for you in Midstory.</p>
             """)
         case .changes:
-            let rows = changes.map { "<li>\(escape($0.summary))\($0.canUndo ? "" : " (undone)")</li>" }.joined()
+            let rows = changes.map { "<li class=\"card\">\(escape($0.summary))\($0.canUndo ? "" : " (undone)")</li>" }.joined()
             return page("Changes", rows.isEmpty ? "<p>No changes yet.</p>" : "<ul>\(rows)</ul>")
         case .status:
             return page("Status", "<pre>\(escape(status))</pre>")
