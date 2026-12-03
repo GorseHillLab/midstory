@@ -192,7 +192,7 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/Proof.swift` (80 lines) **(S)**: Checks that the server really holds this device's token before the token is sent.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PhoneKeychain.swift` (90 lines) **(S)**: The phone's token store: after first unlock, this device only.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PagesSignIn.swift` (30 lines) **(S)**: Signing in to the pages with a one-time page code, only on the paired Mac.
-- `apps/apple/MidstoryKit/Sources/MidstoryKit/ConsoleNavigation.swift` (80 lines) **(S)**: How the phone's web view treats a navigation and a `midstory://` link.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/ConsoleNavigation.swift` (79 lines) **(S)**: How the phone's web view treats a navigation and a `midstory://` link.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/AppLink.swift` (30 lines): The `midstory://` links; they carry an id, never text.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PhoneUpload.swift` (120 lines) **(S)**: Builds the voice-note upload request.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PhoneForgetting.swift` (40 lines): The upload time limit, and what forgetting a Mac clears.
@@ -204,16 +204,17 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchInbox.swift` (190 lines): The phone's side of a recording from the watch.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchOutbox.swift` (160 lines): The watch's outbox (pure logic).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchNoteIDs.swift` (20 lines): Which notes came from the watch (ids only).
-- `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift` (314 lines): A stand-in Lookout inside the app, with invented data, for demos.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift` (308 lines): A stand-in Lookout inside the app, with invented data, for demos. It answers, undoes (the question comes back), dismisses and ticks, in memory.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoPages.swift` (326 lines) **(S)**: The demo's web pages (Waiting, Today, Changes, More, Status) and `DemoAction`, the only `midstory-demo://` links they use.
 - `apps/apple/iOS/App/MidstoryPhoneApp.swift` (40 lines): App entry.
-- `apps/apple/iOS/App/AppModel.swift` (550 lines) **(S)**: The phone's state: pairing, token, outbox, refresh.
+- `apps/apple/iOS/App/AppModel.swift` (564 lines) **(S)**: The phone's state: pairing, token, outbox, refresh.
 - `apps/apple/iOS/App/PairView.swift` (160 lines) **(S)**: Scan or paste a pairing link; ask before pairing.
-- `apps/apple/iOS/App/WebScreens.swift` (288 lines) **(S)**: The one web view of the Lookout and its page sign-in.
+- `apps/apple/iOS/App/WebScreens.swift` (322 lines) **(S)**: The one web view of the Lookout and its page sign-in; in the demo it follows only the pages' own demo links.
 - `apps/apple/iOS/App/BackgroundUploader.swift` (100 lines) **(S)**: Voice uploads through a background session.
 - `apps/apple/iOS/App/WatchBridge.swift` (100 lines): The phone's side of WatchConnectivity.
 - `apps/apple/iOS/App/RootView.swift` (70 lines): The app's root screen.
 - `apps/apple/iOS/App/NotesViews.swift` (340 lines): Note recording screens.
-- `apps/apple/iOS/App/SettingsView.swift` (80 lines): Settings.
+- `apps/apple/iOS/App/SettingsView.swift` (80 lines): Settings (and, in the demo, Reset the demo).
 - `apps/apple/iOS/App/Support.swift` (150 lines): Launch arguments (`--demo`) and small helpers.
 - `apps/apple/iOS/App/OrganizerStyle.swift` (256 lines): The organizer look for native screens and the dark strip.
 - `apps/apple/Watch/App/MidstoryWatchApp.swift` (10 lines): App entry.

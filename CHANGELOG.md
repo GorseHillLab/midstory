@@ -7,6 +7,10 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
+- **The iPhone app's demo answers its questions.** Before pairing, the demo now works like the paired app on invented notes:
+  Waiting shows one question at a time with its buttons (Prev and Next move between them), an answer moves to Changes and
+  **Undo** there brings it back, Today has lines you can tick, and the four buttons along the bottom (Waiting, Today, Changes,
+  More) move between the pages. Nothing leaves the phone. **Settings, Reset the demo** starts it over.
 - **One step to put the Lookout on your tailnet for your phone.** In the Mac app, **Pair a phone…** now has **Set up Tailscale for
   my phone**; the command is `midstory lookout tailscale` (`--dry-run`, `--json`). It runs `tailscale serve` for the Lookout's
   port (never `funnel`), adds your `.ts.net` name to `allowed_hosts` in `config.toml`, restarts the Lookout service and goes on to

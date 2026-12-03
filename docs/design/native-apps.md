@@ -431,7 +431,19 @@ The Mac app's own screens and the iPhone's native screens share the organizer lo
 - **The demo's pages** (Today, Changes, Status in demo mode, `DemoPages`) use the organizer look too, in their own inline style: the
   screen colour with its faint grid, a title tab, outlined cards, ink text, Atkinson Hyperlegible if the web view finds the app's
   registered font (else the system font), and "Match the system" colours (Classic, Night in dark mode) from the same numbers as
-  `OrganizerPalette`. They still hold no script and no link.
+  `OrganizerPalette`. They hold no script.
+- **Demo mode answers its questions.** The demo shows the paired app's four pages on invented data (Pat Example, Sam Sample, Example
+  Corp): Waiting one card at a time ("1 of N", the suggested option filled, Prev and Next, the owl awake while anything waits and
+  asleep with "All clear. The lookout is napping." when nothing does), Today (a calendar and a short checklist with tickable lines,
+  done ones struck through), Changes (each with Undo) and More (Record and Settings, which open the native screens, then Status),
+  with the same strip of four buttons along the bottom. Every button is a link to a `midstory-demo://` address
+  (`page/<name>`, `page/waiting/<n>`, `answer/<id>/<option>`, `dismiss/<id>`, `undo/<run>`, `tick/<n>`, `app/<record|settings>`).
+  The web view's navigation delegate cancels every navigation: a link the person tapped in the page itself that `DemoAction.parse`
+  accepts (an exact shape, no query, fragment, port or user) goes to `DemoLookout.perform`, which uses the same `answer`, `undo` and
+  `dismiss` as the native screens, and the page it leads to is loaded from memory; anything else is refused. The pages keep the
+  strict policy (`default-src 'none'`, inline style only, no script). Every answer is recorded as a change, so Undo can bring the
+  question back where it was. The demo holds no token, makes no network call and writes nothing; **Reset the demo** in Settings
+  (or a fresh launch) makes a new `DemoLookout`.
 - **Where it is used:** on the Mac, the starting, choose-a-home, needs-services, blocked and problem screens, the services banner,
   the Pair a phone sheet and the Devices window; on the iPhone, the welcome screen, Pairing, Settings and the note sheet's form.
 - **Left native:** the app menu, the menu bar extra and the toolbar's "Pair a phone…". The pairing code stays dark on a white
