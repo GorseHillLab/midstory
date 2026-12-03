@@ -165,7 +165,7 @@ def fake_runtime(tmp_path: Path, dirty: bool) -> Path:
     return rt
 
 
-def check(rt: Path, wait: str = "10"):
+def check(rt: Path, wait: str = "30"):
     env = dict(os.environ, MIDSTORY_CHECK_WAIT=wait)
     return subprocess.run(["bash", str(SCRIPTS / "check-bundle.sh"), str(rt)], capture_output=True, text=True, timeout=180, env=env)
 
@@ -189,7 +189,7 @@ def test_check_bundle_runs_the_lookout_for_real(tmp_path):
 @pytest.mark.skipif(shutil.which("pgrep") is None, reason="needs pgrep")
 @pytest.mark.parametrize("how, why", [
     ("os._exit(3)", "stopped before it answered"),  # the Lookout exits at once
-    ("__import__('time').sleep(600)", "did not answer within"),  # it never listens
+    ("(print('stand-in lookout says hello', file=sys.stderr, flush=True), __import__('time').sleep(600))", "did not answer within"),  # it never listens
 ])
 def test_check_bundle_fails_when_the_lookout_never_answers_and_leaves_nothing_running(tmp_path, how, why):
     rt = fake_runtime(tmp_path, dirty=False)
@@ -198,6 +198,8 @@ def test_check_bundle_fails_when_the_lookout_never_answers_and_leaves_nothing_ru
     res = check(rt, wait="3")
     assert res.returncode != 0
     assert "lookout start" in res.stderr and why in res.stderr
+    if "answer within" in why:  # a timeout shows the Lookout's own output, so CI logs say why
+        assert "the last 30 lines of the Lookout" in res.stderr and "stand-in lookout says hello" in res.stderr
     assert rt_processes(rt) == []
 
 

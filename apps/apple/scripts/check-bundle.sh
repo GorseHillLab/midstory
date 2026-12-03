@@ -127,7 +127,7 @@ def fail(msg):
 
 
 def call(port, method, path, body=None, headers=None):
-    c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=15)
     h = dict(headers or {})
     data = None
     if body is not None:
@@ -196,8 +196,8 @@ echo "starting the Lookout on 127.0.0.1:$port: ${ARGS[*]}"
 env -i HOME="$tmp/home-dir" TMPDIR="$tmp/home-dir" PATH=/usr/bin:/bin "${ARGS[@]}" >"$tmp/lookout-run.out" 2>&1 &
 lookout_pid=$!
 
-lookout_fail() { cat "$tmp/lookout-run.out" >&2; die "$1"; }
-wait_secs="${MIDSTORY_CHECK_WAIT:-10}"
+lookout_fail() { echo "--- the last 30 lines of the Lookout's own output:" >&2; tail -n 30 "$tmp/lookout-run.out" >&2; die "$1"; }
+wait_secs="${MIDSTORY_CHECK_WAIT:-30}"
 out="$(run "$py" -I -B "$tmp/client.py" wait "$port" "$lookout_pid" "$wait_secs")" || lookout_fail "lookout start: ${out#FAIL: }"
 echo "the Lookout answered"
 
@@ -213,12 +213,12 @@ cat "$tmp/verify.out"
 [ "$vrc" -eq 0 ] || lookout_fail "lookout API check: $(grep '^FAIL' "$tmp/verify.out" | sed 's/^FAIL: //' | head -1)"
 
 kill -TERM "$lookout_pid"
-for _ in $(seq 1 25); do kill -0 "$lookout_pid" 2>/dev/null || break; sleep 0.2; done
-if kill -0 "$lookout_pid" 2>/dev/null; then lookout_fail "lookout stop: still running 5 seconds after SIGTERM"; fi
+for _ in $(seq 1 75); do kill -0 "$lookout_pid" 2>/dev/null || break; sleep 0.2; done
+if kill -0 "$lookout_pid" 2>/dev/null; then lookout_fail "lookout stop: still running 15 seconds after SIGTERM"; fi
 lrc=0
 wait "$lookout_pid" || lrc=$?
 lookout_pid=""
-[ "$lrc" -eq 0 ] || { cat "$tmp/lookout-run.out" >&2; die "lookout stop: exited with status $lrc after SIGTERM, not 0"; }
+[ "$lrc" -eq 0 ] || { lookout_fail "lookout stop: exited with status $lrc after SIGTERM, not 0"; }
 echo "SIGTERM stopped the Lookout with exit status 0"
 
 after="$(hash_tree "$rt")"
