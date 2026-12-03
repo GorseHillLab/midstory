@@ -388,9 +388,9 @@ def act_audio_set(env: Env, form: dict) -> tuple[str, str, str]:
 
 
 def act_audio_run(env: Env, form: dict) -> tuple[str, str, str]:
-    lines, notes = setup_actions.audio_run(env.home)
+    lines, notes, ok = setup_actions.audio_run(env.home)
     text = " ".join(lines + notes) or "No audio files are waiting."
-    return "/sources", "ok", text
+    return "/sources", "ok" if ok else "error", text
 
 
 def act_voice_set(env: Env, form: dict) -> tuple[str, str, str]:

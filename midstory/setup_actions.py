@@ -476,14 +476,15 @@ def audio_set_folder(home: Path, folder_text: str | Path) -> Path:
     return folder
 
 
-def audio_run(home: Path) -> tuple[list[str], list[str]]:
-    """Transcribe what is waiting in the audio folder now, then carry the transcripts in. Returns (lines, notes)."""
+def audio_run(home: Path) -> tuple[list[str], list[str], bool]:
+    """Transcribe what is waiting in the audio folder now, then carry the transcripts in. Returns (lines, notes, ok); ok is False
+    when no speech-to-text program could be used, so nothing could be transcribed."""
     folder = audio_feed.audio_folder(home)
     if folder is None:
         raise MidstoryError("No audio folder is set; set one with: midstory transcripts audio PATH")
     r = audio_feed.run(home, folder, settings=audio_feed.read_settings(home))
     sync_audio_transcripts(home)
-    return list(r.lines), list(r.notes)
+    return list(r.lines), list(r.notes), r.engine is not None
 
 
 # ------------------------------------------------------------------ job states, through asks

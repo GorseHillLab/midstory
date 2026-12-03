@@ -501,14 +501,14 @@ def _transcripts_audio(args: argparse.Namespace) -> int:
 
 def _transcripts_audio_run(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    lines, notes = setup_actions.audio_run(home.path)
+    lines, notes, ok = setup_actions.audio_run(home.path)
     for line in lines:
         print(line)
     for note in notes:
         print(note)
     if not lines and not notes:
         print("No audio files are waiting.")
-    return 0
+    return 0 if ok else 1  # no speech-to-text program: a script must see that nothing could be transcribed
 
 
 def _notify_show(args: argparse.Namespace) -> int:

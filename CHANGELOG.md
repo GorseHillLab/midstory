@@ -22,6 +22,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- `midstory transcripts audio-run` exits 1 when no speech-to-text program can be used (it said why, but exited 0), and
+  the Sources page shows that run as an error.
 - `midstory ask answer ID yes` on a question that files changes now says the change was made and prints the `midstory undo`
   command for it, as the first-hour guide says.
 - `midstory doctor --live`, and **Check the Claude sign-in (makes one call)** on Setup, told people who were signed in to sign

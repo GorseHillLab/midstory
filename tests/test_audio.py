@@ -299,6 +299,18 @@ def test_commands_end_to_end_into_the_home(cli, capsys):
     assert "already transcribed" in capsys.readouterr().out
 
 
+def test_audio_run_says_it_failed_when_no_speech_program_can_be_used(cli, capsys, monkeypatch):
+    """With no usable speech-to-text program the files wait: the command prints why and exits 1, so a script can tell."""
+    e, drop = cli
+    assert main(["transcripts", "audio", str(drop)]) == 0
+    put(drop, "retro.m4a", "we agreed to cut scope")
+    monkeypatch.setattr(audio.shutil, "which", lambda name, *a, **k: None)  # no engine anywhere on this computer
+    capsys.readouterr()
+    assert main(["transcripts", "audio-run"]) == 1
+    assert "No speech-to-text program was found" in capsys.readouterr().out
+    assert not (e.home / "feeds" / "transcripts" / "retro.txt").exists()
+
+
 def test_the_old_folder_setting_stays_readable_beside_the_new_one(cli):
     e, drop = cli
     src = e.tmp / "export"
