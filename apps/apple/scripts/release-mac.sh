@@ -37,8 +37,11 @@
 # take Sparkle's XPC services out (an app with no sandbox never uses them); find the
 # "Developer ID Application" identity for the team in the keychain (read-only); sign every nested Mach-O file, then the app, with
 # `--options runtime --timestamp` and the entitlements in Entitlements/entitlements.map; check-signing.sh; zip for Apple and
-# `notarytool submit --wait`; `stapler staple`; `spctl --assess`; the final zip (`ditto -c -k --keepParent`); and a short build
-# record beside it (version, commit, package hash, team, updates, zip hash).
+# `notarytool submit --wait`; `stapler staple`; `spctl --assess`; the final zip (`ditto -c -k --norsrc --noextattr --keepParent`);
+# and a short build record beside it (version, commit, package hash, team, updates, zip hash).
+# The zips carry no extended attributes or resource forks. With them, ditto stores macOS `._` files beside the framework's
+# symlinks; Finder's unzip leaves those as stray files, which breaks Sparkle.framework's seal, and Gatekeeper then refuses the app
+# ("Midstory" Not Opened). The release refuses a final zip that holds any `._` or __MACOSX entry.
 # It never imports or creates a certificate, never changes a keychain or its search list, and never passes
 # -allowProvisioningUpdates. A missing team, identity or profile stops it before anything changes, naming the step that fixes it.
 set -euo pipefail
@@ -199,9 +202,10 @@ echo "3. Check the signing"
 step "$here/check-signing.sh" "$app" --team "$team"
 
 notary_zip="${tmp:-<a temporary folder>}/Midstory-notarize.zip"
+zipflags=(-c -k --norsrc --noextattr --keepParent)  # no ._ files: see the note at the top
 
 echo "4. Notarize"
-step ditto -c -k --keepParent "$app" "$notary_zip"
+step ditto "${zipflags[@]}" "$app" "$notary_zip"
 say xcrun notarytool submit "$notary_zip" --keychain-profile "$profile" --wait
 if [ "$dry" -eq 0 ]; then
   # --wait ends when Apple has decided; the verdict is in the text, so it is checked there and not only in the exit status.
@@ -224,7 +228,10 @@ fi
 zip="$stage/Midstory-$version.zip"
 record="$stage/Midstory-$version.build.txt"
 final_zip="$out/Midstory-$version.zip"; final_record="$out/Midstory-$version.build.txt"
-step ditto -c -k --keepParent "$app" "$zip"
+step ditto "${zipflags[@]}" "$app" "$zip"
+if [ "$dry" -eq 0 ] && { unzip -Z1 "$zip" 2>/dev/null || true; } | grep -qE '(^|/)\._|^__MACOSX/'; then
+  die "the zip holds macOS ._ files; Finder's unzip would leave them in the app and Gatekeeper would refuse it"
+fi
 if [ "$dry" -eq 1 ]; then
   echo "+ write $record (version, commit, package hash, team, $([ "$noupdates" -eq 0 ] && echo 'updates: on, feed, public_key' || echo 'updates: off')$([ "$testing" -eq 0 ] || echo ', test_overrides: on'), zip hash)"
   echo "7. Move the stapled app, the zip and the record into $out"

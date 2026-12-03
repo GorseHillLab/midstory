@@ -121,7 +121,15 @@ exit 0
 """,
     "ditto": r"""#!/bin/bash
 echo "ditto $*" >> "$SHIM_LOG"
-echo "zip of $(basename "${@: -2:1}")" > "${@: -1}"
+if [ -n "${SHIM_DITTO_APPLEDOUBLE:-}" ]; then
+  # a real zip holding a macOS ._ file, as ditto makes when it keeps extended attributes
+  python3 -I -c 'import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "w") as z:
+    z.writestr("Midstory.app/Contents/Frameworks/Sparkle.framework/Sparkle", "x")
+    z.writestr("Midstory.app/Contents/Frameworks/Sparkle.framework/._Sparkle", "x")' "${@: -1}"
+else
+  echo "zip of $(basename "${@: -2:1}")" > "${@: -1}"
+fi
 """,
     "spctl": r"""#!/bin/bash
 echo "spctl $*" >> "$SHIM_LOG"
@@ -579,7 +587,7 @@ def test_release_dry_run_prints_everything_and_changes_nothing(env):
         "--keychain-profile midstory-notary --wait",
         "xcrun stapler staple",
         "spctl --assess",
-        "ditto -c -k --keepParent",
+        "ditto -c -k --norsrc --noextattr --keepParent",
     ):
         assert needle in r.stdout, needle
     # the keychain was only read: nothing but find-identity and a look for the profile; nothing else ran at all
@@ -653,9 +661,9 @@ def test_release_signs_inside_out_checks_notarizes_and_zips(env):
 
     last_sign = max(i for i, c in enumerate(calls) if c.startswith("codesign") and "--sign" in c)
     check = first("codesign -dvvv")
-    assert last_sign < check < first("ditto -c -k --keepParent") < first("xcrun notarytool submit") < first("xcrun stapler staple")
+    assert last_sign < check < first("ditto -c -k --norsrc --noextattr --keepParent") < first("xcrun notarytool submit") < first("xcrun stapler staple")
     assert first("xcrun stapler staple") < first("spctl --assess")
-    assert max(i for i, c in enumerate(calls) if c.startswith("ditto -c -k --keepParent")) > first("xcrun stapler staple")  # the final zip is made after stapling
+    assert max(i for i, c in enumerate(calls) if c.startswith("ditto -c -k --norsrc --noextattr --keepParent")) > first("xcrun stapler staple")  # the final zip is made after stapling
     # outputs
     zip_ = out / "Midstory-0.1.0.zip"
     record = out / "Midstory-0.1.0.build.txt"
@@ -676,6 +684,17 @@ def test_release_stops_when_apple_does_not_accept(env):
     )
     assert r.returncode == 1 and "did not accept" in r.stderr
     assert not any(c.startswith("xcrun stapler") for c in env.calls())
+
+
+def test_release_refuses_a_zip_holding_macos_dot_underscore_files(env):
+    # Finder's unzip leaves ._ files in the app, which breaks Sparkle.framework's seal; Gatekeeper then refuses the app
+    ready(env)
+    out = env.tmp / "out"
+    r = env.release(
+        "--out", out, extra_env={"MIDSTORY_RELEASE_BUILD": str(fake_build(env)), "SHIM_DITTO_APPLEDOUBLE": "1"}
+    )
+    assert r.returncode == 1 and "._ files" in r.stderr
+    assert not (out / "Midstory-0.1.0.zip").exists()
 
 
 def test_release_stops_when_the_signing_check_fails(env):
