@@ -63,14 +63,16 @@ help = "Folder where notes on people live"
   - `prompt`: the prompt file, inside the module folder.
   - `inputs`: what the job reads, from `calendar`, `transcripts`, `notes:<folder>`, `own_answers` (the person's answers to
     this module's own questions) and `requests` (the person's requests to reword one line, written by Midstory and shown only to
-    the module that owns the line; see `notes-on-items.md`). The kinds of data, and whether they are untrusted, come from this list, never from the
+    the module that owns the line; see [notes on items](notes-on-items.md)). The kinds of data, and whether they are untrusted, come from this list, never from the
     module's own say-so. In this version every job is untrusted, so it only gets read tools.
   - `model`: `small`, `medium` or `large`. The person's config maps these to models (Haiku, Sonnet and Opus by default).
-  - `max_minutes` and `max_usd`: hard limits for each run.
+  - `max_minutes` and `max_usd`: hard limits for each run. `max_minutes` is a whole number from 1 to 240; `max_usd` is above 0
+    and at most 25.
 - **`[settings.<name>]`**: optional. `type` is `string`, `int`, `float`, `bool` or `list`, with a `default` of that type and a
   `help` sentence. The person sets a value under `[modules.<module id>.settings]` in their `config.toml`.
 
-Anything not listed here is refused when the module loads, with a sentence saying what to fix. `lookout.toml`, a page for the
+The ids `you`, `kernel` and `person` are kept by Midstory, so no module may use them. Anything not listed here is refused when
+the module loads, with a sentence saying what to fix. `lookout.toml`, a page for the
 module in the Lookout, is described in the contracts but is coming, not built yet.
 
 ## The prompt
