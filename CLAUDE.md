@@ -33,6 +33,10 @@ private paths and build tools.
 - A job that reads untrusted text (mail, transcripts, web pages) never holds shell, write, send or network tools. Every new input
   path gets a prompt-injection test with invented data.
 - Tests never touch the network, the real home folder or a real notes folder: they use temporary folders and invented fixtures.
+- **Build and document together.** A change that adds, removes or changes something a user or tester can see also updates, in the
+  same merge, the guide that covers it and the "Unreleased" list in `CHANGELOG.md`. A change that finishes a roadmap item or a
+  build phase updates `ROADMAP.md`, and a release updates every page that mentions what is available. Every brief says which docs
+  the change must touch, and the orchestrator checks the docs before every merge, as part of the tests.
 
 ## How the build is run
 
