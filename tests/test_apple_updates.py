@@ -805,35 +805,50 @@ def test_sparkle_keys_export_writes_a_private_file_outside_the_repo_and_never_ov
 
 
 @needs_bash
-def test_make_test_key_uses_the_test_account_only_and_prints_the_public_half(tmp_path):
-    fake = FakeSparkle(tmp_path, pubkey="dGVzdC1wdWJsaWMtaW52ZW50ZWQ=")
+@needs_openssl
+def test_make_test_key_writes_a_key_file_with_openssl_and_touches_no_keychain(tmp_path):
+    from test_apple_signing import Env, make_app
+
+    fake = FakeSparkle(tmp_path)  # a Sparkle tool on hand that must not be used
     root = tmp_path / "tmproot"
     root.mkdir()
-    r = run_script(tmp_path, fake, "make-test-key.sh", extra_env={"TMPDIR": str(root)})
+    shim = tmp_path / "shim"
+    shim.mkdir()
+    (shim / "security").write_text('#!/bin/sh\necho "security $*" >> "%s"\nexit 1\n' % (tmp_path / "security.log"))
+    (shim / "security").chmod(0o755)
+    path = f"{shim}{os.pathsep}{os.environ['PATH']}"
+    r = run_script(tmp_path, fake, "make-test-key.sh", extra_env={"TMPDIR": str(root), "PATH": path})
     assert r.returncode == 0, r.stdout + r.stderr
-    calls = fake.calls()
-    assert len(calls) == 3 and all(" --account midstory-test" in c or c.endswith("--account midstory-test") for c in calls), calls
-    assert not any(re.search(r"--account midstory( |$)", c) for c in calls)  # never the real account
+    assert fake.calls() == [] and not (tmp_path / "security.log").exists()  # no Sparkle tool, no keychain
     keyfile = Path(next(ln for ln in r.stdout.splitlines() if ln.startswith("Test key file")).split(": ", 1)[1])
-    assert keyfile.read_text().strip() == "invented-private-key-seed" and (keyfile.stat().st_mode & 0o077) == 0
-    assert (keyfile.parent.stat().st_mode & 0o077) == 0 and keyfile.parent.parent.resolve() == root.resolve()
-    assert "SPARKLE_PUBLIC_KEY for a Debug build): dGVzdC1wdWJsaWMtaW52ZW50ZWQ=" in r.stdout
-    # the tool copy is gone; only the key folder remains
-    assert [p.name for p in root.iterdir()] == [keyfile.parent.name]
-    assert all(Path(p).parent != fake.bin for p in tool_paths(fake))
+    assert len(base64.b64decode(keyfile.read_text().strip())) == 32  # Sparkle's key-file format: the seed
+    assert (keyfile.stat().st_mode & 0o077) == 0 and (keyfile.parent.stat().st_mode & 0o077) == 0
+    assert keyfile.parent.parent.resolve() == root.resolve()
+    assert [p.name for p in keyfile.parent.iterdir()] == ["test-update.key"]  # the PEM it was made from is gone
+    pub = next(ln for ln in r.stdout.splitlines() if ln.startswith("Test public key")).split(": ", 1)[1]
+    assert pub == pub_of(keyfile)
+    # the release's own key check accepts the pair: an app built with that public key matches that key file
+    env = Env(tmp_path)
+    app = make_app(tmp_path / "app", pubkey=pub)
+    ok = check_app_run(env, app, fake, "--ed-key-file", keyfile)
+    assert ok.returncode == 0 and "matches the signing key" in ok.stdout, ok.stdout + ok.stderr
 
 
 @needs_bash
-def test_make_test_key_refuses_a_tool_that_is_not_the_pinned_one(tmp_path):
+@needs_openssl
+def test_make_test_key_makes_a_new_key_each_time(tmp_path):
     fake = FakeSparkle(tmp_path)
-    (fake.bin / "generate_keys").write_text(FAKE_KEYS + "# planted\n")
-    r = run_script(tmp_path, fake, "make-test-key.sh")
-    assert r.returncode == 1 and "not the pinned Sparkle generate_keys" in r.stderr and fake.calls() == []
+    pubs = set()
+    for _ in range(2):
+        r = run_script(tmp_path, fake, "make-test-key.sh", extra_env={"TMPDIR": str(tmp_path)})
+        assert r.returncode == 0, r.stderr
+        pubs.add(next(ln for ln in r.stdout.splitlines() if ln.startswith("Test public key")))
+    assert len(pubs) == 2
 
 
 def test_the_key_scripts_never_name_the_real_account_for_a_test_key():
     text = (SCRIPTS / "make-test-key.sh").read_text()
-    assert "account=midstory-test" in text and "account=midstory\n" not in text
+    assert "--account" not in text and "generate_keys" not in text.split("set -euo pipefail", 1)[1]  # no keychain, no Sparkle tool
     assert "account=midstory\n" in (SCRIPTS / "sparkle-keys.sh").read_text()
 
 
@@ -842,7 +857,8 @@ def test_the_release_docs_use_the_key_scripts_and_a_test_key_for_the_local_updat
     assert "sparkle-keys.sh generate" in text and "sparkle-keys.sh export" in text and "make-test-key.sh" in text
     assert "Never run a tool from that folder" in text and "Run\n`generate_keys --account midstory` there" not in text
     test_section = text[text.index("**The local update test"):text.index("3. In the old app choose")]
-    assert "test key" in test_section and "separate test folder" in test_section and "midstory-test" in test_section
+    assert "test key" in test_section and "separate test folder" in test_section and "~/midstory-test" in test_section
+    assert "Keychain Access" not in test_section  # the test key never goes in the keychain
     assert "~/midstory-feed" not in test_section  # the real feed folder is not used for the test
     for name in ("sparkle-keys.sh", "make-test-key.sh", "sparkle-lib.sh"):
         assert (SCRIPTS / name).is_file() and os.access(SCRIPTS / name, os.X_OK)

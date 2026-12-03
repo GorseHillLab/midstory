@@ -193,9 +193,9 @@ name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.
 **The local update test (hands on; needs a signed build).**
 
    Use a throwaway **test key** and a **separate test folder** for this, never your real key and never the real feed folder.
-1. Make the test key: `apps/apple/scripts/make-test-key.sh`. It uses the pinned `generate_keys` (a checked private copy) with the
-   keychain account `midstory-test`, never `midstory`, writes the private test key to a file in a new private temporary folder
-   and prints the file's path and the test public key. Then set, in `Signing.local.xcconfig`,
+1. Make the test key: `apps/apple/scripts/make-test-key.sh`. It makes an Ed25519 key with `openssl` (no keychain, no Sparkle
+   tool), writes the private test key to a file in a new private temporary folder and prints the file's path and the test
+   public key. Then set, in `Signing.local.xcconfig`,
    `SPARKLE_PUBLIC_KEY = <the test public key>` and `SPARKLE_FEED_URL = http:/$()/127.0.0.1:8123/appcast.xml`. Plain `http` to
    `127.0.0.1` is accepted by a **Debug** build only. Build and install an older version (say build 1) into Applications, with
    background services installed and running.
@@ -204,8 +204,8 @@ name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.
    (`ditto -c -k --keepParent Midstory.app ~/midstory-test/Midstory-<version>.zip`). Run
    `apps/apple/scripts/make-appcast.sh --zip ~/midstory-test/Midstory-<version>.zip --dir ~/midstory-test/feed --version ... --build ... --ed-key-file <the test key file> --zip-sha256 $(shasum -a 256 ~/midstory-test/Midstory-<version>.zip | cut -d' ' -f1)`.
    Then serve the folder: `apps/apple/scripts/serve-test-feed.sh ~/midstory-test/feed`. When you are done, put your real
-   settings back in `Signing.local.xcconfig` (a release would stop on the `http` feed address), delete the test folders and delete
-   the `midstory-test` item in Keychain Access.
+   settings back in `Signing.local.xcconfig` (a release would stop on the `http` feed address), and delete the test folders and the
+   test key's folder.
 3. In the old app choose **Check for Updates…**. Watch for: the update is **offered, not installed** until you click; the app
    **quits and relaunches** on the new version; a feed or zip changed by one byte is **refused**; and the services, which were
    running during the update, **move to the new code**.

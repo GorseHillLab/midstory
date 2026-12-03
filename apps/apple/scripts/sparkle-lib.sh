@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Shared by make-appcast.sh, sparkle-keys.sh and make-test-key.sh. Meant to be sourced, not run. The caller defines `die` and
+# Shared by make-appcast.sh and sparkle-keys.sh. Meant to be sourced, not run. The caller defines `die` and
 # `here` (this folder), and sets `trap sp_cleanup EXIT`.
 #
 # A Sparkle tool is never run where it was found. The build folder it comes from is reused between builds and git ignores it, so
