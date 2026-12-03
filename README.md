@@ -12,7 +12,7 @@ approved, and every change can be undone.
 
 It does **not** send mail or messages, delete or move your notes, or buy anything. It has no way to.
 
-**Status:** pre-release, for macOS and Linux. A signed, notarized Mac app preview (Midstory 0.1.1) goes to invited testers. It is
+**Status:** pre-release, for macOS and Linux. A signed, notarized Mac app preview (Midstory 0.1.2) goes to invited testers. It is
 still not published to a package index, and there is no public download yet; install it from a clone (see
 [install](docs/install.md)). The built-in jobs' prompts are still being written, so try the demo first.
 

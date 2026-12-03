@@ -5,20 +5,25 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+## 0.1.2 - 2026-12-03 (preview)
+
+A third signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.2`. Like 0.1.1 it is for Apple-silicon
+Macs on macOS 14 or newer, and **updates are still off**: download `Midstory-0.1.2.zip` from the Releases page of the private
+Midstory repository on GitHub. This build replaces the console look with the organizer look. Changes since 0.1.1:
+
 - **The Lookout's pages have the organizer look:** a title tab, one quiet status line that names a problem in words, and four
-  buttons (Waiting, Today, Changes, More), down the left in a wide window. Status, Jobs, Sources, Privacy, Setup and Voice notes
-  moved onto More (with Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone.
+  buttons (Waiting, Today, Changes, More), along the bottom on a phone and down the left in a wide window, where Waiting also
+  lists every waiting question beside the open one. Status, Jobs, Sources, Privacy, Setup and Voice notes moved onto More (with
+  Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone.
 - **Five colour themes, and "Match the system".** In Setup, under Theme, pick Classic, Backlight, Paper, Night or Amber, or let
-  the Lookout follow your device's light and dark mode. One theme is used on every page and every device; a paired phone may change
-  it too. The apps follow it.
+  the Lookout follow your device's light and dark mode; choosing one previews it and Save keeps it. One theme is used on every
+  page and every device; a paired phone may change it too, though the rest of Setup stays read-only there. The apps follow it.
 - **The Mac and iPhone apps' own screens get the organizer look.** Pairing, Settings, the welcome screen and the Mac app's own
   windows now have a title tab, outlined cards and rounded buttons, in the Lookout's colour theme (or your device's light or
   dark mode), with DotGothic16 and Atkinson Hyperlegible built in. The Watch is unchanged.
+- **The README's pictures and the demo video's stage show the new look.**
 - **Roadmap.** Phase 4's organizer look is done: a pocket-organizer redesign of the Lookout's pages and the apps' own screens,
-  with five colour themes and the theme picker. Its hands-on check is still to come.
-- **The README's pictures and the demo video's stage show the new look.** The four screenshots were taken again in the organizer
-  look (the desktop one now shows the decision with its File them and Not these buttons), and the video's title card and frames
-  use the Classic colours (Night for the dark version).
+  with five colour themes and the theme picker.
 
 ## 0.1.1 - 2026-12-03 (preview)
 
