@@ -9,8 +9,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 - **The iPhone app's demo answers its questions.** Before pairing, the demo now works like the paired app on invented notes:
   Waiting shows one question at a time with its buttons (Prev and Next move between them), a yes that changes a note moves to
-  Changes and **Undo** there brings the question back, Today has lines you can tick, and the four buttons along the bottom (Waiting, Today, Changes,
-  More) move between the pages. Nothing leaves the phone. **Settings, Reset the demo** starts it over.
+  Changes and **Undo** there brings the question back, Today has lines you can tick, and the four buttons along the bottom
+  (Waiting, Today, Changes, More) move between the pages. Nothing leaves the phone. **Settings, Reset the demo** starts it over.
 - **One step to put the Lookout on your tailnet for your phone.** In the Mac app, **Pair a phone…** now has **Set up Tailscale for
   my phone**; the command is `midstory lookout tailscale` (`--dry-run`, `--json`). It runs `tailscale serve` for the Lookout's
   port (never `funnel`), adds your `.ts.net` name to `allowed_hosts` in `config.toml`, restarts the Lookout service and goes on to
@@ -25,6 +25,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - Today no longer shows the daily note's front matter (the `---` block with its date and tags) as text, as Commitments already
   didn't.
 - The demo video's captions describe the organizer look (the quiet status line, the filled button), not the console's lamps.
+- The iPhone app's welcome screen says **Pair with your Mac** and **Try the demo (no Mac needed)**, in the same capitals as
+  every other button, not the console look's all-caps.
 
 ## 0.1.3 - 2026-12-03 (preview)
 

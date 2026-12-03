@@ -97,7 +97,7 @@ and **Record** and **Settings** are the first two rows on **More**. **Record** o
 question); **Settings** opens the app's settings. On **Today**, tap the box beside a checklist line to mark it done in the note; tap it again to mark it not done. Done lines stay where they are, ticked and struck through, and every tick can be undone from **Changes**. A web link (`https://`) in a note opens in Safari; no other link does anything.
 
 - **Pair it.** On the Mac, open the Mac app's **Pair a phone…** (it shows a QR code that lives 2 minutes), or run
-  `midstory lookout pair` and send the link to your phone. In the app tap **PAIR WITH YOUR MAC**, then scan the code or paste the
+  `midstory lookout pair` and send the link to your phone. In the app tap **Pair with your Mac**, then scan the code or paste the
   link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
   Before it keeps anything, the phone checks that the server can prove it is your Lookout.
 - **The pages sign in by themselves.** The Lookout's pages are web pages, and their view is a browser of its own: the
@@ -114,7 +114,7 @@ question); **Settings** opens the app's settings. On **Today**, tap the box besi
   on that question's card: `midstory://asks/<id>`, or `midstory://` (the first page) in private mode. The link holds no host name
   and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge and posts a notice for a new
   blocking question when iOS gives it time.
-- **Try it with no Mac.** **TRY THE DEMO (NO MAC NEEDED)** on the first screen runs every screen on invented data. It touches no
+- **Try it with no Mac.** **Try the demo (no Mac needed)** on the first screen runs every screen on invented data. It touches no
   keychain, camera, microphone or network.
 - **Unpair.** **Forget this Mac on this phone** in the app's **Settings** deletes the token on the phone;
   `midstory lookout forget <id>` ends it on the Mac.

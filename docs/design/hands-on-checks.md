@@ -345,7 +345,7 @@ page. The app asked the Mac for a one-time page code (60 seconds, once) and its 
 Write down: pages opened with no step (yes/no) ___; one child line (yes/no) ___; child gone with the phone (yes/no) ___; the POST worked (yes/no) ___
 
 ### 2.8b The demo answers its questions
-No Mac needed. On a fresh install (or after **Leave the demo**), tap **TRY THE DEMO (NO MAC NEEDED)**.
+No Mac needed. On a fresh install (or after **Leave the demo**), tap **Try the demo (no Mac needed)**.
 1. On Waiting, press **Next** to "Add Pat Example's reply to today's note?" and tap the filled **Do it**. Should happen: the next
    question shows, with "Done. Your answer was recorded. You can undo the change on Changes.", and the count on the Waiting
    button drops by one. Tap **Not now** on another question: it is recorded too, with no line on Changes.

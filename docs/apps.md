@@ -97,7 +97,7 @@ Then:
    is no button for it; do the steps in the phone guide, then open **Pair a phone…** again). In the next release the same view
    has **Set up Tailscale for my phone**: press it and, when it is done, the code appears. If it stops, it says why in one
    sentence (for HTTPS not yet turned on for your tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
-2. On the iPhone, open Midstory and tap **PAIR WITH YOUR MAC**, then **Scan the QR code**. (If there is no camera, or camera access
+2. On the iPhone, open Midstory and tap **Pair with your Mac**, then **Scan the QR code**. (If there is no camera, or camera access
    is off, paste the link instead: run `midstory lookout pair` on the Mac and send yourself the link.)
 3. The phone shows the Mac's host name and asks first. It accepts only `.ts.net` names, so a code from anyone else's server is
    refused. It also checks that the server can prove it is your Lookout before it keeps anything.
@@ -107,7 +107,7 @@ The code works once and runs out after 2 minutes ("That code ran out." then **Ma
 Pairing gives the phone its own token, kept in the iPhone's keychain on that phone only. Forget a phone on the Mac in the
 **Devices…** window, or with `midstory lookout forget ID`.
 
-You can also tap **TRY THE DEMO (NO MAC NEEDED)** on the first screen. It runs every screen on invented data and uses no
+You can also tap **Try the demo (no Mac needed)** on the first screen. It runs every screen on invented data and uses no
 keychain, camera, microphone or network. It works like the paired app: Waiting shows one question at a time with its buttons
 (Prev and Next move between them), a yes that changes a note moves to Changes and **Undo** there brings the question back, as in
 the paired app (other answers are just recorded), Today has lines you can tick, and the four buttons along the bottom (Waiting, Today, Changes, More) move between the pages. Nothing leaves the

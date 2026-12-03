@@ -1,8 +1,8 @@
 import SwiftUI
 import MidstoryKit
 
-/// The app: the Lookout's console in one web view with its page keys at the top and nothing at the bottom. The recorder and Settings
-/// open as sheets (the page's RECORD and SETTINGS keys, or the app's own strip until the page has them).
+/// The app: the Lookout's pages in one web view, with their strip of four buttons at the bottom. The recorder and Settings open as
+/// sheets (the Record and Settings rows on More, or the app's own strip until the page has one).
 struct RootView: View {
     @ObservedObject var model: AppModel
     /// The Lookout path to load next (a launch option or a `midstory://` link).
@@ -57,9 +57,9 @@ struct WelcomeView: View {
                 Text("Answer your questions and add notes from your phone.")
                 Text("Midstory runs on your own Mac; this app only talks to it, over Tailscale.")
             }
-            Button("PAIR WITH YOUR MAC") { showPair = true }
+            Button("Pair with your Mac") { showPair = true }
                 .buttonStyle(OrganizerButtonStyle(filled: true, minHeight: 58, fillsWidth: true))
-            Button("TRY THE DEMO (NO MAC NEEDED)") { model.enterDemo() }
+            Button("Try the demo (no Mac needed)") { model.enterDemo() }
                 .buttonStyle(OrganizerButtonStyle(minHeight: 58, fillsWidth: true))
             Spacer(minLength: 0)
         }
