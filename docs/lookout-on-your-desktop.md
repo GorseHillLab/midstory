@@ -27,8 +27,8 @@ From then on, use the four buttons: **Waiting**, **Today**, **Changes** and **Mo
 that did not fit on a button are listed on **More** (a **Voice notes** page joins them while voice notes are on):
 
 - **Setup** shows what `midstory doctor` shows, with a button where one helps: install the timers and the Lookout service,
-  try the demo (invented notes in a temporary folder, no model call), or check your Claude sign-in (one tiny real call, only
-  when you press the button).
+  try the demo (invented notes in a temporary folder, no model call), or check your Claude sign-in (the button **Check the Claude sign-in (makes one call)**: one tiny real call, only when you
+  press it). **Theme** is at the top.
 - **Sources** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
   "2 calendar links saved, last refreshed 06:10" and has **Remove all**), choose the transcripts folder and the app that wrote
   it (any app, or LokalBot), choose the audio drop folder, turn voice notes on or off, and save your ntfy topic (also never shown
@@ -124,7 +124,7 @@ page can't:
 - **Notifications on the Mac** for a new question that blocks a job, or a status alert. They say only how many are waiting,
   never a title or a note's text, and clicking one opens the app. Nothing is answered from a notification.
 - **A QR code for your phone** (**Pair a phone…** in the window). It lives two minutes, works once, and is cancelled the moment
-  you close it. It needs a Tailscale name in the Lookout's allowed hosts; without one, the app says so instead of showing a code.
+  you close it. It needs a Tailscale name in the Lookout's allowed hosts; without one, the app says so instead of showing a code (the next release adds a **Set up Tailscale for my phone** button there; see [apps](apps.md#pairing-the-iphone-with-your-mac)).
   When a phone pairs while the code is showing, the view says "A device just paired: <its name>" and closes.
 - **The `midstory` command.** The menu item **Install the midstory command** links `~/.local/bin/midstory` to the one inside the
   app. It will not replace a `midstory` it didn't make (for example the one `uv tool install` made); it tells you what is there.

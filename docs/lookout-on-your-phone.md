@@ -46,8 +46,14 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    `midstory lookout` yourself. It listens on `127.0.0.1` port 8765 by default. Open the pairing
    link it prints in a browser on that computer to pair it and see the Lookout.
 2. **Install Tailscale** on the computer and on the phone (tailscale.com/download) and sign in to the same account on both.
-3. **Put the Lookout on your tailnet, and tell it its name (one step).** In the Mac app, press **Set up Tailscale for my phone**
-   in **Pair a phone…**; or run:
+3. **Put the Lookout on your tailnet, and tell it its name.** Run `tailscale serve --bg 8765`. Tailscale prints an address that
+   starts with `https://`, then your computer's name, then your tailnet's name, and ends in `.ts.net`. Then start the Lookout with
+   that name in its allowed hosts: the same address without the `https://` part (`--allow-host`, or `allowed_hosts` under
+   `[lookout]` in `config.toml`). Without this the Lookout answers "this address is not one the Lookout answers to" and shows
+   nothing.
+
+   **In the next release this is one step** (it is not in 0.1.3). In the Mac app, press **Set up Tailscale for my phone** in
+   **Pair a phone…**; or run:
 
    ```
    midstory lookout tailscale
@@ -59,16 +65,11 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    no `.ts.net` name (turn on MagicDNS), HTTPS isn't turned on for your tailnet yet (it shows Tailscale's own page for that), or
    something else already uses HTTPS port 443 on this computer (Midstory never changes another serve setup). `--dry-run` shows what
    it would do and changes nothing; `--json` is for apps. Nothing here runs unless you ask.
-
-   **Or do it yourself.** Run `tailscale serve --bg 8765`. Tailscale prints an address that starts with `https://`, then your
-   computer's name, then your tailnet's name, and ends in `.ts.net`. Then start the Lookout with that name in its allowed hosts:
-   the same address without the `https://` part (`--allow-host`, or `allowed_hosts` under `[lookout]` in `config.toml`). Without
-   this the Lookout answers "this address is not one the Lookout answers to" and shows nothing.
-5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
+4. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
    if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
    in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then
    "Add to Home Screen". (To change the colours, open More, then Setup, then **Theme**: pick one of the five themes or **Match the system**, then press **Save**; Match the system follows your phone's light and dark mode. You can change the theme from the phone even though the rest of Setup is read-only there.) It opens like an app, with four buttons along the bottom: Waiting, Today, Changes and More. **More** lists Status, Jobs, Sources, Privacy and Setup (and Voice notes once you turn voice notes on; see [privacy](privacy.md)). Waiting shows one question at a time, with Prev and Next, and its count is on its button. A thin line under the title reads "Timer · Lookout · Claude" while all is well; when something needs a look it becomes a dark block that says what is wrong. See [the Lookout on your desktop](lookout-on-your-desktop.md) for more on the look and the themes. Jobs, Sources, Privacy and Setup are read-only on your phone ("Change this on your computer"); you can still answer questions and undo changes.
-6. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
+5. **Optional: notifications.** Midstory can nudge you through [ntfy](https://ntfy.sh) when something needs you. Pick a long,
    hard-to-guess topic name, subscribe to it in the ntfy app, then save its address (it must start with `https://`) from
    standard input, so it stays out of your shell history:
 
@@ -77,7 +78,7 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    ```
 
    Paste the address, press Enter, then Ctrl-D. Midstory keeps it in `secrets/ntfy.url` in your Midstory home, readable only by
-   you. (You can also save it on the **Sources** tab, on your computer.) `midstory notify remove` forgets it. Treat the address
+   you. (You can also save it on the **Sources** page, under **More**, on your computer.) `midstory notify remove` forgets it. Treat the address
    like a password: anyone who knows it can read your notifications.
 
    A home made by `midstory init` has `[notify] private = true` in `config.toml`. Then a push says only "3 questions waiting" or
@@ -89,14 +90,14 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 ## The iPhone app
 
 The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in, instead of the Lookout in the phone's browser
-(steps 1 to 5 above). For now the maintainer installs it on your phone; there is no App Store listing. See
+(steps 1 to 4 above). For now the maintainer installs it on your phone; there is no App Store listing. See
 [the Mac, iPhone and Watch apps](apps.md) for a guide to it, and to the Watch app that records voice notes for it. It needs Tailscale on the phone and
 `tailscale serve` on the Mac, as above. It is the Lookout's own screen, with no native tab bar: the four buttons (Waiting, Today, Changes and More) are along the bottom,
-and **Record** and **Settings** are the first two rows on **More**. Record opens the recorder (or a typed note about a line or a
-question); Settings opens the app's settings. On **Today**, tap the box beside a checklist line to mark it done in the note; tap it again to mark it not done. Done lines stay where they are, ticked and struck through, and every tick can be undone from **Changes**. A web link (`https://`) in a note opens in Safari; no other link does anything.
+and **Record** and **Settings** are the first two rows on **More**. **Record** opens the recorder (or a typed note about a line or a
+question); **Settings** opens the app's settings. On **Today**, tap the box beside a checklist line to mark it done in the note; tap it again to mark it not done. Done lines stay where they are, ticked and struck through, and every tick can be undone from **Changes**. A web link (`https://`) in a note opens in Safari; no other link does anything.
 
-- **Pair it.** On the Mac, open the Mac app's "Pair a phone…" (it shows a QR code that lives 2 minutes), or run
-  `midstory lookout pair` and send the link to your phone. In the app choose "Pair with your Mac", then scan the code or paste the
+- **Pair it.** On the Mac, open the Mac app's **Pair a phone…** (it shows a QR code that lives 2 minutes), or run
+  `midstory lookout pair` and send the link to your phone. In the app tap **PAIR WITH YOUR MAC**, then scan the code or paste the
   link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
   Before it keeps anything, the phone checks that the server can prove it is your Lookout.
 - **The pages sign in by themselves.** The Lookout's pages are web pages, and their view is a browser of its own: the
@@ -109,13 +110,13 @@ question); Settings opens the app's settings. On **Today**, tap the box beside a
 - **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes; voice notes must be turned on, see [privacy](privacy.md)) waits in the phone's outbox and uploads in the
   background, even when the app is closed. If your Mac is asleep or Tailscale is off, it says "Waiting for your Mac" and tries
   again; nothing is thrown away.
-- **Notifications.** For prompt pushes use ntfy (see the notifications section of the setup guide). Once an iPhone app is paired,
+- **Notifications.** For prompt pushes use ntfy (step 5 above). Once an iPhone app is paired,
   each push opens the app when tapped, on that question's card: `midstory://asks/<id>`, or `midstory://` (the first
   page) in private mode. The link holds no host name and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge
   and posts a notice for a new blocking question when iOS gives it time.
-- **Try it with no Mac.** "Try the demo" on the first screen runs every screen on invented data. It touches no keychain, camera,
+- **Try it with no Mac.** **TRY THE DEMO (NO MAC NEEDED)** on the first screen runs every screen on invented data. It touches no keychain, camera,
   microphone or network.
-- **Unpair.** "Forget this Mac" in the app's Settings deletes the token on the phone; `midstory lookout forget <id>` ends it on the Mac.
+- **Unpair.** **Forget this Mac on this phone** in the app's **Settings** deletes the token on the phone; `midstory lookout forget <id>` ends it on the Mac.
 
 ## For native apps: the JSON API
 
@@ -143,7 +144,7 @@ field, and every error is one plain sentence in `{"error": ...}`.
 
 ## If something does not work
 
-- "This address is not one the Lookout answers to": the name in your browser is not in the Lookout's allowed hosts (step 4).
+- "This address is not one the Lookout answers to": the name in your browser is not in the Lookout's allowed hosts (step 3).
 - "This device isn't paired": run `midstory lookout pair` on the computer and open the new link on this device (links work once,
   for 10 minutes). Using the Lookout from the home-screen icon needs the same: pair in the same browser you added it from.
 - "That page is out of date": the Lookout was restarted since the page loaded. Reload and try again.

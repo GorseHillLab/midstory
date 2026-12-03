@@ -86,15 +86,17 @@ for you.") or "Midstory needs a look. Open the app." Clicking it opens the windo
 The iPhone reaches your Mac over Tailscale, so before pairing:
 
 - Tailscale is on the Mac and on the iPhone, signed in to the same account.
-- `tailscale serve --bg 8765` is running on the Mac, and its `.ts.net` name is in the Lookout's allowed hosts. The Mac app does
-  both in one step: in **Pair a phone…**, press **Set up Tailscale for my phone** (or run `midstory lookout tailscale`). Steps 2
-  and 3 of [the Lookout on your phone](lookout-on-your-phone.md) show it, and the manual way.
+- `tailscale serve --bg 8765` is running on the Mac, and its `.ts.net` name is in the Lookout's allowed hosts. In 0.1.3 you do
+  both by hand: step 3 of [the Lookout on your phone](lookout-on-your-phone.md) shows how. The next release does both in one
+  step: **Set up Tailscale for my phone** in **Pair a phone…** (or `midstory lookout tailscale`).
 
 Then:
 
 1. On the Mac, choose **Pair a phone…** in the window's toolbar. It shows a QR code. If the Lookout has no Tailscale name yet, it
-   says so and shows **Set up Tailscale for my phone**; press it and, when it is done, the code appears. If it stops, it says why
-   in one sentence (for HTTPS not yet turned on for your tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
+   says "Your phone can't reach this Mac yet, so there is no code to show" and tells you to set up Tailscale first (in 0.1.3 there
+   is no button for it; do the steps in the phone guide, then open **Pair a phone…** again). In the next release the same view
+   has **Set up Tailscale for my phone**: press it and, when it is done, the code appears. If it stops, it says why in one
+   sentence (for HTTPS not yet turned on for your tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
 2. On the iPhone, open Midstory and tap **PAIR WITH YOUR MAC**, then **Scan the QR code**. (If there is no camera, or camera access
    is off, paste the link instead: run `midstory lookout pair` on the Mac and send yourself the link.)
 3. The phone shows the Mac's host name and asks first. It accepts only `.ts.net` names, so a code from anyone else's server is
@@ -128,7 +130,7 @@ until you read it and press Send. Changes you approved can be undone from **Chan
 
 ### Add a note
 
-**RECORD** opens "Record a note". Under **What is it about?** pick one line (from your Commitments or today's daily note) or one
+**Record** (the first row on **More**) opens "Record a note". Under **What is it about?** pick one line (from your Commitments or today's daily note) or one
 question. A note is always tied to the thing you picked; what you say never chooses anything.
 
 - **Add a detail** puts one line under the line you picked, at once. You can undo it under Changes.
@@ -153,7 +155,7 @@ or was ticked since you tapped it) is never lost: choose **Add to today** or **D
 
 ### Settings
 
-**SETTINGS** shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and **Forget this Mac on this
+**Settings** (the second row on **More**) shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and **Forget this Mac on this
 phone**. It also says how the badge works: the app checks in when iOS lets it, and posts a notice for a new question that holds
 up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md).
 
@@ -205,6 +207,6 @@ Midstory clears the services.
 
 **The iPhone and Watch apps.**
 
-1. In the iPhone app, open **SETTINGS** and choose **Forget this Mac on this phone**. This deletes the phone's token. Then, on the
+1. In the iPhone app, open **Settings** (on **More**) and choose **Forget this Mac on this phone**. This deletes the phone's token. Then, on the
    Mac, open **Devices…** and forget the phone there, or run `midstory lookout forget ID`.
 2. Delete the app from the iPhone like any other. The Watch app is inside it.
