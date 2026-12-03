@@ -21,6 +21,28 @@ def commit(root, subject):
     git(root, "commit", "--allow-empty", "-m", subject)
 
 
+PBXPROJ = """// !$*UTF8*$!
+{
+\tobjects = {
+\t\tAAA /* Debug */ = {
+\t\t\tbuildSettings = {
+\t\t\t\tCURRENT_PROJECT_VERSION = 4;
+\t\t\t\tMARKETING_VERSION = 0.1.0;
+\t\t\t\tPRODUCT_NAME = "Example";
+\t\t\t};
+\t\t};
+\t\tBBB /* Release */ = {
+\t\t\tbuildSettings = {
+\t\t\t\tCURRENT_PROJECT_VERSION = 4;
+\t\t\t\tMARKETING_VERSION = 0.1.0;
+\t\t\t\tSWIFT_VERSION = 5.0;
+\t\t\t};
+\t\t};
+\t};
+}
+"""
+
+
 @pytest.fixture
 def repo(tmp_path):
     root = tmp_path / "repo"
@@ -30,6 +52,9 @@ def repo(tmp_path):
     (root / "midstory" / "__init__.py").write_text('"""Doc."""\n\n__version__ = "0.1.0"\n')
     (plugin / "plugin.json").write_text(json.dumps({"name": "midstory", "version": "0.1.0"}, indent=2) + "\n")
     (plugin / "marketplace.json").write_text(json.dumps({"plugins": [{"name": "midstory", "version": "0.1.0"}]}, indent=2) + "\n")
+    xcode = root / release.PBXPROJ
+    xcode.parent.mkdir(parents=True)
+    xcode.write_text(PBXPROJ)
     git(root, "init", "-q")
     git(root, "add", "-A")
     commit(root, "Start the project")
@@ -44,10 +69,51 @@ def test_bump_changes_all_four(repo):
     assert 'name = "midstory"' in (repo / "pyproject.toml").read_text()
 
 
+def test_bump_sets_the_xcode_version_and_raises_the_build_number(repo):
+    lines = []
+    release.bump(repo, "0.2.0", out=lines.append)
+    text = (repo / release.PBXPROJ).read_text()
+    assert text == PBXPROJ.replace("MARKETING_VERSION = 0.1.0;", "MARKETING_VERSION = 0.2.0;").replace(
+        "CURRENT_PROJECT_VERSION = 4;", "CURRENT_PROJECT_VERSION = 5;")
+    assert text.count("MARKETING_VERSION = 0.2.0;") == 2 and "SWIFT_VERSION = 5.0;" in text
+    assert any("build number only goes up" in l for l in lines)
+    assert release.check_xcode(repo, "0.2.0") == 5
+
+
+def test_bump_builds_one_above_the_highest_build_number(repo):
+    p = repo / release.PBXPROJ
+    p.write_text(PBXPROJ.replace("CURRENT_PROJECT_VERSION = 4;", "CURRENT_PROJECT_VERSION = 7;", 1))
+    git(repo, "commit", "-qam", "Uneven builds")
+    release.bump(repo, "0.2.0", out=lambda *_: None)
+    assert release.check_xcode(repo, "0.2.0") == 8
+
+
+def test_check_xcode_catches_a_mismatch(repo):
+    p = repo / release.PBXPROJ
+    p.write_text(PBXPROJ.replace("MARKETING_VERSION = 0.1.0;", "MARKETING_VERSION = 0.0.9;", 1))
+    with pytest.raises(release.ReleaseError, match="MARKETING_VERSION"):
+        release.check_xcode(repo, "0.1.0")
+    p.write_text(PBXPROJ.replace("CURRENT_PROJECT_VERSION = 4;", "CURRENT_PROJECT_VERSION = 3;", 1))
+    with pytest.raises(release.ReleaseError, match="CURRENT_PROJECT_VERSION"):
+        release.check_xcode(repo, "0.1.0")
+
+
+def test_bump_refuses_a_project_without_the_keys_and_changes_nothing(repo):
+    p = repo / release.PBXPROJ
+    p.write_text("// empty project\n")
+    git(repo, "commit", "-qam", "Strip")
+    with pytest.raises(release.ReleaseError, match="no MARKETING_VERSION"):
+        release.bump(repo, "0.2.0", out=lambda *_: None)
+    assert set(release.read_versions(repo).values()) == {"0.1.0"}
+    assert p.read_text() == "// empty project\n"
+
+
 def test_bump_check_changes_nothing(repo):
     lines = []
     release.bump(repo, "0.2.0", dry=True, out=lines.append)
-    assert len(lines) == 4 and set(release.read_versions(repo).values()) == {"0.1.0"}
+    assert len(lines) == 5 and set(release.read_versions(repo).values()) == {"0.1.0"}
+    assert (repo / release.PBXPROJ).read_text() == PBXPROJ
+    assert any("CURRENT_PROJECT_VERSION 4 -> 5" in l for l in lines)
 
 
 @pytest.mark.parametrize("bad", ["0.1.0", "0.0.9", "1.2", "v1.0.0", "1.0.0-rc1"])
@@ -130,7 +196,18 @@ def test_check_stops_at_the_first_failing_step(repo, tmp_path):
     with pytest.raises(release.ReleaseError, match="uv build --offline"):
         release.check(repo, out=lines.append, uv=str(uv))
     assert log.read_text().split() == ["build"]  # nothing after the build ran
-    assert lines == ["ok: the four version places agree on 0.1.0"]
+    assert lines == ["ok: the four version places agree on 0.1.0",
+                     "ok: the Xcode project says 0.1.0, build 4, in every configuration"]
+
+
+def test_check_stops_before_building_when_xcode_disagrees(repo, tmp_path):
+    (repo / release.PBXPROJ).write_text(PBXPROJ.replace("MARKETING_VERSION = 0.1.0;", "MARKETING_VERSION = 0.0.9;", 1))
+    work = tmp_path / "fake"
+    work.mkdir()
+    uv, log = fake_uv(work, "never")
+    with pytest.raises(release.ReleaseError, match="MARKETING_VERSION"):
+        release.check(repo, out=lambda *_: None, uv=str(uv))
+    assert not log.exists() or log.read_text() == ""
 
 
 def test_check_stops_before_building_when_versions_disagree(repo, tmp_path):

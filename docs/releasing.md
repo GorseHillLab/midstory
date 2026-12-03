@@ -11,8 +11,11 @@ automated helper.
 1. **Start clean.** Be on `main` with everything committed and `uv run pytest -q` passing. The tool refuses a dirty tree.
 
 2. **Look at what a bump would do** (changes nothing), then do it. The version lives in four places, which the tool sets
-   together: `pyproject.toml`, `midstory/__init__.py`, and the plugin's `plugin.json` and `marketplace.json`. It refuses a
-   version that is not newer, or places that already disagree.
+   together: `pyproject.toml`, `midstory/__init__.py`, and the plugin's `plugin.json` and `marketplace.json`. It also sets the
+   Mac and iPhone apps' version in `apps/apple/Midstory.xcodeproj/project.pbxproj`: every `MARKETING_VERSION` becomes the new
+   version and every `CURRENT_PROJECT_VERSION` becomes one more than the highest found (the build number only goes up, even
+   when the same version is rebuilt). Nothing else in that file changes. It refuses a version that is not newer, places that
+   already disagree, or a project file without those lines. `release.py check` also confirms the Xcode project matches.
 
    ```
    python3 tools/release.py bump 0.1.0 --check
@@ -20,10 +23,6 @@ automated helper.
    ```
 
    Update any test that names the old version (for example `tests/test_smoke.py`), then run the tests.
-
-   **The Mac app's version is not set by the tool yet.** In `apps/apple/Midstory.xcodeproj/project.pbxproj`, set every
-   `MARKETING_VERSION` to the new version and raise every `CURRENT_PROJECT_VERSION` by one, in the same commit. Otherwise the
-   signed app and its zip carry the old number (0.1.2's first build did).
 
 3. **Draft the changelog.** This adds a dated `## 0.1.0` section from the commit subjects since the last version tag (or since
    the first commit), grouped plainly. It never invents entries and refuses to add a section twice.
@@ -49,7 +48,7 @@ automated helper.
 5. **Commit** the version and changelog as one small commit, and run the leak scanner on the tree:
 
    ```
-   git add pyproject.toml midstory/__init__.py midstory/plugin/.claude-plugin CHANGELOG.md
+   git add pyproject.toml midstory/__init__.py midstory/plugin/.claude-plugin apps/apple/Midstory.xcodeproj/project.pbxproj CHANGELOG.md
    git commit -m "Release 0.1.0"
    python3 tools/leakscan.py --tree
    ```

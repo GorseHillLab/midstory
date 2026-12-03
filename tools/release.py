@@ -2,7 +2,8 @@
 """release: version bump, changelog section and wheel check for Midstory. Standard library only.
 
   release.py bump X.Y.Z    set the version in all four places (pyproject.toml, midstory/__init__.py and the plugin's
-                           plugin.json and marketplace.json) at once
+                           plugin.json and marketplace.json) at once, and in the Xcode project (every MARKETING_VERSION
+                           to X.Y.Z, every CURRENT_PROJECT_VERSION one higher than the highest)
   release.py changelog     add a dated `## X.Y.Z` section to CHANGELOG.md from the commit subjects since the last version tag
   release.py check         build the wheel and sdist, install the wheel into a fresh virtual environment, try it, and scan it
 
@@ -80,6 +81,37 @@ def git(root, *args):
     return done.stdout
 
 
+# --------------------------------------------------------------------------- the Xcode project
+
+PBXPROJ = Path("apps") / "apple" / "Midstory.xcodeproj" / "project.pbxproj"
+MARKETING_RE = re.compile(r"(MARKETING_VERSION = )([^;\s]+)(;)")
+BUILD_RE = re.compile(r"(CURRENT_PROJECT_VERSION = )(\d+)(;)")
+
+
+def read_xcode(root):
+    """(text, marketing versions, build numbers) from the Xcode project; refuse a file without both keys."""
+    path = root / PBXPROJ
+    if not path.exists():
+        raise ReleaseError("%s is missing" % PBXPROJ)
+    text = path.read_bytes().decode("utf-8")  # bytes, so line endings survive untouched
+    marketing = [m.group(2) for m in MARKETING_RE.finditer(text)]
+    builds = [int(m.group(2)) for m in BUILD_RE.finditer(text)]
+    if not marketing or not builds:
+        raise ReleaseError("%s has no MARKETING_VERSION or CURRENT_PROJECT_VERSION lines; nothing was changed" % PBXPROJ)
+    return text, marketing, builds
+
+
+def check_xcode(root, version):
+    """Raise unless every MARKETING_VERSION is `version` and every CURRENT_PROJECT_VERSION is the same number."""
+    _, marketing, builds = read_xcode(root)
+    wrong = sorted(set(marketing) - {version})
+    if wrong:
+        raise ReleaseError("%s: MARKETING_VERSION is %s, expected %s" % (PBXPROJ.name, ", ".join(wrong), version))
+    if len(set(builds)) != 1:
+        raise ReleaseError("%s: CURRENT_PROJECT_VERSION values differ: %s" % (PBXPROJ.name, ", ".join(str(b) for b in sorted(set(builds)))))
+    return builds[0]
+
+
 def bump(root, new, dry=False, out=print):
     parse(new)
     old = current_version(root)  # refuses places that disagree
@@ -87,6 +119,10 @@ def bump(root, new, dry=False, out=print):
         raise ReleaseError("%s is not newer than %s" % (new, old))
     if git(root, "status", "--porcelain").strip():
         raise ReleaseError("the working tree is not clean; commit or stash first")
+    xtext, _, builds = read_xcode(root)  # refuses before anything is written
+    build = max(builds) + 1
+    xnew = MARKETING_RE.sub(lambda m: m.group(1) + new + m.group(3), xtext)
+    xnew = BUILD_RE.sub(lambda m: m.group(1) + str(build) + m.group(3), xnew)
     for path, rx in version_places(root):
         text, m = _find(path, rx)
         if not dry:
@@ -94,6 +130,10 @@ def bump(root, new, dry=False, out=print):
             text = text[:m.start(g)] + new + text[m.end(g):]
             path.write_text(text, encoding="utf-8")
         out("%s %s: %s -> %s" % ("would set" if dry else "set", path.relative_to(root), old, new))
+    if not dry:
+        (root / PBXPROJ).write_bytes(xnew.encode("utf-8"))
+    out("%s %s: MARKETING_VERSION %s -> %s; CURRENT_PROJECT_VERSION %d -> %d (the build number only goes up, even "
+        "when the same version is rebuilt)" % ("would set" if dry else "set", PBXPROJ, old, new, max(builds), build))
     return old
 
 
@@ -191,6 +231,8 @@ def check(root, out=print, uv="uv", python=None):
     root = Path(root)
     version = current_version(root)
     s.ok("the four version places agree on %s" % version)
+    build = check_xcode(root, version)
+    s.ok("the Xcode project says %s, build %d, in every configuration" % (version, build))
     with tempfile.TemporaryDirectory(prefix="midstory-release-") as tmp:
         tmp = Path(tmp)
         dist = tmp / "dist"
