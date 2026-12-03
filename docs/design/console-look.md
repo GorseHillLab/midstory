@@ -1,5 +1,8 @@
 # The Lookout's look: an 80s control console
 
+The console look is what the Lookout shows until the organizer look's pages land (roadmap phase 4); this page is retired then.
+The organizer look's rules are in [`look.md`](look.md).
+
 The reference is [`console-mockup.html`](console-mockup.html): open it in a browser from this folder. The product copies its
 look, not its inline style and script; the Lookout's own rules still hold (no inline scripts or styles, nothing from the web).
 The code is `midstory/lookout/render.py` (markup), `midstory/lookout/static/lookout.css`, `lookout.js` and

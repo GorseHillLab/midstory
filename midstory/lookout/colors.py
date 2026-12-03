@@ -31,7 +31,7 @@ CGA = (
 BACKGROUNDS = tuple(range(8))
 RED = 4  # the error box's background in every scheme
 
-# CSS role variable -> the scheme's key for it (the roles are named in static/lookout.css and docs/design/look.md)
+# CSS role variable -> the scheme's key for it (the roles are named in static/lookout.css and docs/design/console-look.md)
 ROLES = {
     "s-bg": "s", "s-fg": "sf", "s-hi": "sh", "s-acc": "sa", "s-dim": "sd",
     "b-bg": "b", "b-fg": "bf", "b-hi": "bh",

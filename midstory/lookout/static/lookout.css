@@ -1,4 +1,4 @@
-/* The Lookout's console look. The reference is docs/design/console-mockup.html; the rules are in docs/design/look.md.
+/* The Lookout's console look. The reference is docs/design/console-mockup.html; the rules are in docs/design/console-look.md.
    An 80s control console, top to bottom on every width: the header panel with its annunciators, the page keys, then a monitor
    bezel holding a DOS text-mode screen. Nothing is fixed to the screen and nothing sits at the bottom. No sound, no glow, no
    scanlines. Panel colours follow light and dark mode; the screen keeps its own scheme (the role variables on .crt).
