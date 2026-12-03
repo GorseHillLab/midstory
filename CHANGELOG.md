@@ -42,12 +42,23 @@ Midstory is pre-release and is not published to a package index. What exists tod
   undo does not need them.
 - **Tester report.** `midstory report` writes a problem report with names, paths and links scrubbed out, safe to send. See
   [testing Midstory](docs/testing-midstory.md).
-- **Apps, not released yet.** A Mac app builds and runs unsigned; an iPhone app and an Apple Watch app are built and tested in
-  the simulator. None is signed or released: you build the Mac app yourself, and the iPhone and watch apps need an Apple
-  developer account and real devices for the last checks. See [install](docs/install.md).
+- **Apps, not released yet.** A Mac app builds and runs; an iPhone app and an Apple Watch app are built and tested in the
+  simulator. None is released yet, and the iPhone and watch apps need real devices for the last checks. See
+  [install](docs/install.md).
+- **Signed Mac releases and updates.** `apps/apple/scripts/release-mac.sh` builds a fresh runtime and app in a private folder,
+  signs every program with a Developer ID certificate, checks the signing, sends the app to Apple to be notarized, staples it
+  and zips it. It refuses a checkout with changes or stray files git does not show. Updates come through Sparkle, pinned to one
+  release: the feed and every update are signed, the app asks before installing, a release proves its update key matches the
+  app's, and `--no-updates` makes a build that never updates (until there is an update key and a download site). After an
+  update the background services move to the new code by themselves, and never to an older build. See
+  [releasing](docs/releasing.md).
 - **Demo.** Invented demo notes, and a `demo` command that runs the whole loop (proposal, diff, approval, change, undo) in a
-  temporary folder without touching your notes.
+  temporary folder without touching your notes. `tools/demo_video.py` makes a short captioned video of the same loop from the
+  repo, in a headless browser, pressing the same buttons a phone would; see [testing Midstory](docs/testing-midstory.md).
 - **A Claude Code plugin.** Skills to see what is waiting, ask questions of your notes, and add a line to today's note, all
   through the guarded writer. See [the plugin](docs/claude-code-plugin.md).
 - **Safety tooling.** A leak scanner that runs on every push, and `tools/release.py` for the version, the changelog and a
   check of the built wheel. See [releasing](docs/releasing.md).
+- **For security readers.** [A guide for an outside security read](docs/design/security-read.md) (the trust boundaries, where
+  to start, what has been checked, the known limits) and [a map of every source file](docs/design/code-map.md), with the files
+  where a mistake would break a safety rule marked. A test keeps the map complete.
