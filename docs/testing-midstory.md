@@ -7,6 +7,41 @@ What we want to learn is simple: can you get to the end of [your first hour](fir
 jobs still running a week later? Anything that slows you down, confuses you or breaks is useful to us. You do not need to
 fix it or work out why.
 
+## Getting Midstory
+
+**On a Mac (Apple silicon, macOS 14 or newer):** use the app.
+
+1. On the repository's **Releases** page on GitHub, download `Midstory-0.1.0.zip`. The repository is private for now, so sign
+   in with the GitHub account you were invited with.
+2. Open the zip. You get **Midstory**.
+3. Drag **Midstory** into your **Applications** folder *before* you open it. The app won't set up its background services
+   from Downloads, a disk image or a temporary folder, because the services would point there and break. If you open it from
+   one of those places, it offers to copy itself into Applications and open the new copy; say yes.
+4. Open it from Applications. It is signed and checked by Apple, so macOS asks once whether you want to open an app you
+   downloaded from the internet. Say yes.
+
+What the first launch asks:
+
+- whether Midstory may send you notifications (macOS asks; the count of what is waiting also shows in the menu bar);
+- where its **home** goes: **Make a new home…** or **Choose an existing home…**. The home is a folder for Midstory's own
+  settings and records, not your notes;
+- then it shows the setup page in its window. Pick your notes folder there and carry on. This takes the place of
+  `midstory setup` in [your first hour](first-hour.md).
+
+If Claude Code is not found, a banner says so. Install it and sign in before the jobs run.
+
+**Updates are off in 0.1.0.** **Check for Updates…** in the menu is greyed out, because this preview has no update feed yet.
+When we post a new version, download its zip again, quit Midstory, drag the new **Midstory** into **Applications** and choose
+**Replace**, then open it. Your home and settings stay as they are. On its first launch the new copy brings the background
+services onto the new version by itself, if you had installed them, so you don't set anything up again.
+
+**The terminal commands on this page** need the `midstory` command. In the app's menu bar item choose **Install the midstory
+command** (optional). The app's home is the one you chose, not `~/midstory-home`, so add `--home <your home folder>` to each
+command, or set `MIDSTORY_HOME` to it.
+
+**On Linux, or to use only the terminal on a Mac:** install from a clone of the repository. [Install](install.md) has the
+steps.
+
 ## Before you start
 
 - Midstory never changes your notes in the first week. New jobs start in **shadow**: they run, and Midstory keeps what they
@@ -17,7 +52,7 @@ fix it or work out why.
 ## 1. The first hour
 
 Follow [your first hour](first-hour.md) from the top, in order. Start a clock when you begin. Use the terminal steps, or
-`midstory setup` if you would rather click.
+`midstory setup` if you would rather click. (In the Mac app, the setup page in its window is the same thing.)
 
 While you go, write down:
 
@@ -100,6 +135,9 @@ Stop the timers and the Lookout service first. They are the only things Midstory
 midstory schedule uninstall
 ```
 
+If you used the Mac app, follow "If you used the Mac app" in [install](install.md#removing-midstory) instead; it also covers the
+app's keychain items and the app itself.
+
 Then, if you want Midstory's saved copies of any change it made, keep the home folder; if not, delete it. In the first
 week nothing was written to your notes, so there is nothing to undo. If you did let a job go live and want to undo its changes,
 do that before you delete the home (see [safety](safety.md)).
@@ -108,7 +146,7 @@ do that before you delete the home (see [safety](safety.md)).
 rm -r ~/midstory-home
 ```
 
-Use the folder you gave to `midstory init` if it was not that one. Remove the `.midstory-writer` marker file from your notes
+Use the folder you gave to `midstory init` (or the home you chose in the app) if it was not that one. Remove the `.midstory-writer` marker file from your notes
 folder if you like (it is a small file that says which home may write there), and then the program itself:
 
 ```
