@@ -3,20 +3,44 @@
 This is the path to follow the first time. Each step says what it does, and what it does not do. Where something is not built
 yet, it says "coming".
 
+## Two ways to follow this page
+
+**In a terminal.** Every step below is a command.
+
+**In the Mac app.** The app does steps 1, 7 and 8 for you and shows the rest as pages in its window. Where the app does a step
+differently, the step has a line that starts "In the Mac app:". The app is for Apple-silicon Macs with macOS 14 or newer.
+
+The first signed release is **Midstory 0.1.0**, signed and notarized by Apple, so it opens like any other app. It goes to
+invited testers only: download `Midstory-0.1.0.zip` from the Releases page of the Midstory repository on GitHub (the repository
+is private for now, so you need your invitation to see it). Open the zip and drag **Midstory** into **Applications**. If you
+open it from Downloads instead, it offers to move itself there and asks first; it never moves without your yes. **Updates are
+off in 0.1.0**, so **Check for Updates…** is greyed out. A new version means downloading the new zip.
+
+When you open the app for the first time it asks where Midstory should keep its home (the folder for its settings, records and
+undo history; not your notes). Press **Make a new home…** (the folder panel suggests the name `midstory-home`) or **Choose an
+existing home…**. The app remembers the choice. Then the window shows the setup page: press **Start setting up**, pick your
+notes folder, check the time zone and press **Set up Midstory**. The window carries on as the Lookout, already paired. Then
+press **Install the timers and the Lookout service** on the SETUP page. If the window instead says "Midstory's background
+services aren't running", press **Install background services**.
+
 ## No terminal after install
 
-Prefer a window to a terminal? Install Midstory ([install](install.md)), then run one command:
+You can also do the whole first hour from pages, with one command to start. Install Midstory ([install](install.md)), then run:
 
 ```
 midstory setup
 ```
 
-It opens a setup page in your browser, on this computer only. Pick your notes folder and press **Set up Midstory**, and you
-are in the Lookout with this browser paired. The **SETUP**, **SOURCES**, **PRIVACY** and **JOBS** pages (the page keys along the top) then do what steps 2 to
-9 below do with commands: the checks and the demo (2 and 3), allowing modules (4, on the WAITING page), the calendar and
-transcripts (5 and 6), the timers (7) and moving a job on (9). Changes are made from this computer only; from a phone those
-pages are read-only. See [the Lookout on your desktop](lookout-on-your-desktop.md). The steps below are the terminal path, and
-every one still works.
+It opens a setup page in your browser, on this computer only. Press **Start setting up**, pick your notes folder and press
+**Set up Midstory**, and you are in the Lookout with this browser paired. Then press **Install the timers and the Lookout
+service** on the SETUP page, so the Lookout keeps running without the terminal. The **SETUP**, **SOURCES**, **PRIVACY** and
+**JOBS** pages (the page keys along the top) then do what steps 2 to 9 below do with commands: the checks and the demo (2 and
+3), allowing modules (4, on the WAITING page), the calendar and transcripts (5 and 6), the timers (7) and moving a job on (9).
+Changes are made from this computer only; from a phone those pages are read-only. See
+[the Lookout on your desktop](lookout-on-your-desktop.md). The steps below are the terminal path, and every one still works.
+
+The Mac app has no terminal at all. Its menu has **Install the midstory command**, which links `midstory` into
+`~/.local/bin`, if you want the commands too (open a new Terminal window after, and `~/.local/bin` must be on your path).
 
 ## 1. Install and make your home
 
@@ -29,6 +53,9 @@ midstory init ~/midstory-home --vault ~/Notes
 Nothing in `~/Notes` changes. The output ends with the same next steps as this page, and a table of what may leave your
 computer (see [privacy](privacy.md)). In that table, "allowed to run with Claude" only means your privacy settings let
 that kind of data go to Claude. It does not mean the module is switched on; step 4 does that.
+
+In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **PRIVACY** page
+shows the same thing.
 
 ## 2. Run `doctor`
 
@@ -54,17 +81,23 @@ midstory doctor --live
 If `--live` says the test call failed, run `claude` by itself in a terminal, sign in, and run `doctor --live` again. Do this
 before step 9: a job that cannot reach Claude shows up only as "failed".
 
+In the Mac app: the **SETUP** page shows the same checks, with a button to check your Claude sign-in (one tiny real call, only
+when you press it). If the app can't find the `claude` command, a banner says so and tells you to install Claude Code before
+the jobs run.
+
 ## 3. Run the demo
 
 ```
 midstory demo
 ```
 
-The demo copies invented notes (Pat Example, Example Corp and so on) into a temporary folder and runs the built-in jobs on
-them. The model's answers are recorded in advance, so there is no model call and no network. For each job it shows what it
+The demo copies invented notes (Pat Example, Example Corp and so on) into a temporary folder and runs two built-in jobs on
+them, `meeting-notes.daily` and `morning-brief.daily`. The model's answers are recorded in advance, so there is no model call and no network. For each job it shows what it
 proposes as a diff, asks "Apply these changes to the demo notes?", applies them if you say yes, and then undoes everything and
 checks the notes are back exactly as they were. Nothing of yours is touched. Add `--yes` to skip the questions, or `--keep` to
 keep the demo folder to look at.
+
+In the Mac app: the **SETUP** page has a button for the demo. It runs the same demo.
 
 ## 4. Allow the modules
 
@@ -75,7 +108,7 @@ three: `meeting-notes`, `morning-brief` and `commitments`. Nothing runs until yo
 midstory ask
 ```
 
-lists what is waiting for you. Each question shows an id (the first six characters) and the options. Answer one with:
+lists what is waiting for you. Each question shows an id in square brackets (six characters) and the options. Answer one with:
 
 ```
 midstory ask answer q7k2m9 allow
@@ -83,6 +116,9 @@ midstory ask answer q7k2m9 allow
 
 (use your own id, and one of the options the question lists: `allow` or `not-now`). Do this for each of the three. When
 `midstory ask` says "Nothing is waiting on you", you are done. You can answer the same questions in the Lookout, see step 8.
+
+In the Mac app: open the **WAITING** page in the window and answer each question there. The tray icon in the menu bar shows how
+many questions are waiting; choosing its first line opens the window on the WAITING page.
 
 Allowing a module does not let it write. Its jobs start in **shadow**: they run, and Midstory keeps what they would have done,
 but changes nothing. See [safety](safety.md).
@@ -107,6 +143,9 @@ midstory calendar refresh
 ```
 
 After this, the timers refresh it every half hour. `midstory calendar remove` forgets every saved link.
+
+In the Mac app: use the **SOURCES** page. Paste the link there once; the page never shows it again and says how many links are
+saved.
 
 ## 6. Choose where meeting transcripts come from
 
@@ -146,15 +185,17 @@ midstory transcripts audio-run
 
 `doctor` says which program it found, or how to install one.
 
+In the Mac app: the **SOURCES** page sets the transcripts folder, the app that wrote it and the audio folder.
+
 ## 7. Start the timers
 
 ```
 midstory schedule install
 ```
 
-This installs one timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. It also
-keeps the Lookout (step 8) running in the background (add `--no-lookout` to skip that; on a computer that uses cron there is no
-background service, so start it yourself, see step 8). To see the files it would write and the commands it would run first,
+This installs a timer that runs `midstory tick` every minute: it syncs your sources and runs the jobs that are due. It also
+installs a second background service that keeps the Lookout (step 8) running (add `--no-lookout` to skip that; on a computer
+that uses cron there is no background service, so start it yourself, see step 8). To see the files it would write and the commands it would run first,
 without changing anything, add `--dry-run`. If the Mac app already set up the timers for this home, it refuses unless you add `--take-over`. See what runs when:
 
 ```
@@ -168,6 +209,11 @@ midstory status
 ```
 
 Jobs are in shadow, so the timers change none of your notes yet.
+
+In the Mac app: press **Install the timers and the Lookout service** on the SETUP page (or **Install background services** in
+the window, if it offers that). It is the same step. **Remove background services** in the app's menu takes them away again;
+do that before you put the app in the Trash. If you later run `midstory schedule install` in a terminal, it refuses while the
+app owns the timers, unless you add `--take-over`.
 
 ## 8. Open the Lookout
 
@@ -185,6 +231,11 @@ a keyboard): WAITING (your decisions, one at a time, with Prev and Next), TODAY,
 SETUP. A lamp stays dark while all is well, glows amber when something needs a look and red when something is wrong. To keep it as an app with its own window and icon, follow
 [the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
 [the Lookout on your phone](lookout-on-your-phone.md).
+
+In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It shows the page
+keys as the browser does. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…** in
+the toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide).
+**Devices…** in the app's menu lists what is paired.
 
 ## 9. Your first decision
 
@@ -220,6 +271,10 @@ After that, run the job again (`midstory run meeting-notes.daily`) or wait for i
 question "File 5 changes from Meeting notes?", and your yes applies them. The offer that comes after a clean week (step 11)
 gives you the same two choices.
 
+In the Mac app: the **JOBS** page has **Ask before each change**, **Let it file changes** and **Back to shadow**. Each raises the
+same question on the WAITING page. The page has no button to run a job now, so to try `run --dry-run` use a terminal (see
+**Install the midstory command** above), or wait for the job's next scheduled run.
+
 ## 10. Undo
 
 Every change made is recorded first. To put back the newest one:
@@ -237,6 +292,8 @@ midstory undo 20261202T121503Z-3f9a0c1e
 If you edited a note after the change, undo refuses rather than overwrite your edit. `--force` undoes it anyway, saving your
 version first.
 
+In the Mac app: the **CHANGES** page has the undo button for each run.
+
 ## 11. After a clean week in shadow
 
 Watch a job in shadow for a week. When it has run cleanly for seven days (at least five good runs, none failed or refused),
@@ -253,3 +310,5 @@ To go back at any time:
 ```
 midstory ask shadow meeting-notes.daily
 ```
+
+Like the other two, this raises a question: the job moves back to shadow when you answer it yes.
