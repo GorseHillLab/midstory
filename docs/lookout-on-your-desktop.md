@@ -99,10 +99,10 @@ opens the Lookout instead.
 
 ## The Mac app
 
-On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midstory.app`. Midstory 0.1.2 is signed with a
-Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.2.zip` on the Releases page of the
+On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midstory.app`. Midstory 0.1.3 is signed with a
+Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.3.zip` on the Releases page of the
 Midstory repository on GitHub, which is private for now; there is no public download yet (see
-[the Mac app in the install guide](install.md#the-mac-app)). Updates are off in 0.1.2, so **Check for Updates…** is greyed out;
+[the Mac app in the install guide](install.md#the-mac-app)). Updates are off in 0.1.3, so **Check for Updates…** is greyed out;
 a new version means downloading the new zip. [The apps guide](apps.md) covers its window and menus. The app shows the same Lookout pages in its own window, and adds the parts a web
 page can't:
 

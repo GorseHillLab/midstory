@@ -11,7 +11,7 @@ fix it or work out why.
 
 **On a Mac (Apple silicon, macOS 14 or newer):** use the app.
 
-1. On the repository's **Releases** page on GitHub, download `Midstory-0.1.2.zip`. The repository is private for now, so sign
+1. On the repository's **Releases** page on GitHub, download `Midstory-0.1.3.zip`. The repository is private for now, so sign
    in with the GitHub account you were invited with; the invitation email links to the repository.
 2. Open the zip. You get **Midstory**.
 3. Drag **Midstory** into your **Applications** folder *before* you open it. The app won't set up its background services
@@ -30,10 +30,11 @@ What the first launch asks:
 
 If Claude Code is not found, a banner says so. Install it and sign in before the jobs run.
 
-**Updates are off in 0.1.2.** **Check for Updates…** in the menu is greyed out, because this preview has no update feed yet.
+**Updates are off in 0.1.3.** **Check for Updates…** in the menu is greyed out, because this preview has no update feed yet.
 When we post a new version, download its zip again, quit Midstory, drag the new **Midstory** into **Applications** and choose
-**Replace**, then open it. Your home and settings stay as they are. On its first launch the new copy brings the background
-services onto the new version by itself, if you had installed them, so you don't set anything up again.
+**Replace**, then open it. (If you end up with a second copy called "Midstory 2" instead, drag the old **Midstory** to the
+Trash and drag the new one in again.) Your home and settings stay as they are. On its first launch the new copy brings the
+background services onto the new version by itself, if you had installed them, so you don't set anything up again.
 
 **The terminal commands on this page** need the `midstory` command ([every command](commands.md) lists them all). In the app's menu bar item choose **Install the midstory
 command** (optional). The app's home is the one you chose, not `~/midstory-home`, so add `--home <your home folder>` to each

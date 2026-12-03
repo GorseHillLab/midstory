@@ -5,6 +5,13 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+## 0.1.3 - 2026-12-03 (preview)
+
+A fourth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.3`. Like 0.1.1 it is for Apple-silicon
+Macs on macOS 14 or newer, and **updates are still off**: download `Midstory-0.1.3.zip` from the Releases page of the private
+Midstory repository on GitHub. Testers never got 0.1.2, so this build brings everything in 0.1.2 (below) as well as these
+changes:
+
 ### Added
 
 - On Today, each checklist line in your Commitments and your daily note is a real checkbox. Tick it and the line is marked done in
@@ -20,9 +27,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## 0.1.2 - 2026-12-03 (preview)
 
-A third signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.2`. Like 0.1.1 it is for Apple-silicon
-Macs on macOS 14 or newer, and **updates are still off**: download `Midstory-0.1.2.zip` from the Releases page of the private
-Midstory repository on GitHub. This build replaces the console look with the organizer look. Changes since 0.1.1:
+A third signed, notarized Mac build, made from the commit tagged `v0.1.2`. The maintainer checked it, but it was **not given to
+testers**: the check turned up two fixes, so testers get all of it in 0.1.3. This build replaces the console look with the
+organizer look. Changes since 0.1.1:
 
 - **The Lookout's pages have the organizer look:** a title tab, one quiet status line that names a problem in words, and four
   buttons (Waiting, Today, Changes, More), along the bottom on a phone and down the left in a wide window, where Waiting also

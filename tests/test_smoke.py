@@ -12,14 +12,14 @@ COMMANDS = list(cli.PLANNED)
 
 
 def test_version():
-    assert midstory.__version__ == "0.1.2"
+    assert midstory.__version__ == "0.1.3"
 
 
 def test_version_flag(capsys):
     with pytest.raises(SystemExit) as exc:
         cli.main(["--version"])
     assert exc.value.code == 0
-    assert "0.1.2" in capsys.readouterr().out
+    assert "0.1.3" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("command", COMMANDS)
