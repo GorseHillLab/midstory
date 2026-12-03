@@ -11,6 +11,7 @@ jobs:
   test:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false  # one failing job should not cancel the others: every platform's result is worth seeing
       matrix:
         os: [ubuntu-latest, macos-latest]
         python: ["3.10", "3.13"]
