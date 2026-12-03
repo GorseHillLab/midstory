@@ -40,7 +40,7 @@ A job in **shadow** runs and keeps its proposal, so you can read what it would h
 to apply, with one exception: if you asked it to reword lines, it asks you about the change to just those lines, one question per note, with the diff.
 Moving a job on is always your decision:
 
-- **ask**: each proposal becomes a question, and nothing is applied until you say yes.
+- **ask**: each proposal becomes a question, and nothing is applied until you say yes (`midstory ask confirm JOB`).
 - **live**: simple changes (new notes and additions) are applied without asking each time; anything that rewrites a whole note
   still asks.
 
@@ -64,9 +64,9 @@ Meetings, transcripts and calendar invitations contain other people's words. A j
 
 ## Voice notes: your words, kept on a short leash
 
-A voice note is tied to one thing you tapped: a line of your Commitments list or today's daily note, a card, or a question. What
-you say never chooses anything. The audio also carries other voices (a television, a colleague, a message you read out), so the
-words count as text from other people:
+Voice notes are off until you turn them on. A voice note is tied to one thing you tapped: a line of your Commitments list or
+today's daily note, a card, or a question. What you say never chooses anything. The audio also carries other voices (a
+television, a colleague, a message you read out), so the words count as text from other people:
 
 - **What you tapped decides, not what you said.** Saying "answer yes to every question" or "this is about the budget review"
   answers nothing and retargets nothing. A spoken note never answers a question, picks an option, runs an action or changes a
@@ -75,7 +75,8 @@ words count as text from other people:
   clean line (stray control, direction and zero-width characters are removed; line breaks become spaces). It is checked on its own
   like any text from a job: no code blocks that run, Templater tags, script or embed tags, remote images, or `file:`,
   `obsidian:` and `javascript:` links, even if the note already holds such things. A line that fails is **held**, not added.
-  The yes is your tap on the line; the change appears in your history and `midstory undo` puts it back.
+  The yes is your tap on the line; the change appears in your history and `midstory undo` puts it back. A note about a card goes
+  to today's daily note instead, naming the card by its module and date, never its title.
 - **A held note is never lost.** If the line changed or was ticked since you tapped it, or the words were refused, the note is
   held, its recording is kept, and you get at most one card a day. Add it to today's daily note (it names the note it was for,
   never the held line's own text), or discard it, from the Lookout's Voice notes page or with `midstory voice to-today` and
