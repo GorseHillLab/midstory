@@ -77,7 +77,7 @@ automated helper.
 The Mac app is signed with a Developer ID certificate, checked, sent to Apple to be notarized, stapled and zipped by one script,
 `apps/apple/scripts/release-mac.sh`; with `--appcast DIR` it also adds the release to an update feed (see "Updates" below). It never creates a
 certificate or registers a device, and no step here should be run by an automated helper: the certificate and the Apple
-account are yours. Every value below is invented.
+account are yours. Every value below is invented. What testers see once it is installed is in [the apps guide](apps.md).
 
 **Once:**
 

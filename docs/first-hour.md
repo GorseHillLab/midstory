@@ -5,10 +5,11 @@ yet, it says "coming".
 
 ## Two ways to follow this page
 
-**In a terminal.** Every step below is a command.
+**In a terminal.** Every step below is a command. [The commands page](commands.md) lists them all.
 
 **In the Mac app.** The app does steps 1, 7 and 8 for you and shows the rest as pages in its window. Where the app does a step
 differently, the step has a line that starts "In the Mac app:". The app is for Apple-silicon Macs with macOS 14 or newer.
+[The apps guide](apps.md) covers its window and menus, and the iPhone and Watch apps.
 
 The first signed release is **Midstory 0.1.0**, signed and notarized by Apple, so it opens like any other app. It goes to
 invited testers only: download `Midstory-0.1.0.zip` from the Releases page of the Midstory repository on GitHub (the repository

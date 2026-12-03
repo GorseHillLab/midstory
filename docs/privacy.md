@@ -26,7 +26,8 @@ goes to after its words: "Join the call (meet.example.com)".
 ## Update checks (the Mac app)
 
 Midstory 0.1.0 has updates switched off: it was built with no update feed, so **Check for Updates…** in its menu is greyed out and
-the app asks no web site about new versions. To get a newer version you download the new zip yourself.
+the app asks no web site about new versions. To get a newer version you download the new zip yourself. [The apps guide](apps.md)
+says what else the app and its iPhone and Watch companions do.
 
 A build that does carry an update feed asks once whether it may check by itself. If you say yes, it fetches a small signed update
 feed about once a day, and the site that holds it sees your Mac's address and the app's version. Nothing about your notes or

@@ -93,7 +93,7 @@ On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midst
 Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.0.zip` on the Releases page of the
 Midstory repository on GitHub, which is private for now; there is no public download yet (see
 [the Mac app in the install guide](install.md#the-mac-app)). Updates are off in 0.1.0, so **Check for Updates…** is greyed out;
-a new version means downloading the new zip. The app shows the same Lookout pages in its own window, and adds the parts a web
+a new version means downloading the new zip. [The apps guide](apps.md) covers its window and menus. The app shows the same Lookout pages in its own window, and adds the parts a web
 page can't:
 
 - **It offers to move itself to Applications.** If the app runs from anywhere else (Downloads, a disk image), it asks whether
@@ -149,6 +149,8 @@ and on a shared computer pair only after you've checked that no one else is logg
 never put on a command line, so other users can't read them from the process list.
 
 ## If something does not work
+
+Every command named here is also on [the commands page](commands.md).
 
 - `midstory doctor` says whether the service is installed and running; `midstory schedule check` does the same.
 - A different port: the service uses `[lookout]` `host` and `port` in `config.toml`. After changing them, run

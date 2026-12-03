@@ -24,6 +24,8 @@ Run both, then start a new Claude Code session. The plugin finds your home folde
 
 ## The three skills
 
+Each skill runs ordinary `midstory` commands; [the commands page](commands.md) says what each one does.
+
 **What's waiting on me.** Claude runs `midstory ask` and `midstory status` and tells you in plain words what needs you and
 which jobs failed. Example: you say "what's waiting on me?" and Claude answers "Two cards: Sam Sample asked about the Room 2
 booking, and the Q3 numbers from Pat Example are due Friday. The morning brief failed its last run."
