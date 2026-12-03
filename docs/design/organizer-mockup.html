@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Midstory Organizer Mockup</title>
+<!-- The reference mockup (12-03) for the Lookout's organizer look, "09c Pocket organizer"; invented data only. Open it from
+     this folder: the fonts load from the Lookout's own static folder. Nothing loads from the web. Copy its look, not its inline
+     script and styles: the product keeps the Lookout's rules (below).
+   IDEA a cheap pocket organizer (a PDA) trying hard to be the dream one: a faint-grid LCD with a title tab, checkbox rows and
+        rounded outlined buttons, and under it a dark "silkscreen" strip of four round-icon page buttons. The owl lookout
+        lives on in LCD pixels.
+   PICTURE the organizer, working
+   COLOUR every colour is a role variable on the organizer's root element, so a theme only resets variables and no rule changes:
+          --ink (text, borders, filled buttons), --screen (the LCD), --strip, --strip-ink, --strip-on, --grid, --tint, --ink-2
+          (quieter text). Five themes, colours only: Classic, Backlight, Paper, Night, Amber; plus "Match the system" (the
+          default): Classic in light mode, Night in dark mode, through prefers-color-scheme. Layout and fonts never change
+          with a theme. Picking one is in Setup. Every pair of colours the pages use is listed, computed, at the foot of this page
+          (the contrast table); every pair must be 4.5 or more. The per-card colour box is retired: themes replace it.
+   TYPE DotGothic16 only for headings, numbers and buttons, at 16px or more, never small. Atkinson Hyperlegible (400, 700)
+        for everything else, at 13px or more (body 15px). DotGothic16's subset has no check mark or small triangles; those fall
+        back to Atkinson or the system font.
+   LAYOUT the title tab and clock; a quiet status line; the page; then the strip fixed to the bottom of the phone screen:
+          Waiting (with its count while anything waits), Today, Changes, More. On a computer the organizer is centred, up to
+          about 760px wide, with the strip under it. More lists Status, Jobs, Sources, Privacy, Setup and Voice (Voice only
+          when the voice notes page is on); inside the iPhone app's own web view it also lists Record and Settings at the top.
+   RULES that carry over into the product:
+     - no inline scripts or styles in the product (this mockup may have them); nothing from the web; every page works without
+       the script (the script only does F1 to F4 for the four buttons, PageUp and PageDown between waiting cards, and applies a
+       theme at once; a form saves it without the script)
+     - the pages run in Safari 17.0: no light-dark(); use prefers-color-scheme (color-mix() is fine)
+     - no sound, glow or scanlines
+     - one waiting card at a time ("1 of 2", with Prev and Next); after an answer the page shows the first card still waiting
+     - status is quiet unless something matters: a thin line "Timer · Lookout · Claude" in quiet ink while all is well; when
+       something needs a look, that item becomes a dark ink block with the problem in words. No ticks shouting "fine". Waiting
+       asks show on Waiting's button and title tab, not as a lamp (CONTRACTS.md's spirit; look.md's dark-board rule)
+     - the owl: awake on Waiting while anything waits, asleep with "All clear. The lookout is napping." when nothing does,
+       happy on the page shown right after an answer. Square cells in the ink colour; decorative (aria-hidden)
+     - changes in a monochrome LCD: additions a bold "+", removals "−" and struck through; no red or green
+     - the pair and not-paired pages stay plain (no style sheet); the first-run page gets bare chrome: the screen and title
+       tab only, with no status, no strip, no counts, no owl -->
+<style>
+@font-face{font-family:"DotGothic16";src:url("../../midstory/lookout/static/fonts/DotGothic16-Regular.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Atkinson Hyperlegible";src:url("../../midstory/lookout/static/fonts/AtkinsonHyperlegible-Regular.woff2") format("woff2");font-weight:400}
+@font-face{font-family:"Atkinson Hyperlegible";src:url("../../midstory/lookout/static/fonts/AtkinsonHyperlegible-Bold.woff2") format("woff2");font-weight:700}
+
+/* themes: only role variables change. The organizer's root, a swatch or any element with data-theme carries them. */
+.org,[data-theme=classic]{--ink:#22281E;--ink-2:#3A4434;--screen:#C7CDBE;--strip:#2C3128;--strip-ink:#C9CFBF;--strip-on:#E4E9DB;--grid:rgba(34,40,30,0.035);--tint:rgba(255,255,255,0.12)}
+[data-theme=backlight]{--ink:#0D2B27;--ink-2:#1D4A43;--screen:#9EE6D2;--strip:#143530;--strip-ink:#A9D8CB;--strip-on:#E2F7F0;--grid:rgba(13,43,39,0.04);--tint:rgba(255,255,255,0.16)}
+[data-theme=paper]{--ink:#1C1C1A;--ink-2:#4A4A44;--screen:#F3F0E6;--strip:#2A2925;--strip-ink:#C9C6BB;--strip-on:#F3F0E6;--grid:rgba(28,28,26,0.03);--tint:rgba(255,255,255,0.5)}
+[data-theme=night]{--ink:#C9D8BE;--ink-2:#A9BB9D;--screen:#151A14;--strip:#2C3629;--strip-ink:#A6B69D;--strip-on:#DCE8D2;--grid:rgba(201,216,190,0.04);--tint:rgba(255,255,255,0.04)}
+[data-theme=amber]{--ink:#FFB238;--ink-2:#D99A32;--screen:#1A140C;--strip:#33281A;--strip-ink:#C99A52;--strip-on:#FFD08A;--grid:rgba(255,178,56,0.04);--tint:rgba(255,178,56,0.05)}
+@media (prefers-color-scheme:dark){[data-theme=system]{--ink:#C9D8BE;--ink-2:#A9BB9D;--screen:#151A14;--strip:#2C3629;--strip-ink:#A6B69D;--strip-on:#DCE8D2;--grid:rgba(201,216,190,0.04);--tint:rgba(255,255,255,0.04)}}
+
+/* the mockup's own page (control bar, notes, table) */
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#e9e7df;color:#222;font:15px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif}
+@media (prefers-color-scheme:dark){body{background:#1d1f1c;color:#ddd}}
+.wrap{max-width:900px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:16px}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 12px;border:1px solid #8886;border-radius:6px;font-size:14px}
+.ctl label{display:flex;gap:6px;align-items:center}
+.ctl select{font:inherit;padding:3px 6px}
+.note{font-size:14px;margin:0}
+table.ct{border-collapse:collapse;width:100%;font-size:14px}
+table.ct th,table.ct td{border:1px solid #8886;padding:4px 8px;text-align:left}
+table.ct td.n{text-align:right;font-variant-numeric:tabular-nums}
+table.ct tr.low td{font-weight:700}
+table.ct .fail{background:#c33;color:#fff}
+
+/* the organizer */
+.org{width:min(390px,100%);height:844px;margin:0 auto;display:flex;flex-direction:column;background:var(--strip);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink);border-radius:18px;overflow:hidden}
+.org[data-w=computer]{width:min(760px,100%)}
+.dot{font-family:"DotGothic16",system-ui,sans-serif;font-weight:400}
+.lcd{flex:1;min-height:0;overflow:auto;background-color:var(--screen);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:3px 3px;color:var(--ink);padding:16px 16px 14px;display:flex;flex-direction:column;gap:12px;border-radius:0 0 14px 14px}
+.hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--ink);flex:none}
+.tab{background:var(--ink);color:var(--screen);font-size:20px;padding:4px 14px 2px;border-radius:0 10px 0 0}
+.clock{display:flex;align-items:center;gap:8px;font-size:18px;padding-bottom:3px}
+.bat{flex:none}
+.status{flex:none;font-size:14px}
+.status .s-ok{color:var(--ink-2)}
+.blk{display:flex;gap:10px;align-items:baseline;justify-content:space-between;background:var(--ink);color:var(--screen);border-radius:6px;padding:8px 12px;font-size:15px}
+.blk a{color:var(--screen);font-weight:700;white-space:nowrap}
+.org:not([data-problem]) .bad-only{display:none}
+.org[data-problem] .ok-only{display:none}
+.org[data-bare] .strip,.org[data-bare] .status{display:none}
+.org[data-bare] .lcd{border-radius:0 0 18px 18px}
+.pg{display:flex;flex-direction:column;gap:12px;flex:1}
+.pg[hidden]{display:none}
+a{color:var(--ink)}
+.card{border:2px solid var(--ink);border-radius:6px;padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--tint)}
+.card.next{background:none;flex-direction:row;align-items:center;gap:10px;padding:10px 12px;font-size:16px;opacity:.85}
+.meta{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:700}
+.chk{width:16px;height:16px;border:2px solid var(--ink);border-radius:2px;flex:none}
+.chk.on{background:var(--ink)}
+.bang{margin-left:auto;font-size:16px;border:2px solid var(--ink);border-radius:4px;padding:0 6px}
+h1{margin:0;font-size:25px;line-height:1.22;font-weight:400}
+h2{margin:0;font-size:18px;line-height:1.3;font-weight:400}
+.rows{display:flex;flex-direction:column;font-size:16px}
+.row{display:flex;align-items:baseline;gap:10px;border-top:1px dotted var(--ink);padding:5px 0}
+.rows>.row:last-child{border-bottom:1px dotted var(--ink)}
+.row .num{width:26px;font-size:22px;text-align:right;flex:none}
+.row .num.t{width:64px;font-size:20px;text-align:left}
+.row .r{margin-left:auto;font-size:14px;color:var(--ink-2);text-align:right}
+.row.lnk{align-items:center;padding:10px 0;text-decoration:none;color:var(--ink)}
+.row.lnk>.tag{margin-left:auto}
+.row.lnk b{display:block}
+.row.lnk small{display:block;font-size:14px;color:var(--ink-2)}
+.row .go{margin-left:auto;font-weight:700}
+.p{margin:0;font-size:15px;line-height:1.45}
+.p2{margin:0;font-size:14px;line-height:1.45}
+.q{color:var(--ink-2)}
+.tag{font-size:13px;font-weight:700;border:2px solid var(--ink);border-radius:4px;padding:0 5px;flex:none}
+.tag.f{background:var(--ink);color:var(--screen)}
+.add b{font-weight:700}
+.del s{text-decoration:line-through}
+.chg{display:flex;flex-direction:column;gap:2px;font-size:14px;margin:0;padding:0;list-style:none}
+.chg li{display:flex;gap:8px}
+.chg li>b{width:12px;flex:none;text-align:center}
+details>summary{cursor:pointer;font-weight:700;font-size:14px}
+details[open]>summary{margin-bottom:6px}
+.grid3{display:grid;grid-template-columns:1.2fr 1fr .8fr;gap:8px;margin-top:auto;flex:none}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px;flex:none}
+.btn{height:46px;border:2px solid var(--ink);border-radius:12px;background:transparent;color:var(--ink);font:400 19px/1 "DotGothic16",system-ui,sans-serif;display:flex;align-items:center;justify-content:center;padding:0 8px;text-decoration:none;cursor:pointer}
+.btn.on{background:var(--ink);color:var(--screen)}
+.btn.sm{height:38px;font-size:16px;padding:0 14px;border-radius:10px;flex:none}
+.btn:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+.btn:active{transform:translateY(1px)}
+.navrow{display:flex;justify-content:space-between;align-items:center;gap:8px;flex:none;font-size:14px}
+.reply{display:flex;gap:8px;align-items:center;border:2px solid var(--ink);border-radius:6px;padding:8px 10px;flex:none}
+.reply label{font-size:14px;font-weight:700;flex:none}
+.reply input{flex:1;font:400 15px "Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink);background:transparent;border:0;border-bottom:2px solid var(--ink);padding:4px 2px;border-radius:0}
+.reply input::placeholder{color:var(--ink-2);opacity:1}
+.owl{display:block;fill:var(--ink)}
+.owlrow{display:flex;justify-content:flex-end;flex:none}
+.nap{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px}
+.done{display:flex;gap:10px;align-items:center;border:2px solid var(--ink);border-radius:6px;padding:10px 12px;font-size:15px;font-weight:700}
+.done .owl{flex:none}
+.err{border:2px solid var(--ink);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.err>.eh{background:var(--ink);color:var(--screen);padding:8px 12px;display:flex;align-items:center;gap:10px;font-size:18px}
+.err>.eh .bang{border-color:var(--screen);margin-left:0}
+.err>.eb{padding:12px;display:flex;flex-direction:column;gap:10px;background:var(--tint)}
+fieldset{border:2px solid var(--ink);border-radius:6px;margin:0;padding:10px 12px;display:flex;flex-direction:column;gap:2px;background:var(--tint)}
+legend{font-size:18px;padding:0 6px;font-family:"DotGothic16",system-ui,sans-serif}
+.opt{display:flex;align-items:center;gap:12px;padding:7px 0;border-top:1px dotted var(--ink);font-size:16px;cursor:pointer}
+fieldset .opt:first-of-type{border-top:0}
+.opt input{width:20px;height:20px;margin:0;accent-color:var(--ink);flex:none}
+.sw{display:inline-flex;flex:none;width:54px;height:30px;border:2px solid var(--ink);border-radius:4px;overflow:hidden;background:var(--screen);color:var(--ink);align-items:center;justify-content:center;font-size:16px;font-family:"DotGothic16",system-ui,sans-serif}
+.sw.two{background:none;padding:0}
+.sw.two>span{flex:1;height:100%;display:flex;align-items:center;justify-content:center;background:var(--screen);color:var(--ink)}
+.sw.bar{display:inline-block}
+.opt small{color:var(--ink-2);font-size:14px;margin-left:auto}
+.strip{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 10px 16px;color:var(--strip-ink);font-size:13px;text-align:center}
+.strip a{color:var(--strip-ink);text-decoration:none;display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+.strip a[aria-current=page]{color:var(--strip-on);font-weight:700}
+.strip a:focus-visible{outline:2px solid var(--strip-on);outline-offset:2px;border-radius:6px}
+.strip .ic{position:relative;display:block;width:34px;height:30px}
+.cnt{position:absolute;top:-6px;right:-10px;min-width:20px;height:20px;border-radius:10px;background:var(--strip-on);color:var(--strip);font:400 16px/20px "DotGothic16",system-ui,sans-serif;padding:0 5px;text-align:center}
+.org[data-count="0"] .cnt{display:none}
+@media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
+</style>
+</head><body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="owl-awake" viewBox="0 0 14 14"><path d="M1 0h1v1h-1zM12 0h1v1h-1zM1 1h2v1h-2zM11 1h2v1h-2zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h2v1h-2zM6 4h2v1h-2zM12 4h2v1h-2zM0 5h2v1h-2zM3 5h2v1h-2zM6 5h2v1h-2zM9 5h2v1h-2zM12 5h2v1h-2zM0 6h2v1h-2zM3 6h2v1h-2zM6 6h2v1h-2zM9 6h2v1h-2zM12 6h2v1h-2zM0 7h2v1h-2zM6 7h2v1h-2zM12 7h2v1h-2zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h1v1h-1zM3 10h2v1h-2zM6 10h2v1h-2zM9 10h2v1h-2zM12 10h1v1h-1zM2 11h10v1h-10zM3 12h2v1h-2zM9 12h2v1h-2zM2 13h3v1h-3zM9 13h3v1h-3z"/></symbol>
+<symbol id="owl-asleep" viewBox="0 0 14 14"><path d="M1 0h1v1h-1zM12 0h1v1h-1zM1 1h2v1h-2zM11 1h2v1h-2zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h14v1h-14zM0 5h14v1h-14zM0 6h2v1h-2zM6 6h2v1h-2zM12 6h2v1h-2zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h1v1h-1zM3 10h2v1h-2zM6 10h2v1h-2zM9 10h2v1h-2zM12 10h1v1h-1zM2 11h10v1h-10zM3 12h2v1h-2zM9 12h2v1h-2zM2 13h3v1h-3zM9 13h3v1h-3z"/></symbol>
+<symbol id="owl-happy" viewBox="0 0 14 14"><path d="M1 0h1v1h-1zM12 0h1v1h-1zM1 1h2v1h-2zM11 1h2v1h-2zM1 2h12v1h-12zM0 3h14v1h-14zM0 4h14v1h-14zM0 5h3v1h-3zM5 5h4v1h-4zM11 5h3v1h-3zM0 6h2v1h-2zM3 6h2v1h-2zM6 6h2v1h-2zM9 6h2v1h-2zM12 6h2v1h-2zM0 7h14v1h-14zM0 8h14v1h-14zM1 9h12v1h-12zM1 10h1v1h-1zM3 10h2v1h-2zM6 10h2v1h-2zM9 10h2v1h-2zM12 10h1v1h-1zM2 11h10v1h-10zM3 12h2v1h-2zM9 12h2v1h-2zM2 13h3v1h-3zM9 13h3v1h-3z"/></symbol>
+</defs></svg>
+
+<div class="wrap">
+<form class="ctl" aria-label="Mockup controls (not part of the product)" onsubmit="return false">
+  <label>Page <select id="c-page">
+    <option value="waiting">Waiting: a card (1 of 2)</option>
+    <option value="waiting2">Waiting: the second card (2 of 2)</option>
+    <option value="answered">Waiting: right after an answer</option>
+    <option value="clear">Waiting: nothing waiting</option>
+    <option value="today">Today</option>
+    <option value="changes">Changes</option>
+    <option value="more">More</option>
+    <option value="moreapp">More (inside the iPhone app)</option>
+    <option value="status">Status</option>
+    <option value="jobs">Jobs</option>
+    <option value="sources">Sources</option>
+    <option value="privacy">Privacy</option>
+    <option value="setup">Setup (with the Theme picker)</option>
+    <option value="voice">Voice</option>
+    <option value="firstrun">First run (bare chrome)</option>
+    <option value="error">An error box</option>
+  </select></label>
+  <label>Width <select id="c-w"><option value="phone">Phone, 390px</option><option value="computer">Computer, up to 760px</option></select></label>
+  <label>Theme <select id="c-theme">
+    <option value="system">Match the system (default)</option><option value="classic">Classic</option><option value="backlight">Backlight</option>
+    <option value="paper">Paper</option><option value="night">Night</option><option value="amber">Amber</option>
+  </select></label>
+  <label><input type="checkbox" id="c-prob"> Show a problem (Timer stopped)</label>
+</form>
+
+<div class="org" id="org" data-theme="system" data-w="phone" data-page="waiting" data-count="2">
+<div class="lcd">
+  <header class="hd">
+    <span class="tab dot" id="tab">Waiting</span>
+    <span class="clock dot"><span id="clk">8:35</span><svg class="bat" width="26" height="13" viewBox="0 0 26 13" role="img" aria-label="Battery full"><rect x="1" y="1" width="21" height="11" fill="none" stroke="currentColor" stroke-width="2"/><rect x="22" y="4" width="3" height="5" fill="currentColor"/><rect x="4" y="4" width="15" height="5" fill="currentColor"/></svg></span>
+  </header>
+
+  <div class="status" aria-label="Status">
+    <div class="s-ok ok-only">Timer · Lookout · Claude</div>
+    <div class="blk bad-only"><span><b>Timer stopped.</b> Nothing has run since 06:30.</span><a href="#status" data-go="status">Status ▸</a></div>
+  </div>
+
+  <!-- WAITING: a card -->
+  <section class="pg" data-pg="waiting">
+    <section class="card" aria-label="Waiting on you, 1 of 2">
+      <div class="meta"><span class="chk"></span><span>1 of 2 · from Meeting notes</span><span class="bang dot" title="Needs an answer">!</span></div>
+      <h1 class="dot">File 7 changes from Meeting notes?</h1>
+      <div class="rows">
+        <div class="row"><span class="num dot">2</span><span>new notes in <b>Meetings</b></span></div>
+        <div class="row"><span class="num dot">1</span><span>addition in <b>Daily</b></span></div>
+        <div class="row"><span class="num dot">4</span><span>additions in <b>People</b></span></div>
+      </div>
+      <p class="p">Nothing is changed until you say yes, and you can undo it afterwards.</p>
+      <p class="p2">Budget review · Pat Example, Sam Sample and 2 more.</p>
+      <details><summary>All 7 changes ▸</summary>
+        <ul class="chg">
+          <li class="add"><b>+</b><span>Notes/Meetings/2026-12-02 Budget review.md</span></li>
+          <li class="add"><b>+</b><span>Notes/Meetings/2026-12-02 Site visit, Example Corp.md</span></li>
+          <li class="add"><b>+</b><span>Notes/Daily/2026-12-02.md: “Budget review at 09:00”</span></li>
+          <li class="add"><b>+</b><span>Notes/People/Pat Example.md: “Owns the Q1 budget draft”</span></li>
+          <li class="add"><b>+</b><span>Notes/People/Sam Sample.md: “Visiting the Example Corp site”</span></li>
+          <li class="add"><b>+</b><span>Notes/People/Alex Sample.md: “Asked for the vendor list”</span></li>
+          <li class="add"><b>+</b><span>Notes/People/Jordan Example.md: “Booking the site visit room”</span></li>
+        </ul>
+      </details>
+    </section>
+    <a class="card next" href="#waiting2" data-go="waiting2" style="text-decoration:none;color:inherit"><span class="chk"></span><span>2 of 2 · Move 3 finished tasks out of Daily?</span></a>
+    <div class="navrow"><button class="btn sm dot" type="button" data-go="waiting2">◂ Prev</button><svg class="owl" width="42" height="42" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg><button class="btn sm dot" type="button" data-go="waiting2">Next ▸</button></div>
+        <div class="reply" id="reply"><label for="rp1">Or write a reply</label><input id="rp1" placeholder="Type here"><button class="btn sm dot" type="button">Send</button></div>
+    <div class="grid3"><button class="btn on dot" type="button" data-go="answered">File them</button><button class="btn dot" type="button">Not these</button><a class="btn dot" href="#reply" data-focus="rp1">Reply</a></div>
+  </section>
+
+  <!-- WAITING: the second card -->
+  <section class="pg" data-pg="waiting2" hidden>
+    <section class="card" aria-label="Waiting on you, 2 of 2">
+      <div class="meta"><span class="chk"></span><span>2 of 2 · from Commitments</span><span class="bang dot">!</span></div>
+      <h1 class="dot">Move 3 finished tasks out of Daily?</h1>
+      <div class="rows">
+        <div class="row"><span class="num dot">3</span><span>done tasks leave <b>Daily</b></span></div>
+        <div class="row"><span class="num dot">3</span><span>lines added to <b>Archive</b></span></div>
+      </div>
+      <p class="p">Nothing is changed until you say yes, and you can undo it afterwards.</p>
+      <details><summary>All 6 changes ▸</summary>
+        <ul class="chg">
+          <li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Book the site visit room</s></span></li>
+          <li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Send Pat Example the agenda</s></span></li>
+          <li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Call Sam Sample back</s></span></li>
+          <li class="add"><b>+</b><span>Notes/Archive/2026-12.md: Book the site visit room</span></li>
+          <li class="add"><b>+</b><span>Notes/Archive/2026-12.md: Send Pat Example the agenda</span></li>
+          <li class="add"><b>+</b><span>Notes/Archive/2026-12.md: Call Sam Sample back</span></li>
+        </ul>
+      </details>
+    </section>
+    <a class="card next" href="#waiting" data-go="waiting" style="text-decoration:none;color:inherit"><span class="chk"></span><span>1 of 2 · File 7 changes from Meeting notes?</span></a>
+    <div class="navrow"><button class="btn sm dot" type="button" data-go="waiting">◂ Prev</button><svg class="owl" width="42" height="42" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg><button class="btn sm dot" type="button" data-go="waiting">Next ▸</button></div>
+        <div class="reply"><label for="rp2">Or write a reply</label><input id="rp2" placeholder="Type here"><button class="btn sm dot" type="button">Send</button></div>
+    <div class="grid3"><button class="btn on dot" type="button" data-go="answered">Move them</button><button class="btn dot" type="button">Not these</button><a class="btn dot" href="#waiting2" data-focus="rp2">Reply</a></div>
+  </section>
+
+  <!-- WAITING: right after an answer (the happy owl; the first card still waiting follows) -->
+  <section class="pg" data-pg="answered" hidden>
+    <div class="done"><svg class="owl" width="56" height="56" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-happy"/></svg><span>Filed 7 changes. Undo puts them back.</span><button class="btn sm dot" type="button" style="margin-left:auto">Undo</button></div>
+    <section class="card" aria-label="Waiting on you, 1 of 1">
+      <div class="meta"><span class="chk"></span><span>1 of 1 · from Commitments</span><span class="bang dot">!</span></div>
+      <h1 class="dot">Move 3 finished tasks out of Daily?</h1>
+      <div class="rows">
+        <div class="row"><span class="num dot">3</span><span>done tasks leave <b>Daily</b></span></div>
+        <div class="row"><span class="num dot">3</span><span>lines added to <b>Archive</b></span></div>
+      </div>
+      <p class="p">Nothing is changed until you say yes, and you can undo it afterwards.</p>
+      <details><summary>All 6 changes ▸</summary><ul class="chg"><li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Book the site visit room</s></span></li><li class="add"><b>+</b><span>Notes/Archive/2026-12.md: Book the site visit room</span></li><li class="q">…and 4 more</li></ul></details>
+    </section>
+    <div class="grid3"><button class="btn on dot" type="button" data-go="clear">Move them</button><button class="btn dot" type="button" data-go="clear">Not these</button><a class="btn dot" href="#answered">Reply</a></div>
+  </section>
+
+  <!-- WAITING: nothing waiting -->
+  <section class="pg" data-pg="clear" hidden>
+    <div class="nap">
+      <svg class="owl" width="112" height="112" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-asleep"/></svg>
+      <h1 class="dot">All clear. The lookout is napping.</h1>
+      <p class="p q">Nothing is waiting for you. The next question will show up here.</p>
+      <a class="btn dot" href="#today" data-go="today" style="width:200px">See Today</a>
+    </div>
+  </section>
+
+  <!-- TODAY -->
+  <section class="pg" data-pg="today" hidden>
+    <h1 class="dot">Thursday 3 December</h1>
+    <div class="rows" aria-label="Events">
+      <div class="row"><span class="num t dot">9:00</span><span>Planning committee, Example Corp</span></div>
+      <div class="row"><span class="num t dot">13:30</span><span>Call with Sam Sample</span></div>
+    </div>
+    <h2 class="dot">Commitments due</h2>
+    <div class="rows">
+      <div class="row"><span class="chk"></span><span>Send Pat Example the Q1 budget draft</span><span class="r">Fri</span></div>
+      <div class="row"><span class="chk on"></span><span>Book the site visit room</span><span class="r">done</span></div>
+    </div>
+    <p class="p2 q">Morning brief ran at 06:30. Notes/Daily/2026-12-03.md is up to date.</p>
+    <div class="grid2" style="margin-top:auto"><button class="btn on dot" type="button">Add a note</button><a class="btn dot" href="#changes" data-go="changes">Changes</a></div>
+  </section>
+
+  <!-- CHANGES -->
+  <section class="pg" data-pg="changes" hidden>
+    <h1 class="dot">Recent changes</h1>
+    <section class="card" aria-label="Change, 06:31">
+      <div class="meta"><span>06:31 · Meeting notes</span><span class="tag" style="margin-left:auto">Filed</span></div>
+      <ul class="chg"><li class="add"><b>+</b><span>Notes/Meetings/2026-12-02 Budget review.md</span></li><li class="add"><b>+</b><span>Notes/People/Pat Example.md: “Owns the Q1 budget draft”</span></li><li class="q">…and 5 more</li></ul>
+      <div><button class="btn sm dot" type="button">Undo</button></div>
+    </section>
+    <section class="card" aria-label="Change, 08:12">
+      <div class="meta"><span>08:12 · Commitments</span><span class="tag" style="margin-left:auto">Filed</span></div>
+      <ul class="chg"><li class="del"><b>−</b><span><s>Send Pat the budget draft by Friday</s></span></li><li class="add"><b>+</b><span>Send Pat Example the Q1 budget draft by Friday 12-05</span></li></ul>
+      <div><button class="btn sm dot" type="button">Undo</button></div>
+    </section>
+    <section class="card" aria-label="Change, yesterday" style="opacity:.85">
+      <div class="meta"><span>Yesterday 17:40 · Morning brief</span><span class="tag" style="margin-left:auto">Undone</span></div>
+      <ul class="chg"><li class="add"><b>+</b><span>Notes/Daily/2026-12-02.md: “Plan for tomorrow”</span></li></ul>
+    </section>
+  </section>
+
+  <!-- MORE -->
+  <section class="pg" data-pg="more" hidden>
+    <h1 class="dot">More</h1>
+    <nav class="rows" aria-label="More pages">
+      <a class="row lnk" href="#status" data-go="status"><span><b>Status</b><small>Is everything running?</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#jobs" data-go="jobs"><span><b>Jobs</b><small>What runs, and what it would do</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#sources" data-go="sources"><span><b>Sources</b><small>Calendar, transcripts, recordings</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#privacy" data-go="privacy"><span><b>Privacy</b><small>What each job reads, and where it may go</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#setup" data-go="setup"><span><b>Setup</b><small>Timers, data, theme</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#voice" data-go="voice"><span><b>Voice</b><small>Your voice notes</small></span><span class="go">▸</span></a>
+    </nav>
+    <p class="p2 q">Voice shows only when the voice notes page is on.</p>
+  </section>
+
+  <!-- MORE inside the iPhone app -->
+  <section class="pg" data-pg="moreapp" hidden>
+    <h1 class="dot">More</h1>
+    <nav class="rows" aria-label="More pages">
+      <a class="row lnk" href="/app/record"><span><b>Record</b><small>Record a voice note</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="/app/settings"><span><b>Settings</b><small>This app and this phone</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#status" data-go="status"><span><b>Status</b><small>Is everything running?</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#jobs" data-go="jobs"><span><b>Jobs</b><small>What runs, and what it would do</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#sources" data-go="sources"><span><b>Sources</b><small>Calendar, transcripts, recordings</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#privacy" data-go="privacy"><span><b>Privacy</b><small>What each job reads, and where it may go</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#setup" data-go="setup"><span><b>Setup</b><small>Timers, data, theme</small></span><span class="go">▸</span></a>
+      <a class="row lnk" href="#voice" data-go="voice"><span><b>Voice</b><small>Your voice notes</small></span><span class="go">▸</span></a>
+    </nav>
+    <p class="p2 q">Record and Settings are the app's own screens; the app opens them when you tap.</p>
+  </section>
+
+  <!-- STATUS -->
+  <section class="pg" data-pg="status" hidden>
+    <h1 class="dot">Status</h1>
+    <div class="rows">
+      <div class="row"><span><b>Timer</b></span><span class="r ok-only">Running. Last run 06:30.</span></div>
+      <div class="row bad-only" style="padding:6px 0"><span class="blk" style="width:100%"><span><b>Timer stopped.</b> Nothing has run since 06:30.</span><span>Restart it in Setup</span></span></div>
+      <div class="row"><span><b>Lookout</b></span><span class="r">Online. Paired devices: 1.</span></div>
+      <div class="row"><span><b>Claude</b></span><span class="r">Signed in.</span></div>
+      <div class="row"><span><b>Notes folder</b></span><span class="r">Notes/ · 412 notes</span></div>
+    </div>
+    <p class="p2 q">Quiet on purpose: a block like the one above shows up only when something needs a look.</p>
+  </section>
+
+  <!-- JOBS -->
+  <section class="pg" data-pg="jobs" hidden>
+    <h1 class="dot">Jobs</h1>
+    <div class="rows">
+      <div class="row"><span><b>Morning brief</b></span><span class="tag f">Live</span><span class="r">ran 06:30, ok</span></div>
+      <div class="row"><span><b>Meeting notes</b></span><span class="tag f">Live</span><span class="r">ran 07:15, 2 notes</span></div>
+      <div class="row"><span><b>Commitments</b></span><span class="tag">Shadow</span><span class="r">day 3 of 7, clean</span></div>
+    </div>
+    <h2 class="dot">Would have done</h2>
+    <section class="card" aria-label="Would have done">
+      <div class="meta"><span>Commitments · shadow, nothing was changed</span></div>
+      <ul class="chg"><li class="del"><b>−</b><span><s>Send Pat the budget draft by Friday</s></span></li><li class="add"><b>+</b><span>Send Pat Example the Q1 budget draft by Friday 12-05</span></li></ul>
+    </section>
+    <p class="p2 q">A new job starts in shadow: it says what it would do, and changes nothing until you turn it on.</p>
+  </section>
+
+  <!-- SOURCES -->
+  <section class="pg" data-pg="sources" hidden>
+    <h1 class="dot">Sources</h1>
+    <div class="rows">
+      <div class="row lnk"><span><b>Calendar</b><small>Example Corp calendar, read at 09:00</small></span><span class="tag f">On</span></div>
+      <div class="row lnk"><span><b>Meeting transcripts</b><small>Notes/Transcripts/ · 2 new</small></span><span class="tag f">On</span></div>
+      <div class="row lnk"><span><b>Audio recordings</b><small>Not connected</small></span><span class="tag">Off</span></div>
+      <div class="row lnk"><span><b>Voice notes</b><small>From the iPhone app</small></span><span class="tag f">On</span></div>
+      <div class="row lnk"><span><b>Phone alerts (ntfy)</b><small>ntfy.example.com/midstory-pat</small></span><span class="tag">Off</span></div>
+    </div>
+    <p class="p2 q">Midstory reads what you connect here and nothing else.</p>
+  </section>
+
+  <!-- PRIVACY -->
+  <section class="pg" data-pg="privacy" hidden>
+    <h1 class="dot">Privacy</h1>
+    <h2 class="dot">What each job reads</h2>
+    <div class="rows">
+      <div class="row"><span><b>Morning brief</b></span><span class="r">Calendar, Notes/Daily</span></div>
+      <div class="row"><span><b>Meeting notes</b></span><span class="r">Notes/Transcripts</span></div>
+      <div class="row"><span><b>Commitments</b></span><span class="r">Notes/Daily, voice notes</span></div>
+    </div>
+    <h2 class="dot">Where each kind of data may go</h2>
+    <div class="rows">
+      <div class="row"><span><b>Notes</b></span><span class="r">Claude, only what a job reads</span></div>
+      <div class="row"><span><b>Transcripts</b></span><span class="r">Claude, only after the privacy check</span></div>
+      <div class="row"><span><b>Calendar</b></span><span class="r">Claude</span></div>
+      <div class="row"><span><b>Voice notes</b></span><span class="r">This computer only</span></div>
+    </div>
+  </section>
+
+  <!-- SETUP -->
+  <section class="pg" data-pg="setup" hidden>
+    <h1 class="dot">Setup</h1>
+    <form action="#" onsubmit="return false" style="display:contents">
+      <fieldset>
+        <legend>Theme</legend>
+        <label class="opt"><input type="radio" name="theme" value="system" checked><span>Match the system</span><span class="sw two" aria-hidden="true"><span data-theme="classic">Aa</span><span data-theme="night">Aa</span></span></label>
+        <label class="opt"><input type="radio" name="theme" value="classic"><span>Classic</span><span class="sw" data-theme="classic" aria-hidden="true">Aa</span></label>
+        <label class="opt"><input type="radio" name="theme" value="backlight"><span>Backlight</span><span class="sw" data-theme="backlight" aria-hidden="true">Aa</span></label>
+        <label class="opt"><input type="radio" name="theme" value="paper"><span>Paper</span><span class="sw" data-theme="paper" aria-hidden="true">Aa</span></label>
+        <label class="opt"><input type="radio" name="theme" value="night"><span>Night</span><span class="sw" data-theme="night" aria-hidden="true">Aa</span></label>
+        <label class="opt"><input type="radio" name="theme" value="amber"><span>Amber</span><span class="sw" data-theme="amber" aria-hidden="true">Aa</span></label>
+      </fieldset>
+      <p class="p2 q">Colours only. “Match the system” is Classic in light mode and Night in dark mode.</p>
+      <button class="btn on dot" type="submit">Save theme</button>
+    </form>
+    <h2 class="dot">What Midstory found</h2>
+    <div class="rows">
+      <div class="row"><span><b>Notes folder</b></span><span class="r">Notes/ · 412 notes</span></div>
+      <div class="row"><span><b>Claude</b></span><span class="r">Signed in</span></div>
+    </div>
+    <h2 class="dot">Timers and the Lookout service</h2>
+    <div class="rows"><div class="row"><span>Timer</span><span class="r ok-only">Running</span><span class="r bad-only"><b>Stopped</b></span></div><div class="row"><span>Lookout service</span><span class="r">Running</span></div></div>
+    <h2 class="dot">Connect your data</h2>
+    <div class="rows"><div class="row"><span>Calendar</span><span class="r">Connected</span></div><div class="row"><span>Meeting transcripts</span><span class="r">Connected</span></div><div class="row"><span>Voice notes</span><span class="r">On</span></div></div>
+    <button class="btn dot" type="button">Try it</button>
+  </section>
+
+  <!-- VOICE -->
+  <section class="pg" data-pg="voice" hidden>
+    <h1 class="dot">Voice</h1>
+    <section class="card" aria-label="Voice note, 08:12">
+      <div class="meta"><span>08:12 · 14 seconds</span><span class="tag" style="margin-left:auto">Heard</span></div>
+      <p class="p">“Change the line about Pat's budget draft to say Q1 and put Friday's date on it.”</p>
+      <p class="p2 q">Became a card: Reword this line in Commitments? Filed at 08:14.</p>
+    </section>
+    <section class="card" aria-label="Voice note, yesterday">
+      <div class="meta"><span>Yesterday 17:20 · 9 seconds</span><span class="tag" style="margin-left:auto">Heard</span></div>
+      <p class="p">“Remind me to ask Sam Sample about the site visit.”</p>
+      <p class="p2 q">Added to Notes/Daily/2026-12-02.md.</p>
+    </section>
+    <p class="p2 q">Record on your iPhone with the Midstory app. Recordings stay on your computer.</p>
+  </section>
+
+  <!-- FIRST RUN: bare chrome -->
+  <section class="pg" data-pg="firstrun" hidden>
+    <h1 class="dot">Welcome to Midstory</h1>
+    <p class="p">Three steps and the lookout starts watching. Nothing is changed in your notes without your yes.</p>
+    <div class="rows">
+      <div class="row"><span class="num dot">1</span><span>Pick your notes folder</span></div>
+      <div class="row"><span class="num dot">2</span><span>Sign in to Claude</span></div>
+      <div class="row"><span class="num dot">3</span><span>Start the timer</span></div>
+    </div>
+    <div class="grid2" style="margin-top:auto"><button class="btn on dot" type="button">Begin</button><button class="btn dot" type="button">Later</button></div>
+  </section>
+
+  <!-- ERROR BOX -->
+  <section class="pg" data-pg="error" hidden>
+    <h1 class="dot">Meeting notes</h1>
+    <div class="err" role="alert">
+      <div class="eh"><span class="bang dot">!</span><span class="dot">Something went wrong</span></div>
+      <div class="eb">
+        <p class="p">Midstory couldn't reach Claude to read the 2 new transcripts in Notes/Transcripts/. <b>Nothing was changed.</b></p>
+        <p class="p2 q">Check that you are signed in, then try again. The timer will try again at 07:30 anyway.</p>
+        <div class="grid2"><button class="btn on dot" type="button">Try again</button><a class="btn dot" href="#status" data-go="status">Status</a></div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<nav class="strip" aria-label="Pages" id="strip">
+  <a href="#waiting" data-go="waiting" data-nav="waiting" aria-current="page"><span class="ic"><svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true"><circle cx="17" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 16h5l2 3h2l2-3h5M10 16l3-6h8l3 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg><span class="cnt" id="cnt">2</span></span>Waiting</a>
+  <a href="#today" data-go="today" data-nav="today"><span class="ic"><svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true"><circle cx="17" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/><rect x="10" y="9" width="14" height="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 13h14M13 7v4M21 7v4" stroke="currentColor" stroke-width="2"/></svg></span>Today</a>
+  <a href="#changes" data-go="changes" data-nav="changes"><span class="ic"><svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true"><circle cx="17" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 12h12l-3-3M24 18H12l3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>Changes</a>
+  <a href="#more" data-go="more" data-nav="more"><span class="ic"><svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true"><circle cx="17" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="11" cy="15" r="1.8" fill="currentColor"/><circle cx="17" cy="15" r="1.8" fill="currentColor"/><circle cx="23" cy="15" r="1.8" fill="currentColor"/></svg></span>More</a>
+</nav>
+</div>
+
+<p class="note">Mockup with invented sample data; the controls above are part of the mockup only. Keys: F1 to F4 press Waiting, Today, Changes and More; PageUp and PageDown move between waiting cards. On the Waiting button the count shows while anything waits. The sleeping owl, the happy owl and the bare first-run page are in the Page list.</p>
+
+<section>
+<h2 style="font:700 18px 'Atkinson Hyperlegible',system-ui,sans-serif;margin:0 0 6px">Contrast table</h2>
+<p class="note">WCAG contrast of every text and background pair the pages use, computed from the theme variables above. Every pair must be 4.5 or more. “Card” is the card fill (<code>--tint</code>) laid over <code>--screen</code>. The dimmed second card is drawn at 85% opacity, so its text is <code>--ink</code> mixed 85% into <code>--screen</code>. “Match the system” is Classic (light) or Night (dark), so it has no column of its own.</p>
+<table class="ct" id="ct"></table>
+</section>
+</div>
+
+<script>
+{
+  const org = document.getElementById("org");
+  const PAGES = {
+    waiting: {tab: "Waiting", count: 2, nav: "waiting"}, waiting2: {tab: "Waiting", count: 2, nav: "waiting"},
+    answered: {tab: "Waiting", count: 1, nav: "waiting"}, clear: {tab: "Waiting", count: 0, nav: "waiting"},
+    today: {tab: "Today", nav: "today"}, changes: {tab: "Changes", nav: "changes"},
+    more: {tab: "More", nav: "more"}, moreapp: {tab: "More", nav: "more"},
+    status: {tab: "Status", nav: "more"}, jobs: {tab: "Jobs", nav: "more"}, sources: {tab: "Sources", nav: "more"},
+    privacy: {tab: "Privacy", nav: "more"}, setup: {tab: "Setup", nav: "more"}, voice: {tab: "Voice", nav: "more"},
+    firstrun: {tab: "Welcome", bare: true}, error: {tab: "Error", nav: "more"}
+  };
+  const $ = s => document.querySelector(s);
+  function go(p) {
+    if (!PAGES[p]) return;
+    const d = PAGES[p];
+    org.dataset.page = p;
+    document.querySelectorAll(".pg").forEach(x => x.hidden = x.dataset.pg !== p);
+    const count = d.bare ? 0 : (d.count === undefined ? 2 : d.count);
+    $("#tab").textContent = d.tab + (d.count ? " · " + d.count : "");
+    org.dataset.count = count; $("#cnt").textContent = count;
+    if (d.bare) org.setAttribute("data-bare", ""); else org.removeAttribute("data-bare");
+    document.querySelectorAll("#strip a").forEach(a => { if (a.dataset.nav === d.nav) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+    $("#c-page").value = p;
+    $(".lcd").scrollTop = 0;
+  }
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-go]"); if (!t) return;
+    e.preventDefault(); go(t.dataset.go);
+  });
+  document.addEventListener("click", e => {
+    const t = e.target.closest("[data-focus]"); if (!t) return;
+    e.preventDefault(); document.getElementById(t.dataset.focus).focus();
+  });
+  document.addEventListener("keydown", e => {
+    if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+    const f = /^F([1-4])$/.exec(e.key);
+    if (f) { e.preventDefault(); go(["waiting", "today", "changes", "more"][f[1] - 1]); return; }
+    const p = org.dataset.page;
+    if ((p === "waiting" || p === "waiting2") && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); go(p === "waiting" ? "waiting2" : "waiting"); }
+  });
+  $("#c-page").addEventListener("change", e => go(e.target.value));
+  $("#c-w").addEventListener("change", e => org.dataset.w = e.target.value);
+  const setTheme = t => { org.dataset.theme = t; $("#c-theme").value = t; const r = document.querySelector('input[name=theme][value=' + t + ']'); if (r) r.checked = true; };
+  $("#c-theme").addEventListener("change", e => setTheme(e.target.value));
+  document.querySelectorAll("input[name=theme]").forEach(r => r.addEventListener("change", () => setTheme(r.value)));
+  $("#c-prob").addEventListener("change", e => { if (e.target.checked) org.setAttribute("data-problem", ""); else org.removeAttribute("data-problem"); });
+  if (PAGES[location.hash.slice(1)]) go(location.hash.slice(1));
+  /* a link can set the rest: ?theme=night&w=computer&problem=1 (handy for checking every page in every theme) */
+  const q = new URLSearchParams(location.search);
+  if (q.get("theme")) setTheme(q.get("theme"));
+  if (q.get("w")) { org.dataset.w = q.get("w"); $("#c-w").value = q.get("w"); }
+  if (q.get("problem")) { org.setAttribute("data-problem", ""); $("#c-prob").checked = true; }
+
+  /* the contrast table: read each theme's real variables, compute WCAG contrast of every pair */
+  const probe = t => { const e = document.createElement("div"); e.className = "org"; e.dataset.theme = t; e.style.cssText = "position:absolute;visibility:hidden;height:0"; document.body.appendChild(e); const cs = getComputedStyle(e); const v = n => cs.getPropertyValue(n).trim(); const r = {}; ["ink", "ink-2", "screen", "strip", "strip-ink", "strip-on", "tint"].forEach(n => r[n] = v("--" + n)); e.remove(); return r; };
+  const rgba = s => { if (s[0] === "#") return [1, 3, 5].map(i => parseInt(s.substr(i, 2), 16)).concat(1); const m = s.match(/[\d.]+/g).map(Number); return [m[0], m[1], m[2], m.length > 3 ? m[3] : 1]; };
+  const over = (f, b) => { const a = f[3]; return [0, 1, 2].map(i => f[i] * a + b[i] * (1 - a)).concat(1); };
+  const lum = c => { const k = [0, 1, 2].map(i => { const v = c[i] / 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }); return .2126 * k[0] + .7152 * k[1] + .0722 * k[2]; };
+  const ratio = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+  const THEMES = [["classic", "Classic"], ["backlight", "Backlight"], ["paper", "Paper"], ["night", "Night"], ["amber", "Amber"]];
+  const PAIRS = [
+    ["Ink on screen (text, borders)", t => [t.ink, t.screen]],
+    ["Screen on ink (filled buttons, title tab, problem block)", t => [t.screen, t.ink]],
+    ["Quiet ink on screen (secondary text, status line, placeholders)", t => [t["ink-2"], t.screen]],
+    ["Ink on card", t => [t.ink, over(t.tint, t.screen)]],
+    ["Quiet ink on card", t => [t["ink-2"], over(t.tint, t.screen)]],
+    ["Dimmed second card (ink at 85% opacity on screen)", t => [over(Object.assign(t.ink.slice(), {3: .85}), t.screen), t.screen]],
+    ["Strip labels and icons on strip", t => [t["strip-ink"], t.strip]],
+    ["Current page's label on strip", t => [t["strip-on"], t.strip]],
+    ["Strip on count badge (strip-on fill)", t => [t.strip, t["strip-on"]]]
+  ];
+  const data = THEMES.map(([k]) => { const t = probe(k); Object.keys(t).forEach(n => t[n] = rgba(t[n])); return t; });
+  let html = "<thead><tr><th>Pair (text on background)</th>" + THEMES.map(t => "<th>" + t[1] + "</th>").join("") + "</tr></thead><tbody>";
+  const lows = THEMES.map(() => 99);
+  PAIRS.forEach(([name, f]) => {
+    html += "<tr><td>" + name + "</td>" + data.map((t, i) => { const [a, b] = f(t); const r = ratio(a, b); lows[i] = Math.min(lows[i], r); return '<td class="n' + (r < 4.5 ? " fail" : "") + '">' + r.toFixed(2) + "</td>"; }).join("") + "</tr>";
+  });
+  html += '<tr class="low"><td>Lowest</td>' + lows.map(r => '<td class="n' + (r < 4.5 ? " fail" : "") + '">' + r.toFixed(2) + "</td>").join("") + "</tr></tbody>";
+  document.getElementById("ct").innerHTML = html;
+}
+</script>
+</body></html>
