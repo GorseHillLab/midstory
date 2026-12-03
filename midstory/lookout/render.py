@@ -8,10 +8,12 @@ import html
 import re
 import struct
 import zlib
+from datetime import datetime
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import quote, urlsplit
+from zoneinfo import ZoneInfo
 
 # The files the Lookout serves under /static/, by exact request path (never a path built from the request).
 STATIC = {
@@ -88,6 +90,7 @@ class Live:
     day: str = ""
     clock: str = ""
     voice: bool = False
+    zone: str = ""  # the time zone the clock is in ("" when not known): used to show when a question was raised
 
 
 class _Source:
@@ -339,13 +342,26 @@ def _order_nav(n: int, total: int, state: str) -> str:
     )
 
 
+def _when(created: str) -> str:
+    """The time of day a question was raised, in the Lookout's time zone ("8:10"); "" when either is not known (never a guess)."""
+    live = current_live()
+    if live is None or not live.zone:
+        return ""
+    try:
+        moment = datetime.fromisoformat(created.replace("Z", "+00:00")).astimezone(ZoneInfo(live.zone))
+    except (ValueError, OverflowError, OSError, KeyError):
+        return ""
+    return f"{moment.hour}:{moment.minute:02d}"
+
+
 def _waiting_list(waiting: list, n: int) -> str:
     """The list of waiting cards, one row each linking to its card (`/?n=N`, so it works without the script). Shown beside the
     open card on a computer; hidden on a phone, which has Prev and Next."""
     total = len(waiting)
     rows = "".join(
         f'<a class="item{" on" if i == n else ""}" href="/?n={i}"{" aria-current=" + chr(34) + "true" + chr(34) if i == n else ""}>'
-        f'<span class="chk"></span><span><span class="t">{esc(a.title)}</span><span class="s">{esc(a.module)}</span></span></a>'
+        f'<span class="chk"></span><span><span class="t">{esc(a.title)}</span>'
+        f'<span class="s">{esc(a.module)}{" &middot; " + _when(a.created) if _when(a.created) else ""}</span></span></a>'
         for i, a in enumerate(waiting, 1)
     )
     return (
@@ -378,7 +394,7 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
         return layout("Waiting on you", "/", "".join(parts), wide=True)
     n = min(max(int(n), 1), total)
     a = waiting[n - 1]
-    state = owl_state(total, mood)
+    state = owl_state(total)  # the small owl between Prev and Next; the happy one is in the row that says what was recorded
     out = [f'<section class="card open" aria-label="Waiting on you, {n} of {total}">']
     out.append(
         f'<div class="meta"><span class="chk"></span><span>{n} of {total} &middot; from {esc(a.module)}</span>'

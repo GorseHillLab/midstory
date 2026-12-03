@@ -42,11 +42,12 @@ def status_items(summary: status_mod.Summary | None, claude: bool) -> tuple[Stat
 def build(home, ctx) -> Live:
     """The live state for the request being served (`ctx` is the server's `LookoutContext`)."""
     now = ctx.now()
-    voice = False
+    voice, zone = False, ""
     try:
         cfg = config_mod.load(home)
         voice = cfg.voice_enabled
         now = now.astimezone(ZoneInfo(cfg.zone))
+        zone = cfg.zone
     except Exception:  # noqa: BLE001 - a broken config is reported by the pages themselves
         pass
     try:
@@ -60,4 +61,5 @@ def build(home, ctx) -> Live:
         day=f"{now:%a} {now.day} {now:%b}",
         clock=f"{now.hour}:{now.minute:02d}",
         voice=voice,
+        zone=zone,
     )

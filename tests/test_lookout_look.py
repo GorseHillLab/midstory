@@ -294,7 +294,7 @@ def test_waitings_list_has_a_row_for_each_card_linking_to_it_with_the_open_one_m
     rows = re.findall(r'<a class="item( on)?" href="(/\?n=\d)"( aria-current="true")?>.*?<span class="t">([^<]+)</span>', page)
     assert [(r[1], r[3]) for r in rows] == [(f"/?n={i}", t) for i, t in enumerate(titles, 1)]  # one row per card, in the cards' order
     assert [bool(r[0]) for r in rows] == [False, True, False] and [bool(r[2]) for r in rows] == [False, True, False]
-    assert "3 waiting on you" in page
+    assert "3 waiting on you" in page and page.count("demo &middot; 12:00</span>") == 3  # source and the time it was raised, in the Lookout's zone
     css = (STATIC / "lookout.css").read_text()
     assert re.search(r"\.wlist \{ display:none; \}", css)  # a phone has Prev and Next instead; the list is for the window
 

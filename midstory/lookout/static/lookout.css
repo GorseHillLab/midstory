@@ -54,6 +54,7 @@ html { -webkit-text-size-adjust:100%; }
 .org h2.big { font-size:25px; line-height:1.22; }
 .org p { margin:0; }
 .org .muted, .org .q { color:var(--ink-2); font-size:14px; }
+.org code { font:inherit; }
 .org code, .org p, .org li, .org td, .card, .dlg, .notice, .blk { overflow-wrap:anywhere; }
 .org :focus-visible { outline:3px solid var(--ink); outline-offset:2px; }
 
@@ -101,14 +102,16 @@ details[open] > summary { min-height:0; margin-bottom:6px; }
 .row .go { margin-left:auto; font-weight:700; }
 
 /* buttons: rounded and outlined; the suggested one is filled */
-.org button, .org .btn { -webkit-appearance:none; appearance:none; font:400 19px/1 var(--dot); height:46px; border:2px solid var(--ink); border-radius:12px; background:transparent; color:var(--ink); display:inline-flex; align-items:center; justify-content:center; padding:0 14px; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
-.org button.sm, .org .btn.sm { height:38px; font-size:16px; border-radius:10px; flex:none; }
+.org button, .org .btn { -webkit-appearance:none; appearance:none; font:400 19px/1.2 var(--dot); min-height:46px; border:2px solid var(--ink); border-radius:12px; background:transparent; color:var(--ink); display:inline-flex; align-items:center; justify-content:center; text-align:center; padding:6px 14px; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.org button.sm, .org .btn.sm { min-height:38px; padding-top:4px; padding-bottom:4px; font-size:16px; border-radius:10px; flex:none; }
 .org .btn.on, .org button.recommended { background:var(--ink); color:var(--screen); }
 .org button:active, .org .btn:active, .org .down { transform:translateY(1px); }
 .org button[disabled] { border-style:dashed; cursor:default; transform:none; }
 .btns { display:flex; flex-wrap:wrap; gap:8px; }
 .btns .btn, .btns button { flex:1 1 auto; }
 form { margin:0; }
+.page > form { display:flex; flex-direction:column; gap:12px; }
+.page > form > button, .page > form > .btn { align-self:flex-start; }
 .card form + form, .card form > button { margin-top:8px; }
 
 /* form fields: a line to write on */

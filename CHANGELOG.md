@@ -5,12 +5,10 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
-- **The Lookout's pages have the organizer look.** A small screen with a title tab and the time, one quiet status line, and four
-  buttons (Waiting, Today, Changes, More) fixed to the bottom of a phone and down the left of a wide window, where Waiting also
-  shows the list of waiting questions beside the open one. Status, Jobs, Sources, Privacy, Setup and Voice notes moved onto More;
-  in the iPhone app, Record and Settings are the first two rows there. The console look is gone, and so are the `[▒]` colour box
-  and Setup's card colours list (themes come in the next update). The status line names the problem ("Timer failing",
-  "Claude not found") instead of showing lamps.
+- **The Lookout's pages have the organizer look:** a title tab, one quiet status line that names a problem in words, and four
+  buttons (Waiting, Today, Changes, More), down the left in a wide window. Status, Jobs, Sources, Privacy, Setup and Voice notes
+  moved onto More (with Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone;
+  themes come in the next update.
 - **Roadmap.** Phase 4 includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with five colour
   themes. The Lookout's pages are done; the theme picker, the Mac app's own windows and the iPhone app's own screens are next.
 
