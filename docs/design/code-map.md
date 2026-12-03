@@ -1,7 +1,7 @@
 # Code map
 
 Every source file of the first release, in a reading order, with its size in lines (rounded to tens) and one line on what
-it does. The tests are not listed; see the last section.
+it does. The docs and project files have their own section near the end. The tests are not listed; see the last section.
 
 **How to read it.** Start with the files marked **(S)**: a mistake in one of them would break a safety rule (a note changed
 without approval, a secret read, a stranger let in, an unsigned update accepted). Read the groups in order: the kernel's
@@ -98,8 +98,8 @@ Who can reach it, and what they can do. Read `server.py`, `pairing.py`, then `ap
 - `midstory/lookout/colors.py` (240 lines): Card colours: the console look's table and the saved choice (a display preference).
 - `midstory/lookout/static/lookout.css` (150 lines): The pages' style sheet.
 - `midstory/lookout/static/lookout.js` (100 lines): The pages' script, served by the Lookout itself (the content security policy allows no other script).
-- `midstory/lookout/static/fonts/ArchivoNarrow-Variable.woff2` (140 lines): Font file (SIL OFL 1.1).
-- `midstory/lookout/static/fonts/VT323-Regular.woff2` (120 lines): Font file (SIL OFL 1.1).
+- `midstory/lookout/static/fonts/ArchivoNarrow-Variable.woff2` (binary): Font file (SIL OFL 1.1).
+- `midstory/lookout/static/fonts/VT323-Regular.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/OFL-ArchivoNarrow.txt` (90 lines): The font's licence, unchanged.
 - `midstory/lookout/static/fonts/OFL-VT323.txt` (90 lines): The font's licence, unchanged.
 - `midstory/lookout/static/fonts/README.md` (10 lines): Where the fonts came from.
@@ -163,7 +163,7 @@ A native shell around the Lookout's pages. No sandbox. The services run beside t
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/InstallLocation.swift` (50 lines) **(S)**: Where the app may install services from (not a quarantined Downloads copy).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/LoginPath.swift` (100 lines) **(S)**: Reads the person's login `PATH` with a marker and a 5-second limit; keeps only absolute entries.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/CommandLink.swift` (70 lines) **(S)**: "Install the midstory command": a link in `~/.local/bin` to the launcher in the bundle.
-- `apps/apple/MidstoryKit/Sources/MidstoryKit/UpdateSettings.swift` (50 lines) **(S)**: Decides whether the updater may start, from the feed address and public key in Info.plist.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/UpdateSettings.swift` (90 lines) **(S)**: Decides whether the updater may start, from the feed address and public key in Info.plist.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/HomeChoice.swift` (80 lines) **(S)**: Which home the app manages; no silent default.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/MoveToApplications.swift` (40 lines): The offer to move to Applications.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/BrowserToken.swift` (70 lines) **(S)**: The window's own browser-kind token, kept apart from the app's bearer token.
@@ -224,11 +224,11 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 
 Run by the maintainer, never by an automated helper. The tests run them with stand-ins (`tests/test_apple_scripts.py`, `tests/test_apple_signing.py`, `tests/test_apple_updates.py`, `tests/test_apple_iphone_install.py`).
 
-- `apps/apple/scripts/release-mac.sh` (220 lines) **(S)**: Build, sign, check, notarize, staple and zip the app; optionally add it to the update feed.
+- `apps/apple/scripts/release-mac.sh` (280 lines) **(S)**: Build, sign, check, notarize, staple and zip the app; optionally add it to the update feed.
 - `apps/apple/scripts/check-signing.sh` (100 lines) **(S)**: Read-only proof that every program and bundle is signed by the team, hardened and timestamped, with only the allowed entitlements.
 - `apps/apple/scripts/signing-lib.sh` (110 lines) **(S)**: Shared helpers: reads the team file and the keychain's list of identities.
 - `apps/apple/scripts/signing-setup.sh` (110 lines): Says what is ready for signing and what is missing.
-- `apps/apple/scripts/make-appcast.sh` (140 lines) **(S)**: Signs a zip with Sparkle's `sign_update`, adds it to the feed, and verifies both signatures.
+- `apps/apple/scripts/make-appcast.sh` (180 lines) **(S)**: Signs a zip with Sparkle's `sign_update`, adds it to the feed, and verifies both signatures.
 - `apps/apple/scripts/sparkle-lib.sh` (50 lines) **(S)**: Copies a Sparkle tool into a private temporary folder and checks the copy against the pin; the scripts run the copy.
 - `apps/apple/scripts/sparkle-keys.sh` (60 lines) **(S)**: Makes, reads or backs up the real update key through the pinned tool (generate, public, export).
 - `apps/apple/scripts/make-test-key.sh` (40 lines): Makes a throwaway test key with openssl (no keychain) for the local update test.
@@ -255,6 +255,40 @@ For the maintainer and CI.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
 - `tools/demo_video.py` (750 lines): Makes the silent demo video from invented notes; runs the leak check on each live page first.
+
+## Docs and project files
+
+Plain Markdown and settings. Read `CONTRACTS.md` before any code.
+
+- `README.md` (50 lines): What Midstory is and where to start.
+- `CONTRACTS.md` (300 lines): The five interfaces the kernel enforces.
+- `ROADMAP.md` (50 lines): What is built and what comes next.
+- `CHANGELOG.md` (80 lines): What each release contains.
+- `CONTRIBUTING.md` (30 lines): How to propose a change.
+- `SECURITY.md` (20 lines): How to report a problem.
+- `CLAUDE.md` (50 lines): The rules for Claude Code sessions in this repository.
+- `.githooks/pre-push` (10 lines) **(S)**: Runs the leak scanner before every push.
+- `.github/workflows/test.yml` (20 lines): Runs the tests on Linux and macOS.
+- `.github/workflows/leakscan.yml` (10 lines): Runs the leak scanner in CI.
+- `.leakscan-allow` (20 lines): Lines the leak scanner is told to let through; each needs a reason.
+- `docs/install.md` (200 lines): Installing Midstory.
+- `docs/first-hour.md` (260 lines): Setting up and the first hour.
+- `docs/safety.md` (140 lines): What keeps your notes safe.
+- `docs/privacy.md` (120 lines): What goes to Claude, and what never does.
+- `docs/writing-a-module.md` (150 lines): How to write a module.
+- `docs/notes-on-items.md` (80 lines): Adding a detail to one line, or asking to reword it.
+- `docs/lookout-on-your-desktop.md` (150 lines): Answering asks from a desktop.
+- `docs/lookout-on-your-phone.md` (140 lines): Answering asks from a phone.
+- `docs/claude-code-plugin.md` (80 lines): The Claude Code plugin.
+- `docs/testing-midstory.md` (140 lines): For testers: what to try and how to send a report.
+- `docs/releasing.md` (270 lines): For the maintainer: version, changelog, signed Mac releases, updates and the iPhone script.
+- `docs/design/security-read.md` (270 lines): A guide for an outside security read.
+- `docs/design/code-map.md` (270 lines): This page.
+- `docs/design/hands-on-checks.md` (520 lines): Checks that need a person at a real device.
+- `docs/design/native-apps.md` (1400 lines): The design of the Mac, iPhone and watch apps.
+- `docs/design/look.md` (100 lines): The console look.
+- `docs/design/console-mockup.html` (250 lines): The look's reference page; open it in a browser.
+- `docs/design/wispr-flow-source.md` (960 lines): The design of the Wispr Flow source.
 
 ## Demo data
 
