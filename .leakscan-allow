@@ -7,7 +7,6 @@ apps/apple/scripts/build-runtime.sh web-address  # the one download address: the
 tests/fixtures/proof-vector.json secret  # one HMAC test vector for an invented token, checked by the Python and Swift tests; nothing else lives in this file
 tests/fixtures/receipt-vector.json secret  # one voice-note receipt test vector for an invented token and note, checked by the Python and Swift tests; nothing else lives in this file
 midstory/lookout/static/fonts/*.woff2 binary-file  # bundled fonts under the SIL Open Font License 1.1; see README.md beside them
-midstory/lookout/static/fonts/OFL-VT323.txt email  # the font's licence names its author's address; an OFL licence must ship unchanged
 midstory/lookout/static/fonts/OFL-*.txt web-address  # the OFL text links to its own site and the font's project; it must ship unchanged
 apps/apple/Midstory.xcodeproj/project.pbxproj web-address  # the pinned Sparkle package's repository address (Swift Package Manager needs it)
 apps/apple/Midstory.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved web-address  # Package.resolved is written by Xcode: the pinned Sparkle repository address

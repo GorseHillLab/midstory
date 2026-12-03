@@ -229,7 +229,7 @@ def test_a_work_order_shows_its_parts(env):
 @pytest.mark.parametrize(
     "path,ctype",
     [("/static/lookout.css", "text/css"), ("/static/lookout.js", "text/javascript"),
-     ("/static/fonts/VT323-Regular.woff2", "font/woff2"), ("/static/fonts/ArchivoNarrow-Variable.woff2", "font/woff2")],
+     ("/static/fonts/DotGothic16-Regular.woff2", "font/woff2"), ("/static/fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2")],
 )
 def test_static_files_are_served_with_their_types(env, path, ctype):
     status, headers, _ = req(env, "GET", path)
@@ -239,8 +239,8 @@ def test_static_files_are_served_with_their_types(env, path, ctype):
 
 @pytest.mark.parametrize(
     "path",
-    ["/static/fonts/OFL-VT323.txt", "/static/fonts/README.md", "/static/fonts/", "/static/", "/static/lookout.py", "/static/nope.css",
-     "/static/fonts/../lookout.css", "/static/fonts/%2e%2e/render.py", "/static/..%2frender.py", "/static/fonts/VT323-Regular.woff2/x",
+    ["/static/fonts/OFL-DotGothic16.txt", "/static/fonts/README.md", "/static/fonts/", "/static/", "/static/lookout.py", "/static/nope.css",
+     "/static/fonts/../lookout.css", "/static/fonts/%2e%2e/render.py", "/static/..%2frender.py", "/static/fonts/DotGothic16-Regular.woff2/x",
      "/static//lookout.css", "/static/LOOKOUT.JS"],
 )
 def test_any_other_static_name_is_404(env, path):
@@ -250,9 +250,8 @@ def test_any_other_static_name_is_404(env, path):
 def test_the_css_names_only_the_shipped_fonts_and_loads_nothing_from_the_web(env):
     css = (STATIC / "lookout.css").read_text()
     urls = re.findall(r"url\(([^)]+)\)", css)
-    assert sorted(u.strip("\"'") for u in urls) == ["/static/fonts/ArchivoNarrow-Variable.woff2", "/static/fonts/VT323-Regular.woff2"]
+    assert sorted(u.strip("\"'") for u in urls) == ["/static/fonts/AtkinsonHyperlegible-Bold.woff2", "/static/fonts/AtkinsonHyperlegible-Regular.woff2", "/static/fonts/DotGothic16-Regular.woff2"]
     assert "http://" not in css and "https://" not in css and "@import" not in css
-    assert "font-weight:100 900" in css and 'Menlo,"DejaVu Sans Mono",monospace' in css and '"Arial Narrow"' in css
 
 
 def test_the_script_has_no_network_storage_or_sound():
@@ -267,7 +266,7 @@ def test_the_script_has_no_network_storage_or_sound():
 def test_an_unpaired_request_sees_no_live_state_and_cannot_fetch_the_files(env, calm):
     raise_ask(env, title="Private question")
     for path in ("/", "/today", "/status", "/jobs", "/static/lookout.css", "/static/lookout.js",
-                 "/static/fonts/VT323-Regular.woff2", "/static/fonts/ArchivoNarrow-Variable.woff2", "/manifest.webmanifest"):
+                 "/static/fonts/DotGothic16-Regular.woff2", "/static/fonts/AtkinsonHyperlegible-Regular.woff2", "/manifest.webmanifest"):
         status, headers, page = req(env, "GET", path, paired=False)
         assert status == 401, path
         assert "Private question" not in page and "stylesheet" not in page and "<script" not in page, path
@@ -309,12 +308,12 @@ def test_first_run_pages_have_the_look_with_bare_chrome(world):
 @pytest.mark.parametrize(
     "path,ctype",
     [("/static/lookout.css", "text/css"), ("/static/lookout.js", "text/javascript"),
-     ("/static/fonts/VT323-Regular.woff2", "font/woff2"), ("/static/fonts/ArchivoNarrow-Variable.woff2", "font/woff2")],
+     ("/static/fonts/DotGothic16-Regular.woff2", "font/woff2"), ("/static/fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2")],
 )
 def test_first_run_serves_the_same_static_files_and_no_others(world, path, ctype):
     status, headers, _ = first_req(world, "GET", path)
     assert status == 200 and headers["Content-Type"].startswith(ctype)
-    assert first_req(world, "GET", "/static/fonts/OFL-VT323.txt")[0] == 404
+    assert first_req(world, "GET", "/static/fonts/OFL-DotGothic16.txt")[0] == 404
     assert first_req(world, "GET", "/static/..%2frender.py")[0] == 404
 
 

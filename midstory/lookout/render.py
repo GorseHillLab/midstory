@@ -25,8 +25,9 @@ VOICE_TAB = ("/voice", "Voice notes")
 STATIC = {
     "/static/lookout.css": ("lookout.css", "text/css; charset=utf-8"),
     "/static/lookout.js": ("lookout.js", "text/javascript; charset=utf-8"),
-    "/static/fonts/VT323-Regular.woff2": ("fonts/VT323-Regular.woff2", "font/woff2"),
-    "/static/fonts/ArchivoNarrow-Variable.woff2": ("fonts/ArchivoNarrow-Variable.woff2", "font/woff2"),
+    "/static/fonts/DotGothic16-Regular.woff2": ("fonts/DotGothic16-Regular.woff2", "font/woff2"),
+    "/static/fonts/AtkinsonHyperlegible-Regular.woff2": ("fonts/AtkinsonHyperlegible-Regular.woff2", "font/woff2"),
+    "/static/fonts/AtkinsonHyperlegible-Bold.woff2": ("fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2"),
 }
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 

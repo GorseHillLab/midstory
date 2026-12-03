@@ -3,11 +3,12 @@
    bezel holding a DOS text-mode screen. Nothing is fixed to the screen and nothing sits at the bottom. No sound, no glow, no
    scanlines. Panel colours follow light and dark mode; the screen keeps its own scheme (the role variables on .crt).
    The CSS must run in the apps' web views (Safari 17.0): panel colours use prefers-color-scheme, not the newer one-value form. */
-@font-face { font-family:"VT323"; src:url("/static/fonts/VT323-Regular.woff2") format("woff2"); font-display:swap; }
-@font-face { font-family:"Archivo Narrow"; src:url("/static/fonts/ArchivoNarrow-Variable.woff2") format("woff2"); font-weight:100 900; font-display:swap; }
+@font-face { font-family:"DotGothic16"; src:url("/static/fonts/DotGothic16-Regular.woff2") format("woff2"); font-weight:400; font-display:swap; }
+@font-face { font-family:"Atkinson Hyperlegible"; src:url("/static/fonts/AtkinsonHyperlegible-Regular.woff2") format("woff2"); font-weight:400; font-display:swap; }
+@font-face { font-family:"Atkinson Hyperlegible"; src:url("/static/fonts/AtkinsonHyperlegible-Bold.woff2") format("woff2"); font-weight:700; font-display:swap; }
 
 :root { color-scheme:light dark; --steel:#c3c8bf; --steel2:#b2b8ae; --edge:#8a9087; --ink:#151715; --muted:#4b5049; --cap:#e9e7de; --capedge:#9c9a90;
-  --mono:"VT323",Menlo,"DejaVu Sans Mono",monospace; --legend:"Archivo Narrow","Arial Narrow",sans-serif; }
+  --mono:"DotGothic16",Menlo,monospace; --legend:"Atkinson Hyperlegible",sans-serif; }
 @media (prefers-color-scheme: dark) { :root { --steel:#2c302d; --steel2:#232624; --edge:#121413; --ink:#d9ddd4; --muted:#9aa096; } }
 * { box-sizing:border-box; min-width:0; }
 body { margin:0; background:var(--steel2); color:var(--ink); font:16px/1.4 var(--legend); overflow-x:clip; }
