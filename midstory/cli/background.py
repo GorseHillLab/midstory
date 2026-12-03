@@ -823,7 +823,7 @@ def register(subparsers) -> None:
     sub = p.add_subparsers(dest="schedule_command", metavar="action", required=True)
     for name, fn, text in (
         ("install", _schedule_install, "install the one-minute timer and the Lookout background service"),
-        ("uninstall", _schedule_uninstall, "remove the timer"),
+        ("uninstall", _schedule_uninstall, "remove the timer and the Lookout background service"),
         ("restart", _schedule_restart, "restart the timer and the Lookout service (after an update)"),
         ("check", _schedule_check, "check the timer is installed and current"),
         ("show", _schedule_show, "list each job, its schedule and its next time"),
