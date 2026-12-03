@@ -81,6 +81,17 @@ html { -webkit-text-size-adjust:100%; }
 .note-body ul, .note-body ol { margin:0; padding-left:22px; }
 .note-body li + li { margin-top:3px; }
 .note-body .wikilink { font-weight:700; }
+/* checklist lines on Today: a real checkbox button (44 by 44 to tap); a ticked line stays where it is, struck through in the normal ink */
+.note-body li.task { list-style:none; margin-left:-22px; display:flex; align-items:flex-start; gap:2px; }
+.note-body li.task + li.task { margin-top:0; }
+.note-body .tick { display:flex; margin:0; flex:none; }
+.note-body .box, .org .note-body button.box { position:relative; flex:none; display:block; width:44px; height:44px; min-height:44px; padding:0; margin:0; border:0; border-radius:0; background:transparent; }
+.note-body .box::before { content:""; position:absolute; left:11px; top:11px; width:18px; height:18px; border:2px solid var(--ink); border-radius:4px; box-sizing:content-box; }
+.note-body li.done .box::before { background:var(--ink); }
+.note-body li.done .box::after { content:""; position:absolute; left:19px; top:15px; width:5px; height:10px; border:solid var(--screen); border-width:0 3px 3px 0; transform:rotate(45deg); }
+.note-body .task-text { padding-top:10px; min-height:44px; flex:1 1 auto; }
+.note-body li.done .task-text { text-decoration:line-through; text-decoration-thickness:2px; }
+.note-body li.task .add-note { align-self:flex-start; padding-top:13px; }
 .add-note { margin-left:8px; white-space:nowrap; font-size:14px; }
 .site { color:var(--ink-2); font-size:14px; }
 blockquote { margin:0; padding:6px 10px; border-left:4px solid var(--ink); background:var(--tint); }

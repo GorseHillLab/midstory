@@ -83,6 +83,19 @@ def find(writer, home, now: datetime, ident: str) -> itemnotes.Item:
     return itemnotes._find(writer, ident, allowed_paths(today_day(home, now)))[1]
 
 
+def check(writer, home, now: datetime, form: dict) -> tuple[str, str, str]:
+    """Tick or untick one line. Returns (item id after the change, flash kind, flash text); the text is empty on success."""
+    ident = (form.get("item") or [""])[0]
+    state = (form.get("state") or [""])[0]
+    if state not in ("done", "open"):
+        return ident, "error", "Midstory could not tell whether to tick or untick that line, so nothing was changed."
+    try:
+        _run, new = itemnotes.set_done(writer, ident, state == "done", allowed_paths(today_day(home, now)), via="lookout")
+        return new, "ok", ""
+    except MidstoryError as exc:  # Refused is one
+        return ident, "error", str(exc)
+
+
 def post(writer, home, now: datetime, form: dict) -> tuple[str, str, str]:
     """Run the form. Returns (item id, flash kind, flash text); never raises for a refusal or a lock that timed out."""
     ident = (form.get("item") or [""])[0]

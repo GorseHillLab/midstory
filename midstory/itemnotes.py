@@ -238,6 +238,47 @@ def add_detail(
     return run_id
 
 
+_CHECKBOX = re.compile(r"^((?:[-*+]|\d{1,3}[.)])[ \t]+\[)([ xX])(\](?:[ \t]|$))")
+
+
+def set_done(
+    writer: Writer, ident: str, done: bool, allowed: tuple[str, ...], *, via: str | None = None
+) -> tuple[str | None, str]:
+    """Tick (`[x]`) or untick (`[ ]`) a checklist line, through the guarded writer, as the person's own change.
+
+    Only the one character inside the brackets changes. Returns (run id, the line's new id); the run id is None when the line was
+    already in the asked state, and then nothing is written. A line that is not a checklist line is Refused.
+    """
+    via = check_via(via)
+    note, item = _find(writer, ident, allowed)
+    lines = note.text.split("\n")
+    raw = lines[item.line_no]
+    m = _CHECKBOX.match(raw)
+    if not m:
+        raise Refused("That line is not a checklist line, so there is nothing to tick.")
+    if (m.group(2) != " ") == bool(done):
+        return None, ident
+    new = raw[: m.start(2)] + ("x" if done else " ") + raw[m.end(2) :]
+    lines[item.line_no] = new
+    folder = note.path.split("/")[0]
+    policy = WritePolicy.from_writes(MODULE, {folder: ["replace"]})
+    run_id = new_run_id()
+    summary = "You ticked one line." if done else "You unticked one line."
+    op = Op("replace", note.path, "\n".join(lines), summary, base=note.sha256)
+    proposal = Proposal("midstory.proposal/1", run_id, MODULE, "Ticked one line of a note" if done else "Unticked one line of a note", (op,))
+    plan = writer.check(proposal, policy)
+    if not plan.ok:
+        reason = plan.refusals[0].reason
+        if "changed since" in reason:
+            raise Refused(STALE)
+        raise Refused(
+            "Midstory can't change that note: it already holds code or a risky link that Midstory won't rewrite. "
+            "Tick the line by hand. (" + reason + ")"
+        )
+    writer.apply_approved(proposal, policy, plan.plan_sha256, via=via)
+    return run_id, item_id(note.path, new)
+
+
 # ------------------------------------------------------------------ reword requests
 
 

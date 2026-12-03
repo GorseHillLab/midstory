@@ -514,6 +514,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._theme_action(form)
         if whole == "/note":  # a note on one item is the person's own, undoable change: allowed from a paired phone
             return self._note_action(form)
+        if whole == "/check":  # ticking one checklist line is the person's own, undoable change: allowed from a paired phone
+            return self._check_action(form)
         path = whole.split("/")
         if len(path) == 4 and path[1] == "asks" and path[3] in ("answer", "dismiss"):
             return self._ask_action(path[2], path[3], form)
@@ -632,6 +634,18 @@ class _Handler(BaseHTTPRequestHandler):
             return self._done("/today", kind, text)
         self._redirect(f"{pages_notes.href(ident)}&m={self.server.put_flash(kind, text)}")
 
+    def _check_action(self, form: dict) -> None:
+        ctx = self.server.ctx
+        try:
+            ident, kind, text = pages_notes.check(ctx.writer(), self.server.home, ctx.now(), form)
+        except Exception:
+            log.exception("Ticking a line failed unexpectedly")
+            return self._done("/today", "error", _UNKNOWN)
+        if kind == "ok":  # no flash: the box itself shows it; back at the same line
+            devlog.ui("result", "/check ok -> /today: (text not logged)")
+            return self._redirect("/today#" + render.line_anchor(ident))
+        self._done("/today", kind, text)
+
     def _today(self, flash=None) -> None:
         home, ctx = self.server.home, self.server.ctx
         problems: list[str] = []
@@ -662,7 +676,7 @@ class _Handler(BaseHTTPRequestHandler):
                 problems.append("The daily note could not be read.")
         for p in problems:
             devlog.ui("banner", f"error /today: {p}")
-        self._page(200, render.today_page(day, calendar, daily, problems, commitments, commitment_links, daily_links, flash))
+        self._page(200, render.today_page(day, calendar, daily, problems, commitments, commitment_links, daily_links, flash, self.server.token))
 
     @staticmethod
     def _read_calendar(home: Path, day: str) -> str | None:

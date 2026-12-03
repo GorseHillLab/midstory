@@ -491,11 +491,35 @@ def inline_md(text: str) -> str:
 
 _HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
 _ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+(.*)$")
+_TASK = re.compile(r"^\[([ xX])\](?:\s+(.*))?$")
 
 
-def markdown(text: str, links: dict[str, str] | None = None) -> str:
+def line_anchor(ident: str) -> str:
+    """The page anchor of one list line, from its item id (letters, digits and dashes only)."""
+    return "t-" + re.sub(r"[^A-Za-z0-9]+", "-", ident)
+
+
+def _task_li(done: bool, body: str, ident: str | None, token: str, more: str) -> str:
+    """A checklist line: a real checkbox button (a form) when the line has an item id, else a read-only box. Never raw brackets."""
+    text_html = f'<span class="task-text">{inline_md(body)}</span>'
+    cls = "task done" if done else "task"
+    if not ident:
+        label = "Done" if done else "Not done"
+        return f'<li class="{cls}"><span class="box" role="img" aria-label="{label}"></span>{text_html}{more}</li>'
+    verb = "Untick" if done else "Tick"
+    name = esc(f"{verb}: {body.strip()}" if body.strip() else verb)
+    return (
+        f'<li class="{cls}" id="{line_anchor(ident)}"><form method="post" action="/check" class="tick">{_token(token)}'
+        f'<input type="hidden" name="item" value="{esc(ident)}">'
+        f'<input type="hidden" name="state" value="{"open" if done else "done"}">'
+        f'<button type="submit" class="box" aria-label="{name}"></button></form>{text_html}{more}</li>'
+    )
+
+
+def markdown(text: str, links: dict[str, str] | None = None, token: str = "") -> str:
     """A tiny safe Markdown: headings, lists, bold, italics, [[wikilinks]] and https: links. Everything else is escaped text.
-    `links` maps a whole list line to an item id: that line gets a small "Add a note" link."""
+    `links` maps a whole list line to an item id: that line gets a small "Add a note" link, and a checklist line (`[ ]` or `[x]`)
+    with an id becomes a checkbox that posts to /check with `token`. A checklist line with no id gets a read-only box."""
     out: list[str] = []
     para: list[str] = []
     in_list = False
@@ -525,7 +549,11 @@ def markdown(text: str, links: dict[str, str] | None = None) -> str:
                 in_list = True
             ident = links.get(line.rstrip("\r")) if links else None
             more = f' <a class="add-note" href="/note?item={esc(quote(ident, safe=""))}">Add a note</a>' if ident else ""
-            out.append(f"<li>{inline_md(item.group(1))}{more}</li>")
+            task = _TASK.match(item.group(1))
+            if task:
+                out.append(_task_li(task.group(1) != " ", task.group(2) or "", ident, token, more))
+            else:
+                out.append(f"<li>{inline_md(item.group(1))}{more}</li>")
         elif not line.strip():
             flush(), close_list()
         else:
@@ -543,15 +571,15 @@ def _dialog(title: str, inner: str, cls: str = "") -> str:
 def today_page(
     date_text: str, calendar: str | None, daily: str | None, problems: list[str],
     commitments: str | None = None, commitment_links: dict[str, str] | None = None, daily_links: dict[str, str] | None = None,
-    flash: tuple[str, str] | None = None,
+    flash: tuple[str, str] | None = None, token: str = "",
 ) -> str:
     parts = [flash_html(flash), f'<p class="muted">{esc(date_text)}</p>']
     parts += [f'<div class="notice error">{esc(p)}</div>' for p in problems]
     parts.append(_dialog("Calendar", markdown(calendar), "note-body") if calendar else '<p class="muted">No calendar for today.</p>')
     if commitments:
-        parts.append(_dialog("Commitments", markdown(commitments, commitment_links), "note-body"))
+        parts.append(_dialog("Commitments", markdown(commitments, commitment_links, token), "note-body"))
     parts.append(
-        _dialog("Daily note", markdown(daily, daily_links), "note-body") if daily else '<p class="muted">No daily note for today.</p>'
+        _dialog("Daily note", markdown(daily, daily_links, token), "note-body") if daily else '<p class="muted">No daily note for today.</p>'
     )
     return layout("Today", "/today", "".join(parts))
 
