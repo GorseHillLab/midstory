@@ -7,6 +7,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 Changes since 0.1.0 (commit 38b8733):
 
+- **Release zips carry no macOS `._` files.** 0.1.0's first zip held them; Finder's unzip left them in the app, broke the seal
+  of its updater framework, and macOS refused to open it. The zip was remade the same night, and `release-mac.sh` now makes
+  zips without them and refuses one that has any.
 - **Tests and CI.** Every test now starts without the XDG folder settings, so a test never reads a folder set in the
   environment. One failing job in the test run no longer cancels the others.
 - **Roadmap.** Says where the build stands: v0.1 is built, and phase 4 is under way.

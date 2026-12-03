@@ -146,7 +146,7 @@ so look at a copy that has the mark. Do this in a new, empty folder, not in the 
 
 ```
 mkdir ~/midstory-check && cd ~/midstory-check
-ditto -x -k /path/to/Midstory-0.1.0.zip .
+unzip -q /path/to/Midstory-0.1.0.zip
 xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" Midstory.app
 spctl --assess --type execute -vv Midstory.app
 xcrun stapler validate Midstory.app
@@ -155,7 +155,9 @@ syspolicy_check distribution Midstory.app
 apps/apple/scripts/check-bundle.sh Midstory.app/Contents/Resources/runtime
 ```
 
-Run the last command from your checkout, where `apps/apple/scripts/` is. Each check should pass: `spctl` says `accepted` and `source=Notarized Developer ID`;
+Use plain `unzip` here, not `ditto -x`: `ditto` quietly folds macOS `._` files back in, so it hides a zip that Finder would
+unpack into a broken app (0.1.0's first zip did exactly that; `release-mac.sh` now refuses such a zip). Better still, also
+double-click a second copy in Finder and check that one too. Run the last command from your checkout, where `apps/apple/scripts/` is. Each check should pass: `spctl` says `accepted` and `source=Notarized Developer ID`;
 `stapler validate` says the ticket is valid; `codesign` prints nothing; `syspolicy_check distribution` (macOS 14 and newer) reports
 no problems. `check-bundle.sh` runs the bundled Python against a temporary home and installs nothing. Last, compare the zip's
 SHA-256 with the `zip_sha256` line of the build record beside it:
