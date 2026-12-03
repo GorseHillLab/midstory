@@ -222,7 +222,7 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 
 ## Mac scripts: build, sign, release
 
-Run by the maintainer, never by an automated helper. The tests run them with stand-ins (`tests/test_apple_scripts.py`, `tests/test_apple_signing.py`, `tests/test_apple_updates.py`).
+Run by the maintainer, never by an automated helper. The tests run them with stand-ins (`tests/test_apple_scripts.py`, `tests/test_apple_signing.py`, `tests/test_apple_updates.py`, `tests/test_apple_iphone_install.py`).
 
 - `apps/apple/scripts/release-mac.sh` (220 lines) **(S)**: Build, sign, check, notarize, staple and zip the app; optionally add it to the update feed.
 - `apps/apple/scripts/check-signing.sh` (100 lines) **(S)**: Read-only proof that every program and bundle is signed by the team, hardened and timestamped, with only the allowed entitlements.
@@ -239,6 +239,7 @@ Run by the maintainer, never by an automated helper. The tests run them with sta
 - `apps/apple/scripts/install-package.sh` (200 lines) **(S)**: Puts this tree's package into a runtime folder, or checks that what is there matches.
 - `apps/apple/scripts/check-bundle.sh` (230 lines): Checks a built runtime the way the services use it.
 - `apps/apple/scripts/build-mac.sh` (100 lines): An unsigned (ad hoc) build for testing.
+- `apps/apple/scripts/install-iphone.sh` (200 lines): Builds the iPhone app (with its watch app) for the plugged-in iPhone, installs and launches it with `devicectl`; `--dry-run` changes nothing.
 - `apps/apple/scripts/adhoc-app.entitlements` (10 lines): The one entitlement the ad hoc test build needs; never for a release.
 - `apps/apple/scripts/midstory-launcher.sh` (10 lines): The small launcher the installed `midstory` command links to.
 - `apps/apple/scripts/serve-test-feed.sh` (20 lines): Serves an update feed on 127.0.0.1 for the hands-on update test.

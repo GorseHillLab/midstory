@@ -228,3 +228,39 @@ name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.
    logged. **It never moves the services to older code**: when this copy's build number is lower than the one in the stamp (say
    an old copy left in Downloads), neither the app nor the tick rewrites the stamp. The app logs it, and the services note and
    `midstory doctor` say that this copy is older. Try it once by opening the old copy after the update.
+
+## The iPhone and watch apps (your own devices)
+
+`apps/apple/scripts/install-iphone.sh` builds the iPhone app for the phone plugged in to this Mac, installs it and opens it. It is for
+your own phone: a Debug build signed with your Apple Development certificate and a profile Xcode makes for that phone. It is not a
+release, it is not notarized and it cannot update itself. Run it yourself in a Terminal; no automated helper should. Every value
+below is invented.
+
+**Once:**
+
+1. The Apple Development certificate and your team ID in `apps/apple/Signing.local.xcconfig`: steps 1, 2 and 4 under "The Mac app"
+   above (`signing-setup.sh` writes the file and `signing-setup.sh --check` checks the certificate).
+2. Your Apple ID (the one with your developer team) signed in to Xcode: Xcode, Settings, Accounts. The script asks Xcode to register
+   the phone and make the profile (`-allowProvisioningUpdates`), and Xcode does that with this account.
+3. On the phone: **Settings, Privacy & Security, Developer Mode**, switch it on. The phone restarts; unlock it, tap *Turn On* and enter
+   the passcode. The option appears only after the phone has been connected to a Mac running Xcode once.
+4. Plug the phone in with a cable, unlock it and tap *Trust* when it asks "Trust This Computer?".
+
+**Each time:**
+
+1. `apps/apple/scripts/install-iphone.sh --dry-run` prints every command and changes nothing. It still reads your team and lists
+   the connected devices (read-only), and stops with the one step that fixes what is missing: no team, no phone, a phone that
+   is not paired, or Developer Mode off.
+2. `apps/apple/scripts/install-iphone.sh` does it. With more than one iPhone connected it lists them and stops; run it again with
+   `--device` and an identifier, UDID or name from the list. `--no-launch` installs without opening the app. The build goes
+   into `apps/apple/build/DerivedData-iphone`.
+3. On the phone, the first time only: if it says "Untrusted Developer", open **Settings, General, VPN & Device Management**, tap
+   your Apple ID under *Developer App* and tap *Trust*, then open Midstory.
+
+**The watch app** is inside the iPhone app. With a paired Apple Watch it installs from the Watch app on the phone (My Watch,
+scroll to Midstory, Install), or by itself if automatic app install is on. The watch needs Developer Mode too (Settings, Privacy &
+Security, Developer Mode on the watch; it restarts). A Debug profile lasts a limited time (a week or more, depending on the
+account); run the script again to renew it.
+
+If the build says no account is signed in, add one in Xcode, Settings, Accounts. After that, `docs/design/hands-on-checks.md`,
+Part 2, has the checks to run on the phone.
