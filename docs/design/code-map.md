@@ -300,10 +300,10 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `docs/design/code-map.md` (270 lines): This page.
 - `docs/design/hands-on-checks.md` (520 lines): Checks that need a person at a real device.
 - `docs/design/native-apps.md` (1400 lines): The design of the Mac, iPhone and watch apps.
-- `docs/design/look.md` (160 lines): The organizer look's rules (09c): layout, themes, the contrast rule, type.
+- `docs/design/look.md` (180 lines): The organizer look's rules (09c): layout, the companion window, themes, the contrast rule, type.
 - `docs/design/console-look.md` (103 lines): The console look's rules, until the organizer pages land.
 - `docs/design/console-mockup.html` (250 lines): The look's reference page; open it in a browser.
-- `docs/design/organizer-mockup.html` (584 lines): The organizer look's reference page (09c); open it in a browser.
+- `docs/design/organizer-mockup.html` (670 lines): The organizer look's reference page (09c); open it in a browser.
 - `docs/design/wispr-flow-source.md` (960 lines): The design of the Wispr Flow source.
 
 ## Demo data

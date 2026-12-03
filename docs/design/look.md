@@ -22,7 +22,8 @@ Top to bottom, on every width:
 3. **The page:** one screen of content on the LCD.
 4. **The strip:** four buttons fixed to the bottom of the screen: Waiting, Today, Changes, More.
 
-On a computer the organizer is centred, up to about 760px wide, with the strip under it. On a phone it fills the width.
+That is the phone layout, and it fills the width. On a computer the same pages become a companion window, with the four buttons
+down the left (see "On a computer" below).
 
 **No battery icon.** The mockup draws one beside the clock as decoration. The product leaves it out: the Lookout does not know a
 battery level, and the status rules say never guess.
@@ -38,8 +39,9 @@ battery level, and the status rules say never guess.
 - **Before a device is paired there is no live state:** the pair page and the not-paired page stay plain, with no style sheet.
   The first-run pages get the look with bare chrome: the screen and the title tab only, with no status line, no strip, no counts
   and no owl. The static files are served exactly where `lookout.css` always was, behind the same gates.
-- **The strip is the one thing fixed to an edge** (the bottom). It pads itself with the bottom safe-area inset
-  (`env(safe-area-inset-bottom)`), and the page leaves room for it, so nothing hides under it.
+- **The page buttons are the one thing fixed to an edge:** the bottom on a phone, the left on a computer. On a phone the strip
+  pads itself with the bottom safe-area inset (`env(safe-area-inset-bottom)`), and the page leaves room for it, so nothing hides
+  under it.
 - **The status line is quiet,** as `CONTRACTS.md` asks of status.
   - While all is well it is one pale line: "Timer · Lookout · Claude". No ticks shouting "fine".
   - The item that needs a look becomes a dark ink block with the problem in words ("Timer stopped. Nothing has run since
@@ -70,6 +72,26 @@ battery level, and the status rules say never guess.
 - **In an app's own web view** (the `browser` device that is a page-code child of an app device), More also lists **Record** and
   **Settings** at the top, linking to `/app/record` and `/app/settings`. The app intercepts both and opens its native screens.
   No other browser sees them, and the Lookout answers 404 on those paths.
+
+## On a computer: the companion window
+
+The phone layout stays as it is. A computer gets a **companion window**, like the desktop programs old pocket organizers came
+with: the same buttons and screen, using the width. The maintainer chose it on 12-03. A drawing of the whole device on a desk
+was considered and turned down; don't add anything like it.
+
+- **The switch is at about 900px** of window width (`@media (min-width:900px)`), in CSS alone, from the same markup. Below it,
+  the phone layout runs unchanged, with the strip at the bottom.
+- **At 900px and wider,** the four round-icon buttons (Waiting with its count, Today, Changes, More; the current one lit) run
+  **down the left** of the window, labels under the icons, and the screen fills the rest with a rounded top-left corner. The
+  title tab, the clock (with the day, "Wed 3 Dec · 8:35") and the quiet status line stay across the top of the screen.
+- **Waiting has two panes.** Left, about 330px: one row per waiting card (question, source, time; the open one drawn in ink),
+  each row a link to that card (`/?n=N`, so it works without the script), then, only when the Lookout has them at hand, an
+  "Answered today" list, and the owl. Right: the open card in full, its changes open under the same 20-line rule as the phone,
+  "Or write a reply", the option buttons, and Prev and Next. One card is open at a time. With nothing waiting, the sleeping
+  owl and "All clear. The lookout is napping." sit centred in the screen.
+- **Every other page is one column,** up to about 820px wide, centred in the screen.
+- **The window's own title bar is the computer's,** not the page's: the page does not draw one.
+- Every theme works in the companion layout with the same colours, so the contrast table has no new pairs.
 
 ## Colour and themes
 
