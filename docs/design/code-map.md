@@ -98,10 +98,15 @@ Who can reach it, and what they can do. Read `server.py`, `pairing.py`, then `ap
 - `midstory/lookout/colors.py` (240 lines): Card colours: the console look's table and the saved choice (a display preference).
 - `midstory/lookout/static/lookout.css` (150 lines): The pages' style sheet.
 - `midstory/lookout/static/lookout.js` (100 lines): The pages' script, served by the Lookout itself (the content security policy allows no other script).
+- `midstory/lookout/static/fonts/AtkinsonHyperlegible-Bold.woff2` (binary): Font file (SIL OFL 1.1).
+- `midstory/lookout/static/fonts/AtkinsonHyperlegible-Regular.woff2` (binary): Font file (SIL OFL 1.1).
+- `midstory/lookout/static/fonts/DotGothic16-Regular.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/ArchivoNarrow-Variable.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/VT323-Regular.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/OFL-ArchivoNarrow.txt` (90 lines): The font's licence, unchanged.
 - `midstory/lookout/static/fonts/OFL-VT323.txt` (90 lines): The font's licence, unchanged.
+- `midstory/lookout/static/fonts/OFL-AtkinsonHyperlegible.txt` (90 lines): The font's licence, unchanged.
+- `midstory/lookout/static/fonts/OFL-DotGothic16.txt` (90 lines): The font's licence, unchanged.
 - `midstory/lookout/static/fonts/README.md` (10 lines): Where the fonts came from.
 
 ## Command line
@@ -297,6 +302,7 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `docs/design/native-apps.md` (1400 lines): The design of the Mac, iPhone and watch apps.
 - `docs/design/look.md` (100 lines): The console look.
 - `docs/design/console-mockup.html` (250 lines): The look's reference page; open it in a browser.
+- `docs/design/organizer-mockup.html` (584 lines): The organizer look's reference page (09c); open it in a browser.
 - `docs/design/wispr-flow-source.md` (960 lines): The design of the Wispr Flow source.
 
 ## Demo data
