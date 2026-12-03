@@ -33,7 +33,7 @@ You will mostly answer decisions in the Lookout, but each of these also works fr
 | `midstory undo [RUN_ID]` | Undoes the changes of one run. With no id, it undoes the newest run that is not undone yet. `--force` undoes it even if your notes changed since. See [safety](safety.md). |
 | `midstory ask` | Lists open asks, the decisions waiting for you. With an action, it works on one. See [safety](safety.md). |
 | `midstory ask show ID` | Shows one ask in full, with the changes it would make. |
-| `midstory ask answer ID OPTION` | Answers an ask. `--text TEXT` adds your own words. |
+| `midstory ask answer ID OPTION` | Answers an ask. `--text TEXT` adds your own words. When a yes files changes, it prints the `midstory undo` command for them. |
 | `midstory ask dismiss ID` | Dismisses an information card. |
 | `midstory ask live JOB` | Asks to let a job file its changes without asking you. It raises a question; nothing changes until you answer it. |
 | `midstory ask confirm JOB` | Asks to have a job ask you before each change. |
@@ -78,7 +78,7 @@ Sources bring your calendar and your meetings in. See steps 5 and 6 of [your fir
 | `midstory transcripts folder PATH` | Sets the folder your transcription app saves transcripts in. `--app NAME` says which app wrote the files (the default is `generic`; `lokalbot` is another). |
 | `midstory transcripts sync` | Copies new transcripts in now. Your original files are only read. |
 | `midstory transcripts audio PATH` | Sets a folder where you drop audio recordings, to be transcribed on this computer. |
-| `midstory transcripts audio-run` | Transcribes the recordings in the audio folder now. |
+| `midstory transcripts audio-run` | Transcribes the recordings in the audio folder now. If no speech-to-text program can be used, it says why and exits 1. |
 | `midstory transcripts wispr` | Prints help for the Wispr Flow actions below. How it works is in [the Wispr Flow design note](design/wispr-flow-source.md). |
 | `midstory transcripts wispr setup` | Adds Wispr Flow's connection to Claude Code for this home and signs you in. |
 | `midstory transcripts wispr login` | Signs in to Wispr Flow again, when the sign-in has expired. |
