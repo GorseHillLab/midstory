@@ -113,8 +113,10 @@ The Lookout's own screen, with no native tab bar. Its four buttons (Waiting, Tod
 by itself each time it starts, so there is nothing to paste or press.
 
 The app's own screens (pairing, Settings, the recorder's sheet and the welcome screen) and the Mac app's own windows use the
-organizer look: a title tab, outlined cards, rounded buttons, and the Lookout's colour theme (or, with "Match the system", your
-device's light or dark mode), in DotGothic16 and Atkinson Hyperlegible. The Watch keeps the watch's standard look.
+organizer look: a title tab, outlined cards, rounded buttons, in DotGothic16 and Atkinson Hyperlegible. The apps follow the
+Lookout's theme: pick one in Setup, under Theme (see [the Lookout on your phone](lookout-on-your-phone.md)), and the apps pick it
+up the next time they refresh. With "Match the system" they follow your device's light or dark mode. The Watch keeps the watch's
+standard look.
 
 ### Answer decisions
 

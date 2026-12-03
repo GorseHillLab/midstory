@@ -7,13 +7,15 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 - **The Lookout's pages have the organizer look:** a title tab, one quiet status line that names a problem in words, and four
   buttons (Waiting, Today, Changes, More), down the left in a wide window. Status, Jobs, Sources, Privacy, Setup and Voice notes
-  moved onto More (with Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone;
-  themes come in the next update.
+  moved onto More (with Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone.
+- **Five colour themes, and "Match the system".** In Setup, under Theme, pick Classic, Backlight, Paper, Night or Amber, or let
+  the Lookout follow your device's light and dark mode. One theme is used on every page and every device; a paired phone may change
+  it too. The apps follow it.
 - **The Mac and iPhone apps' own screens get the organizer look.** Pairing, Settings, the welcome screen and the Mac app's own
   windows now have a title tab, outlined cards and rounded buttons, in the Lookout's colour theme (or your device's light or
   dark mode), with DotGothic16 and Atkinson Hyperlegible built in. The Watch is unchanged.
 - **Roadmap.** Phase 4 includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with five colour
-  themes. The Lookout's pages and the apps' own screens are done; the theme picker is next.
+  themes. The Lookout's pages, the apps' own screens and the theme picker are done.
 
 ## 0.1.1 - 2026-12-03 (preview)
 

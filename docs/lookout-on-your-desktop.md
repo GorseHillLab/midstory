@@ -49,8 +49,10 @@ shows one question at a time: use **Prev** and **Next**, or PageUp and PageDown,
 The owl sleeps when nothing waits. A change shows as a bold **+** for what is added and a **−** with the text struck through for
 what is removed.
 
-**Themes** (more colours for the same screen) are coming in the next update. For now every page follows your computer: light
-in light mode and dark in dark mode.
+**Themes.** Open **Setup** (from More), find **Theme** near the top, choose one and press Save. There are five colour themes
+(Classic, Backlight, Paper, Night and Amber), and **Match the system**, which follows your computer's light and dark mode: pale
+Classic by day, dark Night after dark. The page changes the moment you choose, and one theme is used on every page and every
+device. A phone that is paired can change the theme too, even though the rest of Setup is read-only there.
 
 The window you are looking at right after `midstory setup` runs inside that terminal, on a port picked for it. Press **Install the
 timers and the Lookout service** on the SETUP page and the Lookout then keeps running without the terminal, on its usual port

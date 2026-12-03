@@ -95,10 +95,9 @@ Who can reach it, and what they can do. Read `server.py`, `pairing.py`, then `ap
 - `midstory/lookout/live.py` (60 lines): The live state a paired device's pages show: the status line's items (Timer, Lookout, Claude), the Waiting count, blocking asks, the clock.
 - `midstory/lookout/pages_notes.py` (100 lines): The "Add a note" page for one item.
 - `midstory/lookout/pages_voice.py` (80 lines): The Voice notes page: draft replies and held notes.
-- `midstory/lookout/colors.py` (240 lines): Card colours: the console look's table and the saved choice. No page shows them any more; retired with the theme picker.
-- `midstory/lookout/theme.py` (60 lines): The Lookout's colour theme: one saved name for the whole Lookout (a display preference; tested in `tests/test_lookout_theme.py`).
-- `midstory/lookout/static/lookout.css` (180 lines): The pages' style sheet: the organizer look, one rule per colour theme, the strip, the companion window from 900px.
-- `midstory/lookout/static/lookout.js` (50 lines): The pages' script (F1 to F4, PageUp and PageDown, a pressed class), served by the Lookout itself (the content security policy allows no other script).
+- `midstory/lookout/theme.py` (60 lines): The Lookout's colour theme: one saved name for the whole Lookout (a display preference; tested in `tests/test_lookout_theme.py`; its pages and picker in `tests/test_lookout_theme_pages.py`).
+- `midstory/lookout/static/lookout.css` (180 lines): The pages' style sheet: the organizer look, one rule per colour theme, the strip, the theme picker's swatches, the companion window from 900px.
+- `midstory/lookout/static/lookout.js` (50 lines): The pages' script (F1 to F4, PageUp and PageDown, a pressed class, saving a theme when one is chosen), served by the Lookout itself (the content security policy allows no other script).
 - `midstory/lookout/static/fonts/AtkinsonHyperlegible-Bold.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/AtkinsonHyperlegible-Regular.woff2` (binary): Font file (SIL OFL 1.1).
 - `midstory/lookout/static/fonts/DotGothic16-Regular.woff2` (binary): Font file (SIL OFL 1.1).
@@ -299,8 +298,6 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `docs/design/hands-on-checks.md` (520 lines): Checks that need a person at a real device.
 - `docs/design/native-apps.md` (1400 lines): The design of the Mac, iPhone and watch apps.
 - `docs/design/look.md` (180 lines): The organizer look's rules (09c): layout, the companion window, themes, the contrast rule, type.
-- `docs/design/console-look.md` (103 lines): The console look's rules; retired when the theme picker lands.
-- `docs/design/console-mockup.html` (250 lines): The look's reference page; open it in a browser.
 - `docs/design/organizer-mockup.html` (670 lines): The organizer look's reference page (09c); open it in a browser.
 - `docs/design/wispr-flow-source.md` (960 lines): The design of the Wispr Flow source.
 

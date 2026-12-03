@@ -1,7 +1,6 @@
 # The Lookout's look: a pocket organizer
 
-This is the Lookout's look. Its pages now have it; the theme picker is coming (the pages show "Match the system" until it
-lands). The console look it replaced is described in [`console-look.md`](console-look.md), which is retired with the picker.
+This is the Lookout's look. Its pages have it, and themes are picked in Setup, under Theme.
 
 ## The reference
 
@@ -155,7 +154,7 @@ or more.
 
 ## What is retired
 
-When the organizer pages land, these go (the code and the console look's page, `console-look.md`, with them):
+These went when the organizer pages landed (the code, and the console look's page, with them):
 
 - the DOS screen and its 16 colours; VT323 and Archivo Narrow;
 - the page keys at the top, and the rule that nothing is fixed and nothing is at the bottom;
