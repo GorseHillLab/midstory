@@ -50,8 +50,9 @@ its own git worktree) do the volume:
 Helpers never ask the maintainer anything, never push and never merge. Anything that needs the maintainer goes at the end of the
 report, one line per item, in the form the helper's own instructions give. Briefs name the files and the section of the contracts or roadmap; no helper reads the whole repo.
 
-**Pacing:** check the usage meter before every launch; Opus only early in a fresh 5-hour window and alone; one Sonnet build at a time
-(Haiku may run beside it); stop near the limits rather than run a window dry.
+**Pacing:** check the usage meter before every launch. Pick each helper's model by what the task needs, never by how much of the
+window is left. Under 80% of the 5-hour window, launch what the work needs; from 80% to 93%, fewer, smaller runs (one at a time,
+Haiku or a short Sonnet fix); at 93% of the window or 97% of the week, nothing new starts and running helpers are stopped.
 
 ## Talking to the maintainer
 
