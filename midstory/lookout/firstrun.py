@@ -16,7 +16,7 @@ import secrets
 import threading
 from collections.abc import Callable
 from datetime import datetime, timezone
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
@@ -25,7 +25,7 @@ from midstory.errors import MidstoryError, Refused
 from midstory.lookout import pairing
 from midstory.lookout import render
 from midstory.lookout.render import esc
-from midstory.lookout.server import CSP, MAX_BODY
+from midstory.lookout.server import CSP, MAX_BODY, LoopbackHTTPServer
 
 log = logging.getLogger("midstory.lookout")
 
@@ -42,7 +42,7 @@ def _page(title: str, body: str) -> bytes:
     return render.layout(title, "", body, bare=True).encode("utf-8")  # bare chrome: nothing about this computer is shown
 
 
-class SetupServer(ThreadingHTTPServer):
+class SetupServer(LoopbackHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 

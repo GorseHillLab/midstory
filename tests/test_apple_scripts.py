@@ -209,8 +209,8 @@ def test_check_bundle_shows_where_a_hung_lookout_is_stuck(tmp_path):
     rt = fake_runtime(tmp_path, dirty=False)
     site = next(rt.glob("lib/python*/site-packages"))
     (site / "hang.pth").write_text(
-        "import sys, http.server; 'lookout' in sys.orig_argv and '--service' in sys.orig_argv and '--help' not in "
-        "sys.orig_argv and setattr(http.server.HTTPServer, 'server_bind', lambda self: __import__('time').sleep(600))\n")
+        "import sys, socketserver; 'lookout' in sys.orig_argv and '--service' in sys.orig_argv and '--help' not in "
+        "sys.orig_argv and setattr(socketserver.TCPServer, 'server_bind', lambda self: __import__('time').sleep(600))\n")
     res = check(rt, wait="3")
     assert res.returncode != 0
     assert "did not answer within" in res.stderr

@@ -18,6 +18,9 @@ Changes since 0.1.0 (commit 38b8733):
 - **Docs caught up with the build.** A guide to the Mac, iPhone and Watch apps; a page listing every command, with a test that
   fails when a command is missing from it; the tester, install and first-hour guides cover the signed Mac app; the safety,
   privacy and other guides were checked line by line against the code; the release guide has what the first real release showed.
+- **The Lookout no longer waits on a name lookup when it starts.** Python's built-in web server asks the system for the
+  full name of 127.0.0.1 as it opens its port, a reverse DNS lookup used only by old CGI scripts. On some Macs that lookup
+  does not come back for half a minute or more, so the Lookout and the setup page now skip it.
 - **Tests and CI.** Every test now starts without the XDG folder settings, so a test never reads a folder set in the
   environment. One failing job in the test run no longer cancels the others. The bundle check waits up to 30 seconds for the
   Lookout (GitHub's Mac runners are slow) and shows the Lookout's own output when it fails. If the Lookout hangs, that output

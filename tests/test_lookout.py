@@ -428,3 +428,26 @@ def test_long_diff_shows_notice_disables_yes_and_server_refuses_yes(env):
     req(env, "POST", f"/asks/{ask.id}/answer", headers=origin(env),
         body={"token": token(env), "nonce": ask.nonce, "option": "yes"})
     assert (env.home / "asks" / "open" / f"{ask.id}.json").exists()
+
+
+def test_the_servers_bind_without_looking_up_the_hosts_name(tmp_path, monkeypatch):
+    # http.server's own bind asks for the host's full name (socket.getfqdn), a reverse DNS lookup that kept GitHub's Mac
+    # runner waiting past the bundle check's 30 seconds. Neither the Lookout nor the setup server may make it.
+    import socket
+    from http.server import BaseHTTPRequestHandler
+
+    from midstory.lookout import firstrun
+    from midstory.lookout.server import LoopbackHTTPServer, _Server
+
+    def no_lookup(*_args, **_kwargs):
+        raise AssertionError("socket.getfqdn was called")
+
+    monkeypatch.setattr(socket, "getfqdn", no_lookup)
+    plain = LoopbackHTTPServer(("127.0.0.1", 0), BaseHTTPRequestHandler)
+    try:
+        assert plain.server_name == "127.0.0.1" and plain.server_port == plain.server_address[1] > 0
+    finally:
+        plain.server_close()
+    setup = firstrun.SetupServer(default_home=tmp_path / "home")
+    setup.server_close()
+    assert issubclass(_Server, LoopbackHTTPServer) and issubclass(firstrun.SetupServer, LoopbackHTTPServer)

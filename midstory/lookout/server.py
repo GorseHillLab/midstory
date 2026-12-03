@@ -15,6 +15,7 @@ import re
 import secrets
 import signal
 import socket
+import socketserver
 import threading
 import time
 from collections.abc import Callable
@@ -84,7 +85,20 @@ def check_bind_address(host: str) -> None:
     )
 
 
-class _Server(ThreadingHTTPServer):
+class LoopbackHTTPServer(ThreadingHTTPServer):
+    """A ThreadingHTTPServer that binds without looking up the host's full name.
+
+    http.server's own server_bind calls socket.getfqdn(host), a reverse DNS lookup that only CGI uses. On some Macs it
+    does not return for half a minute or more (GitHub's Mac runners with Python 3.13), and nothing here should wait on it."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
+
+
+class _Server(LoopbackHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
