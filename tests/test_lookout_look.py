@@ -559,3 +559,33 @@ def test_first_run_form_has_two_boxes_then_the_button_outside_them(world):
     assert page.count('<section class="card">') == 2
     assert page.count("</section>") >= 2
     assert re.search(r'</section><button type="submit" class="recommended">Set up Midstory</button>', page)
+
+
+# --------------------------------------------------------------------------------------------- type
+def _rules(css):
+    return re.findall(r"(?m)^\s*([^@{}\n/][^{}\n]*)\{([^{}]*)\}", css)
+
+
+def test_the_pixel_font_is_only_for_the_two_big_titles():
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    users = [sel.strip() for sel, body in _rules(css) if "var(--dot)" in body and not body.lstrip().startswith("--dot")]
+    assert users == [".org .card.open > h2, .org h2.big"]  # the open question's title and the empty state's headline
+    assert len(re.findall(r"var\(--dot\)", css)) == 1
+
+
+def test_the_big_titles_are_24px_on_a_phone_and_32px_in_a_wide_window():
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    assert re.search(r"\.org \.card\.open > h2, \.org h2\.big \{ font:400 24px/", css)
+    wide = css[css.index("@media (min-width:900px)"):]
+    assert re.search(r"\.wmain > \.card\.open > h2 \{ font-size:32px;", wide)
+    assert re.search(r"\.org h2\.big \{ font-size:32px;", wide)
+
+
+def test_tab_clock_headings_buttons_and_badges_are_atkinson_bold():
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    bold = r'font:700 (\d+)px/[\d.]+(?:px)? "Atkinson Hyperlegible"'
+    for sel in (r"\.tab", r"\.clock", r"\.org h2, \.org h3, \.org h4", r"\.dlg \.dt", r"\.bang", r"\.notice\.error::before",
+                r"\.org button, \.org \.btn", r"\.cnt"):
+        m = re.search(sel + r" \{[^}]*" + bold, css)
+        assert m, sel
+        assert int(m.group(1)) >= 13

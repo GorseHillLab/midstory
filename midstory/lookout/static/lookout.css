@@ -44,9 +44,9 @@ html { -webkit-text-size-adjust:100%; }
 
 /* the title tab and the clock */
 .hd { display:flex; justify-content:space-between; align-items:flex-end; gap:12px; border-bottom:2px solid var(--ink); flex:none; }
-.tab { margin:0; background:var(--ink); color:var(--screen); font:400 20px/1.3 var(--dot); padding:4px 14px 2px; border-radius:0 10px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.tab { margin:0; background:var(--ink); color:var(--screen); font:700 18px/1.3 "Atkinson Hyperlegible",system-ui,sans-serif; padding:4px 14px 2px; border-radius:0 10px 0 0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .tabn { display:inline-block; border:2px solid var(--screen); border-radius:4px; padding:0 5px; margin-left:6px; font-size:16px; line-height:1.2; }
-.clock { font:400 18px/1 var(--dot); padding-bottom:3px; white-space:nowrap; }
+.clock { font:700 16px/1 "Atkinson Hyperlegible",system-ui,sans-serif; padding-bottom:3px; white-space:nowrap; }
 .day { display:none; }
 
 /* the status line: quiet while all is well; what needs a look is a dark block with the problem in words */
@@ -60,8 +60,9 @@ html { -webkit-text-size-adjust:100%; }
 /* the page */
 .page { display:flex; flex-direction:column; gap:12px; flex:1; }
 .org a { color:var(--ink); }
-.org h2, .org h3, .org h4 { margin:0; font:400 18px/1.3 var(--dot); }
-.org h2.big { font-size:25px; line-height:1.22; }
+.org h2, .org h3, .org h4 { margin:0; font:700 18px/1.3 "Atkinson Hyperlegible",system-ui,sans-serif; }
+/* the pixel font is for the two big titles only, at 24px (32px in a wide window), where its dots land on whole pixels */
+.org .card.open > h2, .org h2.big { font:400 24px/1.25 var(--dot); }
 .org p { margin:0; }
 .org .muted, .org .q { color:var(--ink-2); font-size:14px; }
 .org code { font:inherit; }
@@ -70,12 +71,12 @@ html { -webkit-text-size-adjust:100%; }
 
 /* cards and boxed sections */
 .card, .dlg { border:2px solid var(--ink); border-radius:6px; padding:12px; display:flex; flex-direction:column; gap:10px; background:var(--tint); }
-.dlg .dt { font:400 18px/1.3 var(--dot); }
+.dlg .dt { font:700 18px/1.3 "Atkinson Hyperlegible",system-ui,sans-serif; }
 .card.line.error { border-left-width:8px; }
 .card.next { background:none; flex-direction:row; align-items:center; gap:10px; padding:10px 12px; font-size:16px; opacity:.85; text-decoration:none; }
 .meta { display:flex; align-items:center; gap:10px; font-size:14px; font-weight:700; }
 .chk { width:16px; height:16px; border:2px solid currentColor; border-radius:2px; flex:none; }
-.bang { margin-left:auto; font:400 16px/1.3 var(--dot); border:2px solid currentColor; border-radius:4px; padding:0 6px; }
+.bang { margin-left:auto; font:700 16px/1.3 "Atkinson Hyperlegible",system-ui,sans-serif; border:2px solid currentColor; border-radius:4px; padding:0 6px; }
 .card > p, .dlg > p { font-size:15px; }
 .note-body ul, .note-body ol { margin:0; padding-left:22px; }
 .note-body li + li { margin-top:3px; }
@@ -86,7 +87,7 @@ blockquote { margin:0; padding:6px 10px; border-left:4px solid var(--ink); backg
 
 /* notices: an ok flash is a bordered line; an error carries a "!" box */
 .notice { border:2px solid var(--ink); border-radius:6px; padding:8px 12px; background:var(--tint); }
-.notice.error::before { content:"!"; display:inline-block; font:400 16px/1.2 var(--dot); border:2px solid var(--ink); border-radius:4px; padding:0 6px; margin-right:8px; }
+.notice.error::before { content:"!"; display:inline-block; font:700 16px/1.2 "Atkinson Hyperlegible",system-ui,sans-serif; border:2px solid var(--ink); border-radius:4px; padding:0 6px; margin-right:8px; }
 .done { display:flex; gap:10px; align-items:center; border:2px solid var(--ink); border-radius:6px; padding:10px 12px; font-weight:700; background:var(--tint); }
 
 /* lists and the changes: one colour, so an addition is a bold "+", a removal a "−" with its text struck through */
@@ -112,7 +113,7 @@ details[open] > summary { min-height:0; margin-bottom:6px; }
 .row .go { margin-left:auto; font-weight:700; }
 
 /* buttons: rounded and outlined; the suggested one is filled */
-.org button, .org .btn { -webkit-appearance:none; appearance:none; font:400 19px/1.2 var(--dot); min-height:46px; border:2px solid var(--ink); border-radius:12px; background:transparent; color:var(--ink); display:inline-flex; align-items:center; justify-content:center; text-align:center; padding:6px 14px; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.org button, .org .btn { -webkit-appearance:none; appearance:none; font:700 17px/1.2 "Atkinson Hyperlegible",system-ui,sans-serif; min-height:46px; border:2px solid var(--ink); border-radius:12px; background:transparent; color:var(--ink); display:inline-flex; align-items:center; justify-content:center; text-align:center; padding:6px 14px; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
 .org button.sm, .org .btn.sm { min-height:38px; padding-top:4px; padding-bottom:4px; font-size:16px; border-radius:10px; flex:none; }
 .org .btn.on, .org button.recommended { background:var(--ink); color:var(--screen); }
 .org button:active, .org .btn:active, .org .down { transform:translateY(1px); }
@@ -164,7 +165,7 @@ form { margin:0; }
 .org .strip a[aria-current=page] { color:var(--strip-on); font-weight:700; }
 .org .strip a:focus-visible { outline:2px solid var(--strip-on); outline-offset:2px; border-radius:6px; }
 .ic { position:relative; display:block; width:34px; height:30px; }
-.cnt { position:absolute; top:-6px; right:-10px; min-width:20px; height:20px; border-radius:10px; background:var(--strip-on); color:var(--strip); font:400 16px/20px var(--dot); padding:0 5px; text-align:center; }
+.cnt { position:absolute; top:-6px; right:-10px; min-width:20px; height:20px; border-radius:10px; background:var(--strip-on); color:var(--strip); font:700 16px/20px "Atkinson Hyperlegible",system-ui,sans-serif; padding:0 5px; text-align:center; }
 
 /* THE COMPANION WINDOW (a computer): the same markup. The buttons run down the left, the screen fills the rest, Waiting has two panes. */
 @media (min-width:900px) {
@@ -178,7 +179,8 @@ form { margin:0; }
   .wlist .owl { margin-top:14px; }
   .wmain { display:grid; grid-template-columns:1fr auto; gap:12px 10px; align-items:start; }
   .wmain > .card.open { grid-column:1/-1; grid-row:1; padding:16px 18px; }
-  .wmain > .card.open > h2 { font-size:28px; line-height:1.2; }
+  .wmain > .card.open > h2 { font-size:32px; line-height:1.2; }
+  .org h2.big { font-size:32px; line-height:1.2; }
   .wmain > .card.next, .navrow .owl { display:none; }
   .wmain .reply { grid-column:1/-1; grid-row:2; }
   .wmain .btns { grid-column:1; grid-row:3; margin-top:0; flex-wrap:wrap; }
