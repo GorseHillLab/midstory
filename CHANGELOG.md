@@ -16,6 +16,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   dark mode), with DotGothic16 and Atkinson Hyperlegible built in. The Watch is unchanged.
 - **Roadmap.** Phase 4 includes the organizer look: a pocket-organizer redesign of the Lookout and the apps, with five colour
   themes. The Lookout's pages, the apps' own screens and the theme picker are done.
+- **The README's pictures and the demo video's stage show the new look.** The four screenshots were taken again in the organizer
+  look (the desktop one now shows the decision with its File them and Not these buttons), and the video's title card and frames
+  use the Classic colours (Night for the dark version).
 
 ## 0.1.1 - 2026-12-03 (preview)
 

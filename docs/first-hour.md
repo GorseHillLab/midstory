@@ -21,7 +21,7 @@ When you open the app for the first time it asks where Midstory should keep its 
 undo history; not your notes). Press **Make a new home…** (the folder panel suggests the name `midstory-home`) or **Choose an
 existing home…**. The app remembers the choice. Then the window shows the setup page: press **Start setting up**, pick your
 notes folder, check the time zone and press **Set up Midstory**. The window carries on as the Lookout, already paired. Then
-press **Install the timers and the Lookout service** on the SETUP page. If the window instead says "Midstory's background
+press **Install the timers and the Lookout service** on the Setup page. If the window instead says "Midstory's background
 services aren't running", press **Install background services**.
 
 ## No terminal after install
@@ -34,9 +34,9 @@ midstory setup
 
 It opens a setup page in your browser, on this computer only. Press **Start setting up**, pick your notes folder and press
 **Set up Midstory**, and you are in the Lookout with this browser paired. Then press **Install the timers and the Lookout
-service** on the SETUP page, so the Lookout keeps running without the terminal. The **SETUP**, **SOURCES**, **PRIVACY** and
-**JOBS** pages (listed on **More**) then do what steps 2 to 9 below do with commands: the checks and the demo (2 and
-3), allowing modules (4, on the WAITING page), the calendar and transcripts (5 and 6), the timers (7) and moving a job on (9).
+service** on the Setup page, so the Lookout keeps running without the terminal. The **Setup**, **Sources**, **Privacy** and
+**Jobs** pages (listed on **More**) then do what steps 2 to 9 below do with commands: the checks and the demo (2 and
+3), allowing modules (4, on the Waiting page), the calendar and transcripts (5 and 6), the timers (7) and moving a job on (9).
 Changes are made from this computer only; from a phone those pages are read-only. See
 [the Lookout on your desktop](lookout-on-your-desktop.md). The steps below are the terminal path, and every one still works.
 
@@ -55,7 +55,7 @@ Nothing in `~/Notes` changes. The output ends with the same next steps as this p
 computer (see [privacy](privacy.md)). In that table, "allowed to run with Claude" only means your privacy settings let
 that kind of data go to Claude. It does not mean the module is switched on; step 4 does that.
 
-In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **PRIVACY** page
+In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **Privacy** page
 shows the same thing.
 
 ## 2. Run `doctor`
@@ -82,7 +82,7 @@ midstory doctor --live
 If `--live` says the test call failed, run `claude` by itself in a terminal, sign in, and run `doctor --live` again. Do this
 before step 9: a job that cannot reach Claude shows up only as "failed".
 
-In the Mac app: the **SETUP** page shows the same checks, with a button to check your Claude sign-in (one tiny real call, only
+In the Mac app: the **Setup** page shows the same checks, with a button to check your Claude sign-in (one tiny real call, only
 when you press it). If the app can't find the `claude` command, a banner says so and tells you to install Claude Code before
 the jobs run.
 
@@ -98,7 +98,7 @@ proposes as a diff, asks "Apply these changes to the demo notes?", applies them 
 checks the notes are back exactly as they were. Nothing of yours is touched. Add `--yes` to skip the questions, or `--keep` to
 keep the demo folder to look at.
 
-In the Mac app: the **SETUP** page has a button for the demo. It runs the same demo.
+In the Mac app: the **Setup** page has a button for the demo. It runs the same demo.
 
 ## 4. Allow the modules
 
@@ -118,8 +118,8 @@ midstory ask answer q7k2m9 allow
 (use your own id, and one of the options the question lists: `allow` or `not-now`). Do this for each of the three. When
 `midstory ask` says "Nothing is waiting on you", you are done. You can answer the same questions in the Lookout, see step 8.
 
-In the Mac app: open the **WAITING** page in the window and answer each question there. The tray icon in the menu bar shows how
-many questions are waiting; choosing its first line opens the window on the WAITING page.
+In the Mac app: open the **Waiting** page in the window and answer each question there. The tray icon in the menu bar shows how
+many questions are waiting; choosing its first line opens the window on the Waiting page.
 
 Allowing a module does not let it write. Its jobs start in **shadow**: they run, and Midstory keeps what they would have done,
 but changes nothing. See [safety](safety.md).
@@ -145,7 +145,7 @@ midstory calendar refresh
 
 After this, the timers refresh it every half hour. `midstory calendar remove` forgets every saved link.
 
-In the Mac app: use the **SOURCES** page. Paste the link there once; the page never shows it again and says how many links are
+In the Mac app: use the **Sources** page. Paste the link there once; the page never shows it again and says how many links are
 saved.
 
 ## 6. Choose where meeting transcripts come from
@@ -186,7 +186,7 @@ midstory transcripts audio-run
 
 `doctor` says which program it found, or how to install one.
 
-In the Mac app: the **SOURCES** page sets the transcripts folder, the app that wrote it and the audio folder.
+In the Mac app: the **Sources** page sets the transcripts folder, the app that wrote it and the audio folder.
 
 ## 7. Start the timers
 
@@ -211,7 +211,7 @@ midstory status
 
 Jobs are in shadow, so the timers change none of your notes yet.
 
-In the Mac app: press **Install the timers and the Lookout service** on the SETUP page (or **Install background services** in
+In the Mac app: press **Install the timers and the Lookout service** on the Setup page (or **Install background services** in
 the window, if it offers that). It is the same step. **Remove background services** in the app's menu takes them away again;
 do that before you put the app in the Trash. If you later run `midstory schedule install` in a terminal, it refuses while the
 app owns the timers, unless you add `--take-over`.
@@ -234,7 +234,7 @@ that says what is wrong when something needs a look. To keep it as an app with i
 [the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
 [the Lookout on your phone](lookout-on-your-phone.md).
 
-In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It shows the page
+In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It shows the four buttons
 keys as the browser does. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…** in
 the toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide).
 **Devices…** in the app's menu lists what is paired.
@@ -273,8 +273,8 @@ After that, run the job again (`midstory run meeting-notes.daily`) or wait for i
 question "File 5 changes from Meeting notes?", and your yes applies them. The offer that comes after a clean week (step 11)
 gives you the same two choices.
 
-In the Mac app: the **JOBS** page has **Ask before each change**, **Let it file changes** and **Back to shadow**. Each raises the
-same question on the WAITING page. The page has no button to run a job now, so to try `run --dry-run` use a terminal (see
+In the Mac app: the **Jobs** page has **Ask before each change**, **Let it file changes** and **Back to shadow**. Each raises the
+same question on the Waiting page. The page has no button to run a job now, so to try `run --dry-run` use a terminal (see
 **Install the midstory command** above), or wait for the job's next scheduled run.
 
 ## 10. Undo
@@ -285,7 +285,7 @@ Every change made is recorded first. To put back the newest one:
 midstory undo
 ```
 
-Or name a run (the id is in the Changes tab, or printed when the change was made):
+Or name a run (the id is on the Changes page, or printed when the change was made):
 
 ```
 midstory undo 20261202T121503Z-3f9a0c1e
@@ -294,7 +294,7 @@ midstory undo 20261202T121503Z-3f9a0c1e
 If you edited a note after the change, undo refuses rather than overwrite your edit. `--force` undoes it anyway, saving your
 version first.
 
-In the Mac app: the **CHANGES** page has the undo button for each run.
+In the Mac app: the **Changes** page has the undo button for each run.
 
 ## 11. After a clean week in shadow
 

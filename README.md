@@ -22,8 +22,8 @@ These are Midstory's demo notes: invented people and a made-up team.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/desktop-lookout.png" alt="The Lookout's main page on a desktop: four status lamps, page keys, and a card asking whether to file seven changes" width="100%"></td>
-<td width="50%"><img src="docs/images/phone-decision.png" alt="The same card on a phone, with a File them button and a Not these button" width="48%"> <img src="docs/images/phone-change.png" alt="The change shown line by line on a phone before you approve it" width="48%"></td>
+<td width="50%"><img src="docs/images/desktop-lookout.png" alt="The Lookout's Waiting page in a wide window: four buttons down the left, the list of waiting decisions, a card asking whether to file seven changes with File them and Not these buttons, and the small owl" width="100%"></td>
+<td width="50%"><img src="docs/images/phone-decision.png" alt="The same card on a phone, with a title tab, File them and Not these buttons above the four-button bar" width="48%"> <img src="docs/images/phone-change.png" alt="The changes shown line by line on a phone before you approve them" width="48%"></td>
 </tr>
 <tr>
 <td>On a desktop, the Lookout shows what is waiting for you.</td>
@@ -31,7 +31,7 @@ These are Midstory's demo notes: invented people and a made-up team.
 </tr>
 </table>
 
-<img src="docs/images/phone-undo.png" alt="The Changes page on a phone, with an Undo button for each change" width="200">
+<img src="docs/images/phone-undo.png" alt="The Changes page on a phone, with an Undo button on each recent change" width="200">
 
 Changed your mind? Every change has an Undo button.
 

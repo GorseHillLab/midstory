@@ -262,10 +262,10 @@ For the maintainer and CI.
 
 Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills docs/images`. Binary files, shown in the README.
 
-- `docs/images/phone-decision.png`: A decision card waiting for a yes (phone, 390 wide).
+- `docs/images/phone-decision.png`: A decision card waiting for a yes, in the organizer look (phone, 390 wide).
 - `docs/images/phone-change.png`: The change shown line by line before you approve (phone).
 - `docs/images/phone-undo.png`: The Changes page with an Undo button for each change (phone).
-- `docs/images/desktop-lookout.png`: The Lookout's main page on a desktop (1280 wide).
+- `docs/images/desktop-lookout.png`: The Lookout's Waiting page as a companion window: four buttons, the waiting list, the decision with its buttons (1280 by 800).
 
 ## Docs and project files
 

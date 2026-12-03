@@ -120,9 +120,9 @@ standard look.
 
 ### Answer decisions
 
-On **WAITING**, use Prev and Next to find a question, then tap an option. A question that applies a change shows the difference
+On **Waiting**, use Prev and Next to find a question, then tap an option. A question that applies a change shows the difference
 first, and "Do it" is off if the change can't be shown. A spoken reply to a question becomes a draft under it: nothing is answered
-until you read it and press Send. Changes you approved can be undone from **CHANGES**.
+until you read it and press Send. Changes you approved can be undone from **Changes**.
 
 ### Add a note
 
