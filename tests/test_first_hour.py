@@ -94,14 +94,14 @@ class Browser:
         return out
 
     def card(self, title_start: str) -> str:
-        """The work order on the Waiting page whose title starts with `title_start` (the page shows one at a time)."""
+        """The card on the Waiting page whose title starts with `title_start` (the page shows one at a time)."""
         n, total = 1, 1
         while n <= total:
             _, _, page = self.request("GET", f"/?n={n}")
-            for card in re.findall(r"<section class=\"dlg.*?</section>", page, re.S):
+            for card in re.findall(r'<div class="wmain">.*?</main>', page, re.S):
                 if f"<h2>{title_start}" in card:
                     return card
-            found = re.search(r"Work order \d+ of (\d+)", page)
+            found = re.search(r"Waiting on you, \d+ of (\d+)", page)
             total = int(found.group(1)) if found else 0
             n += 1
         raise AssertionError(f"no card starting {title_start!r}")

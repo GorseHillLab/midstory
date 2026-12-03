@@ -1,5 +1,6 @@
-"""The Lookout's console look: the page keys and annunciators, the Waiting page's work orders, the owl, the static files, and what a
-device that is not paired (or a first-run page) is never shown. Invented data only; the only network is 127.0.0.1 on port 0."""
+"""The Lookout's organizer look: the title tab and the strip of four buttons, the quiet status line, More, the Waiting page's cards,
+the owl, the colours and their contrast, the static files, and what a device that is not paired (or a first-run page) is never
+shown. Invented data only; the only network is 127.0.0.1 on port 0."""
 
 import dataclasses
 import re
@@ -8,26 +9,43 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from apply_env import NOON
 from lookout_html import assert_no_inline_code
 from test_lookout import env, follow, origin, raise_ask, req, token  # noqa: F401 - `env` is a fixture
+from test_lookout_api import app  # noqa: F401 - a fixture: an environment with a paired app
 from test_lookout_firstrun import req as first_req
 from test_lookout_firstrun import start, world  # noqa: F401 - `world` is a fixture
+from test_lookout_pagecode import cookie_of, page_code, redeem
 
 from midstory.lookout import live, render, server
 
 STATIC = Path(server.__file__).resolve().parent / "static"
-PAGES = ("/", "/today", "/status", "/changes", "/jobs", "/sources", "/privacy", "/setup")
+PAGES = ("/", "/today", "/status", "/changes", "/jobs", "/sources", "/privacy", "/setup", "/more")
 CSP = (
     "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; "
     "frame-ancestors 'none'; form-action 'self'; base-uri 'none'"
 )
-LIVE_PARTS = ('class="ann"', "PAGE SELECT", 'class="key', "/static/lookout.js", 'id="owl"', "annunciator")
+LIVE_PARTS = ('class="strip"', 'class="status"', "/static/lookout.js", 'class="owl', 'aria-label="Pages"', 'class="clock"', "manifest")
+FONTS = ("DotGothic16-Regular.woff2", "AtkinsonHyperlegible-Regular.woff2", "AtkinsonHyperlegible-Bold.woff2")
+
+
+def job(failing=False, ok=False):
+    return SimpleNamespace(failing=failing, last_ok=datetime(2026, 12, 2, tzinfo=timezone.utc) if ok else None)
+
+
+def summary(jobs=(), asks=0, blockers=0):
+    return SimpleNamespace(jobs=tuple(jobs), open_asks=asks, blockers=blockers)
 
 
 @pytest.fixture
 def calm(monkeypatch):
-    monkeypatch.setattr(live, "claude_found", lambda: True)  # whatever this computer has, the lamps are judged on the home
+    """Whatever this computer has, the status line is judged on the home: `claude` found, and one job that has run well."""
+    monkeypatch.setattr(live, "claude_found", lambda: True)
+    real = live.status_items
+    monkeypatch.setattr(live, "status_items", lambda summary, claude: (render.Status("Timer"),) + real(summary, claude)[1:])
+
+
+def status_of(page):
+    return re.search(r'<div class="status".*?</div>(?=<main)', page, re.S).group(0)
 
 
 # --------------------------------------------------------------------------------------------- nothing inline, same CSP
@@ -52,91 +70,143 @@ def test_the_other_pages_have_no_inline_code_either(env):
 # --------------------------------------------------------------------------------------------- the chrome
 
 
-def test_the_page_keys_come_before_the_screen_and_nothing_is_fixed(env):
+def test_the_title_tab_names_the_page_with_the_clock_and_no_battery(env):
     page = req(env, "GET", "/today")[2]
-    assert page.index('class="panel top"') < page.index('class="panel bank') < page.index('class="crt ')
-    assert page.index("PAGE SELECT") < page.index('class="crt ')
-    assert "nav class=\"tabs\"" not in page
+    assert re.search(r'<header class="hd"><h1 class="tab">Today</h1><span class="clock">', page)
+    assert "Wed 2 Dec" in page and "12:00" in page
+    assert "attery" not in page  # the Lookout does not know a battery level
+    assert page.index('class="hd"') < page.index('class="status"') < page.index("<main") < page.index('class="strip"')
+    assert '<body class="org" data-theme="system">' in page
+
+
+def test_one_element_of_markup_serves_the_phone_and_the_companion_window(env):
+    page = req(env, "GET", "/")[2]
+    assert page.count('<nav class="strip"') == 1 and page.count("<main") == 1
     css = (STATIC / "lookout.css").read_text()
-    assert "position:fixed" not in css.replace(" ", "") and "position: fixed" not in css
-    assert "light-dark(" not in css  # the apps' web views are Safari 17.0
+    assert "@media (min-width:900px)" in css  # CSS alone makes the buttons a column on the left
 
 
-def test_one_key_per_page_with_the_current_one_marked_and_lit(env, calm):
-    page = req(env, "GET", "/status")[2]
-    keys = re.findall(r'<a class="key([^"]*)" href="([^"]+)"( aria-current="page")?>', page)
-    assert [k[1] for k in keys] == ["/", "/today", "/status", "/changes", "/jobs", "/sources", "/privacy", "/setup"]
-    assert 'class="panel bank n8"' in page
-    current = [k for k in keys if k[2]]
-    assert len(current) == 1 and current[0][1] == "/status" and "lit-white" in current[0][0]
-    assert all("lit-amber" not in k[0] for k in keys)  # nothing waits: Waiting is not lit
+def test_four_buttons_with_the_current_one_marked(env, calm):
+    page = req(env, "GET", "/changes")[2]
+    strip = re.search(r'<nav class="strip" aria-label="Pages">(.*?)</nav>', page, re.S).group(1)
+    links = re.findall(r'<a href="([^"]+)"( aria-current="page")?>.*?</span>([A-Za-z]+)</a>', strip)
+    assert [(h, label) for h, _, label in links] == [("/", "Waiting"), ("/today", "Today"), ("/changes", "Changes"), ("/more", "More")]
+    assert [h for h, current, _ in links if current] == ["/changes"]
+    assert page.count('aria-current="page"') == 1
 
 
-def test_waiting_key_is_amber_with_its_count_while_anything_waits(env, calm):
+@pytest.mark.parametrize("path", ["/more", "/status", "/jobs", "/sources", "/privacy", "/setup", "/voice"])
+def test_more_is_current_while_a_page_listed_in_it_is_open(env, path):
+    page = req(env, "GET", path)[2]
+    assert re.findall(r'<a href="([^"]+)" aria-current="page">', page) == ["/more"]
+
+
+def test_an_error_page_lights_no_button(env):
+    assert 'aria-current="page"' not in req(env, "GET", "/nope")[2]
+
+
+def test_waitings_button_and_tab_carry_its_count_while_anything_waits(env, calm):
+    assert 'class="cnt"' not in req(env, "GET", "/")[2] and 'class="tabn"' not in req(env, "GET", "/")[2]
     raise_ask(env)
     raise_ask(env, title="Second")
     page = req(env, "GET", "/today")[2]
-    assert re.search(r'<a class="key lit-amber" href="/">WAITING<small>2</small></a>', page)
-    assert 'href="/today" aria-current="page"' in page
+    assert '<a href="/"><span class="ic">' in page and '<span class="cnt">2</span></span>Waiting</a>' in page
+    assert 'class="tabn"' not in page  # the tab carries it only on Waiting itself
+    assert '<h1 class="tab">Waiting <span class="tabn">2</span></h1>' in req(env, "GET", "/")[2]
 
 
-def test_the_voice_notes_page_makes_nine_keys(env, calm, monkeypatch):
+def test_the_page_buttons_are_the_only_thing_fixed(env):
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    assert css.count("position:fixed") == 1 and "position: fixed" not in css and "sticky" not in css
+    rule = re.search(r"\.strip \{([^}]*)\}", css).group(1)
+    assert "position:fixed" in rule and "env(safe-area-inset-bottom" in rule  # padded for the home indicator
+    assert "light-dark(" not in css  # the apps' web views are Safari 17.0
+
+
+def test_theme_colour_follows_the_screens_of_classic_and_night(env):
+    page = req(env, "GET", "/")[2]
+    assert f'content="{render.THEME_LIGHT}" media="(prefers-color-scheme: light)"' in page
+    assert f'content="{render.THEME_DARK}" media="(prefers-color-scheme: dark)"' in page
+    themes = parse_themes()
+    assert render.THEME_LIGHT.lower() == themes["classic"]["--screen"].lower()
+    assert render.THEME_DARK.lower() == themes["night"]["--screen"].lower()
+
+
+def test_the_web_manifest_follows_the_light_screen(env):
+    manifest = req(env, "GET", "/manifest.webmanifest")[2]
+    assert f'"theme_color": "{render.THEME_LIGHT}"' in manifest and f'"background_color": "{render.THEME_LIGHT}"' in manifest
+
+
+# --------------------------------------------------------------------------------------------- More
+
+
+def test_more_lists_its_pages_and_voice_only_when_it_is_on(env, monkeypatch):
     from midstory import config as config_mod
 
-    assert 'href="/voice"' not in req(env, "GET", "/")[2]
+    page = req(env, "GET", "/more")[2]
+    assert re.findall(r'<a class="row lnk" href="([^"]+)"', page) == ["/status", "/jobs", "/sources", "/privacy", "/setup"]
+    assert "/app/record" not in page and "/app/settings" not in page
     real = config_mod.load
     monkeypatch.setattr(config_mod, "load", lambda home: dataclasses.replace(real(home), voice_enabled=True))
-    page = req(env, "GET", "/")[2]
-    assert 'class="panel bank n9"' in page and len(re.findall(r'<a class="key', page)) == 9
-    assert page.index('href="/today"') < page.index('href="/voice"') < page.index('href="/status"')
+    page = req(env, "GET", "/more")[2]
+    assert re.findall(r'<a class="row lnk" href="([^"]+)"', page)[-2:] == ["/setup", "/voice"]
 
 
-def test_the_title_bar_names_the_page_and_the_time(env):
-    page = req(env, "GET", "/today")[2]
-    assert '<h1 class="where">Today</h1>' in page and "MIDSTORY" in page
-    assert "WED 02-DEC" in page and "12:00" in page
-    assert 'class="bar-slot"' in page  # kept free at the left for the card colours
+def test_record_and_settings_show_only_in_an_apps_own_web_view(app):  # noqa: F811
+    ordinary = req(app, "GET", "/more")[2]
+    assert "/app/" not in ordinary
+    inside = req(app, "GET", "/more", paired=False, headers={"Cookie": cookie_of(redeem(app, page_code(app)))})
+    assert inside[0] == 200
+    links = re.findall(r'<a class="row lnk" href="([^"]+)"', inside[2])
+    assert links[:2] == ["/app/record", "/app/settings"] and links[2:4] == ["/status", "/jobs"]
+    for path in ("/app/record", "/app/settings"):  # the app catches these; the Lookout itself has nothing there
+        assert req(app, "GET", path)[0] == 404
 
 
-def test_theme_colour_follows_the_panel(env):
-    page = req(env, "GET", "/")[2]
-    assert render.THEME_LIGHT in page and render.THEME_DARK in page
+def test_more_is_behind_the_same_gate_as_the_other_pages(env):
+    status, _, page = req(env, "GET", "/more", paired=False)
+    assert status == 401 and "Status" not in page and "/status" not in page
 
 
-# --------------------------------------------------------------------------------------------- annunciators
+# --------------------------------------------------------------------------------------------- the status line
 
 
-def test_the_annunciators_are_unlit_when_all_is_well(env, calm):
-    page = req(env, "GET", "/status")[2]
-    wins = re.findall(r'<div class="win ([a-z]+)"><span class="lg">([A-Z]+)</span><small>([^<]+)</small>', page)
-    assert [w[1] for w in wins] == ["TIMER", "LOOKOUT", "CLAUDE", "ASKS"]
-    assert all(w[0] == "off" for w in wins)
-    assert dict((w[1], w[2]) for w in wins)["LOOKOUT"] == "ONLINE" and dict((w[1], w[2]) for w in wins)["ASKS"] == "NONE"
-    assert "green" not in page and "win ok" not in page
+def test_the_status_line_is_one_quiet_line_while_all_is_well(env, calm):
+    line = status_of(req(env, "GET", "/status")[2])
+    assert line.count("<div") == 2 and '<div class="s-ok">Timer · Lookout · Claude</div>' in line  # the group and the one line
+    assert "blk" not in line and "Waiting" not in line  # asks waiting are not a lamp
 
 
-def test_a_waiting_ask_lights_asks_amber_and_a_blocker_lights_it_red(env, calm):
+def test_waiting_asks_are_not_in_the_status_line(env, calm):
     raise_ask(env)
-    page = req(env, "GET", "/status")[2]
-    assert '<div class="win amber"><span class="lg">ASKS</span><small>1 WAITING</small>' in page
+    assert "blk" not in status_of(req(env, "GET", "/today")[2])
+
+
+def test_the_item_that_needs_a_look_becomes_a_block_in_words(env, calm, monkeypatch):
+    monkeypatch.setattr(live, "claude_found", lambda: False)
+    line = status_of(req(env, "GET", "/today")[2])
+    assert '<div class="blk"><span><b>Claude not found</b></span><a href="/status">Status' in line
+    assert '<div class="s-ok">Timer · Lookout</div>' in line
+
+
+def test_a_blocking_ask_adds_a_fourth_item_only_while_one_blocks(env, calm):
+    raise_ask(env, title="Ordinary")
+    assert "waiting on you</b>" not in req(env, "GET", "/today")[2].split("<main")[0]
     raise_ask(env, title="Blocking", blocks=True)
-    page = req(env, "GET", "/status")[2]
-    assert '<div class="win red"><span class="lg">ASKS</span><small>1 BLOCKING</small>' in page
+    assert '<div class="blk"><span><b>A job is waiting on you</b></span><a href="/">' in status_of(req(env, "GET", "/today")[2])
+    raise_ask(env, title="Blocking too", blocks=True)
+    assert "2 jobs are waiting on you" in status_of(req(env, "GET", "/today")[2])
 
 
-def test_lamp_rules():
-    def job(failing=False, ok=False):
-        return SimpleNamespace(failing=failing, last_ok=datetime(2026, 12, 2, tzinfo=timezone.utc) if ok else None)
+def test_status_item_rules():
+    def items(*a, **k):
+        return [(i.name, i.state, i.words) for i in live.status_items(*a, **k)]
 
-    def summary(jobs=(), asks=0, blockers=0):
-        return SimpleNamespace(jobs=tuple(jobs), open_asks=asks, blockers=blockers)
-
-    assert live.lamps(summary([job(ok=True)]), True)[0] == ("TIMER", "RUNNING", "off")
-    assert live.lamps(summary([job()]), True)[0] == ("TIMER", "--", "off")  # never ran: not known, so not lit and not claimed
-    assert live.lamps(summary([job(failing=True, ok=True)]), True)[0] == ("TIMER", "FAILING", "red")
-    assert live.lamps(None, True)[0] == ("TIMER", "--", "off") and live.lamps(None, True)[3] == ("ASKS", "--", "off")
-    assert live.lamps(summary(), False)[2] == ("CLAUDE", "NOT FOUND", "red")
-    assert live.lamps(summary(), True)[2][2] == "off"
+    assert items(summary([job(ok=True)]), True) == [("Timer", "ok", ""), ("Lookout", "ok", ""), ("Claude", "ok", "")]
+    assert items(summary([job()]), True)[0] == ("Timer", "unknown", "--")  # never ran: not known, so not claimed
+    assert items(summary([job(failing=True, ok=True)]), True)[0] == ("Timer", "bad", "Timer failing")
+    assert items(None, True)[0] == ("Timer", "unknown", "--")
+    assert items(summary(), False)[2] == ("Claude", "bad", "Claude not found")
 
 
 def test_a_page_still_draws_when_the_status_cannot_be_read(env, monkeypatch):
@@ -145,8 +215,10 @@ def test_a_page_still_draws_when_the_status_cannot_be_read(env, monkeypatch):
 
     monkeypatch.setattr(live.status_mod, "summary", boom)
     status, _, page = req(env, "GET", "/today")
-    assert status == 200 and page.count("<small>--</small>") == 2  # TIMER and ASKS are not known: unlit, never a guess
-    assert 'class="win amber"' not in page
+    assert status == 200 and "Timer --" in page and 'class="cnt"' not in page  # not known: shown as "--", never a guess
+    monkeypatch.setattr(live, "build", boom)  # even when all of it fails
+    status, _, page = req(env, "GET", "/today")
+    assert status == 200 and "Timer -- · Lookout -- · Claude --" in page
 
 
 # --------------------------------------------------------------------------------------------- the owl
@@ -154,12 +226,20 @@ def test_a_page_still_draws_when_the_status_cannot_be_read(env, monkeypatch):
 
 def test_the_owl_has_three_states(env, calm):
     asleep = req(env, "GET", "/")[2]
-    assert 'class="owl asleep"' in asleep and "All clear. The lookout is napping." in asleep and "zZ" in asleep
-    assert '>-</span>,<span class="eye">-</span>)' in asleep
+    assert '<svg class="owl asleep xl"' in asleep and "All clear. The lookout is napping." in asleep and "zZ" not in asleep
     raise_ask(env)
     awake = req(env, "GET", "/")[2]
-    assert 'class="owl awake"' in awake and "napping" not in awake and '<span class="eyes">' in awake
-    assert 'aria-hidden="true"' in awake and 'aria-label="The lookout.' in awake
+    assert 'class="owl awake' in awake and "napping" not in awake and 'class="owl asleep' not in awake
+
+
+def test_the_owl_is_drawn_in_cells_decorative_and_nothing_else(env, calm):
+    raise_ask(env)
+    page = req(env, "GET", "/")[2]
+    for svg in re.findall(r"<svg class=\"owl.*?</svg>", page):
+        assert 'aria-hidden="true"' in svg and "<path" in svg and "<button" not in svg
+    assert "Hoo" not in page and "<button" not in page.split("<svg")[0]
+    css = (STATIC / "lookout.css").read_text()
+    assert "@keyframes" not in css and "animation" not in css  # no blink
 
 
 def test_the_owl_is_happy_on_the_page_right_after_an_answer(env, calm):
@@ -167,27 +247,21 @@ def test_the_owl_is_happy_on_the_page_right_after_an_answer(env, calm):
     resp = req(env, "POST", f"/asks/{ask.id}/answer", headers=origin(env),
                body={"token": token(env), "nonce": ask.nonce, "option": "no"})
     after = follow(env, resp)[2]
-    assert 'class="owl happy"' in after and '<span class="eye">^</span>,<span class="eye">^</span>' in after
-    assert "Your answer was recorded" in after and 'class="owl asleep"' in req(env, "GET", "/")[2]
+    assert 'class="owl happy' in after and "Your answer was recorded" in after
+    assert 'class="owl asleep' in req(env, "GET", "/")[2]
 
 
-def test_the_blink_stops_for_reduced_motion():
-    css = (STATIC / "lookout.css").read_text()
-    reduced = css[css.index("prefers-reduced-motion"):]
-    assert "animation:none" in reduced
+# --------------------------------------------------------------------------------------------- Waiting: one card at a time
 
 
-# --------------------------------------------------------------------------------------------- work orders
-
-
-def test_work_orders_one_at_a_time_clamped_with_prev_and_next(env):
+def test_cards_one_at_a_time_clamped_with_prev_and_next(env):
     for i in range(3):
         raise_ask(env, title=f"Order {i}")
     seen = {}
     for n in ("1", "2", "3", "0", "-4", "99", "abc", ""):
         status, _, page = req(env, "GET", f"/?n={n}")
         assert status == 200
-        seen[n] = re.search(r"Work order (\d) of 3", page).group(1)
+        seen[n] = re.search(r"(\d) of 3 &middot; from", page).group(1)
     assert seen == {"1": "1", "2": "2", "3": "3", "0": "1", "-4": "1", "99": "3", "abc": "1", "": "1"}
     page = req(env, "GET", "/?n=2")[2]
     assert 'rel="prev" href="/?n=1"' in page and 'rel="next" href="/?n=3"' in page
@@ -196,31 +270,73 @@ def test_work_orders_one_at_a_time_clamped_with_prev_and_next(env):
     assert 'rel="next" href="/?n=1"' in last
 
 
-def test_one_order_has_no_prev_or_next(env):
+def test_the_next_card_shows_dimmed_under_the_open_one(env):
+    raise_ask(env, title="First card")
+    raise_ask(env, title="Second card")
+    titles = [re.search(r"<h2>([^<]+)</h2>", req(env, "GET", f"/?n={n}")[2]).group(1) for n in (1, 2)]
+    page = req(env, "GET", "/?n=1")[2]
+    assert re.search(rf'<a class="card next" href="/\?n=2">.*?2 of 2 &middot; {titles[1]}</span>', page, re.S)
+    assert "opacity:.85" in (STATIC / "lookout.css").read_text()
+
+
+def test_one_card_has_no_prev_or_next_and_no_next_card(env):
     raise_ask(env)
     page = req(env, "GET", "/")[2]
-    assert "Work order 1 of 1" in page and 'rel="prev"' not in page and 'rel="next"' not in page
+    assert "1 of 1 &middot; from" in page and 'rel="prev"' not in page and 'rel="next"' not in page and 'class="card next"' not in page
+
+
+def test_waitings_list_has_a_row_for_each_card_linking_to_it_with_the_open_one_marked(env):
+    for title in ("Alpha card", "Beta card", "Gamma card"):
+        raise_ask(env, title=title)
+    titles = [re.search(r"<h2>([^<]+)</h2>", req(env, "GET", f"/?n={n}")[2]).group(1) for n in (1, 2, 3)]
+    assert sorted(titles) == ["Alpha card", "Beta card", "Gamma card"]
+    page = req(env, "GET", "/?n=2")[2]
+    rows = re.findall(r'<a class="item( on)?" href="(/\?n=\d)"( aria-current="true")?>.*?<span class="t">([^<]+)</span>', page)
+    assert [(r[1], r[3]) for r in rows] == [(f"/?n={i}", t) for i, t in enumerate(titles, 1)]  # one row per card, in the cards' order
+    assert [bool(r[0]) for r in rows] == [False, True, False] and [bool(r[2]) for r in rows] == [False, True, False]
+    assert "3 waiting on you" in page
+    css = (STATIC / "lookout.css").read_text()
+    assert re.search(r"\.wlist \{ display:none; \}", css)  # a phone has Prev and Next instead; the list is for the window
+
+
+def test_with_nothing_waiting_the_sleeping_owl_sits_alone(env):
+    page = req(env, "GET", "/")[2]
+    assert 'class="wlist"' not in page and 'class="nap"' in page and "See Today" in page
 
 
 def test_after_an_answer_the_redirect_lands_on_the_first_still_waiting(env):
     asks_ = [raise_ask(env, title=f"Order {i}") for i in range(3)]
     shown = req(env, "GET", "/?n=3")[2]
-    assert "Work order 3 of 3" in shown
-    last = [a for a in asks_ if f"/asks/{a.id}/" in shown][0]
+    assert "3 of 3 &middot; from" in shown
+    last = [a for a in asks_ if f'action="/asks/{a.id}/answer"' in shown][0]
     resp = req(env, "POST", f"/asks/{last.id}/answer", headers=origin(env),
                body={"token": token(env), "nonce": last.nonce, "option": "no"})
     assert resp[0] == 303 and resp[1]["Location"].startswith("/?m=") and "n=" not in resp[1]["Location"]
     after = follow(env, resp)[2]
-    assert "Work order 1 of 2" in after and "Your answer was recorded" in after
+    assert "1 of 2 &middot; from" in after and "Your answer was recorded" in after
 
 
-def test_a_work_order_shows_its_parts(env):
+def test_a_card_shows_its_parts(env):
     raise_ask(env, title="Blocking one", blocks=True)
     page = req(env, "GET", "/")[2]
-    assert "A job is waiting on this." in page and "Body text." in page
-    assert '<span><u>D</u>o it</span><span class="sr"> (suggested)</span>' in page  # recommended: first letter marked
-    assert 'class="tv def"' in page and 'placeholder="Or write a reply_"' in page and 'name="nonce"' in page
-    assert 'name="token"' in page and "<textarea" in page
+    assert "A job is waiting on this." in page and "Body text." in page and 'class="bang"' in page
+    assert 'class="btn on">Do it<span class="sr"> (suggested)</span></button>' in page  # the suggested option is the filled one
+    assert 'class="btn">Not now</button>' in page
+    assert re.search(r'<label for="t-[^"]+">Or write a reply</label><textarea', page) and 'name="nonce"' in page
+    assert 'name="token"' in page and "<u>" not in page
+
+
+def test_a_diff_is_monochrome_a_bold_plus_and_a_struck_minus(env):
+    from test_lookout import raise_apply, write_plan
+
+    sha = "a" * 64
+    raise_apply(env, sha)
+    write_plan(env, sha, "--- a/Daily/a.md\n+++ b/Daily/a.md\n@@ -1 +1,2 @@\n alpha\n+new line\n-old line\n")
+    page = req(env, "GET", "/")[2]
+    assert '<span class="add"><b>+</b>new line</span>' in page
+    assert '<span class="del"><b>−</b><s>old line</s></span>' in page  # the sign is not struck, the text is
+    css = (STATIC / "lookout.css").read_text()
+    assert "text-decoration:line-through" in css and "font-weight:700" in css
 
 
 # --------------------------------------------------------------------------------------------- static files
@@ -228,8 +344,8 @@ def test_a_work_order_shows_its_parts(env):
 
 @pytest.mark.parametrize(
     "path,ctype",
-    [("/static/lookout.css", "text/css"), ("/static/lookout.js", "text/javascript"),
-     ("/static/fonts/DotGothic16-Regular.woff2", "font/woff2"), ("/static/fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2")],
+    [("/static/lookout.css", "text/css"), ("/static/lookout.js", "text/javascript")]
+    + [(f"/static/fonts/{name}", "font/woff2") for name in FONTS],
 )
 def test_static_files_are_served_with_their_types(env, path, ctype):
     status, headers, _ = req(env, "GET", path)
@@ -241,16 +357,21 @@ def test_static_files_are_served_with_their_types(env, path, ctype):
     "path",
     ["/static/fonts/OFL-DotGothic16.txt", "/static/fonts/README.md", "/static/fonts/", "/static/", "/static/lookout.py", "/static/nope.css",
      "/static/fonts/../lookout.css", "/static/fonts/%2e%2e/render.py", "/static/..%2frender.py", "/static/fonts/DotGothic16-Regular.woff2/x",
-     "/static//lookout.css", "/static/LOOKOUT.JS"],
+     "/static//lookout.css", "/static/LOOKOUT.JS", "/static/fonts/VT323-Regular.woff2", "/static/fonts/ArchivoNarrow-Variable.woff2"],
 )
 def test_any_other_static_name_is_404(env, path):
     assert req(env, "GET", path)[0] == 404
 
 
-def test_the_css_names_only_the_shipped_fonts_and_loads_nothing_from_the_web(env):
+def test_the_retired_console_fonts_are_gone():
+    assert sorted(p.name for p in (STATIC / "fonts").glob("*.woff2")) == sorted(FONTS)
+    assert sorted(render.STATIC) == sorted(["/static/lookout.css", "/static/lookout.js"] + [f"/static/fonts/{n}" for n in FONTS])
+
+
+def test_the_css_names_only_the_shipped_fonts_and_loads_nothing_from_the_web():
     css = (STATIC / "lookout.css").read_text()
     urls = re.findall(r"url\(([^)]+)\)", css)
-    assert sorted(u.strip("\"'") for u in urls) == ["/static/fonts/AtkinsonHyperlegible-Bold.woff2", "/static/fonts/AtkinsonHyperlegible-Regular.woff2", "/static/fonts/DotGothic16-Regular.woff2"]
+    assert sorted(u.strip("\"'") for u in urls) == sorted(f"/static/fonts/{n}" for n in FONTS)
     assert "http://" not in css and "https://" not in css and "@import" not in css
 
 
@@ -258,6 +379,122 @@ def test_the_script_has_no_network_storage_or_sound():
     js = (STATIC / "lookout.js").read_text()
     for banned in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "localStorage", "sessionStorage", "document.cookie", "Audio", "eval(", "import("):
         assert banned not in js, banned
+    assert "Hoo" not in js and "pal" not in js  # the owl no longer talks and the colour box is gone
+    assert 'F([1-4])' in js and "PageUp" in js and "PageDown" in js
+
+
+def test_the_page_pulls_in_no_colour_box_or_colour_sheet(env):
+    page = req(env, "GET", "/setup")[2]
+    assert "/colors" not in page and "▒" not in page and "Card colors" not in page and "card colors" not in page
+
+
+# --------------------------------------------------------------------------------------------- the colours
+
+
+THEMES = ("classic", "backlight", "paper", "night", "amber")
+ROLES = ("--ink", "--ink-2", "--screen", "--strip", "--strip-ink", "--strip-on", "--grid", "--tint")
+
+
+def _declared(body):
+    return dict(re.findall(r"(--[a-z0-9-]+):\s*([^;]+);", body))
+
+
+def parse_themes():
+    """The role values of each theme, from the style sheet's one rule per theme."""
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    out = {}
+    for name in THEMES:
+        rules = [body for sel, body in re.findall(r"(?m)^([^@{}\n]+)\{([^{}]*)\}", css) if f"[data-theme={name}]" in sel]
+        assert len(rules) == 1, name
+        out[name] = _declared(rules[0])
+    return out
+
+
+def parse_system_dark():
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    found = re.search(r"@media \(prefers-color-scheme: dark\) \{\s*\.org\[data-theme=system\] \{([^}]*)\}\s*\}", css)
+    assert found, "no dark-mode block for Match the system"
+    return _declared(found.group(1))
+
+
+def rgba(value):
+    value = value.strip()
+    if value.startswith("#"):
+        return tuple(int(value[i:i + 2], 16) for i in (1, 3, 5)) + (1.0,)
+    nums = [float(x) for x in re.fullmatch(r"rgba\(([^)]*)\)", value).group(1).split(",")]
+    return (nums[0], nums[1], nums[2], nums[3])
+
+
+def over(top, back):
+    """A colour with alpha a over an opaque background b is colour x a + b x (1 - a), per channel."""
+    a = top[3]
+    return tuple(top[i] * a + back[i] * (1 - a) for i in range(3)) + (1.0,)
+
+
+def luminance(c):
+    def lin(v):
+        v /= 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+
+    return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2])
+
+
+def ratio(a, b):
+    hi, lo = sorted((luminance(a), luminance(b)), reverse=True)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def pairs(theme):
+    """The nine pairs of look.md's contrast rule: (name, text, background), each blended over the theme's screen."""
+    v = {k: rgba(theme[k]) for k in ROLES}
+    screen = v["--screen"]
+    card = over(v["--tint"], screen)
+    dimmed = over(v["--ink"][:3] + (0.85,), screen)
+    return [
+        ("ink on screen", v["--ink"], screen),
+        ("screen on ink", screen, v["--ink"]),
+        ("quiet ink on screen", v["--ink-2"], screen),
+        ("ink on card", v["--ink"], card),
+        ("quiet ink on card", v["--ink-2"], card),
+        ("the dimmed second card", dimmed, screen),
+        ("strip labels on the strip", v["--strip-ink"], v["--strip"]),
+        ("the current button on the strip", v["--strip-on"], v["--strip"]),
+        ("strip on the count badge", v["--strip"], v["--strip-on"]),
+    ]
+
+
+@pytest.mark.parametrize("name", THEMES)
+def test_every_pair_in_every_theme_is_readable(name):
+    theme = parse_themes()[name]
+    assert set(ROLES) <= set(theme)
+    for pair, text, back in pairs(theme):
+        assert ratio(text, back) >= 4.5, f"{name}: {pair} is {ratio(text, back):.2f}"
+
+
+def test_the_lowest_figures_match_the_rules_page():
+    lowest = {name: min(ratio(t, b) for _, t, b in pairs(theme)) for name, theme in parse_themes().items()}
+    assert {k: round(v, 2) for k, v in lowest.items()} == {"classic": 6.28, "backlight": 6.96, "paper": 7.82, "night": 5.88, "amber": 5.64}
+
+
+def test_match_the_system_is_classic_in_light_and_night_in_dark():
+    themes = parse_themes()
+    dark = parse_system_dark()
+    for role in ROLES:
+        assert dark[role] == themes["night"][role], role  # the dark block equals Night, variable for variable
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    assert re.search(r"(?m)^\.org,\[data-theme=classic\] \{", css)  # the root's own colours are Classic's
+
+
+def test_no_colour_is_written_outside_the_theme_rules():
+    css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
+    rest = re.sub(r"(?m)^(?:\.org|\[data-theme=\w+\])[^{}\n]*\{[^{}]*--ink:[^{}]*\}", "", css)
+    rest = re.sub(r"  \.org\[data-theme=system\] \{[^}]*\}", "", rest)
+    assert not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(", rest)  # every other rule uses the role variables
+
+
+def test_the_page_root_carries_the_theme_and_every_page_shows_match_the_system(env):
+    for path in ("/", "/today", "/more", "/setup", "/nope"):
+        assert '<body class="org" data-theme="system">' in req(env, "GET", path)[2], path
 
 
 # --------------------------------------------------------------------------------------------- nothing before pairing
@@ -265,8 +502,8 @@ def test_the_script_has_no_network_storage_or_sound():
 
 def test_an_unpaired_request_sees_no_live_state_and_cannot_fetch_the_files(env, calm):
     raise_ask(env, title="Private question")
-    for path in ("/", "/today", "/status", "/jobs", "/static/lookout.css", "/static/lookout.js",
-                 "/static/fonts/DotGothic16-Regular.woff2", "/static/fonts/AtkinsonHyperlegible-Regular.woff2", "/manifest.webmanifest"):
+    for path in ("/", "/today", "/status", "/jobs", "/more", "/static/lookout.css", "/static/lookout.js",
+                 *(f"/static/fonts/{n}" for n in FONTS), "/manifest.webmanifest"):
         status, headers, page = req(env, "GET", path, paired=False)
         assert status == 401, path
         assert "Private question" not in page and "stylesheet" not in page and "<script" not in page, path
@@ -278,60 +515,42 @@ def test_an_error_page_for_a_device_that_is_not_paired_has_bare_chrome(env, calm
     raise_ask(env)
     status, _, page = req(env, "GET", "/", host="evil.example", paired=False)  # a wrong Host is refused before any pairing check
     assert status == 421 and "Private" not in page
-    assert not any(part in page for part in LIVE_PARTS) and "WAITING" not in page and "ASKS" not in page
-    assert "MIDSTORY LOOKOUT" in page  # the plate only
+    assert not any(part in page for part in LIVE_PARTS) and "waiting on you" not in page
+    assert 'class="hd"' in page and "data-bare" in page  # the screen and the title tab only
     paired_error = req(env, "GET", "/nope")[2]  # a paired device's error page does have the live parts
-    assert 'class="ann"' in paired_error
+    assert 'class="strip"' in paired_error and 'class="status"' in paired_error
 
 
 def test_a_reused_thread_never_carries_live_state_to_an_unpaired_request(env):
     render.set_live(lambda: render.Live(waiting=9))
     try:
-        assert render.layout("x", "", "").count("PAGE SELECT") == 1
+        assert render.layout("x", "", "").count('class="strip"') == 1
         render.set_live(None)
-        assert "PAGE SELECT" not in render.layout("x", "", "")
+        assert 'class="strip"' not in render.layout("x", "", "")
     finally:
         render.set_live(None)
 
 
 def test_first_run_pages_have_the_look_with_bare_chrome(world):
     status, headers, page = first_req(world, "GET", f"/setup/{world.code}")
-    assert status == 200 and '/static/lookout.css' in page and "MIDSTORY LOOKOUT" in page
-    assert not any(part in page for part in LIVE_PARTS) and "WAITING" not in page and "manifest" not in page
+    assert status == 200 and "/static/lookout.css" in page and 'class="tab"' in page
+    assert not any(part in page for part in LIVE_PARTS) and "Waiting" not in page
     assert_no_inline_code(page)
     cookie = start(world)
     status, headers, page = first_req(world, "GET", "/setup", headers=cookie)
-    assert status == 200 and 'class="crt"' in page and not any(part in page for part in LIVE_PARTS)
+    assert status == 200 and '<body class="org" data-theme="system" data-bare>' in page and not any(part in page for part in LIVE_PARTS)
     assert_no_inline_code(page) and headers["Content-Security-Policy"] == CSP
 
 
 @pytest.mark.parametrize(
     "path,ctype",
-    [("/static/lookout.css", "text/css"), ("/static/lookout.js", "text/javascript"),
-     ("/static/fonts/DotGothic16-Regular.woff2", "font/woff2"), ("/static/fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2")],
+    [("/static/lookout.css", "text/css"), ("/static/lookout.js", "text/javascript")] + [(f"/static/fonts/{n}", "font/woff2") for n in FONTS],
 )
 def test_first_run_serves_the_same_static_files_and_no_others(world, path, ctype):
     status, headers, _ = first_req(world, "GET", path)
     assert status == 200 and headers["Content-Type"].startswith(ctype)
     assert first_req(world, "GET", "/static/fonts/OFL-DotGothic16.txt")[0] == 404
     assert first_req(world, "GET", "/static/..%2frender.py")[0] == 404
-
-
-def _bottom_margin_em(rule: str) -> float:
-    value = re.search(r"margin(?:-bottom)?:([^;]*);", rule).group(1).split()
-    bottom = value[2] if len(value) >= 3 else value[0]
-    return float(bottom.removesuffix("em")) if bottom.endswith("em") else 0.0
-
-
-def test_dialogs_and_cards_leave_room_for_their_shadow():
-    """A .dlg/.card is position:relative, so it paints over a plain button after it. Its bottom margin must be at least the
-    shadow's downward reach, on wide and narrow screens, or the next box or button sits under the shadow."""
-    css = (STATIC / "lookout.css").read_text()
-    wide = re.search(r"^\.dlg, \.card \{[^}]*\}", css, re.M).group(0)
-    narrow = re.search(r"@media \(max-width:560px\) \{[^\n]*?(\.dlg, \.card \{[^}]*\})", css).group(1)
-    for rule in (wide, narrow):
-        reach = float(re.search(r"box-shadow:[\d.]+ch ([\d.]+)em", rule).group(1))
-        assert _bottom_margin_em(rule) >= reach, rule
 
 
 def test_first_run_form_has_two_boxes_then_the_button_outside_them(world):

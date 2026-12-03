@@ -1,11 +1,10 @@
-"""Card colours in the Lookout: the [▒] box, POST /colors, /colors.css, the Setup resets, and the app's own keys.
+"""Card colours in the Lookout's back end: POST /colors, /colors.css and the saved file (the pages no longer show the box or the Setup
+resets; part 2 of the organizer move retires all of it), and the app's own paths.
 Invented data only; the only network is 127.0.0.1 on port 0."""
 
 import json
 import random
 import re
-from pathlib import Path
-from urllib.parse import quote
 
 import pytest
 from apply_env import NOON
@@ -38,32 +37,15 @@ def css(e):
     return headers, body
 
 
-def bar_text(page):
-    return re.search(r'<h1 class="where"[^>]*>([^<]*)</h1>', page).group(1)
-
-
 # ----------------------------------------------------------------------------------------------------- the box and the roll
 
 
-def test_a_page_has_the_box_the_link_and_the_screens_class(env):
-    page = req(env, "GET", "/today")[2]
-    key = "page:today"
-    assert page.index('href="/static/lookout.css"') < page.index('href="/colors.css"')
-    assert f'<div class="crt {colors.class_name(key)}">' in page
-    assert re.search(r'<span class="bar-slot"><form class="pal-form" method="post" action="/colors">.*?</form></span>', page)
-    assert f'name="key" value="{key}"' in page and 'name="do" value="roll"' in page and "[▒]" in page
-    assert key not in page.split('name="key"')[0]  # the raw key is only the form's value, never a class
-
-
-def test_rolling_saves_colours_for_the_page_and_the_title_bar_names_the_byte(env):
+def test_rolling_saves_colours_for_the_page(env):
     status, headers, _ = post(env, form(env, "page:today"))
     assert status == 303 and re.fullmatch(r"/today\?c=[0-9A-F]{2}", headers["Location"])
     scheme = saved(env)["page:today"]
     byte = headers["Location"][-2:]
     assert byte == f"{scheme['s'] * 16 + scheme['sf']:02X}"
-    page = req(env, "GET", headers["Location"])[2]
-    assert bar_text(page) == f"COLORS {byte}" and 'data-label="Today"' in page
-    assert bar_text(req(env, "GET", "/today")[2]) == "Today"  # the word is for that one page view
     headers2, sheet = css(env)
     assert headers2["Content-Type"] == "text/css; charset=utf-8" and headers2["Cache-Control"] == "no-store"
     assert headers2["Content-Security-Policy"] == CSP
@@ -82,11 +64,9 @@ def test_a_card_s_colours_follow_its_source(env):
     second = raise_ask(env, title="Two")
     other = asks.raise_ask(env.home, module="notes.daily", title="Three", body="x", options=[asks.Option("yes", "Do it", True), asks.Option("no", "Not now")],
                            action=asks.Action(on="yes", do="set_setting", params={"key": "a", "value": "b"}), dedupe_key="z", now=NOON)
-    pages = [req(env, "GET", f"/?n={i}")[2] for i in (1, 2, 3)]
-    by_title = {t: next(p for p in pages if f"<h2>{t}</h2>" in p) for t in ("One", "Two", "Three")}  # find each card's page
     assert first and second and other
-    cls = {t: re.search(r'class="crt (cc-[0-9a-f]{12})"', p).group(1) for t, p in by_title.items()}
-    assert cls["One"] == cls["Two"] == colors.class_name("from:demo") != cls["Three"] == colors.class_name("from:notes.daily")
+    cls = {"One": colors.class_name("from:demo"), "Three": colors.class_name("from:notes.daily")}
+    assert cls["One"] != cls["Three"]
     status, headers, _ = post(env, form(env, "from:demo", n="2"))
     assert status == 303 and headers["Location"].startswith("/?n=2&c=")
     assert list(saved(env)) == ["from:demo"]
@@ -94,30 +74,14 @@ def test_a_card_s_colours_follow_its_source(env):
     assert f".{cls['One']}{{" in sheet and cls["Three"] not in sheet and "demo" not in sheet
 
 
-def test_nothing_waiting_uses_the_waiting_pages_own_key(env):
-    page = req(env, "GET", "/")[2]
-    assert colors.class_name("page:waiting") in page and 'name="key" value="page:waiting"' in page
-
-
-def test_a_damaged_asks_module_never_reaches_a_class_or_a_form_and_falls_back_to_the_page(env):
+def test_a_damaged_asks_module_is_never_reflected_into_a_page(env):
     hostile = 'x"><script>alert(1)</script>'
     for module in (hostile, "a}body{display:none}", "", "../../x"):
         plant(env, raise_ask(env, title=f"Card {len(module)}"), module=module)
     for n in (1, 2, 3, 4):
         status, _, page = req(env, "GET", f"/?n={n}")
         assert status == 200
-        assert "<script>alert" not in page and "display:none" not in page and "../../x" not in page
-        assert f'<div class="crt {colors.class_name("page:waiting")}">' in page and 'name="key" value="page:waiting"' in page
-
-
-def test_the_generated_rules_set_exactly_the_role_variables_the_stylesheet_defines(env):
-    base = (Path(server.__file__).parent / "static" / "lookout.css").read_text()
-    block = re.search(r"\.crt \{(.*?)background:var\(--s-bg\)", base, re.S).group(1)
-    defined = set(re.findall(r"--([a-z]+(?:-[a-z]+)?):", block))
-    post(env, form(env, "page:today"))
-    rule = css(env)[1].split("{", 1)[1]
-    generated = set(re.findall(r"--([a-z]+(?:-[a-z]+)?):", rule))
-    assert generated == defined and {"s-bg", "e-bg", "sh", "tsh", "in-fg", "l-add"} <= defined
+        assert "<script>alert" not in page and 'x"><script' not in page  # the module's name is shown as escaped text, never as markup
 
 
 def test_reset_puts_standard_colours_back(env):
@@ -126,23 +90,8 @@ def test_reset_puts_standard_colours_back(env):
     status, headers, _ = post(env, form(env, "page:today", "reset"))
     assert status == 303 and headers["Location"] == "/today?c=STD"
     assert list(saved(env)) == ["page:status"]
-    assert bar_text(req(env, "GET", headers["Location"])[2]) == "STANDARD COLORS"
     status, headers, _ = post(env, {"token": token(env), "do": "reset-all", "back": "setup"})
     assert status == 303 and headers["Location"] == "/setup?c=STD" and saved(env) == {}
-
-
-def test_the_setup_page_lists_every_coded_source_and_page_with_a_reset_each(env):
-    assert "No source or page has colors" in req(env, "GET", "/setup")[2]
-    raise_ask(env)
-    post(env, form(env, "from:demo"))
-    post(env, form(env, "page:jobs"))
-    page = req(env, "GET", "/setup")[2]
-    assert "Cards from demo" in page and "The jobs page" in page and "Reset all" in page
-    assert page.count('name="do" value="reset"') == 2 and page.count('name="do" value="reset-all"') == 1
-    assert page.count('name="back" value="setup"') == 3
-    # a Reset button works from that page and comes back to it
-    status, headers, _ = post(env, {"token": token(env), "key": "page:jobs", "do": "reset", "back": "setup"})
-    assert status == 303 and headers["Location"] == "/setup?c=STD" and list(saved(env)) == ["from:demo"]
 
 
 # ---------------------------------------------------------------------------------------------------------- refusals
@@ -249,7 +198,7 @@ def test_a_tampered_file_never_makes_an_error_page(env):
 def test_a_phone_paired_request_can_roll_and_reset(env, monkeypatch):
     monkeypatch.setattr(server._Handler, "_client_ip", lambda self: "192.0.2.77")  # a documentation-only address: not this computer
     page = req(env, "GET", "/setup")[2]
-    assert "Change this on your computer" in page and 'action="/colors"' in page  # the colour forms are the only forms
+    assert "Change this on your computer" in page
     assert post(env, form(env, "page:today"))[0] == 303 and "page:today" in saved(env)
     assert post(env, form(env, "page:today", "reset"))[0] == 303 and saved(env) == {}
 
@@ -267,23 +216,6 @@ def test_the_csp_is_unchanged_and_no_page_has_an_inline_style(env):
     assert headers["Content-Security-Policy"] == CSP
 
 
-def test_the_title_bar_word_is_only_ever_two_hex_digits_or_std(env):
-    for word in ("<b>x</b>", "4e", "ZZ", "4E4E", "STD "):
-        page = req(env, "GET", "/today?c=" + quote(word))[2]
-        # The page holds a random token and hex class names, which can contain "4e" or "ZZ" by chance, so look at the page
-        # without those: what is left must not carry the word.
-        rest = re.sub(r'cc-[0-9a-f]{12}|name="token" value="[^"]*"', "", page)
-        assert bar_text(page) == "Today" and word not in rest
-    assert bar_text(req(env, "GET", "/today?c=STD")[2]) == "STANDARD COLORS"
-
-
-def test_the_script_holds_to_reset_and_still_has_no_network_or_storage():
-    js = (Path(server.__file__).parent / "static" / "lookout.js").read_text()
-    assert '"pal"' in js and "700" in js and '"reset"' in js and "pointercancel" in js and "pointerleave" in js
-    for banned in ("fetch(", "XMLHttpRequest", "localStorage", "sessionStorage", "document.cookie", "innerHTML"):
-        assert banned not in js
-
-
 # --------------------------------------------------------------------------------------------- the app's own keys
 
 
@@ -298,19 +230,6 @@ def app_cookie(e):
     return f"{pairing.COOKIE}={session}"
 
 
-def test_only_an_apps_web_view_sees_record_and_settings(env):
-    ordinary = req(env, "GET", "/")[2]
-    assert "/app/record" not in ordinary and "/app/settings" not in ordinary and "RECORD" not in ordinary
-    view = req(env, "GET", "/", headers={"Cookie": app_cookie(env)})[2]
-    assert re.search(r'<header class="panel top">.*<nav class="appkeys"[^>]*><a class="key" href="/app/record">RECORD</a>'
-                     r'<a class="key" href="/app/settings">SETTINGS</a></nav></header>', view, re.S)
-    assert len(re.findall(r'<a class="key', view)) == 8 + 2
-    assert "class=\"panel bank n8\"" in view  # the page keys are unchanged
-    for path in ("/today", "/setup", "/nothing-here"):
-        assert "/app/record" in req(env, "GET", path, headers={"Cookie": app_cookie(env)})[2]
-        assert "/app/record" not in req(env, "GET", path)[2]
-
-
 def test_the_app_paths_answer_404_to_everyone(env):
     for path in ("/app/record", "/app/settings"):
         assert req(env, "GET", path)[0] == 404
@@ -320,9 +239,7 @@ def test_the_app_paths_answer_404_to_everyone(env):
 
 def test_a_web_view_can_roll_colours_too(env):
     cookie = app_cookie(env)
-    status, headers, _ = req(env, "GET", "/")
-    page = req(env, "GET", "/", headers={"Cookie": cookie})[2]
-    tok = re.search(r'name="token" value="([^"]+)"', page).group(1)
+    tok = env.server.token
     status, headers, _ = req(env, "POST", "/colors", body={"token": tok, "key": "page:waiting", "do": "roll"},
                              headers={**origin(env), "Cookie": cookie})
     assert status == 303 and "page:waiting" in saved(env)
@@ -346,7 +263,7 @@ def test_ask_opens_that_work_order_on_waiting(env):
     assert first == titled(req(env, "GET", "/?n=1")[2])
     order = {titled(req(env, "GET", f"/?n={i}")[2]): i for i in (1, 2, 3)}
     for a in (one, two, three):
-        assert f"Work order {order[shown[a.id]]} of 3" in req(env, "GET", f"/?ask={a.id}")[2]
+        assert f"{order[shown[a.id]]} of 3 &middot; from" in req(env, "GET", f"/?ask={a.id}")[2]
 
 
 def test_ask_that_is_not_a_work_order_still_waiting_shows_the_first(env):
@@ -356,7 +273,7 @@ def test_ask_that_is_not_a_work_order_still_waiting_shows_the_first(env):
     bad = ("nope", "../../etc/passwd", "", "<script>", "20261202T121503Z-3f9a0c1e", "ask-" + "0" * 40, "%00")
     for wanted in bad:
         status, _, page = req(env, "GET", "/?ask=" + wanted.replace("<", "%3C"))
-        assert status == 200 and titled(page) == first and "Work order 1 of 2" in page
+        assert status == 200 and titled(page) == first and "1 of 2 &middot; from" in page
         assert wanted not in page or wanted == ""
     status, _, page = req(env, "GET", f"/?ask={two.id}&n=1")
     assert status == 200 and titled(page) == titled(req(env, "GET", f"/?ask={two.id}")[2])
@@ -367,4 +284,4 @@ def test_ask_wins_over_n_and_a_closed_one_shows_the_first(env):
     raise_ask(env, title="Second one")
     asks.answer(env.home, one.id, option="no", nonce=one.nonce, via="lookout", handlers=env.handlers, now=NOON)
     status, _, page = req(env, "GET", f"/?ask={one.id}&n=2")
-    assert status == 200 and "Work order 1 of 1" in page and titled(page) == "Second one"
+    assert status == 200 and "1 of 1 &middot; from" in page and titled(page) == "Second one"

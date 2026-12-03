@@ -424,11 +424,6 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._fail(400, "That address has too many parts.")
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
-        word = (query.get("c") or [""])[0]  # what a colour change reports in the title bar: the attribute byte, or STD
-        if re.fullmatch(r"[0-9A-F]{2}|STD", word):
-            screen = render.get_screen()
-            if screen is not None:
-                render.set_screen(dataclasses.replace(screen, bar="STANDARD COLORS" if word == "STD" else f"COLORS {word}"))
         if path == "/colors.css":
             return self._send(200, colors.css(colors.load(self.server.home)).encode("utf-8"), "text/css; charset=utf-8")
         if path == "/":
@@ -442,6 +437,8 @@ class _Handler(BaseHTTPRequestHandler):
                 wanted = (query.get("ask") or [""])[0]
                 n = next((i for i, a in enumerate(open_asks, 1) if a.id == wanted), 1) if is_id(wanted) else 1
             return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans, n))
+        if path == "/more":
+            return self._page(200, render.more_page())
         if path == "/voice":
             return self._page(200, pages_voice.page(self.server.home, self.server.ctx.now(), self.server.token, flash))
         if path == "/today":

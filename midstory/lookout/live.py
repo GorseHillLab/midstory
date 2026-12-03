@@ -1,8 +1,9 @@
-"""The live state a paired device's pages show: the four annunciators, the Waiting count, the title bar's clock and whether the
-Voice notes page exists. Worked out once per request, from what the Status page already computes (`midstory.status`).
+"""The live state a paired device's pages show: the status line (Timer, Lookout, Claude), the Waiting count, whether a job is
+blocked on an ask, the title tab's clock and whether the Voice notes page exists. Worked out once per request, from what the
+Status page already computes (`midstory.status`).
 
-A lamp lights only when something needs a look (amber) or is wrong (red); while all is well it stays dark with its state written
-in it. A state that is not known cheaply shows "--": never a guess.
+Quiet while all is well: an item shows only its name. The one that needs a look becomes a block that says what is wrong. A state
+that is not known cheaply shows "--": never a guess.
 """
 
 from __future__ import annotations
@@ -12,9 +13,9 @@ from zoneinfo import ZoneInfo
 
 from midstory import config as config_mod
 from midstory import status as status_mod
-from midstory.lookout.render import Live
+from midstory.lookout.render import Live, Status
 
-OFF, AMBER, RED = "off", "amber", "red"
+OK, BAD, UNKNOWN = "ok", "bad", "unknown"
 
 
 def claude_found() -> bool:
@@ -22,28 +23,19 @@ def claude_found() -> bool:
     return shutil.which("claude") is not None
 
 
-def lamps(summary: status_mod.Summary | None, claude: bool) -> tuple[tuple[str, str, str], ...]:
+def status_items(summary: status_mod.Summary | None, claude: bool) -> tuple[Status, ...]:
     if summary is None:
-        timer = ("TIMER", "--", OFF)
-        asks = ("ASKS", "--", OFF)
+        timer = Status("Timer", UNKNOWN, "--")
+    elif any(h.failing for h in summary.jobs):
+        timer = Status("Timer", BAD, "Timer failing")
+    elif any(h.last_ok is not None for h in summary.jobs):
+        timer = Status("Timer")
     else:
-        if any(h.failing for h in summary.jobs):
-            timer = ("TIMER", "FAILING", RED)
-        elif any(h.last_ok is not None for h in summary.jobs):
-            timer = ("TIMER", "RUNNING", OFF)
-        else:
-            timer = ("TIMER", "--", OFF)
-        if summary.blockers:
-            asks = ("ASKS", f"{summary.blockers} BLOCKING", RED)
-        elif summary.open_asks:
-            asks = ("ASKS", f"{summary.open_asks} WAITING", AMBER)
-        else:
-            asks = ("ASKS", "NONE", OFF)
+        timer = Status("Timer", UNKNOWN, "--")  # nothing has run yet, so there is nothing to say
     return (
         timer,
-        ("LOOKOUT", "ONLINE", OFF),  # this page is being served by it
-        ("CLAUDE", "INSTALLED", OFF) if claude else ("CLAUDE", "NOT FOUND", RED),
-        asks,
+        Status("Lookout"),  # this page is being served by it
+        Status("Claude") if claude else Status("Claude", BAD, "Claude not found"),
     )
 
 
@@ -59,13 +51,13 @@ def build(home, ctx) -> Live:
         pass
     try:
         summary = status_mod.summary(home, ctx.jobs(), ctx.now())
-    except Exception:  # noqa: BLE001 - the lamps then read "--"
+    except Exception:  # noqa: BLE001 - the Timer then reads "--"
         summary = None
     return Live(
         waiting=summary.open_asks if summary else 0,
         blockers=summary.blockers if summary else 0,
-        lamps=lamps(summary, claude_found()),
-        day=now.strftime("%a %d-%b").upper(),
-        clock=now.strftime("%H:%M"),
+        status=status_items(summary, claude_found()),
+        day=f"{now:%a} {now.day} {now:%b}",
+        clock=f"{now.hour}:{now.minute:02d}",
         voice=voice,
     )
