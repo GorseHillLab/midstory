@@ -143,15 +143,20 @@ public final class OrganizerThemeSetting: @unchecked Sendable {
 /// The fonts and the smallest sizes the look allows (`look.md`, "Type"). Sizes are in points; the iPhone scales them with Dynamic
 /// Type on top, and a font that fails to load falls back to the system font.
 public enum OrganizerType {
-    public static let headingFont = "DotGothic16-Regular"
+    /// DotGothic16, the pixel font: only for a screen's big title, at 24 points or more.
+    public static let displayFont = "DotGothic16-Regular"
     public static let bodyFont = "AtkinsonHyperlegible-Regular"
-    public static let bodyBoldFont = "AtkinsonHyperlegible-Bold"
+    /// Atkinson Hyperlegible Bold: tabs, card titles, buttons, badges and other bold text.
+    public static let labelFont = "AtkinsonHyperlegible-Bold"
     /// The TrueType files bundled in both apps (`apps/apple/Fonts/`), with the licence files that must ship beside them.
     public static let fontFiles = ["DotGothic16-Regular.ttf", "AtkinsonHyperlegible-Regular.ttf", "AtkinsonHyperlegible-Bold.ttf"]
     public static let licenceFiles = ["OFL-DotGothic16.txt", "OFL-AtkinsonHyperlegible.txt"]
 
-    /// DotGothic16 (headings, numbers, buttons) is never smaller than 16 points.
-    public static func headingSize(_ size: Double) -> Double { max(16, size) }
+    /// DotGothic16 is drawn on a 16-unit grid of square dots; below 24 points the dots fall between pixels and blur.
+    public static let displayFloor = 24.0
+    public static func displaySize(_ size: Double) -> Double { max(displayFloor, size) }
+    /// Atkinson Hyperlegible Bold (tabs, card titles, buttons, badges) is never smaller than 13 points.
+    public static func labelSize(_ size: Double) -> Double { max(13, size) }
     /// Atkinson Hyperlegible (everything else) is never smaller than 13 points.
     public static func bodySize(_ size: Double) -> Double { max(13, size) }
 }

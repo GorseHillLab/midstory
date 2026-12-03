@@ -415,8 +415,10 @@ The Mac app's own screens and the iPhone's native screens share the organizer lo
   `system`. Each app reads it with the summary it already fetches and keeps it in `OrganizerThemeSetting`, which the colours read
   each time they are drawn. Before the app has a summary, or once it is unpaired, the theme is `system`, which follows the device's
   own light or dark mode. The theme is one setting for the whole Lookout; it is picked in the Lookout's Setup, not in the apps.
-- **Fonts:** DotGothic16 for headings, numbers and buttons at 16 points or more, Atkinson Hyperlegible for all other text at 13
-  points or more (`OrganizerType` holds the names and minimum sizes; the iPhone's font helpers clamp after Dynamic Type scales, so a small text size never takes text under those floors). The three TTF files and both `OFL-*.txt` licences are copied
+- **Fonts:** DotGothic16, the pixel font, only for a screen's big title at 24 points or more (its dots blur at smaller sizes; no
+  screen has such a title yet, so nothing uses it). Atkinson Hyperlegible Bold for the title tab, card titles, buttons and badges,
+  and Atkinson Hyperlegible for all other text, both at 13 points or more (`OrganizerType` holds the names and minimum sizes; the
+  iPhone's font helpers clamp after Dynamic Type scales, so a small text size never takes text under those floors). The three TTF files and both `OFL-*.txt` licences are copied
   from `apps/apple/Fonts/` into the Mac and iPhone apps as resources, so the licences ship inside the app. The iPhone lists the
   fonts in `UIAppFonts` and scales them with Dynamic Type; the Mac registers them at launch. A font that fails to load falls back
   to the system font. The Watch keeps the watch's standard look.

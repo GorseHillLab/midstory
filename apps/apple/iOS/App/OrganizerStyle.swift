@@ -5,9 +5,9 @@ import MidstoryKit
 /// The organizer look for the app's own native screens (`docs/design/look.md`, mockup `docs/design/organizer-mockup.html`): the
 /// screen colour behind everything, ink text, outlined cards, rounded outlined buttons (the main action filled), a title tab for
 /// each screen, and a dark strip of round icons. Colours come from MidstoryKit's `OrganizerPalette` (tested there) for the theme
-/// the Lookout's summary names; "Match the system" follows this phone's light or dark mode. Fonts: DotGothic16 for headings,
-/// numbers and buttons at 16 points or more, Atkinson Hyperlegible for everything else at 13 points or more, both scaling with
-/// Dynamic Type; the system font stands in if a font did not load (they are listed in `UIAppFonts`). No sound, glow or animation.
+/// the Lookout's summary names; "Match the system" follows this phone's light or dark mode. Fonts: Atkinson Hyperlegible
+/// Bold for tabs, card titles, buttons and badges, Atkinson Hyperlegible for everything else (both 13 points or more), DotGothic16
+/// only for a big title at 24 points or more, all scaling with Dynamic Type; the system font stands in if a font did not load (they are listed in `UIAppFonts`). No sound, glow or animation.
 enum Organizer {
     /// A colour that follows light and dark mode, and the current theme, each time it is drawn.
     static func role(_ pick: @escaping (OrganizerColors) -> OrganizerHex, alpha: ((OrganizerColors) -> Double)? = nil) -> Color {
@@ -28,16 +28,20 @@ enum Organizer {
     /// The card fill: `--tint` laid over the screen.
     static var tint: Color { role({ $0.tint.hex }, alpha: { $0.tint.alpha }) }
 
-    /// Headings, numbers and buttons: DotGothic16, scaled with Dynamic Type but never below 16 points.
+    /// Tabs, card titles, buttons and badges: Atkinson Hyperlegible Bold, scaled with Dynamic Type but never below 13 points.
     static func heading(_ size: CGFloat = 16, relativeTo style: Font.TextStyle = .headline) -> Font {
-        scaled(OrganizerType.headingFont, base: CGFloat(OrganizerType.headingSize(Double(size))), floor: 16, style: style)
+        scaled(OrganizerType.labelFont, base: CGFloat(OrganizerType.labelSize(Double(size))), floor: 13, style: style)
+    }
+    /// A screen's single big title: DotGothic16, 24 points or more even after Dynamic Type.
+    static func display(_ size: CGFloat = 24, relativeTo style: Font.TextStyle = .largeTitle) -> Font {
+        scaled(OrganizerType.displayFont, base: CGFloat(OrganizerType.displaySize(Double(size))), floor: 24, style: style)
     }
     /// Everything else: Atkinson Hyperlegible, scaled with Dynamic Type but never below 13 points.
     static func body(_ size: CGFloat = 15, relativeTo style: Font.TextStyle = .body) -> Font {
         scaled(OrganizerType.bodyFont, base: CGFloat(OrganizerType.bodySize(Double(size))), floor: 13, style: style)
     }
     static func bodyBold(_ size: CGFloat = 15, relativeTo style: Font.TextStyle = .body) -> Font {
-        scaled(OrganizerType.bodyBoldFont, base: CGFloat(OrganizerType.bodySize(Double(size))), floor: 13, style: style)
+        scaled(OrganizerType.labelFont, base: CGFloat(OrganizerType.bodySize(Double(size))), floor: 13, style: style)
     }
     /// Small print (a footnote): 13 points.
     static var small: Font { body(13, relativeTo: .footnote) }

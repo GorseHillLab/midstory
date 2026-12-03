@@ -91,8 +91,12 @@ final class OrganizerPaletteTests: XCTestCase {
     }
 
     func testTypeNeverGoesBelowTheMinimumSizes() {
-        XCTAssertEqual(OrganizerType.headingSize(12), 16)
-        XCTAssertEqual(OrganizerType.headingSize(22), 22)
+        XCTAssertEqual(OrganizerType.displaySize(16), 24)
+        XCTAssertEqual(OrganizerType.displaySize(32), 32)
+        XCTAssertEqual(OrganizerType.labelSize(11), 13)
+        XCTAssertEqual(OrganizerType.labelSize(18), 18)
+        XCTAssertEqual(OrganizerType.labelFont, "AtkinsonHyperlegible-Bold")
+        XCTAssertEqual(OrganizerType.displayFont, "DotGothic16-Regular")
         XCTAssertEqual(OrganizerType.bodySize(11), 13)
         XCTAssertEqual(OrganizerType.bodySize(15), 15)
     }

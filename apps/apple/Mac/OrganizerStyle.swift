@@ -6,9 +6,9 @@ import MidstoryKit
 // The organizer look for the Mac app's own screens, matching the Lookout's pages (docs/design/look.md, mockup
 // docs/design/organizer-mockup.html): the screen colour behind everything, ink text, outlined cards, rounded outlined buttons
 // (the main action filled) and a title tab for each screen. Colours come from MidstoryKit's `OrganizerPalette` (tested there),
-// for the theme the Lookout's summary names; "Match the system" follows this Mac's light or dark appearance. Fonts: DotGothic16
-// for headings, numbers and buttons at 16 points or more, Atkinson Hyperlegible for everything else at 13 points or more; if a
-// font fails to load the system font is used. No sound, no glow, no animation.
+// for the theme the Lookout's summary names; "Match the system" follows this Mac's light or dark appearance. Fonts: Atkinson
+// Hyperlegible Bold for card titles, buttons and badges, Atkinson Hyperlegible for everything else (13 points or more), DotGothic16
+// only for a big title at 24 points or more; if a font fails to load the system font is used. No sound, no glow, no animation.
 // Menus are not styled: the app menu and the menu bar extra stay ordinary macOS menus.
 
 extension Color {
@@ -38,11 +38,13 @@ enum Organizer {
         })
     }
 
-    /// Headings, numbers and buttons: DotGothic16, never below 16 points. Falls back to the system font if it did not load.
-    static func heading(_ size: CGFloat = 16) -> Font { .custom(OrganizerType.headingFont, fixedSize: CGFloat(OrganizerType.headingSize(Double(size)))) }
+    /// Card titles, buttons and badges: Atkinson Hyperlegible Bold, never below 13 points. Falls back to the system font if it did not load.
+    static func heading(_ size: CGFloat = 16) -> Font { .custom(OrganizerType.labelFont, fixedSize: CGFloat(OrganizerType.labelSize(Double(size)))) }
+    /// A screen's single big title: DotGothic16, 24 points or more. Falls back to the system font if it did not load.
+    static func display(_ size: CGFloat = 24) -> Font { .custom(OrganizerType.displayFont, fixedSize: CGFloat(OrganizerType.displaySize(Double(size)))) }
     /// Everything else: Atkinson Hyperlegible, never below 13 points.
     static func body(_ size: CGFloat = 15) -> Font { .custom(OrganizerType.bodyFont, fixedSize: CGFloat(OrganizerType.bodySize(Double(size)))) }
-    static func bodyBold(_ size: CGFloat = 15) -> Font { .custom(OrganizerType.bodyBoldFont, fixedSize: CGFloat(OrganizerType.bodySize(Double(size)))) }
+    static func bodyBold(_ size: CGFloat = 15) -> Font { .custom(OrganizerType.labelFont, fixedSize: CGFloat(OrganizerType.bodySize(Double(size)))) }
 
     /// Registers the bundled TTF files for this process. A file that will not load is skipped (the system font is used).
     static func registerFonts() {
