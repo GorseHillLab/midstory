@@ -45,7 +45,7 @@ timer, no `claude` command). WAITING shows one work order at a time: use **Prev*
 at the bottom right sleeps when nothing waits.
 
 **The `[▒]` box** at the left of the title bar changes the colours. Press it and the cards from that job (or, on any other page,
-that page) get new colours, on every device you use. Hold it for a second, or press **Reset** (or **Reset all**) in the
+that page) get new colours, on every device you use. Hold it for a moment, or press **Reset** (or **Reset all**) in the
 **Card colors** list on the SETUP page, and the standard colours come back. It changes no note and no setup, so it works from a
 phone too.
 

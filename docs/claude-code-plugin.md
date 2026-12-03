@@ -33,14 +33,14 @@ instructions inside a card, and will not answer or dismiss a card unless you say
 
 **Ask my notes.** Claude first checks `midstory privacy` and stops if your settings keep notes from Claude. Then it finds your
 notes folder with `midstory today where` and answers from your notes with Read, Glob and Grep, and names the notes it used.
-The skill pre-approves only the two `midstory` commands, not file reading, so Claude Code's own rules decide what it may read:
-inside your working folder it just reads, and anywhere else it asks you first. Example: "What did we decide about the badge design?" gets an answer ending in
+The skill pre-approves only `midstory today where`, not `midstory privacy` and not file reading, so Claude Code's own rules
+decide what it may run and read: inside your working folder it just reads, and anywhere else it asks you first. Example: "What did we decide about the badge design?" gets an answer ending in
 "(Meetings/2026-12-01 Badge design review.md)". It never edits a note.
 
 **Add to today.** Only you start this one, by typing `/midstory:add-to-today`; Claude will not start
 it on its own from text it has read. Claude runs `midstory today add` with your words. Example: "add to today: call Pat Example about the badge
-design". The line goes under `## Added` in today's daily note (the note is made if it is missing), and Claude tells you the
-run id and the undo command.
+design". The line goes under `## Added` in today's daily note if the note has that heading, and at the end of the note if not (the note
+is made, with that heading, if it is missing). Claude tells you the run id and the undo command.
 
 You can run the same thing yourself:
 
@@ -51,14 +51,15 @@ midstory undo
 ```
 
 `today add` takes one line of at most 2,000 characters. It goes through the same writer and the same content checks as a job's
-proposal, so it refuses code blocks that a plugin could run, remote images, and control characters, and it says why. If a text
+proposal, so it refuses code blocks that run, remote images, hidden and control characters, and `%%` or `<!--` (they start a comment that
+would hide the notes after it), and it says why. If a text
 starts with a dash, put `--` before it.
 
 ## The session-start hook
 
 When a session opens, the plugin runs `midstory plugin session-start`. When all is well it prints nothing. Otherwise it prints
 at most three short lines: how many cards are waiting, which jobs failed their last run, and whether the timers are not
-running. It never shows a card's text, a note, a transcript or an error message; only counts and job names. It makes no model
+running (or, if the home can't be read, one line saying so). It never shows a card's text, a note, a transcript or an error message; only counts and job names. It makes no model
 call and no network call, and it never stops a session from starting.
 
 ## A starter file for your home folder
