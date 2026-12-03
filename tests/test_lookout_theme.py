@@ -2,7 +2,9 @@
 Invented data only; the only network is 127.0.0.1 on port 0."""
 
 import json
+import os
 import re
+import stat
 
 import pytest
 from test_lookout import env, origin, req, token  # noqa: F401 - `env` is a fixture
@@ -136,3 +138,105 @@ def test_the_summary_carries_the_theme(env):
     assert call(env, "GET", "/api/v1/summary", token=token_)[2]["theme"] == "amber"
     path(env).write_text("garbage")
     assert call(env, "GET", "/api/v1/summary", token=token_)[2]["theme"] == "system"
+
+
+# ------------------------------------------------------------------------------------- hostile files, errors, gates
+
+
+def test_a_linked_file_reads_as_system_and_a_save_replaces_the_link_not_its_target(tmp_path):
+    (tmp_path / "state").mkdir()
+    target = tmp_path / "elsewhere.json"
+    target.write_text('{"theme": "night"}')
+    link = tmp_path / "state" / FILE
+    link.symlink_to(target)
+    assert theme.load(tmp_path) == "system"
+    theme.save(tmp_path, "amber")
+    assert not link.is_symlink() and theme.load(tmp_path) == "amber"
+    assert target.read_text() == '{"theme": "night"}'
+
+
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no named pipes here")
+def test_a_named_pipe_reads_as_system_without_hanging(tmp_path):
+    (tmp_path / "state").mkdir()
+    os.mkfifo(tmp_path / "state" / FILE)
+    assert theme.load(tmp_path) == "system"
+
+
+def test_the_saved_file_is_private(tmp_path):
+    theme.save(tmp_path, "paper")
+    assert stat.S_IMODE((tmp_path / "state" / FILE).stat().st_mode) == 0o600
+
+
+def assert_error_redirect(e, resp):
+    status, headers, _ = resp
+    assert status == 303 and re.fullmatch(r"/setup\?m=[A-Za-z0-9_-]+", headers["Location"])
+    kind, _text = e.server.take_flash(headers["Location"].split("m=")[1])
+    assert kind == "error"
+
+
+@pytest.mark.skipif(hasattr(os, "geteuid") and os.geteuid() == 0, reason="root ignores folder permissions")
+def test_a_read_only_state_folder_gives_an_error_message_and_no_temporary_file(env):
+    folder = env.home / "state"
+    folder.mkdir(exist_ok=True)
+    folder.chmod(0o500)
+    try:
+        assert_error_redirect(env, post(env, good(env)))
+        assert [p.name for p in folder.iterdir() if p.name.startswith(".tmp")] == []
+    finally:
+        folder.chmod(0o700)
+
+
+def test_a_directory_in_place_of_the_file_gives_an_error_message_and_no_temporary_file(env):
+    (env.home / "state").mkdir(exist_ok=True)
+    path(env).mkdir()
+    assert_error_redirect(env, post(env, good(env)))
+    assert [p.name for p in (env.home / "state").iterdir() if p.name.startswith(".tmp")] == []
+
+
+def test_a_refused_name_is_written_nowhere_under_the_home(env):
+    marker = "zzneonmarker"
+    assert post(env, good(env, marker))[0] == 400
+    with pytest.raises(ValueError):
+        theme.save(env.home, marker)
+    for file in env.home.rglob("*"):
+        if file.is_file():
+            assert marker.encode() not in file.read_bytes(), file
+
+
+def test_a_foreign_host_gets_421(env):
+    status, _, _ = req(env, "POST", "/theme", body=good(env), headers=origin(env), host="evil.example")
+    assert status == 421 and not path(env).exists()
+
+
+def test_no_origin_and_no_referer_gets_403(env):
+    assert req(env, "POST", "/theme", body=good(env))[0] == 403 and not path(env).exists()
+
+
+def test_a_bearer_token_is_not_the_pairing_cookie(env):
+    bearer = {"Authorization": f"Bearer {pair_app(env)}", **origin(env)}
+    status, _, _ = req(env, "POST", "/theme", body=good(env), headers=bearer, paired=False)
+    assert status == 401 and not path(env).exists()
+
+
+def test_a_double_slash_path_from_a_phone_saves_the_theme_but_is_no_way_into_setup(env, monkeypatch):
+    monkeypatch.setattr(server._Handler, "_client_ip", lambda self: "192.0.2.77")
+    assert req(env, "POST", "//theme", body=good(env, "paper"), headers=origin(env))[0] == 303
+    assert theme.load(env.home) == "paper"
+    assert req(env, "POST", "//setup/demo", body={"token": token(env)}, headers=origin(env))[0] == 403
+
+
+def test_the_summary_still_answers_when_the_theme_read_raises(env, monkeypatch):
+    token_ = pair_app(env)
+
+    def boom(home):
+        raise RuntimeError("nope")
+
+    monkeypatch.setattr(theme, "load", boom)
+    status, _, body = call(env, "GET", "/api/v1/summary", token=token_)
+    assert status == 200 and body["theme"] == "system"
+
+
+def test_the_renderer_uses_the_one_list_of_names():
+    from midstory.lookout import render
+
+    assert render.THEME_NAMES == theme.THEMES
