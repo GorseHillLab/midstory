@@ -151,6 +151,7 @@ public enum DemoPages {
         .notice.bad{background:var(--ink);color:var(--screen)}
         ul{list-style:none;margin:0;padding:0}
         pre{background:var(--tint);border:2px solid var(--ink);border-radius:12px;padding:12px;margin:0 0 10px;overflow-x:auto;
+        white-space:pre-wrap;overflow-wrap:anywhere;
         font:14px/1.4 ui-monospace,Menlo,monospace}
         pre .add b{margin-right:6px}pre .del s{opacity:.8}
         p{margin:0 0 10px}
