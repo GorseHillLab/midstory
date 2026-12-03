@@ -87,6 +87,11 @@ it) and checks the runtime inside. The app carries its own Python, so it needs n
 - **Signed or not.** A signed, notarized release opens normally, after the one question macOS asks about an app downloaded
   from the internet. Only an unsigned build you got from someone else needs a right-click, **Open**, then **Open** again, or an
   allowance in System Settings, Privacy & Security. An app you built yourself is not quarantined, so it opens normally.
+- **Where it looks for Claude Code.** In your login shell's PATH and the usual places: `~/.local/bin`, Homebrew,
+  `/usr/local/bin`, the nvm version you use by default, and the folders Volta, asdf, mise, Bun, `npm -g` and Claude Code's
+  older local install use. If it still isn't found, it asks your shell as a last resort. If it still says it didn't find
+  `claude`, run `command -v claude` in Terminal: if that prints nothing, install Claude Code and sign in once; if it prints a
+  path, quit and reopen Midstory.
 - **It manages one home.** On first launch it asks: make a new home in a folder you pick, or choose an existing one. It
   remembers the choice; `--home <folder>` on the command line overrides it for that launch.
 - **Leave the command line alone if you like.** The menu item **Install the midstory command** is optional, and refuses to

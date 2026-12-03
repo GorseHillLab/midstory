@@ -10,8 +10,15 @@ Changes since 0.1.0 (commit 38b8733):
 - **Release zips carry no macOS `._` files.** 0.1.0's first zip held them; Finder's unzip left them in the app, broke the seal
   of its updater framework, and macOS refused to open it. The zip was remade the same night, and `release-mac.sh` now makes
   zips without them and refuses one that has any.
+- **The Mac app finds Claude Code installed through nvm or another Node manager.** It looked only in the login PATH and three
+  usual folders, so it said `claude` was missing on Macs where Terminal finds it. It now also checks nvm's default version,
+  Volta, asdf, mise, Bun, `npm -g` and Claude Code's older local folder, and asks an interactive shell as a last resort.
+- **Docs caught up with the build.** A guide to the Mac, iPhone and Watch apps; a page listing every command, with a test that
+  fails when a command is missing from it; the tester, install and first-hour guides cover the signed Mac app; the safety,
+  privacy and other guides were checked line by line against the code; the release guide has what the first real release showed.
 - **Tests and CI.** Every test now starts without the XDG folder settings, so a test never reads a folder set in the
-  environment. One failing job in the test run no longer cancels the others.
+  environment. One failing job in the test run no longer cancels the others. The bundle check waits up to 30 seconds for the
+  Lookout (GitHub's Mac runners are slow) and shows the Lookout's own output when it fails.
 - **Roadmap.** Says where the build stands: v0.1 is built, and phase 4 is under way.
 
 ## 0.1.0 - 2026-12-02 (preview)
