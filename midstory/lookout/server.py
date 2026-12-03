@@ -31,7 +31,7 @@ from midstory import devlog
 from midstory import scheduler as scheduler_mod
 from midstory import status as status_mod
 from midstory.errors import MidstoryError
-from midstory.lookout import api, colors, live, pages_notes, pages_setup, pairing, render, theme
+from midstory.lookout import api, live, pages_notes, pages_setup, pairing, render, theme
 from midstory.lookout import pages_voice
 from midstory.ids import is_id, is_run_id
 
@@ -398,7 +398,11 @@ class _Handler(BaseHTTPRequestHandler):
                 return self._unpaired()
             self._paired_device = True  # from here on the path came from a paired device
             render.set_live(lambda: live.build(self.server.home, self.server.ctx))
-            render.set_screen(render.Screen(token=self.server.token, app=bool(device.get("parent"))))
+            try:
+                chosen = theme.load(self.server.home)
+            except Exception:  # noqa: BLE001 - a page is never lost over its colours
+                chosen = theme.DEFAULT
+            render.set_screen(render.Screen(app=bool(device.get("parent")), theme=chosen))
             if self.command == "GET":
                 return self._get()
             if self.command == "POST":
@@ -423,8 +427,6 @@ class _Handler(BaseHTTPRequestHandler):
         except ValueError:
             return self._fail(400, "That address has too many parts.")
         flash = self.server.take_flash((query.get("m") or [""])[0]) if "m" in query else None
-        if path == "/colors.css":
-            return self._send(200, colors.css(colors.load(self.server.home)).encode("utf-8"), "text/css; charset=utf-8")
         if path == "/":
             open_asks = list(asks_mod.list_open(self.server.home, self.server.ctx.now()))
             plans = {a.id: _apply_plan(self.server.home, a) for a in open_asks}
@@ -503,8 +505,6 @@ class _Handler(BaseHTTPRequestHandler):
         devlog.ui("action", f"POST {whole} start")
         if whole in pages_setup.ACTIONS:  # every setup action is local-only; asks and undo below are the only exceptions
             return self._setup_action(whole, form)
-        if whole == "/colors":  # a display preference: it changes no note and no setup, so a paired phone may do it
-            return self._colors_action(form)
         if whole == "/theme":  # a display preference too (CONTRACTS.md section 5): no note, no setup, so a paired phone may do it
             return self._theme_action(form)
         if whole == "/note":  # a note on one item is the person's own, undoable change: allowed from a paired phone
@@ -563,39 +563,6 @@ class _Handler(BaseHTTPRequestHandler):
             if not isinstance(exc, MidstoryError):
                 log.exception("Answering an ask failed unexpectedly")
             return self._done("/", "error", self._sentence(exc))
-
-    def _colors_action(self, form: dict) -> None:
-        """Roll new colours for a key, reset one key, or reset them all. The key is checked against a fixed pattern and the way
-        back is a fixed page path (never a URL from the form), so nothing a form says can reach the style sheet or send the
-        person elsewhere."""
-        home = self.server.home
-        do = (form.get("do") or [""])[0]
-        key = (form.get("key") or [""])[0]
-        if do not in ("roll", "reset", "reset-all") or (do != "reset-all" and not colors.valid_key(key)):
-            return self._fail(400, "That is not a colour change the Lookout can make, so nothing was changed.")
-        back = (form.get("back") or [""])[0]
-        if back not in colors.PAGES:  # reset-all checks no key, so a page key is used only when it names a real page
-            back = key[5:] if key.startswith("page:") and key[5:] in colors.PAGES else "waiting"
-        where = colors.PAGES[back]
-        number = (form.get("n") or [""])[0]
-        if back == "waiting" and re.fullmatch(r"[0-9]{1,4}", number):
-            where = f"/?n={int(number)}"
-        joiner = "&" if "?" in where else "?"
-        try:
-            if do == "roll":
-                scheme = colors.roll()
-                colors.set_scheme(home, key, scheme)
-                word = colors.attribute(scheme)
-            else:
-                colors.reset(home, None if do == "reset-all" else key)
-                word = "STD"
-        except colors.ColorsFull:
-            text = "Too many sources and pages have their own colors. Reset some of them in Setup first."
-            return self._redirect(f"{where}{joiner}m={self.server.put_flash('error', text)}")
-        except OSError:
-            log.exception("Saving card colors failed")
-            return self._redirect(f"{where}{joiner}m={self.server.put_flash('error', 'The colors could not be saved; check the Midstory log.')}")
-        self._redirect(f"{where}{joiner}c={word}")
 
     def _theme_action(self, form: dict) -> None:
         """Set the one theme for the whole Lookout. The name must be one of `theme.THEMES`; the way back is always /setup."""

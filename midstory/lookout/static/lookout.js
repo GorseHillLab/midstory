@@ -1,6 +1,6 @@
 /* The Lookout's script. Progressive only: every page works without it. No network calls, no storage, no sound.
    F1 to F4 press the four page buttons (Waiting, Today, Changes, More); PageUp and PageDown move between waiting cards;
-   buttons and page buttons get a pressed class while a pointer is down. */
+   buttons and page buttons get a pressed class while a pointer is down; choosing a theme previews it and saves it. */
 (function () {
   "use strict";
 
@@ -31,6 +31,15 @@
         e.preventDefault();
         go(card);
       }
+    }
+  });
+
+  // The theme picker: choosing a theme shows it at once, then saves it (the form works the same without the script).
+  document.addEventListener("change", function (e) {
+    var radio = e.target;
+    if (radio && radio.name === "theme" && radio.type === "radio" && radio.form) {
+      document.body.setAttribute("data-theme", radio.value);
+      radio.form.submit();
     }
   });
 

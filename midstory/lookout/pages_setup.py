@@ -22,7 +22,7 @@ from midstory.errors import MidstoryError, Refused
 from midstory.feeds import audio as audio_feed
 from midstory.feeds import lokalbot as lokalbot_feed
 from midstory.feeds import secrets as feed_secrets
-from midstory.lookout import colors
+from midstory.lookout import theme as theme_mod
 from midstory.lookout.render import esc, flash_html, layout, _token
 from midstory.manifest import job_kinds
 
@@ -64,7 +64,7 @@ def _button(label: str, *, name: str = "", value: str = "", cls: str = "", disab
 
 
 def _readonly(env: Env) -> str:
-    return "" if env.local else f'<div class="notice">{esc(READ_ONLY)} Setup is read-only from a phone.</div>'
+    return "" if env.local else f'<div class="notice">{esc(READ_ONLY)} Setup is read-only from a phone, except the theme.</div>'
 
 
 def _local_time(env: Env, when: datetime | None, zone: str) -> str:
@@ -99,10 +99,39 @@ _FIX_TEXT = {
 }
 
 
+def _swatch(name: str) -> str:
+    """A small picture of a theme's screen, ink and strip. Its own data-theme colours it; "Match the system" shows two, Classic and Night."""
+    one = '<span class="swatch" data-theme="{}" aria-hidden="true"><i class="sw-ink"></i><i class="sw-strip"></i></span>'
+    if name == "system":
+        return f'<span class="swatch pair" aria-hidden="true">{one.format("classic")}{one.format("night")}</span>'
+    return one.format(name)
+
+
+def _theme_section(env: Env) -> str:
+    """The theme picker. The theme is a display preference, so (unlike the rest of Setup) the form is drawn from a phone too. One
+    radio per theme; each swatch carries its own data-theme so that theme's own variables colour it (no style attributes)."""
+    try:
+        current = theme_mod.load(env.home)
+    except Exception:  # noqa: BLE001 - a page is never lost over its colours
+        current = theme_mod.DEFAULT
+    choices = "".join(
+        f'<label class="pick"><input type="radio" name="theme" value="{name}"{" checked" if name == current else ""}>'
+        f"{_swatch(name)}"
+        f"<span>{esc(theme_mod.LABELS[name])}</span></label>"
+        for name in theme_mod.THEMES
+    )
+    return (
+        "<h2>Theme</h2>"
+        '<form class="card themes" method="post" action="/theme">'
+        f'{_token(env.token)}<div class="picks">{choices}</div>'
+        '<button type="submit">Save</button></form>'
+    )
+
+
 def setup_page(env: Env, flash) -> str:
     from midstory.cli import setup as cli_setup
 
-    parts = [flash_html(flash), _readonly(env)]
+    parts = [flash_html(flash), _readonly(env), _theme_section(env)]
     try:
         lines = cli_setup.collect_doctor(env.home, live=False, cached=True, paths=False)
     except Exception:
@@ -152,39 +181,6 @@ def setup_page(env: Env, flash) -> str:
         + "</div>"
     )
     return layout("Setup", "/setup", "".join(parts))
-
-
-def _colors_form(env: Env, inner: str) -> str:
-    """A colour form. Colours are a display preference, so these are drawn from a phone too (the other setup forms are not)."""
-    return f'<form method="post" action="/colors">{_token(env.token)}<input type="hidden" name="back" value="setup">{inner}</form>'
-
-
-def _colors_section(env: Env) -> str:
-    """Every source and page with colours of its own, each with a Reset button (the way back to standard colours without a script)."""
-    saved = colors.load(env.home)
-    out = ["<h2>Card colors</h2>"]
-    if not saved:
-        out.append('<div class="card"><p>No source or page has colors of its own. Press [▒] in the title bar of a page to give it some.</p></div>')
-        return "".join(out)
-    rows = []
-    for key in sorted(saved):
-        name = f"Cards from {key[5:]}" if key.startswith("from:") else f"The {key[5:]} page"
-        rows.append(
-            f'<div class="card"><p>{esc(name)} (screen {colors.attribute(saved[key])})</p>'
-            + _colors_form(
-                env,
-                f'<input type="hidden" name="key" value="{esc(key)}"><input type="hidden" name="do" value="reset">'
-                '<button type="submit">Reset</button>',
-            )
-            + "</div>"
-        )
-    out.append("".join(rows))
-    out.append(
-        '<div class="card">'
-        + _colors_form(env, '<input type="hidden" name="do" value="reset-all"><button type="submit">Reset all</button>')
-        + "</div>"
-    )
-    return "".join(out)
 
 
 def _safe(fn):

@@ -1,58 +1,12 @@
-"""Small safety fixes: a damaged colours file, too many query fields, local-only redirects, and a note's links.
+"""Small safety fixes: too many query fields, local-only redirects, and a note's links.
 Invented data only; the only network is 127.0.0.1 on port 0."""
 
-import json
-import os
 import re
-import threading
 
 import pytest
 from test_lookout import env, origin, raise_ask, req, token  # noqa: F401 - `env` is a fixture
 
-from midstory.lookout import colors, render
-
-FILE = "card-colors.json"
-
-
-def _post(e, fields):
-    return req(e, "POST", "/colors", body=fields, headers=origin(e))
-
-
-def _damage(kind, path):
-    path.parent.mkdir(exist_ok=True)
-    if kind == "nested":
-        path.write_text("[" * 200_000)
-    elif kind == "oversized":
-        path.write_text(json.dumps({"schema": 1, "keys": {}, "pad": "x" * 300_000}))
-    elif kind == "symlink":
-        target = path.parent / "elsewhere.json"
-        target.write_text(json.dumps({"schema": 1, "keys": {}}))
-        path.symlink_to(target)
-    elif kind == "directory":
-        path.mkdir()
-    elif kind == "fifo":
-        if not hasattr(os, "mkfifo"):
-            pytest.skip("no os.mkfifo here")
-        os.mkfifo(path)
-
-
-@pytest.mark.parametrize("kind", ["nested", "oversized", "symlink", "directory", "fifo"])
-def test_a_damaged_colours_file_gives_standard_colours_never_an_error_or_a_hang(env, kind):
-    path = env.home / "state" / FILE
-    _damage(kind, path)
-    result = []
-    worker = threading.Thread(target=lambda: result.append(colors.load(env.home)), daemon=True)
-    worker.start()
-    worker.join(5)
-    assert result == [{}], "load hung or failed"
-    for page in ("/colors.css", "/setup", "/today"):
-        assert req(env, "GET", page)[0] == 200, page
-    status, headers, _ = _post(env, {"token": token(env), "do": "reset-all", "back": "setup"})
-    if kind == "directory":  # a folder cannot be replaced by a file; the page still answers, it does not break
-        assert status == 303
-        return
-    assert status == 303 and headers["Location"] == "/setup?c=STD"
-    assert not path.is_symlink() and json.loads(path.read_text()) == {"schema": 1, "keys": {}}
+from midstory.lookout import render
 
 
 def test_too_many_query_fields_is_a_plain_400(env):
@@ -74,8 +28,7 @@ def test_every_redirect_from_a_post_route_is_a_local_path(env):
             ("/changes/20260101-000000-abcdef/undo", {"token": tok, **extra}),
             ("/changes/../undo", {"token": tok}),
             ("/note", {"token": tok, "item": junk, "note": junk, **extra}),
-            ("/colors", {"token": tok, "do": "roll", "key": "page:today", **extra}),
-            ("/colors", {"token": tok, "do": "reset-all", **extra}),
+            ("/theme", {"token": tok, "theme": "night", **extra}),
             ("/setup/demo", {"token": tok, **extra}),
             ("/sources/calendar/add", {"token": tok, "link": junk, **extra}),
             ("/privacy/save", {"token": tok, **extra}),

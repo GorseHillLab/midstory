@@ -115,11 +115,11 @@ _source = contextvars.ContextVar("midstory_live_source", default=None)
 
 @dataclass(frozen=True)
 class Screen:
-    """What a paired request's pages need besides the live state: the form token, and whether the request is an app's own web
-    view (which also lists Record and Settings on More)."""
+    """What a paired request's pages need besides the live state: whether the request is an app's own web view (which also lists
+    Record and Settings on More), and the chosen theme (one of `theme.THEMES`, worked out once per request)."""
 
-    token: str = ""
     app: bool = False
+    theme: str = "system"
 
 
 _screen = contextvars.ContextVar("midstory_screen", default=None)
@@ -204,6 +204,7 @@ def owl_svg(state: str, size: str = "") -> str:
 
 THEME_LIGHT = "#C7CDBE"  # the screen's colour in Classic (light) and in Night (dark): the browser bar and the web manifest
 THEME_DARK = "#151A14"
+THEME_NAMES = ("system", "classic", "backlight", "paper", "night", "amber")  # the same names as theme.THEMES
 
 
 def layout(title: str, here: str, body: str, *, bare: bool = False, wide: bool = False) -> str:
@@ -234,8 +235,10 @@ def layout(title: str, here: str, body: str, *, bare: bool = False, wide: bool =
     when = f'<span class="clock"><span class="day">{esc(live.day)} &middot; </span>{esc(live.clock)}</span>' if live is not None else ""
     status = _status_line(live) if live is not None else ""
     strip = _strip(live, here) if live is not None else ""
+    screen = get_screen()
+    chosen = screen.theme if live is not None and screen is not None and screen.theme in THEME_NAMES else "system"
     return (
-        f'{head}<body class="org" data-theme="system"{"" if live is not None else " data-bare"}>'
+        f'{head}<body class="org" data-theme="{chosen}"{"" if live is not None else " data-bare"}>'
         f'<div class="lcd"><header class="hd"><h1 class="tab">{tab}</h1>{when}</header>{status}'
         f'<main class="page{" wide" if wide else ""}">{body}</main></div>{strip}</body></html>'
     )

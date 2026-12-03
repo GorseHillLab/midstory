@@ -20,6 +20,16 @@
   .org[data-theme=system] { color-scheme:dark; --ink:#C9D8BE; --ink-2:#A9BB9D; --screen:#151A14; --strip:#2C3629; --strip-ink:#A6B69D; --strip-on:#DCE8D2; --grid:rgba(201,216,190,0.04); --tint:rgba(255,255,255,0.04); }
 }
 
+/* THE THEME PICKER (Setup): one radio per theme, each with a swatch that carries its own data-theme. */
+.picks { display:flex; flex-direction:column; gap:4px; }
+.org label.pick { display:flex; align-items:center; gap:12px; min-height:48px; margin-top:0; font-size:16px; font-weight:400; }
+/* "Match the system" shows two half swatches: Classic and Night, the two it follows. */
+.swatch.pair { width:52px; height:34px; display:flex; flex:none; padding:0; border:0; background:none; flex-direction:row; gap:4px; }
+.swatch.pair .swatch { width:24px; }
+.swatch { display:flex; flex-direction:column; justify-content:space-between; width:52px; height:34px; padding:5px; box-sizing:border-box; flex:none; border:2px solid var(--ink); border-radius:8px; background:var(--screen); }
+.swatch .sw-ink { display:block; width:60%; height:4px; border-radius:2px; background:var(--ink); }
+.swatch .sw-strip { display:block; height:7px; border-radius:4px; background:var(--strip); }
+
 /* THE SCREEN */
 * { box-sizing:border-box; min-width:0; }
 html { -webkit-text-size-adjust:100%; }
