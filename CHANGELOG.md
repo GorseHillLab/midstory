@@ -13,6 +13,8 @@ Changes since 0.1.0 (commit 38b8733):
 - **The Mac app finds Claude Code installed through nvm or another Node manager.** It looked only in the login PATH and three
   usual folders, so it said `claude` was missing on Macs where Terminal finds it. It now also checks nvm's default version,
   Volta, asdf, mise, Bun, `npm -g` and Claude Code's older local folder, and asks an interactive shell as a last resort.
+- **The first-run setup page's second box no longer covers the Set up Midstory button.** Boxes now leave room for their
+  drop shadow on every page.
 - **Docs caught up with the build.** A guide to the Mac, iPhone and Watch apps; a page listing every command, with a test that
   fails when a command is missing from it; the tester, install and first-hour guides cover the signed Mac app; the safety,
   privacy and other guides were checked line by line against the code; the release guide has what the first real release showed.
