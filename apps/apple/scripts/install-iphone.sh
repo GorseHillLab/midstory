@@ -8,8 +8,9 @@
 #   --derived DIR xcodebuild's -derivedDataPath. Default: apps/apple/build/DerivedData-iphone.
 # What it does, in order: reads your team from apps/apple/Signing.local.xcconfig; finds the iPhone with
 # `xcrun devicectl list devices` and checks that it is paired and has Developer Mode on; builds the MidstoryiOS scheme for it (Debug,
-# automatic signing, -allowProvisioningUpdates, so Xcode registers the phone and makes the profile with the account that is signed
-# in to Xcode); installs it with `devicectl device install app`; launches it. The watch app rides inside the iPhone app.
+# automatic signing, -allowProvisioningUpdates and -allowProvisioningDeviceRegistration, so Xcode registers the phone and makes
+# the profile with the account that is signed in to Xcode); installs it with `devicectl device install app`; launches it. The
+# watch app rides inside the iPhone app.
 # It never touches the keychain or Apple's services itself: Xcode does, with your account. Run it yourself, in a Terminal.
 set -euo pipefail
 
@@ -175,7 +176,7 @@ echo
 scheme="MidstoryiOS"; bundle_id="org.midstory.Midstory.iphone"
 build_cmd=(xcodebuild -project "$apple/Midstory.xcodeproj" -scheme "$scheme" -configuration Debug
   -destination "platform=iOS,id=$dev_id" -derivedDataPath "$derived" -onlyUsePackageVersionsFromResolvedFile
-  -allowProvisioningUpdates CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$team" -quiet build)
+  -allowProvisioningUpdates -allowProvisioningDeviceRegistration CODE_SIGN_STYLE=Automatic "DEVELOPMENT_TEAM=$team" -quiet build)
 app="$derived/Build/Products/Debug-iphoneos/Midstory.app"
 install_cmd=(xcrun devicectl device install app --device "$dev_id" "$app")
 launch_cmd=(xcrun devicectl device process launch --device "$dev_id" "$bundle_id")

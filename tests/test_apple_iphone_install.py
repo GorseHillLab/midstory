@@ -210,7 +210,7 @@ def test_one_device_builds_installs_and_launches_in_order(rig):
     build = next(c for c in rig.calls() if c.startswith("xcodebuild"))
     for part in (
         "-scheme MidstoryiOS", f"-destination platform=iOS,id={PHONE_ID}", "-configuration Debug",
-        f"DEVELOPMENT_TEAM={TEAM}", "CODE_SIGN_STYLE=Automatic", "-allowProvisioningUpdates", f"-derivedDataPath {rig.derived}",
+        f"DEVELOPMENT_TEAM={TEAM}", "CODE_SIGN_STYLE=Automatic", "-allowProvisioningUpdates", "-allowProvisioningDeviceRegistration", f"-derivedDataPath {rig.derived}",
     ):
         assert part in build, part
     install = next(c for c in rig.calls() if "device install app" in c)

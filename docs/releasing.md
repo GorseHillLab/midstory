@@ -294,7 +294,8 @@ below is invented.
 1. The Apple Development certificate and your team ID in `apps/apple/Signing.local.xcconfig`: steps 1, 2 and 4 under "The Mac app"
    above (`signing-setup.sh` writes the file and `signing-setup.sh --check` checks the certificate).
 2. Your Apple ID (the one with your developer team) signed in to Xcode: Xcode, Settings, Accounts. The script asks Xcode to register
-   the phone and make the profile (`-allowProvisioningUpdates`), and Xcode does that with this account.
+   the phone and make the profile (`-allowProvisioningUpdates` and `-allowProvisioningDeviceRegistration`; without the second,
+   a phone the team has never seen fails with "Your team has no devices"), and Xcode does that with this account.
 3. On the phone: **Settings, Privacy & Security, Developer Mode**, switch it on. The phone restarts; unlock it, tap *Turn On* and enter
    the passcode. The option appears only after the phone has been connected to a Mac running Xcode once.
 4. Plug the phone in with a cable, unlock it and tap *Trust* when it asks "Trust This Computer?".
