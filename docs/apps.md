@@ -109,8 +109,8 @@ Pairing gives the phone its own token, kept in the iPhone's keychain on that pho
 
 You can also tap **TRY THE DEMO (NO MAC NEEDED)** on the first screen. It runs every screen on invented data and uses no
 keychain, camera, microphone or network. It works like the paired app: Waiting shows one question at a time with its buttons
-(Prev and Next move between them), an answer moves to Changes and **Undo** there brings the question back, Today has lines you
-can tick, and the four buttons along the bottom (Waiting, Today, Changes, More) move between the pages. Nothing leaves the
+(Prev and Next move between them), a yes that changes a note moves to Changes and **Undo** there brings the question back, as in
+the paired app (other answers are just recorded), Today has lines you can tick, and the four buttons along the bottom (Waiting, Today, Changes, More) move between the pages. Nothing leaves the
 phone, and nothing is kept: **Settings, Reset the demo** (or a fresh launch) starts it over.
 
 ## The iPhone app

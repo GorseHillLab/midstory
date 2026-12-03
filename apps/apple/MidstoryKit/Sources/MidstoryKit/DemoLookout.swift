@@ -100,8 +100,10 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
             return DemoResult(screen: .more, n: 1, flash: nil) // the app opens its own screen; nothing changes here
         case .answer(let id, let option):
             let at = asks.firstIndex { $0.id == id } ?? 0
+            let before = changes.count
             let reply = answer(id, ["option": option, "nonce": Self.nonce(id)])
-            return DemoResult(screen: .waiting, n: at + 1, flash: Self.flash(reply, ok: "Recorded. You can undo it on Changes."))
+            let ok = changes.count > before ? "Done. Your answer was recorded. You can undo the change on Changes." : "Done. Your answer was recorded."
+            return DemoResult(screen: .waiting, n: at + 1, flash: Self.flash(reply, ok: ok))
         case .dismiss(let id):
             let at = asks.firstIndex { $0.id == id } ?? 0
             return DemoResult(screen: .waiting, n: at + 1, flash: Self.flash(dismiss(id), ok: "Dismissed."))
@@ -162,18 +164,20 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
         guard let i = asks.firstIndex(where: { $0.id == id }) else { return Self.error(409, "That question was already answered.") }
         guard json["nonce"] as? String == Self.nonce(id) else { return Self.error(409, "That question has changed; look again before answering.") }
         let ask = asks[i]
-        guard let option = json["option"] as? String, let chosen = ask.options.first(where: { $0["id"] as? String == option }) else {
+        guard let option = json["option"] as? String, ask.options.contains(where: { $0["id"] as? String == option }) else {
             return Self.error(400, "That is not one of this question's answers.")
         }
         if option == "yes", let plan = ask.plan, plan["ok"] as? Bool == false {
             return Self.error(409, "The change can't be shown, so it can't be approved from here.")
         }
-        counter += 1
-        let run = Self.runId(counter)
-        let summary = option == "yes" && ask.plan != nil ? "Applied: \(ask.title)" : "Answered \"\(chosen["label"] as? String ?? option)\": \(ask.title)"
-        changes.insert(Self.change(run: run, kind: "apply", summary: summary, module: "notes", files: ask.plan == nil ? 0 : 1, person: false,
-                                   canUndo: true, via: nil), at: 0)
-        closed[run] = (ask, i)
+        // As in the real Lookout, only a yes that applies a change makes an entry on Changes; any other answer is just recorded.
+        if option == "yes", ask.plan != nil {
+            counter += 1
+            let run = Self.runId(counter)
+            changes.insert(Self.change(run: run, kind: "apply", summary: "Applied: \(ask.title)", module: "notes", files: 1, person: false,
+                                       canUndo: true, via: nil), at: 0)
+            closed[run] = (ask, i)
+        }
         asks.remove(at: i)
         return Self.ok(["schema": "midstory.api.answered/1", "id": id])
     }

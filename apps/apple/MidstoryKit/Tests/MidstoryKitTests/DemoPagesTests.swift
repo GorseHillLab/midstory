@@ -151,15 +151,17 @@ final class DemoPagesTests: XCTestCase {
 
     func testAnsweringMovesAQuestionToChangesAndUndoBringsItBack() throws {
         let demo = DemoLookout()
-        let id = DemoLookout.questionId
+        let id = DemoLookout.applyId
+        let at = try XCTUnwrap(demo.snapshot().asks.firstIndex { $0.id == id })
         let answered = demo.perform(.answer(id: id, option: "yes"))
         XCTAssertEqual(answered.screen, .waiting)
         XCTAssertEqual(answered.flash?.ok, true)
+        XCTAssertEqual(answered.flash?.text, "Done. Your answer was recorded. You can undo the change on Changes.")
         var s = demo.snapshot()
         XCTAssertEqual(s.asks.count, 3)
         XCTAssertFalse(s.asks.contains { $0.id == id })
         let change = try XCTUnwrap(s.changes.first)
-        XCTAssertTrue(change.summary.contains("Move the Example Corp notes"), "the answer is on Changes")
+        XCTAssertTrue(change.summary.contains("Add Pat Example's reply"), "the applied change is on Changes")
         XCTAssertTrue(change.canUndo)
         XCTAssertTrue(DemoPages.html(.changes, s).contains("midstory-demo://undo/\(change.runId)\">Undo"))
 
@@ -167,12 +169,25 @@ final class DemoPagesTests: XCTestCase {
         XCTAssertEqual(undone.screen, .changes)
         XCTAssertEqual(undone.flash?.ok, true)
         s = demo.snapshot()
-        XCTAssertEqual(s.asks.first?.id, id, "the question is back, where it was")
+        XCTAssertEqual(s.asks.firstIndex { $0.id == id }, at, "the question is back, where it was")
         XCTAssertEqual(s.asks.count, 4)
         XCTAssertFalse(s.changes[0].canUndo)
         XCTAssertTrue(DemoPages.html(.changes, s).contains("(undone)"))
         XCTAssertEqual(demo.perform(.undo(run: change.runId)).flash?.ok, false, "undo can't be repeated")
         XCTAssertEqual(demo.snapshot().asks.count, 4, "and doesn't add the question twice")
+    }
+
+    func testAnAnswerThatAppliesNothingIsRecordedWithoutAChange() {
+        // As in the real Lookout: only a yes that applies a change goes on Changes. "Not now", or a yes to a plain question, is
+        // recorded and the question leaves Waiting, and Changes stays as it was.
+        let demo = DemoLookout()
+        let before = demo.snapshot().changes.count
+        for (id, option) in [(DemoLookout.questionId, "yes"), (DemoLookout.applyId, "no")] {
+            let r = demo.perform(.answer(id: id, option: option))
+            XCTAssertEqual(r.flash?.text, "Done. Your answer was recorded.")
+            XCTAssertFalse(demo.snapshot().asks.contains { $0.id == id })
+        }
+        XCTAssertEqual(demo.snapshot().changes.count, before)
     }
 
     func testAnApplyAnswerAndTheNativeScreensAgree() async throws {

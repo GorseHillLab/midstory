@@ -256,7 +256,7 @@ struct ConsoleView: View {
             await model.refresh()
         }
         .onReceive(model.$demoResets.dropFirst()) { _ in path = "/" } // "Reset the demo" starts it over at Waiting
-        .task(id: LoadKey(ready: ready, path: path)) {
+        .task(id: LoadKey(ready: ready, path: path, resets: model.demoResets)) {
             guard ready, let base = model.base, let p = path else { return }
             if model.isDemo {
                 controller.loadDemo(path: p)
@@ -267,7 +267,8 @@ struct ConsoleView: View {
         }
     }
 
-    private struct LoadKey: Equatable { let ready: Bool; let path: String? }
+    /// `resets` reloads the page after "Reset the demo" even when the path was already "/" (demo taps never change `path`).
+    private struct LoadKey: Equatable { let ready: Bool; let path: String?; let resets: Int }
 
     @ViewBuilder private var content: some View {
         if case .failed(let why) = session.state, !model.isDemo {

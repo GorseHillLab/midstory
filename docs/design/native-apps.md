@@ -441,8 +441,8 @@ The Mac app's own screens and the iPhone's native screens share the organizer lo
   The web view's navigation delegate cancels every navigation: a link the person tapped in the page itself that `DemoAction.parse`
   accepts (an exact shape, no query, fragment, port or user) goes to `DemoLookout.perform`, which uses the same `answer`, `undo` and
   `dismiss` as the native screens, and the page it leads to is loaded from memory; anything else is refused. The pages keep the
-  strict policy (`default-src 'none'`, inline style only, no script). Every answer is recorded as a change, so Undo can bring the
-  question back where it was. The demo holds no token, makes no network call and writes nothing; **Reset the demo** in Settings
+  strict policy (`default-src 'none'`, inline style only, no script). As in the real Lookout, only a yes that applies a change goes on
+  Changes, and Undo there brings the question back where it was; any other answer is recorded and the question leaves Waiting. The demo holds no token, makes no network call and writes nothing; **Reset the demo** in Settings
   (or a fresh launch) makes a new `DemoLookout`.
 - **Where it is used:** on the Mac, the starting, choose-a-home, needs-services, blocked and problem screens, the services banner,
   the Pair a phone sheet and the Devices window; on the iPhone, the welcome screen, Pairing, Settings and the note sheet's form.

@@ -346,15 +346,16 @@ Write down: pages opened with no step (yes/no) ___; one child line (yes/no) ___;
 
 ### 2.8b The demo answers its questions
 No Mac needed. On a fresh install (or after **Leave the demo**), tap **TRY THE DEMO (NO MAC NEEDED)**.
-1. On Waiting, tap the filled **Do it** on the first question. Should happen: the next question shows, with a line saying it was
-   recorded, and the count on the Waiting button drops by one.
-2. Press **Changes**. Should happen: the answer is the first line, with **Undo**. Tap **Undo**. Should happen: the line says
-   "(undone)" and Waiting has the question back, first, with its count.
+1. On Waiting, press **Next** to "Add Pat Example's reply to today's note?" and tap the filled **Do it**. Should happen: the next
+   question shows, with "Done. Your answer was recorded. You can undo the change on Changes.", and the count on the Waiting
+   button drops by one. Tap **Not now** on another question: it is recorded too, with no line on Changes.
+2. Press **Changes**. Should happen: "Applied: Add Pat Example's reply to today's note?" is the first line, with **Undo**. Tap
+   **Undo**. Should happen: the line says "(undone)" and Waiting has the question back in its place, with its count.
 3. Press **Today** and tap a line in the checklist twice. Should happen: it is ticked and struck through, then clear again.
 4. Press **More**, then **Record** and **Settings**. Should happen: each opens the app's own screen. In Settings tap **Reset the
    demo**. Should happen: Waiting shows "1 of 4" again and Changes holds only its first two lines.
 5. Answer every question. Should happen: the owl sleeps and the page says "All clear. The lookout is napping."
-Write down: answering moved the question to Changes (yes/no) ___; Undo brought it back (yes/no) ___; the tick stayed struck through (yes/no) ___; reset worked (yes/no) ___
+Write down: the applied yes moved to Changes, Not now didn't (yes/no) ___; Undo brought it back (yes/no) ___; the tick stayed struck through (yes/no) ___; reset worked (yes/no) ___
 
 ### 2.9 Pairing a second Mac [SAFETY]
 1. Leave notes waiting for Mac A (turn its Lookout off first). Pair the phone with Mac B.
