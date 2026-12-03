@@ -264,11 +264,15 @@ def _summary(h, _device, _body):
         newest = ctx.writer().history(1)
     except MidstoryError:
         newest = []
+    try:
+        chosen = theme.load(home)
+    except Exception:  # noqa: BLE001 - the apps never lose their summary over a colour
+        chosen = theme.DEFAULT
     return 200, {
         "schema": _schema("summary"), "waiting": summary.open_asks, "blocking": summary.blockers,
         "status": status_mod.render_text(summary), "all_well": summary.all_well,
         "newest_change": _iso(newest[0].at) if newest else None,
-        "theme": theme.load(home),  # the one Lookout-wide colour theme, so the apps colour their own screens to match
+        "theme": chosen,  # the one Lookout-wide colour theme, so the apps colour their own screens to match
     }
 
 

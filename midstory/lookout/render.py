@@ -15,6 +15,8 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 from zoneinfo import ZoneInfo
 
+from midstory.lookout import theme as theme_mod
+
 # The files the Lookout serves under /static/, by exact request path (never a path built from the request).
 STATIC = {
     "/static/lookout.css": ("lookout.css", "text/css; charset=utf-8"),
@@ -204,7 +206,7 @@ def owl_svg(state: str, size: str = "") -> str:
 
 THEME_LIGHT = "#C7CDBE"  # the screen's colour in Classic (light) and in Night (dark): the browser bar and the web manifest
 THEME_DARK = "#151A14"
-THEME_NAMES = ("system", "classic", "backlight", "paper", "night", "amber")  # the same names as theme.THEMES
+THEME_NAMES = theme_mod.THEMES
 
 
 def layout(title: str, here: str, body: str, *, bare: bool = False, wide: bool = False) -> str:
