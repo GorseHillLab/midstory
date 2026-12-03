@@ -497,11 +497,12 @@ easy to read.
 Write down: Mac window (yes/no) ___; Safari (yes/no) ___
 
 ### C.4a The theme
-On the Mac window, open More, then Setup, then Theme. Choose each of the six in turn, then press Save. On the Mac, also click one choice, step through the themes with the arrow
-keys (the page must not reload or save while you step), then press Save. Repeat on the phone (Safari and the iPhone
-app). Then choose "Match the system" and switch macOS and the iPhone to dark mode and back.
-Should happen: the page changes the moment you choose (a preview), and it stays after Save and a reload; the choice shows on the other device too (the
-iPhone app after it refreshes); "Match the system" is pale Classic by day and dark Night after dark; all text stays easy to read.
+On the Mac window, open More, then Setup, then Theme. Choose each of the six in turn, pressing Save after each. On the Mac,
+also click one choice, step through the themes with the arrow keys (the page must not reload or save while you step), then
+press Save. Repeat on the phone (Safari and the iPhone app). Then choose "Match the system", press Save, and switch macOS and
+the iPhone to dark mode and back.
+Should happen: the page changes the moment you choose (a preview), and it stays after Save and a reload; the choice shows on
+the other device too (the iPhone app after it refreshes); "Match the system" is pale Classic by day and dark Night after dark; all text stays easy to read.
 Write down: Mac (yes/no) ___; Safari (yes/no) ___; iPhone app (yes/no) ___; Match the system in dark mode (yes/no) ___
 
 ### C.5 The iPhone's Record and Settings
