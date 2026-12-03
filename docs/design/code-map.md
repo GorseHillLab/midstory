@@ -254,7 +254,7 @@ For the maintainer and CI.
 - `tools/release.py` (300 lines): Version bump, changelog section and wheel check; never tags, pushes or publishes.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
-- `tools/demo_video.py` (830 lines): Makes the silent demo video from invented notes; runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's screenshots instead (the `STILLS` list), with the same check before each one.
+- `tools/demo_video.py` (850 lines): Makes the silent demo video from invented notes; runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's screenshots instead (the `STILLS` list), with the same check before each one.
 
 ## README images
 

@@ -14,3 +14,7 @@ apps/apple/Midstory.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.r
 apps/apple/Midstory.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved secret  # Package.resolved is written by Xcode: a manifest hash and the pinned Sparkle commit, both public
 apps/apple/scripts/appcast.py web-address  # Sparkle's fixed XML namespace name for appcasts; it is an identifier, not a link that is fetched
 tests/test_apple_updates.py web-address  # Sparkle's fixed XML namespace name for appcasts, to read the feed the script writes
+docs/images/desktop-lookout.png binary-file  # README screenshot of the demo's invented notes; each image was viewed before it was listed, and a new image needs its own line
+docs/images/phone-decision.png binary-file  # README screenshot of the demo's invented notes; viewed before it was listed
+docs/images/phone-change.png binary-file  # README screenshot of the demo's invented notes; viewed before it was listed
+docs/images/phone-undo.png binary-file  # README screenshot of the demo's invented notes; viewed before it was listed

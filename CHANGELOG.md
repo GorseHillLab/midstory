@@ -22,6 +22,8 @@ Changes since 0.1.0 (commit 38b8733):
   environment. One failing job in the test run no longer cancels the others. The bundle check waits up to 30 seconds for the
   Lookout (GitHub's Mac runners are slow) and shows the Lookout's own output when it fails.
 - **Roadmap.** Says where the build stands: v0.1 is built, and phase 4 is under way.
+- **Screenshots in the README.** `tools/demo_video.py --stills DIR` takes four screenshots of the demo's invented notes (three
+  phone, one desktop), with the same check for paths and names before each one. They are in `docs/images/`.
 
 ## 0.1.0 - 2026-12-02 (preview)
 
@@ -59,8 +61,6 @@ GitHub, which is private for now. There is no public download and nothing on a p
   [on your desktop](docs/lookout-on-your-desktop.md) and [on your phone](docs/lookout-on-your-phone.md).
 - **A JSON API for native apps.** `/api/v1/` carries pairing (app and browser kinds, with a proof that the server is your
   Lookout), asks, answers, changes, undo, notes and voice notes. There is a limit on paired devices, a pairing code can be revoked, and a device can be forgotten.
-- **Screenshots in the README.** `tools/demo_video.py --stills DIR` takes four screenshots of the demo's invented notes (three
-  phone, one desktop), with the same check for paths and names before each one. They are in `docs/images/`.
 - **Services.** The timers and the Lookout service run isolated (`python -I`) and carry an owner record, so the command line and
   the Mac app never fight over them. `midstory schedule restart` picks up an update.
 - **Retention.** Spoken words are removed after 30 days: closed reword requests, run logs, proposals and plans go too, and
