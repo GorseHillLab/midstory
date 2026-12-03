@@ -5,7 +5,18 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
-Midstory is pre-release and is not published to a package index. What exists today:
+Changes since 0.1.0 (commit 38b8733):
+
+- **Tests and CI.** Every test now starts without the XDG folder settings, so a test never reads a folder set in the
+  environment. One failing job in the test run no longer cancels the others.
+- **Roadmap.** Says where the build stands: v0.1 is built, and phase 4 is under way.
+
+## 0.1.0 - 2026-12-02 (preview)
+
+The first signed, notarized Mac build, made from commit 38b8733 for invited testers only. It is for Apple-silicon Macs on
+macOS 14 or newer. **Updates are off:** there is no update feed or key yet, so **Check for Updates…** is greyed out, and a new
+version means downloading a new zip. It goes out as `Midstory-0.1.0.zip` on the Releases page of the Midstory repository on
+GitHub, which is private for now. There is no public download and nothing on a package index. What it contains:
 
 - **The kernel.** Configuration, a scheduler, a job runner, and one guarded writer. No job writes notes directly; the writer
   applies only what you approved, records each change before making it, and `midstory undo` puts your notes back. New jobs
@@ -42,10 +53,10 @@ Midstory is pre-release and is not published to a package index. What exists tod
   undo does not need them.
 - **Tester report.** `midstory report` writes a problem report with names, paths and links scrubbed out, safe to send. See
   [testing Midstory](docs/testing-midstory.md).
-- **Apps, not released yet.** A Mac app builds and runs; an iPhone app and an Apple Watch app are built and tested in the
-  simulator. None is released yet, and the iPhone and watch apps need real devices for the last checks. See
-  [install](docs/install.md).
-- **Signed Mac releases and updates.** `apps/apple/scripts/release-mac.sh` builds a fresh runtime and app in a private folder,
+- **Apps.** The Mac app is released (see above). An iPhone app and an Apple Watch app are built and tested in the
+  simulator, and `apps/apple/scripts/install-iphone.sh` puts them on your own devices. They are not released, and they need
+  real devices for the last checks. See [install](docs/install.md).
+- **Signed Mac releases, and updates for later.** `apps/apple/scripts/release-mac.sh` builds a fresh runtime and app in a private folder,
   signs every program with a Developer ID certificate, checks the signing, sends the app to Apple to be notarized, staples it
   and zips it. It refuses a checkout with changes or stray files git does not show. Updates come through Sparkle, pinned to one
   release: the feed and every update are signed, the app asks before installing, a release proves its update key matches the
