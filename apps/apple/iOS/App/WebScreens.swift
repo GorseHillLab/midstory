@@ -86,7 +86,7 @@ final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
 @MainActor
 final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
-    /// True once the loaded page carries its own link to `/app/record` (the console's header keys), so the app's strip can go.
+    /// True once the loaded page carries the Lookout's own strip of page buttons (its link to `/more`), so the app's own bar can go.
     @Published private(set) var pageHasKeys = false
     /// Set when a page could not be loaded: one sentence.
     @Published private(set) var failure: String?
@@ -164,7 +164,7 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
         }
     }
 
-    /// Looks for the console's own header keys after each load. The script runs in an isolated content world, never the page's.
+    /// Looks for the Lookout's own strip of page buttons after each load. The script runs in an isolated content world, never the page's.
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard !demo else { return }
         webView.evaluateJavaScript(ConsoleNavigation.pageHasKeysScript, in: nil, in: .defaultClient) { [weak self] result in
@@ -263,7 +263,7 @@ struct ConsoleView: View {
     }
 }
 
-/// The slim header strip until the Lookout's own page has RECORD and SETTINGS keys: grey-green panel, a black MIDSTORY plate and two
+/// The slim header strip until the Lookout's own page has its strip of page buttons: grey-green panel, a black MIDSTORY plate and two
 /// square pushbuttons.
 struct ConsoleStrip: View {
     let waiting: Int
