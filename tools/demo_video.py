@@ -124,8 +124,8 @@ UNDO_BUTTON = 'form[action$="/undo"] button'
 STORYBOARD: tuple[Scene, ...] = (
     Scene("title", "An AI chief of staff for your Markdown notes: it proposes, you decide, one writer applies, and everything can "
           "be undone.", card=("MIDSTORY", "A demo on invented notes"), hold=4),
-    Scene("today", "This is Midstory's Today page, on invented notes for a made-up team. The lamps at the top are dark because "
-          "nothing needs you yet. Everything in this video is invented, and nothing is sent anywhere.",
+    Scene("today", "This is Midstory's Today page, on invented notes for a made-up team. The quiet line under the title names a "
+          "problem only when there is one. Everything in this video is invented, and nothing is sent anywhere.",
           steps=(Open("/today"),), hold=2),
     Scene("waiting", "Midstory read yesterday's two meeting transcripts and proposes seven changes: two new meeting notes, a line "
           "in the daily note and four additions to people's pages. Nothing changes until you say yes.",
@@ -133,7 +133,7 @@ STORYBOARD: tuple[Scene, ...] = (
     Scene("diff", "Here is exactly what it would write, line by line. A job never writes to your notes itself; it can only "
           "propose, and you see the change first.",
           steps=(Open("/?ask={meeting}"),), view=View(scroll="details.plan", open_details=True), hold=2),
-    Scene("yes", "You decide. On a phone this is one tap. The green button applies the change; the other one leaves your notes exactly as they are.",
+    Scene("yes", "You decide. On a phone this is one tap. The filled button applies the change; the other one leaves your notes exactly as they are.",
           view=View(scroll=YES_BUTTON, highlight=YES_BUTTON), hold=2),
     Scene("yes-pressed", "That tap is a real form post to Midstory's Lookout. One guarded writer applies what you approved, and "
           "saves what it needs to put things back.", steps=(YES,), hold=2),

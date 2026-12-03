@@ -20,6 +20,7 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   as on a plain line, and a done line's strike-through doesn't cross it.
 - Today no longer shows the daily note's front matter (the `---` block with its date and tags) as text, as Commitments already
   didn't.
+- The demo video's captions describe the organizer look (the quiet status line, the filled button), not the console's lamps.
 
 ## 0.1.3 - 2026-12-03 (preview)
 
