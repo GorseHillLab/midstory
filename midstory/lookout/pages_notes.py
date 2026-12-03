@@ -38,15 +38,16 @@ def href(ident: str) -> str:
 
 
 def link_map(writer, path: str) -> tuple[str | None, dict[str, str]]:
-    """(the note's text, {raw line: item id}) for the Today page. A line that appears twice gets no link: its id is ambiguous."""
+    """(the note's text, {raw line: item id}) for the Today page. A line whose exact text appears more than once in the note (a
+    copy in a code block counts) gets no link: its id is ambiguous."""
     note = writer.storage.read(path)
     if note is None:
         return None, {}
     items = itemnotes.list_items(path, note.text)
     count: dict[str, int] = {}
-    for it in items:
-        count[it.id] = count.get(it.id, 0) + 1
-    return note.text, {it.text: it.id for it in items if count[it.id] == 1}
+    for raw in note.text.split("\n"):
+        count[raw.rstrip("\r")] = count.get(raw.rstrip("\r"), 0) + 1
+    return note.text, {it.text: it.id for it in items if count.get(it.text, 0) == 1}
 
 
 def strip_front_matter(text: str) -> str:

@@ -147,6 +147,27 @@ def test_refusals_change_nothing(env):
     assert (env.notes / DAILY).read_text() == changed and not env.writer.history(3)
 
 
+def test_a_note_mixing_line_endings_is_refused_and_untouched(env):
+    mixed = b"- [ ] One\r\n- [ ] Two\n"
+    (env.notes / DAILY).write_bytes(mixed)
+    with pytest.raises(Refused, match="line endings"):
+        _set(env, item(env, DAILY, "- [ ] Two").id, True)
+    with pytest.raises(Refused, match="line endings"):
+        itemnotes.add_detail(env.writer, item(env, DAILY, "- [ ] Two").id, "a detail", env.allowed)
+    assert (env.notes / DAILY).read_bytes() == mixed and not env.writer.history(3)
+
+
+def test_a_copy_in_a_code_block_gets_no_link_and_no_checkbox(lk):
+    (lk.notes / DAILY).write_text("- [ ] Send it\n\n```\n- [ ] Send it\n```\n")
+    page = req(lk, "GET", "/today")[2]
+    assert page.count("Send it") == 2 and "/note?item=Daily" not in page and 'value="Daily/' not in page
+
+
+def test_a_fenced_line_is_never_linked_even_when_the_map_has_it():
+    out = _md("```\n- [ ] Send it\n```\n- [ ] Other\n", {"- [ ] Send it": "Daily/d.md@aaaaaaaa", "- [ ] Other": "Daily/d.md@bbbbbbbb"})
+    assert "aaaaaaaa" not in out and "bbbbbbbb" in out
+
+
 # ------------------------------------------------------------------ the route
 
 

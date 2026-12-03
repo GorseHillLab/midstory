@@ -197,6 +197,17 @@ def detail_indent(lines: list[str], item: Item) -> str:
     return " " * (min(steps) if steps else 2)
 
 
+MIXED_ENDINGS = (
+    "That note mixes two kinds of line endings, so Midstory won't rewrite it and nothing was changed. "
+    "Make the change by hand, or make the line endings the same first."
+)
+
+
+def _mixed_endings(text: str) -> bool:
+    """True when the note holds both `\\r\\n` and a bare `\\n`: the writer would give every line the same ending."""
+    return "\r\n" in text and "\n" in text.replace("\r\n", "")
+
+
 def add_detail(
     writer: Writer, ident: str, text: str, allowed: tuple[str, ...], *, prefix: str | None = None, via: str | None = None
 ) -> str:
@@ -210,6 +221,8 @@ def add_detail(
     if prefix is not None:
         text = f"{check_text(prefix, prefix=True)} {text}"
     note, item = _find(writer, ident, allowed)
+    if _mixed_endings(note.text):
+        raise Refused(MIXED_ENDINGS)
     lines = note.text.split("\n")
     sub = f"{detail_indent(lines, item)}- {text}"
     problem = executable_problem(sub)  # the new line on its own, whatever the note already holds
@@ -251,6 +264,8 @@ def set_done(
     """
     via = check_via(via)
     note, item = _find(writer, ident, allowed)
+    if _mixed_endings(note.text):
+        raise Refused(MIXED_ENDINGS)
     lines = note.text.split("\n")
     raw = lines[item.line_no]
     m = _CHECKBOX.match(raw)

@@ -494,6 +494,9 @@ _ITEM = re.compile(r"^\s*(?:[-*+]|\d{1,3}[.)])\s+(.*)$")
 _TASK = re.compile(r"^\[([ xX])\](?:\s+(.*))?$")
 
 
+_FENCE_LINE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
 def line_anchor(ident: str) -> str:
     """The page anchor of one list line, from its item id (letters, digits and dashes only)."""
     return "t-" + re.sub(r"[^A-Za-z0-9]+", "-", ident)
@@ -525,6 +528,7 @@ def markdown(text: str, links: dict[str, str] | None = None, token: str = "") ->
     out: list[str] = []
     para: list[str] = []
     in_list = False
+    fence = ""  # inside a fenced block no line is linked: a copy of a real line there must not carry its id
 
     def flush() -> None:
         if para:
@@ -538,6 +542,12 @@ def markdown(text: str, links: dict[str, str] | None = None, token: str = "") ->
             in_list = False
 
     for line in text.replace("\r\n", "\n").replace("\r", "\n").split("\n")[:2000]:
+        fm = _FENCE_LINE.match(line)
+        if fm:
+            if not fence:
+                fence = fm.group(1)[0]
+            elif fm.group(1)[0] == fence:
+                fence = ""
         h = _HEADING.match(line)
         item = _ITEM.match(line)
         if h:
@@ -549,7 +559,7 @@ def markdown(text: str, links: dict[str, str] | None = None, token: str = "") ->
             if not in_list:
                 out.append("<ul>")
                 in_list = True
-            ident = links.get(line.rstrip("\r")) if links else None
+            ident = links.get(line.rstrip("\r")) if links and not fence else None
             more = f' <a class="add-note" href="/note?item={esc(quote(ident, safe=""))}">Add a note</a>' if ident else ""
             task = _TASK.match(item.group(1))
             if task:
