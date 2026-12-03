@@ -28,25 +28,50 @@ enum Organizer {
     /// The card fill: `--tint` laid over the screen.
     static var tint: Color { role({ $0.tint.hex }, alpha: { $0.tint.alpha }) }
 
-    /// Headings, numbers and buttons: DotGothic16, never below 16 points, scaled with Dynamic Type.
+    /// Headings, numbers and buttons: DotGothic16, scaled with Dynamic Type but never below 16 points.
     static func heading(_ size: CGFloat = 16, relativeTo style: Font.TextStyle = .headline) -> Font {
-        .custom(OrganizerType.headingFont, size: CGFloat(OrganizerType.headingSize(Double(size))), relativeTo: style)
+        scaled(OrganizerType.headingFont, base: CGFloat(OrganizerType.headingSize(Double(size))), floor: 16, style: style)
     }
-    /// Everything else: Atkinson Hyperlegible, never below 13 points, scaled with Dynamic Type.
+    /// Everything else: Atkinson Hyperlegible, scaled with Dynamic Type but never below 13 points.
     static func body(_ size: CGFloat = 15, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom(OrganizerType.bodyFont, size: CGFloat(OrganizerType.bodySize(Double(size))), relativeTo: style)
+        scaled(OrganizerType.bodyFont, base: CGFloat(OrganizerType.bodySize(Double(size))), floor: 13, style: style)
     }
     static func bodyBold(_ size: CGFloat = 15, relativeTo style: Font.TextStyle = .body) -> Font {
-        .custom(OrganizerType.bodyBoldFont, size: CGFloat(OrganizerType.bodySize(Double(size))), relativeTo: style)
+        scaled(OrganizerType.bodyBoldFont, base: CGFloat(OrganizerType.bodySize(Double(size))), floor: 13, style: style)
     }
     /// Small print (a footnote): 13 points.
     static var small: Font { body(13, relativeTo: .footnote) }
+
+    /// Scales `base` with the phone's current Dynamic Type setting for `style`, then holds the result at `floor` or more (a smaller
+    /// text size would otherwise shrink 13-point text below the look's legibility rule). The system font stands in if the font
+    /// did not load.
+    static func scaled(_ name: String, base: CGFloat, floor: CGFloat, style: Font.TextStyle) -> Font {
+        let size = max(floor, UIFontMetrics(forTextStyle: uiStyle(style)).scaledValue(for: base))
+        return UIFont(name: name, size: size) != nil ? .custom(name, fixedSize: size) : .system(size: size)
+    }
+
+    private static func uiStyle(_ style: Font.TextStyle) -> UIFont.TextStyle {
+        switch style {
+        case .largeTitle: return .largeTitle
+        case .title: return .title1
+        case .title2: return .title2
+        case .title3: return .title3
+        case .headline: return .headline
+        case .subheadline: return .subheadline
+        case .callout: return .callout
+        case .footnote: return .footnote
+        case .caption: return .caption1
+        case .caption2: return .caption2
+        default: return .body
+        }
+    }
 }
 
 /// The title tab: ink with screen-coloured text, square at the bottom left, like a folder tab.
 struct OrganizerTab: View {
     let text: String
     var size: CGFloat = 18
+    @Environment(\.dynamicTypeSize) private var typeSize // read so the text size is looked up again when it changes
     var body: some View {
         Text(text)
             .font(Organizer.heading(size, relativeTo: .title3)).lineLimit(1).minimumScaleFactor(0.8)
@@ -228,71 +253,4 @@ extension View {
             .tint(Organizer.ink)
             .foregroundStyle(Organizer.ink)
     }
-}
-
-// MARK: - Old names
-
-// `WebScreens.swift` (the Lookout's web view, rewritten by another change) still uses the console look's names. They stay, drawn in
-// the organizer look, until that file moves to the `Organizer*` names; then this section goes.
-
-enum Console {
-    /// The screen colour (was the panel's backdrop).
-    static var steel2: Color { Organizer.screen }
-    /// The strip's old background: now the screen colour too.
-    static var steel: Color { Organizer.screen }
-    /// The old panel edge: now ink.
-    static var edge: Color { Organizer.ink }
-    /// Screen text.
-    static func mono(_ style: Font.TextStyle = .body) -> Font { Organizer.body(style == .footnote ? 13 : 15, relativeTo: style) }
-}
-
-/// The old title plate: now the title tab.
-struct Plate: View {
-    let text: String
-    var size: CGFloat = 15
-    var body: some View { OrganizerTab(text: text, size: size) }
-}
-
-/// The old panel: now a screen with its title tab.
-struct ConsolePanel<Content: View>: View {
-    var title: String?
-    @ViewBuilder var content: Content
-    var body: some View { OrganizerScreen(title: title) { content } }
-}
-
-/// The old square pushbutton: now a rounded button; `lit` is the filled one.
-struct PushbuttonStyle: ButtonStyle {
-    var lit = false
-    var minHeight: CGFloat = 58
-    func makeBody(configuration: Configuration) -> some View {
-        OrganizerButtonStyle(filled: lit, minHeight: minHeight, fillsWidth: true).makeBody(configuration: configuration)
-    }
-}
-
-/// The old DOS button: now a rounded button; `def` is the filled one.
-struct DOSButtonStyle: ButtonStyle {
-    var def = false
-    var quiet = false
-    func makeBody(configuration: Configuration) -> some View {
-        OrganizerButtonStyle(filled: def).makeBody(configuration: configuration)
-    }
-}
-
-/// The old DOS screen: now plain content on the screen colour (the bar's text is not drawn; the title tab above it names the screen).
-struct DOSScreen<Content: View>: View {
-    var bar: String
-    @ViewBuilder var content: Content
-    var body: some View {
-        VStack(alignment: .leading, spacing: 18) { content }
-            .font(Organizer.body())
-            .foregroundStyle(Organizer.ink)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The old DOS dialog: now an outlined card.
-struct DOSDialog<Content: View>: View {
-    var title: String
-    @ViewBuilder var content: Content
-    var body: some View { OrganizerCard(title: title) { content } }
 }

@@ -104,8 +104,8 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
         webView.navigationDelegate = self
         webView.uiDelegate = self
         webView.isOpaque = false
-        webView.backgroundColor = UIColor(Console.steel2)
-        webView.scrollView.backgroundColor = UIColor(Console.steel2)
+        webView.backgroundColor = UIColor(Organizer.screen)
+        webView.scrollView.backgroundColor = UIColor(Organizer.screen)
         webView.allowsBackForwardNavigationGestures = true
         let refresh = UIRefreshControl()
         refresh.addAction(UIAction { [weak self, weak refresh] _ in
@@ -215,7 +215,7 @@ struct ConsoleView: View {
                 OrganizerStrip(waiting: model.summary?.waiting ?? 0, current: nil, openPage: { path = $0 }, openNative: openNative)
             }
         }
-        .background(Console.steel2.ignoresSafeArea())
+        .background(Organizer.screen.ignoresSafeArea())
         .task {
             controller.onNative = openNative
             controller.onPullToRefresh = { await refresh() }
@@ -237,17 +237,19 @@ struct ConsoleView: View {
 
     @ViewBuilder private var content: some View {
         if case .failed(let why) = session.state, !model.isDemo {
-            ConsoleErrorView(headline: "The console couldn't be opened.", why: why, offline: model.offline) {
+            OrganizerErrorView(headline: "The console couldn't be opened.", why: why, offline: model.offline) {
                 Task { await session.signIn(model: model, force: true); if path == nil { path = "/" } }
             }
         } else if let why = controller.failure, !model.isDemo {
-            ConsoleErrorView(headline: "That page couldn't be opened.", why: why, offline: model.offline) { Task { await refresh() } }
+            OrganizerErrorView(headline: "That page couldn't be opened.", why: why, offline: model.offline) { Task { await refresh() } }
         } else if ready {
             WebHost(controller: controller)
         } else {
-            ConsolePanel {
-                DOSScreen(bar: "MIDSTORY") { Text("Opening the console from your Mac…") }
+            OrganizerScreen(title: "Midstory") {
+                Text("Opening the console from your Mac…")
+                Spacer(minLength: 0)
             }
+            .accessibilityElement(children: .combine)
             .accessibilityLabel("Opening the console from your Mac")
         }
     }
@@ -265,22 +267,20 @@ struct ConsoleView: View {
     }
 }
 
-/// A page that couldn't open: a DOS dialog with the reason and a green Try again button.
-struct ConsoleErrorView: View {
+/// A page that couldn't open: an outlined card with the reason and a filled Try again button.
+struct OrganizerErrorView: View {
     let headline: String
     let why: String
     let offline: String?
     let retry: () -> Void
 
     var body: some View {
-        ConsolePanel(title: "Midstory") {
-            DOSScreen(bar: "ERROR") {
-                DOSDialog(title: "Not opened") {
-                    Text(headline)
-                    Text(why)
-                    if let offline = offline { Text(offline).font(Console.mono(.footnote)) }
-                    HStack { Spacer(); Button("Try again", action: retry).buttonStyle(DOSButtonStyle(def: true)); Spacer() }
-                }
+        OrganizerScreen(title: "Midstory") {
+            OrganizerCard(title: "Not opened") {
+                Text(headline)
+                Text(why)
+                if let offline = offline { Text(offline).font(Organizer.small) }
+                HStack { Spacer(); Button("Try again", action: retry).buttonStyle(OrganizerButtonStyle(filled: true)); Spacer() }
             }
             Spacer(minLength: 0)
         }
