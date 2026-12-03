@@ -127,6 +127,52 @@ account are yours. Every value below is invented.
    `MIDSTORY_SIGNING_LOCAL` and the rest); they work only with the tests' own switch, `MIDSTORY_TESTING=1`, and the build record
    says when it was set.
 
+**What the first real release showed** (Midstory 0.1.0, made with `--no-updates`):
+
+- **It takes about 35 minutes** from start to finish. Most of that is waiting for Apple's notary service. The build and the
+  signing take a small part of it.
+- **The first time `codesign` uses your Developer ID key, macOS asks for permission.** The dialog says `codesign` wants to use a
+  key in your keychain. Click **Always Allow**, and enter your login password if it asks. *Allow* covers one use only, and `codesign` signs many
+  programs, so you would be asked again and again. Stay at the Mac for the first signing step.
+- **Keep the Mac unlocked and awake for the whole run.** A locked screen hides the notary login from the script (see "Once", step
+  4), and a sleeping Mac stalls a run that takes this long. Wrap the command so the Mac stays awake:
+
+  ```
+  caffeinate -d -i apps/apple/scripts/release-mac.sh --no-updates
+  ```
+
+**Check the finished zip as a tester would get it.** A downloaded app is marked as quarantined, and Gatekeeper judges it only then,
+so look at a copy that has the mark. Do this in a new, empty folder, not in the release folder:
+
+```
+mkdir ~/midstory-check && cd ~/midstory-check
+ditto -x -k /path/to/Midstory-0.1.0.zip .
+xattr -w com.apple.quarantine "0081;$(printf %x $(date +%s));Safari;" Midstory.app
+spctl --assess --type execute -vv Midstory.app
+xcrun stapler validate Midstory.app
+codesign --verify --strict --deep Midstory.app
+syspolicy_check distribution Midstory.app
+apps/apple/scripts/check-bundle.sh Midstory.app/Contents/Resources/runtime
+```
+
+Run the last command from your checkout, where `apps/apple/scripts/` is. Each check should pass: `spctl` says `accepted` and `source=Notarized Developer ID`;
+`stapler validate` says the ticket is valid; `codesign` prints nothing; `syspolicy_check distribution` (macOS 14 and newer) reports
+no problems. `check-bundle.sh` runs the bundled Python against a temporary home and installs nothing. Last, compare the zip's
+SHA-256 with the `zip_sha256` line of the build record beside it:
+
+```
+shasum -a 256 /path/to/Midstory-0.1.0.zip
+grep zip_sha256 /path/to/Midstory-0.1.0.build.txt
+```
+
+The two hashes must match. Delete `~/midstory-check` when you are done.
+
+**Giving it to testers.** Until there is an update feed and a download site, a release goes out by hand. On the repository's
+**Releases** page on GitHub, make a new release for the tag, tick **Set as a pre-release**, attach `Midstory-0.1.0.zip`, and write
+short install notes: the Mac it needs (Apple silicon, macOS 14 or newer), unzip and drag **Midstory** to Applications, and that
+**Check for Updates…** is greyed out in this build, so a new version means a new zip. Put the zip's SHA-256 in the notes so a
+tester can check it. While the repository is private, only people you invited as collaborators can see the page.
+
 **What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):
 every program in the app, found by what is inside it and not by its name, and every nested bundle, is signed with your team by
 a "Developer ID Application" certificate (an Apple Development signature from the same team fails), has the hardened runtime
