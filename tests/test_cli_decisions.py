@@ -54,7 +54,9 @@ def test_answer_by_short_id_applies_the_proposal(env, capsys):
     before = env.snapshot()
     ask = next(a for a in env.open_asks() if a["options"])
     assert main(["ask", "answer", ask["id"][:6], "yes"]) == 0
-    assert "Answered" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "Answered" in out
+    assert f"The change was made. To undo it: midstory undo {ask['action']['run_id']}" in out  # the id step 10 needs
     assert env.snapshot() != before
     assert asks.get(env.home, ask["id"]).answer.via == "cli"
     assert env.record(ask["action"]["run_id"])["applied"] is True
@@ -63,6 +65,7 @@ def test_answer_by_short_id_applies_the_proposal(env, capsys):
 def test_answer_with_text_only_option_no_changes_nothing(env, capsys):
     a, _ = raise_two(env)
     assert main(["ask", "answer", a.id, "no", "--text", "Later, thanks"]) == 0
+    assert "midstory undo" not in capsys.readouterr().out  # nothing was changed, so there is nothing to undo
     assert asks.get(env.home, a.id).answer.text == "Later, thanks"
 
 

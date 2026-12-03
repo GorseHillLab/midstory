@@ -22,6 +22,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- `midstory ask answer ID yes` on a question that files changes now says the change was made and prints the `midstory undo`
+  command for it, as the first-hour guide says.
 - `midstory doctor --live`, and **Check the Claude sign-in (makes one call)** on Setup, told people who were signed in to sign
   in. Claude Code hands back the answer as a `StructuredOutput` tool call, which the check took for a failure; it now accepts that
   one tool, and any other tool call still fails the check.

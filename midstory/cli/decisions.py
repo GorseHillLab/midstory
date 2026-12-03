@@ -100,6 +100,11 @@ def _answer(args: argparse.Namespace) -> int:
         home.path, ask.id, option=args.option, text=args.text, nonce=ask.nonce, via="cli", handlers=home.handlers()
     )
     print(f'Answered "{done.title}" with {args.option}.')
+    action = done.action
+    if action is not None and action.do == "apply_proposal" and (args.option == action.on or args.option in action.params.get("also_on", [])):
+        run_id = action.params.get("run_id")
+        if isinstance(run_id, str) and (home.path / "changes" / run_id / "record.json").is_file():
+            print(f"The change was made. To undo it: midstory undo {run_id}")
     return 0
 
 
