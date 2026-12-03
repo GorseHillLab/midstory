@@ -55,7 +55,7 @@ If `transcripts` may not go to Claude, nothing is fetched and you get one questi
 ## Voice notes
 
 Voice notes are off until you turn them on (`enabled = true` under `[voice]` in `config.toml`, or the switch on the Lookout's
-Sources page, from this computer). A recording from a paired phone
+Sources page, under More, from this computer). A recording from a paired phone
 is turned into text on this computer, by the same speech-to-text program as your audio files; the recording is never sent to
 Claude, and the text never goes to the audio feed's transcripts folder.
 
@@ -117,7 +117,7 @@ midstory notify set
 ```
 
 It reads the topic address from standard input, and saves it with mode 600. `midstory notify` says whether a topic is saved and
-whether pushes are private; `midstory notify remove` forgets the address. You can also save it on the Lookout's Sources page.
+whether pushes are private; `midstory notify remove` forgets the address. You can also save it on the Lookout's Sources page (under More).
 
 A push is sent only in three cases: a change to your notes was put back, a job cannot go on until you answer, or a job has been
 failing for 6 hours or more. What is sent is short text that Midstory itself writes, such as "A job is waiting for your answer".

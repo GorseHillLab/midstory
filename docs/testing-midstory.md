@@ -22,9 +22,9 @@ fix it or work out why.
 
 What the first launch asks:
 
-- whether Midstory may send you notifications (macOS asks; the count of what is waiting also shows in the menu bar);
 - where its **home** goes: **Make a new home…** or **Choose an existing home…**. The home is a folder for Midstory's own
   settings and records, not your notes;
+- whether Midstory may send you notifications (macOS asks; the count of what is waiting also shows in the menu bar);
 - then it shows the setup page in its window. Pick your notes folder there and carry on. This takes the place of
   `midstory setup` in [your first hour](first-hour.md).
 

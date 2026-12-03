@@ -55,7 +55,7 @@ Nothing in `~/Notes` changes. The output ends with the same next steps as this p
 computer (see [privacy](privacy.md)). In that table, "allowed to run with Claude" only means your privacy settings let
 that kind of data go to Claude. It does not mean the module is switched on; step 4 does that.
 
-In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **Privacy** page
+In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **Privacy** page (on **More**)
 shows the same thing.
 
 ## 2. Run `doctor`
@@ -82,7 +82,7 @@ midstory doctor --live
 If `--live` says the test call failed, run `claude` by itself in a terminal, sign in, and run `doctor --live` again. Do this
 before step 9: a job that cannot reach Claude shows up only as "failed".
 
-In the Mac app: the **Setup** page shows the same checks, with a button to check your Claude sign-in (one tiny real call, only
+In the Mac app: the **Setup** page (on **More**) shows the same checks, with a button to check your Claude sign-in (one tiny real call, only
 when you press it). If the app can't find the `claude` command, a banner says so and tells you to install Claude Code before
 the jobs run.
 
@@ -98,7 +98,7 @@ proposes as a diff, asks "Apply these changes to the demo notes?", applies them 
 checks the notes are back exactly as they were. Nothing of yours is touched. Add `--yes` to skip the questions, or `--keep` to
 keep the demo folder to look at.
 
-In the Mac app: the **Setup** page has a button for the demo. It runs the same demo.
+In the Mac app: the **Setup** page (on **More**) has a **Try the demo** button. It runs the same demo.
 
 ## 4. Allow the modules
 
@@ -145,7 +145,7 @@ midstory calendar refresh
 
 After this, the timers refresh it every half hour. `midstory calendar remove` forgets every saved link.
 
-In the Mac app: use the **Sources** page. Paste the link there once; the page never shows it again and says how many links are
+In the Mac app: use the **Sources** page (on **More**). Paste the link there once; the page never shows it again and says how many links are
 saved.
 
 ## 6. Choose where meeting transcripts come from
@@ -186,7 +186,7 @@ midstory transcripts audio-run
 
 `doctor` says which program it found, or how to install one.
 
-In the Mac app: the **Sources** page sets the transcripts folder, the app that wrote it and the audio folder.
+In the Mac app: the **Sources** page (on **More**) sets the transcripts folder, the app that wrote it and the audio folder.
 
 ## 7. Start the timers
 
@@ -234,9 +234,10 @@ that says what is wrong when something needs a look. To keep it as an app with i
 [the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
 [the Lookout on your phone](lookout-on-your-phone.md).
 
-In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It shows the four buttons
-keys as the browser does. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…** in
-the toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide).
+In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It has the same four
+buttons and keys as the browser. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…**
+in the toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide;
+the next release adds a button that does it for you).
 **Devices…** in the app's menu lists what is paired.
 
 ## 9. Your first decision
@@ -273,7 +274,7 @@ After that, run the job again (`midstory run meeting-notes.daily`) or wait for i
 question "File 5 changes from Meeting notes?", and your yes applies them. The offer that comes after a clean week (step 11)
 gives you the same two choices.
 
-In the Mac app: the **Jobs** page has **Ask before each change**, **Let it file changes** and **Back to shadow**. Each raises the
+In the Mac app: the **Jobs** page (on **More**) has **Ask before each change**, **Let it file changes** and **Back to shadow**. Each raises the
 same question on the Waiting page. The page has no button to run a job now, so to try `run --dry-run` use a terminal (see
 **Install the midstory command** above), or wait for the job's next scheduled run.
 
@@ -294,7 +295,7 @@ midstory undo 20261202T121503Z-3f9a0c1e
 If you edited a note after the change, undo refuses rather than overwrite your edit. `--force` undoes it anyway, saving your
 version first.
 
-In the Mac app: the **Changes** page has the undo button for each run.
+In the Mac app: the **Changes** page has an **Undo** button for each run.
 
 ## 11. After a clean week in shadow
 
