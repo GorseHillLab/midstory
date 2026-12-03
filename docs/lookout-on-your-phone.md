@@ -78,8 +78,8 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    ```
 
    Paste the address, press Enter, then Ctrl-D. Midstory keeps it in `secrets/ntfy.url` in your Midstory home, readable only by
-   you. (You can also save it on the **Sources** page, under **More**, on your computer.) `midstory notify remove` forgets it. Treat the address
-   like a password: anyone who knows it can read your notifications.
+   you. (You can also save it on the **Sources** page, under **More**, on your computer.) `midstory notify remove` forgets it.
+   Treat the address like a password: anyone who knows it can read your notifications.
 
    A home made by `midstory init` has `[notify] private = true` in `config.toml`. Then a push says only "3 questions waiting" or
    "Midstory needs a look", with no title or details (they would pass through the ntfy server) and no link to the
@@ -110,13 +110,14 @@ question); **Settings** opens the app's settings. On **Today**, tap the box besi
 - **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes; voice notes must be turned on, see [privacy](privacy.md)) waits in the phone's outbox and uploads in the
   background, even when the app is closed. If your Mac is asleep or Tailscale is off, it says "Waiting for your Mac" and tries
   again; nothing is thrown away.
-- **Notifications.** For prompt pushes use ntfy (step 5 above). Once an iPhone app is paired,
-  each push opens the app when tapped, on that question's card: `midstory://asks/<id>`, or `midstory://` (the first
-  page) in private mode. The link holds no host name and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge
-  and posts a notice for a new blocking question when iOS gives it time.
-- **Try it with no Mac.** **TRY THE DEMO (NO MAC NEEDED)** on the first screen runs every screen on invented data. It touches no keychain, camera,
-  microphone or network.
-- **Unpair.** **Forget this Mac on this phone** in the app's **Settings** deletes the token on the phone; `midstory lookout forget <id>` ends it on the Mac.
+- **Notifications.** For prompt pushes use ntfy (step 5 above). Once an iPhone app is paired, each push opens the app when tapped,
+  on that question's card: `midstory://asks/<id>`, or `midstory://` (the first page) in private mode. The link holds no host name
+  and no secret. Without a paired iPhone app, no link is sent. The app also updates its badge and posts a notice for a new
+  blocking question when iOS gives it time.
+- **Try it with no Mac.** **TRY THE DEMO (NO MAC NEEDED)** on the first screen runs every screen on invented data. It touches no
+  keychain, camera, microphone or network.
+- **Unpair.** **Forget this Mac on this phone** in the app's **Settings** deletes the token on the phone;
+  `midstory lookout forget <id>` ends it on the Mac.
 
 ## For native apps: the JSON API
 

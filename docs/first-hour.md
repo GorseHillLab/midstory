@@ -55,8 +55,8 @@ Nothing in `~/Notes` changes. The output ends with the same next steps as this p
 computer (see [privacy](privacy.md)). In that table, "allowed to run with Claude" only means your privacy settings let
 that kind of data go to Claude. It does not mean the module is switched on; step 4 does that.
 
-In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **Privacy** page (on **More**)
-shows the same thing.
+In the Mac app: the home you chose at first launch and the setup page do this step. There is no table; the **Privacy** page (on
+**More**) shows the same thing.
 
 ## 2. Run `doctor`
 
@@ -82,9 +82,9 @@ midstory doctor --live
 If `--live` says the test call failed, run `claude` by itself in a terminal, sign in, and run `doctor --live` again. Do this
 before step 9: a job that cannot reach Claude shows up only as "failed".
 
-In the Mac app: the **Setup** page (on **More**) shows the same checks, with a button to check your Claude sign-in (one tiny real call, only
-when you press it). If the app can't find the `claude` command, a banner says so and tells you to install Claude Code before
-the jobs run.
+In the Mac app: the **Setup** page (on **More**) shows the same checks, with a button to check your Claude sign-in (one tiny real
+call, only when you press it). If the app can't find the `claude` command, a banner says so and tells you to install Claude Code
+before the jobs run.
 
 ## 3. Run the demo
 
@@ -145,8 +145,8 @@ midstory calendar refresh
 
 After this, the timers refresh it every half hour. `midstory calendar remove` forgets every saved link.
 
-In the Mac app: use the **Sources** page (on **More**). Paste the link there once; the page never shows it again and says how many links are
-saved.
+In the Mac app: use the **Sources** page (on **More**). Paste the link there once; the page never shows it again and says how many
+links are saved.
 
 ## 6. Choose where meeting transcripts come from
 
@@ -235,10 +235,9 @@ that says what is wrong when something needs a look. To keep it as an app with i
 [the Lookout on your phone](lookout-on-your-phone.md).
 
 In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It has the same four
-buttons and keys as the browser. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…**
-in the toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide;
-the next release adds a button that does it for you).
-**Devices…** in the app's menu lists what is paired.
+buttons as the browser. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…** in the
+toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide; the next
+release adds a button that does it for you). **Devices…** in the app's menu lists what is paired.
 
 ## 9. Your first decision
 
@@ -274,9 +273,9 @@ After that, run the job again (`midstory run meeting-notes.daily`) or wait for i
 question "File 5 changes from Meeting notes?", and your yes applies them. The offer that comes after a clean week (step 11)
 gives you the same two choices.
 
-In the Mac app: the **Jobs** page (on **More**) has **Ask before each change**, **Let it file changes** and **Back to shadow**. Each raises the
-same question on the Waiting page. The page has no button to run a job now, so to try `run --dry-run` use a terminal (see
-**Install the midstory command** above), or wait for the job's next scheduled run.
+In the Mac app: the **Jobs** page (on **More**) has **Ask before each change**, **Let it file changes** and **Back to shadow**.
+Each raises the same question on the Waiting page. The page has no button to run a job now, so to try `run --dry-run` use a
+terminal (see **Install the midstory command** above), or wait for the job's next scheduled run.
 
 ## 10. Undo
 

@@ -117,7 +117,8 @@ midstory notify set
 ```
 
 It reads the topic address from standard input, and saves it with mode 600. `midstory notify` says whether a topic is saved and
-whether pushes are private; `midstory notify remove` forgets the address. You can also save it on the Lookout's Sources page (under More).
+whether pushes are private; `midstory notify remove` forgets the address. You can also save it on the Lookout's Sources page
+(under More).
 
 A push is sent only in three cases: a change to your notes was put back, a job cannot go on until you answer, or a job has been
 failing for 6 hours or more. What is sent is short text that Midstory itself writes, such as "A job is waiting for your answer".

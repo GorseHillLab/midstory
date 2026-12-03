@@ -130,8 +130,8 @@ until you read it and press Send. Changes you approved can be undone from **Chan
 
 ### Add a note
 
-**Record** (the first row on **More**) opens "Record a note". Under **What is it about?** pick one line (from your Commitments or today's daily note) or one
-question. A note is always tied to the thing you picked; what you say never chooses anything.
+**Record** (the first row on **More**) opens "Record a note". Under **What is it about?** pick one line (from your Commitments or
+today's daily note) or one question. A note is always tied to the thing you picked; what you say never chooses anything.
 
 - **Add a detail** puts one line under the line you picked, at once. You can undo it under Changes.
 - **Reword it** (only for lines in your Commitments note) is kept as a request for the next Commitments run, which proposes the
@@ -155,9 +155,9 @@ or was ticked since you tapped it) is never lost: choose **Add to today** or **D
 
 ### Settings
 
-**Settings** (the second row on **More**) shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and **Forget this Mac on this
-phone**. It also says how the badge works: the app checks in when iOS lets it, and posts a notice for a new question that holds
-up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md).
+**Settings** (the second row on **More**) shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and
+**Forget this Mac on this phone**. It also says how the badge works: the app checks in when iOS lets it, and posts a notice for a
+new question that holds up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md).
 
 ## The Watch app
 
@@ -207,6 +207,6 @@ Midstory clears the services.
 
 **The iPhone and Watch apps.**
 
-1. In the iPhone app, open **Settings** (on **More**) and choose **Forget this Mac on this phone**. This deletes the phone's token. Then, on the
-   Mac, open **Devices…** and forget the phone there, or run `midstory lookout forget ID`.
+1. In the iPhone app, open **Settings** (on **More**) and choose **Forget this Mac on this phone**. This deletes the phone's
+   token. Then, on the Mac, open **Devices…** and forget the phone there, or run `midstory lookout forget ID`.
 2. Delete the app from the iPhone like any other. The Watch app is inside it.
