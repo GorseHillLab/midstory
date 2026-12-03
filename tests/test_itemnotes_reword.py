@@ -316,10 +316,12 @@ def test_spoken_words_are_gone_from_the_whole_home_after_thirty_one_days(env):
     assert any(f.startswith("requests/") for f in found) and any(f.startswith("runs/") for f in found)
     assert any(f.startswith("asks/done/") for f in found)
 
-    start = max(NOW, datetime.now(timezone.utc))  # the runner closes the request at the real time
-    retention.prune_text(env.home, start + timedelta(days=29))
+    # The asks are answered at NOW, but the runner closes the request at the real time: 29 days after the earlier of the two
+    # nothing is old enough yet, and 31 days after the later one everything is (whichever day the tests run).
+    times = (NOW, datetime.now(timezone.utc))
+    retention.prune_text(env.home, min(times) + timedelta(days=29))
     assert _grep_home(env, phrase)  # not yet
-    retention.prune_text(env.home, start + timedelta(days=31))
+    retention.prune_text(env.home, max(times) + timedelta(days=31))
     assert _grep_home(env, phrase) == []
     assert (env.home / "runs" / rec.run_id / "record.json").is_file()  # status and history keep their small record
     assert asks.get(env.home, ask.id).answer.text is None and asks.get(env.home, ask.id).answer.via == "app-iphone+voice"
