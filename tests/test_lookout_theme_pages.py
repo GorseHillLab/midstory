@@ -93,6 +93,16 @@ def test_the_script_only_previews_a_theme_and_the_picker_keeps_its_save_button(e
         assert banned not in js
 
 
+def test_the_script_steps_through_the_themes_with_the_arrow_keys_itself():
+    # Safari on a Mac doesn't focus a clicked radio button, so the browser's own arrow keys can't be relied on: the script
+    # focuses the chosen theme and moves the choice itself, wrapping at the ends, and previews it without saving.
+    js = (STATIC / "lookout.js").read_text()
+    assert "radio.focus()" in js and "next.focus()" in js
+    for key in ("ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"):
+        assert key in js
+    assert "% radios.length" in js and "next.checked = true" in js and "e.preventDefault()" in js
+
+
 def test_every_theme_has_a_rule_and_system_follows_the_device_setting():
     css = (STATIC / "lookout.css").read_text()
     for name in theme.THEMES:

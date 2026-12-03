@@ -1,6 +1,7 @@
 /* The Lookout's script. Progressive only: every page works without it. No network calls, no storage, no sound.
    F1 to F4 press the four page buttons (Waiting, Today, Changes, More); PageUp and PageDown move between waiting cards;
-   buttons and page buttons get a pressed class while a pointer is down; choosing a theme previews it (Save keeps it). */
+   buttons and page buttons get a pressed class while a pointer is down; choosing a theme previews it (Save keeps it), and the
+   arrow keys then step through the themes. */
 (function () {
   "use strict";
 
@@ -36,12 +37,37 @@
 
   // The theme picker: choosing a theme only previews it, so the arrow keys can step through the choices; the Save button
   // keeps it (the form works the same without the script). Leaving the page without saving keeps nothing.
+  function themeRadio(el) {
+    var form = el && el.form;
+    return !!el && el.name === "theme" && el.type === "radio" && !!form && form.getAttribute("action") === "/theme";
+  }
+
   document.addEventListener("change", function (e) {
     var radio = e.target;
-    var form = radio && radio.form;
-    if (radio && radio.name === "theme" && radio.type === "radio" && form && form.getAttribute("action") === "/theme") {
+    if (themeRadio(radio)) {
       document.body.setAttribute("data-theme", radio.value);
+      radio.focus(); // Safari on a Mac doesn't focus a radio button that is clicked, so the arrow keys would scroll instead
     }
+  });
+
+  // The arrow keys step through the themes from the one chosen, wrapping at the ends, and preview each. The script moves the
+  // choice itself rather than leave it to the browser, so it works the same in every browser and the app's web views.
+  var THEME_STEP = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+  document.addEventListener("keydown", function (e) {
+    var step = THEME_STEP[e.key];
+    if (!step || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || !themeRadio(e.target)) {
+      return;
+    }
+    var radios = e.target.form.querySelectorAll('input[type="radio"][name="theme"]');
+    var at = Array.prototype.indexOf.call(radios, e.target);
+    if (at < 0 || radios.length < 2) {
+      return;
+    }
+    e.preventDefault();
+    var next = radios[(at + step + radios.length) % radios.length];
+    next.checked = true;
+    next.focus();
+    document.body.setAttribute("data-theme", next.value);
   });
 
   var PRESSABLE = ".strip a, .org button, .org a.btn";

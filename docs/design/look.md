@@ -32,7 +32,8 @@ battery level, and the status rules say never guess.
 - **No sound anywhere,** no glow, no scanlines.
 - **The script is optional.** Every page works without it. It does F1 to F4 for the four buttons, PageUp and PageDown between
   waiting cards, a pressed class on buttons while a pointer is down, and a preview of the theme you choose (only Save keeps
-  it, so the arrow keys can step through the themes). Saving the theme needs no script. It makes no network calls and keeps
+  it). After a theme is chosen, the arrow keys step through the themes, wrapping at the ends; the script moves the choice
+  itself, because Safari on a Mac doesn't focus a clicked radio button. Saving the theme needs no script. It makes no network calls and keeps
   nothing.
 - **Safari 17.0 must run it** (the Mac and iPhone apps show these pages in a web view): colours that follow the system use
   `prefers-color-scheme`, never `light-dark()`. (`color-mix()` is fine.)

@@ -5,6 +5,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+### Fixed
+
+- The arrow keys step through the themes in Setup, in the Mac app and in Safari on a Mac. Safari doesn't focus a
+  clicked choice, so the keys used to scroll the page instead.
+
 ## 0.1.2 - 2026-12-03 (preview)
 
 A third signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.2`. Like 0.1.1 it is for Apple-silicon

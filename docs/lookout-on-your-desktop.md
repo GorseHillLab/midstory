@@ -51,8 +51,9 @@ what is removed.
 
 **Themes.** Open **Setup** (from More), find **Theme** near the top, choose one and press Save. There are five colour themes
 (Classic, Backlight, Paper, Night and Amber), and **Match the system**, which follows your computer's light and dark mode: pale
-Classic by day, dark Night after dark. The page changes the moment you choose, but only Save keeps it. One theme is used on
-every page and every device. A phone that is paired can change the theme too, even though the rest of Setup is read-only there.
+Classic by day, dark Night after dark. The page changes the moment you choose, but only Save keeps it; after choosing one, the
+arrow keys step through the rest. One theme is used on every page and every device. A phone that is paired can change the theme
+too, even though the rest of Setup is read-only there.
 
 The window you are looking at right after `midstory setup` runs inside that terminal, on a port picked for it. Press **Install the
 timers and the Lookout service** on the Setup page and the Lookout then keeps running without the terminal, on its usual port
