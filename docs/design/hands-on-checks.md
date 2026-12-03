@@ -505,6 +505,12 @@ Should happen: the page changes the moment you choose (a preview), and it stays 
 the other device too (the iPhone app after it refreshes); "Match the system" is pale Classic by day and dark Night after dark; all text stays easy to read.
 Write down: Mac (yes/no) ___; Safari (yes/no) ___; iPhone app (yes/no) ___; Match the system in dark mode (yes/no) ___
 
+### C.4b Easy to read
+On the Mac window and the phone, look at the Waiting page with a question open, and at Today and Changes.
+Should happen: the title tab, the clock, the headings and the buttons are in a plain bold typeface that reads easily at arm's
+length; only the big question title is in pixels, and its pixels look crisp, not blurry or uneven.
+Write down: tab, buttons and headings easy to read, Mac and phone (yes/no) ___; the big title's pixels crisp (yes/no) ___
+
 ### C.5 The iPhone's Record and Settings
 In the iPhone app, open More, press Record, then close it, then press Settings.
 Should happen: Record opens the native recorder and Settings the native settings, each over the Lookout; the app shows no second

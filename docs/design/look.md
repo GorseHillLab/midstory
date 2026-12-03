@@ -171,8 +171,11 @@ These went when the organizer pages landed (the code, and the console look's pag
 
 ## Type
 
-- **DotGothic16** only for headings, numbers and buttons, at 16px or more, never smaller.
-- **Atkinson Hyperlegible** (400 and 700) for everything else, at 13px or more; body text is 15px.
+- **DotGothic16** only for large display text: the open question's title and the empty state's headline, at **24px on a phone
+  and 32px in a wide window**. Those are sizes where its dots land on whole screen pixels; never between 16 and 24, never smaller.
+- **Atkinson Hyperlegible** (400 and 700) for everything else, at 13px or more; body text is 15px. The title tab, the clock,
+  headings, dialog titles, buttons, the `!` marks and the count badges are in 700 (about 18px for the tab and headings, 17px for
+  buttons, 16px for the clock and the badges).
 - **Fallbacks:** the DotGothic16 subset has no check mark and no small pointing triangles; those fall back to Atkinson or the
   computer's own font.
 
