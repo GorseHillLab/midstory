@@ -1,6 +1,9 @@
 # Roadmap
 
-## v0.1
+**Where it stands (December 2026):** v0.1 is built. Build phases 0 to 3 are done, and phase 4, getting it ready for testers, is
+under way.
+
+## v0.1 (built; with testers next)
 
 - Morning brief, meeting notes, commitments.
 - Kernel: config, scheduler, job runner, writer with the storage interface, asks, status.
@@ -10,6 +13,8 @@
 - Demo notes.
 - Commands: init, doctor, demo, undo.
 - A Claude Code plugin.
+- Added along the way: a Mac app that runs it all, with its own Python inside, signed and notarized; an iPhone app and a Watch
+  app for decisions and voice notes; notes on single items; setup from the browser; a problem report that is safe to send.
 
 ## v0.2
 
@@ -31,9 +36,12 @@
 
 ## Build phases
 
-0. Setup
-1. Kernel
-2. Lookout
-3. Modules and sources
-4. Ready for testers
-5. Public release
+0. Setup: done.
+1. Kernel: done.
+2. Lookout: done.
+3. Modules and sources: done.
+4. Ready for testers: under way. Done: the guides, the safety reviews, the leak protection, the design pass, and the first signed,
+   notarized Mac build. Left: 3 to 5 outside testers and the fixes they need, a 3-minute video, the hands-on checks, the
+   maintainer's read of every file, and Mac app updates (an update key and a download site).
+   The bar: three outside testers get through the first hour in under an hour, and their jobs are still running a week later.
+5. Public release.
