@@ -15,18 +15,20 @@ midstory setup
 
 Your browser opens a setup page on this computer (`127.0.0.1`, a port picked for you). Press **Start setting up**: the link
 works once and for 10 minutes, and only on this computer. Then choose your notes folder (Midstory lists the Obsidian
-folders and `~/Notes` it finds, you can type a path, or have it make a new notes folder), check the time zone, and press
+folders and `~/Notes` and `~/Documents/Notes` it finds, you can type a path, or have it make a new notes folder), check the time zone, and press
 **Set up Midstory**. Midstory makes its home exactly as `midstory init` does, pairs this browser, and carries on as the
 Lookout on the **SETUP** page.
 
-From then on, use the page keys along the top (F1 to F9 on a keyboard):
+From then on, use the page keys along the top (F1 to F8 on a keyboard; a **VOICE NOTES** key joins them after **TODAY** while
+voice notes are on, and the keys after it move up one):
 
 - **SETUP** shows what `midstory doctor` shows, with a button where one helps: install the timers and the Lookout service,
   try the demo (invented notes in a temporary folder, no model call), or check your Claude sign-in (one tiny real call, only
   when you press the button).
 - **SOURCES** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
   "2 calendar links saved, last refreshed 06:10" and has **Remove all**), choose the transcripts folder and the app that wrote
-  it (any app, or LokalBot), choose the audio drop folder, and save your ntfy topic (also never shown again).
+  it (any app, or LokalBot), choose the audio drop folder, turn voice notes on or off, and save your ntfy topic (also never shown
+  again).
 - **PRIVACY** shows what each job reads and lets you choose, for each kind of data, where it may go. If you later edit
   `config.toml` for that kind, the file wins, and the page says so.
 - **JOBS** shows each job's state, schedule, next run and last result. **Ask before each change**, **Let it file changes**
@@ -87,9 +89,12 @@ opens the Lookout instead.
 
 ## The Mac app
 
-On a Mac with Apple silicon there is also a real app, `Midstory.app`. It is built from this repository for now and is not
-signed or notarized yet (see [the Mac app in the install guide](install.md#the-mac-app)). It shows the same Lookout pages in its
-own window, and adds the parts a web page can't:
+On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midstory.app`. Midstory 0.1.0 is signed with a
+Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.0.zip` on the Releases page of the
+Midstory repository on GitHub, which is private for now; there is no public download yet (see
+[the Mac app in the install guide](install.md#the-mac-app)). Updates are off in 0.1.0, so **Check for Updates…** is greyed out;
+a new version means downloading the new zip. The app shows the same Lookout pages in its own window, and adds the parts a web
+page can't:
 
 - **It offers to move itself to Applications.** If the app runs from anywhere else (Downloads, a disk image), it asks whether
   to copy itself to `/Applications` (or `~/Applications` if you can't write there), and opens the copy. It never moves
