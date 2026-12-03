@@ -5,13 +5,6 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
-- **Easier-to-read text.** The pixel font (DotGothic16) is now only on the big question title and the "All clear" headline,
-  at sizes where its dots stay sharp. The title tab, clock, headings, buttons and badges use Atkinson Hyperlegible Bold, on
-  the Lookout's pages and in the apps' own screens. The README's pictures show the new type.
-- **The iPhone app's pages open after pairing.** The phone's web view signs in to the Lookout's pages with `Origin: null`,
-  which the Lookout refused, so the app said the pages couldn't be opened. It now accepts that only together with
-  `Sec-Fetch-Site: none`, which a page from another site can't send. The app's messages say "Lookout", not "console".
-
 ## 0.1.2 - 2026-12-03 (preview)
 
 A third signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.2`. Like 0.1.1 it is for Apple-silicon
@@ -22,6 +15,9 @@ Midstory repository on GitHub. This build replaces the console look with the org
   buttons (Waiting, Today, Changes, More), along the bottom on a phone and down the left in a wide window, where Waiting also
   lists every waiting question beside the open one. Status, Jobs, Sources, Privacy, Setup and Voice notes moved onto More (with
   Record and Settings in the iPhone app). The `[▒]` colour box and Setup's card colours list are gone.
+- **Easier-to-read text.** The pixel font (DotGothic16) is now only on the big question title and the "All clear" headline,
+  at sizes where its dots stay sharp. The title tab, clock, headings, buttons and badges use Atkinson Hyperlegible Bold, on
+  the Lookout's pages and in the apps' own screens. The README's pictures show the new type.
 - **Five colour themes, and "Match the system".** In Setup, under Theme, pick Classic, Backlight, Paper, Night or Amber, or let
   the Lookout follow your device's light and dark mode; choosing one previews it and Save keeps it. One theme is used on every
   page and every device; a paired phone may change it too, though the rest of Setup stays read-only there. The apps follow it.
@@ -29,6 +25,9 @@ Midstory repository on GitHub. This build replaces the console look with the org
   windows now have a title tab, outlined cards and rounded buttons, in the Lookout's colour theme (or your device's light or
   dark mode), with DotGothic16 and Atkinson Hyperlegible built in. The Watch is unchanged.
 - **The README's pictures and the demo video's stage show the new look.**
+- **The iPhone app's pages open after pairing.** The phone's web view signs in to the Lookout's pages with `Origin: null`,
+  which the Lookout refused, so the app said the pages couldn't be opened. It now accepts that only together with
+  `Sec-Fetch-Site: none`, which a page from another site can't send. The app's messages say "Lookout", not "console".
 - **Roadmap.** Phase 4's organizer look is done: a pocket-organizer redesign of the Lookout's pages and the apps' own screens,
   with five colour themes and the theme picker.
 
