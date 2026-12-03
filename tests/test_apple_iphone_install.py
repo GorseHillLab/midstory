@@ -136,6 +136,33 @@ def test_a_watch_is_not_an_iphone(rig):
     assert r.returncode == 1 and "no iPhone found" in r.stderr
 
 
+def test_a_simulated_iphone_is_not_a_phone(rig):
+    # devicectl lists the Simulator's devices beside real ones: a simulated iPhone is "paired" and "connected" on this Mac
+    sim = device(identifier="00000000-0000-4000-8000-00000000AAAA", name="iPhone 17 Simulator")
+    sim["hardwareProperties"]["reality"] = "simulated"
+    sim["connectionProperties"]["transportType"] = "sameMachine"
+    rig.devices(sim)
+    r = rig.run()
+    assert r.returncode == 1 and "no iPhone found" in r.stderr and rig.kinds() == []
+    rig.devices(sim, device())  # beside a real phone, the real one is picked with no --device needed
+    r = rig.run()
+    assert r.returncode == 0, r.stderr
+    assert next(c for c in rig.calls() if "device install app" in c).count(PHONE_ID) == 1
+
+
+def test_the_one_reachable_phone_is_picked_over_ones_paired_before(rig):
+    # an old phone paired with this Mac once is listed as "unavailable" beside the one plugged in now
+    old = device(identifier="00000000-0000-4000-8000-00000000BBBB", name="Old Phone", tunnel="unavailable")
+    rig.devices(old, device())
+    r = rig.run()
+    assert r.returncode == 0, r.stderr
+    assert "Using Example Phone" in r.stdout
+    assert next(c for c in rig.calls() if "device install app" in c).count(PHONE_ID) == 1
+    rig.devices(old, device(identifier="00000000-0000-4000-8000-00000000CCCC", name="Spare Phone", tunnel="unavailable"))
+    r = rig.run()  # none reachable: still asks which, and builds nothing
+    assert r.returncode == 1 and "pick one" in r.stderr
+
+
 def test_unpaired_device_says_trust(rig):
     rig.devices(device(pairing="unpaired"))
     r = rig.run()

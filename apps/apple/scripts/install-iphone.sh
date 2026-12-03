@@ -92,6 +92,8 @@ if mode == "devices":
         product = find(d, "productType") or find(d, "marketingName") or ""
         if kind.lower() != "iphone" and not product.startswith("iPhone"):
             continue
+        if str(find(d, "reality") or "").lower() == "simulated":
+            continue  # devicectl lists the Simulator's devices too (hardwareProperties.reality); only a real phone counts
         name = None
         for scope in ("deviceProperties", "properties"):
             if isinstance(d.get(scope), dict) and isinstance(d[scope].get("name"), str):
@@ -131,9 +133,16 @@ if [ -n "$want" ]; then
     exit 1
   fi
 elif [ "$count" -gt 1 ]; then
-  echo "More than one iPhone is connected:" >&2
-  show_phones >&2
-  die "pick one: run this again with --device followed by its identifier, UDID or name"
+  # devicectl also lists phones that were paired once and are not here now (tunnel "unavailable"). When exactly one phone is
+  # reachable, that is the one plugged in: use it.
+  reachable="$(printf '%s\n' "$phones" | awk -F'\t' 'tolower($5) != "unavailable"')"
+  if [ -n "$reachable" ] && [ "$(printf '%s\n' "$reachable" | wc -l | tr -d ' ')" -eq 1 ]; then
+    pick="$reachable"
+  else
+    echo "More than one iPhone is known to this Mac:" >&2
+    show_phones >&2
+    die "pick one: run this again with --device followed by its identifier, UDID or name"
+  fi
 else
   pick="$phones"
 fi
