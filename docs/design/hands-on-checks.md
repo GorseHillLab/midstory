@@ -548,7 +548,9 @@ Put `- [ ] Call Pat Example` in today's daily note (a copy, never your own notes
 Untick it. Tick it again, open Changes and press Undo on that change. Then do the same from the phone.
 Should happen: ticking fills the box and strikes the line through, in the normal ink, and the line stays in place; unticking
 empties the box; the note's text changes only inside the brackets; Undo puts the line back as it was. No message appears on a tick.
-Write down: Mac tick and untick (yes/no) ___; line stayed in place, struck through (yes/no) ___; Undo restored it (yes/no) ___; phone (yes/no) ___
+On the phone, each line's **Add a note** sits after its words, inside the card, and isn't struck through on a done line; the
+note's `---` block (date, tags) doesn't show.
+Write down: Mac tick and untick (yes/no) ___; line stayed in place, struck through (yes/no) ___; Undo restored it (yes/no) ___; phone (yes/no) ___; Add a note inside the card (yes/no) ___
 
 ---
 

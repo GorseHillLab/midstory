@@ -500,19 +500,21 @@ def line_anchor(ident: str) -> str:
 
 
 def _task_li(done: bool, body: str, ident: str | None, token: str, more: str) -> str:
-    """A checklist line: a real checkbox button (a form) when the line has an item id, else a read-only box. Never raw brackets."""
-    text_html = f'<span class="task-text">{inline_md(body)}</span>'
+    """A checklist line: a real checkbox button (a form) when the line has an item id, else a read-only box. Never raw brackets.
+    `more` (the "Add a note" link) goes inside the text, so it flows after the words as on a plain line instead of taking a
+    column of its own, which squeezed it off the card at phone width."""
+    text_html = f'<span class="task-text">{inline_md(body)}{more}</span>'
     cls = "task done" if done else "task"
     if not ident:
         label = "Done" if done else "Not done"
-        return f'<li class="{cls}"><span class="box" role="img" aria-label="{label}"></span>{text_html}{more}</li>'
+        return f'<li class="{cls}"><span class="box" role="img" aria-label="{label}"></span>{text_html}</li>'
     verb = "Untick" if done else "Tick"
     name = esc(f"{verb}: {body.strip()}" if body.strip() else verb)
     return (
         f'<li class="{cls}" id="{line_anchor(ident)}"><form method="post" action="/check" class="tick">{_token(token)}'
         f'<input type="hidden" name="item" value="{esc(ident)}">'
         f'<input type="hidden" name="state" value="{"open" if done else "done"}">'
-        f'<button type="submit" class="box" aria-label="{name}"></button></form>{text_html}{more}</li>'
+        f'<button type="submit" class="box" aria-label="{name}"></button></form>{text_html}</li>'
     )
 
 

@@ -82,6 +82,8 @@ battery level, and the status rules say never guess.
 - **Done lines stay.** A ticked line stays where it is, struck through in the normal ink (readable, never faded). Nothing moves,
   hides or tidies away. The maintainer's reason: seeing a list of ticked-off items is the reward, and making done items disappear
   is much less rewarding.
+- **"Add a note" follows the words.** The small link sits at the end of the line's text, as on a plain list line, never in a
+  column of its own (that squeezed it off the card at phone width). A done line's strike-through doesn't cross it.
 
 ## On a computer: the companion window
 

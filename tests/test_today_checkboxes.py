@@ -70,6 +70,23 @@ def test_the_today_page_shows_checkboxes_for_both_notes(lk):
     assert_no_inline_code(page)
 
 
+def test_add_a_note_flows_inside_the_checklist_line_text():
+    # As its own flex column the link was squeezed to a sliver at phone width and its words ran off the card.
+    links = {"- [ ] Send it": "Daily/d.md@aaaaaaaa", "- Plain": "Daily/d.md@bbbbbbbb"}
+    out = _md("- [ ] Send it\n- Plain\n", links)
+    assert re.search(r'<span class="task-text">Send it <a class="add-note" href="/note\?item=[^"]+">Add a note</a></span></li>', out)
+    assert re.search(r'<li>Plain <a class="add-note" href="/note\?item=[^"]+">Add a note</a></li>', out)
+    css = (Path(server_mod.__file__).parent / "static" / "lookout.css").read_text()
+    assert ".note-body li.task .add-note { display:inline-block; }" in css  # a done line's strike-through skips the link
+
+
+def test_the_today_page_hides_the_daily_note_front_matter(lk):
+    (lk.notes / DAILY).write_text(f"---\ndate: 2026-12-02\ntags: [daily]\n---\n{BOARD}")
+    page = req(lk, "GET", "/today")[2]
+    assert "tags: [daily]" not in page and "date: 2026-12-02" not in page
+    assert 'aria-label="Tick: Send the agenda to Sam Sample"' in page
+
+
 # ------------------------------------------------------------------ the write
 
 

@@ -670,6 +670,7 @@ class _Handler(BaseHTTPRequestHandler):
                 daily, daily_links = pages_notes.link_map(writer, f"Daily/{day}.md")
                 commitments, commitment_links = pages_notes.link_map(writer, pages_notes.COMMITMENTS)
                 commitments = pages_notes.strip_front_matter(commitments) if commitments else None
+                daily = pages_notes.strip_front_matter(daily) if daily else None
             except MidstoryError as exc:
                 problems.append(str(exc))
             except Exception:

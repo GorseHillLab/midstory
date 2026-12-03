@@ -14,6 +14,13 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   (with a button to Tailscale's own page), and it never changes a serve setup that is already there. The manual steps stay in the
   phone guide.
 
+### Fixed
+
+- On Today at phone width, a checklist line's **Add a note** link ran off the edge of its card. It now follows the line's words,
+  as on a plain line, and a done line's strike-through doesn't cross it.
+- Today no longer shows the daily note's front matter (the `---` block with its date and tags) as text, as Commitments already
+  didn't.
+
 ## 0.1.3 - 2026-12-03 (preview)
 
 A fourth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.3`. Like 0.1.1 it is for Apple-silicon

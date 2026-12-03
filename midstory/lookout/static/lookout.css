@@ -91,7 +91,7 @@ html { -webkit-text-size-adjust:100%; }
 .note-body li.done .box::after { content:""; position:absolute; left:19px; top:15px; width:5px; height:10px; border:solid var(--screen); border-width:0 3px 3px 0; transform:rotate(45deg); }
 .note-body .task-text { padding-top:10px; min-height:44px; flex:1 1 auto; }
 .note-body li.done .task-text { text-decoration:line-through; text-decoration-thickness:2px; }
-.note-body li.task .add-note { align-self:flex-start; padding-top:13px; }
+.note-body li.task .add-note { display:inline-block; } /* inline-block: a done line's strike-through skips it */
 .add-note { margin-left:8px; white-space:nowrap; font-size:14px; }
 .site { color:var(--ink-2); font-size:14px; }
 blockquote { margin:0; padding:6px 10px; border-left:4px solid var(--ink); background:var(--tint); }
