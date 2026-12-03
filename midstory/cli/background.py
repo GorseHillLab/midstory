@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import argparse
+import faulthandler
 import json
 import os
 import shlex
+import signal
 import subprocess
 import sys
 from datetime import datetime, time, timedelta, timezone
@@ -570,6 +572,14 @@ def _lookout_context(home: Home) -> lookout_server.LookoutContext:
 
 
 def _lookout(args: argparse.Namespace) -> int:
+    if getattr(args, "service", False) and hasattr(signal, "SIGUSR1"):
+        # `kill -USR1 <pid>` writes every thread's stack to the service's log and the Lookout carries on, so one that
+        # hangs can show where (check-bundle.sh sends it before giving up on a Lookout that never answers). Skipped when
+        # stderr is not a real file (a test running the command in-process).
+        try:
+            faulthandler.register(signal.SIGUSR1, all_threads=True)
+        except (OSError, ValueError, RuntimeError, AttributeError):  # io.UnsupportedOperation is both OSError and ValueError
+            pass
     home = common.open_home(args.home)
     ctx = _lookout_context(home)
     host, port, allowed = _lookout_address(args, home)

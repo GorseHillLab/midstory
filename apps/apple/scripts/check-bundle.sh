@@ -196,7 +196,15 @@ echo "starting the Lookout on 127.0.0.1:$port: ${ARGS[*]}"
 env -i HOME="$tmp/home-dir" TMPDIR="$tmp/home-dir" PATH=/usr/bin:/bin "${ARGS[@]}" >"$tmp/lookout-run.out" 2>&1 &
 lookout_pid=$!
 
-lookout_fail() { echo "--- the last 30 lines of the Lookout's own output:" >&2; tail -n 30 "$tmp/lookout-run.out" >&2; die "$1"; }
+# On failure, show the Lookout's own output. If it is still running, SIGUSR1 first makes it add every thread's stack (it
+# registers Python's fault handler for that signal), so a Lookout that hangs says where; a stand-in without the handler just ends.
+lookout_fail() {
+  if [ -n "$lookout_pid" ] && kill -0 "$lookout_pid" 2>/dev/null; then
+    kill -USR1 "$lookout_pid" 2>/dev/null || true
+    sleep 1
+  fi
+  echo "--- the last 60 lines of the Lookout's own output:" >&2; tail -n 60 "$tmp/lookout-run.out" >&2; die "$1"
+}
 wait_secs="${MIDSTORY_CHECK_WAIT:-30}"
 out="$(run "$py" -I -B "$tmp/client.py" wait "$port" "$lookout_pid" "$wait_secs")" || lookout_fail "lookout start: ${out#FAIL: }"
 echo "the Lookout answered"

@@ -20,7 +20,8 @@ Changes since 0.1.0 (commit 38b8733):
   privacy and other guides were checked line by line against the code; the release guide has what the first real release showed.
 - **Tests and CI.** Every test now starts without the XDG folder settings, so a test never reads a folder set in the
   environment. One failing job in the test run no longer cancels the others. The bundle check waits up to 30 seconds for the
-  Lookout (GitHub's Mac runners are slow) and shows the Lookout's own output when it fails.
+  Lookout (GitHub's Mac runners are slow) and shows the Lookout's own output when it fails. If the Lookout hangs, that output
+  ends with where it is stuck: the Lookout service writes every thread's stack to its log when it gets `SIGUSR1`, and keeps running.
 - **Roadmap.** Says where the build stands: v0.1 is built, and phase 4 is under way.
 - **Screenshots in the README.** `tools/demo_video.py --stills DIR` takes four screenshots of the demo's invented notes (three
   phone, one desktop), with the same check for paths and names before each one. They are in `docs/images/`.

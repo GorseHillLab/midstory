@@ -159,7 +159,8 @@ Use plain `unzip` here, not `ditto -x`: `ditto` quietly folds macOS `._` files b
 unpack into a broken app (0.1.0's first zip did exactly that; `release-mac.sh` now refuses such a zip). Better still, also
 double-click a second copy in Finder and check that one too. Run the last command from your checkout, where `apps/apple/scripts/` is. Each check should pass: `spctl` says `accepted` and `source=Notarized Developer ID`;
 `stapler validate` says the ticket is valid; `codesign` prints nothing; `syspolicy_check distribution` (macOS 14 and newer) reports
-no problems. `check-bundle.sh` runs the bundled Python against a temporary home and installs nothing. Last, compare the zip's
+no problems. `check-bundle.sh` runs the bundled Python against a temporary home and installs nothing; if its Lookout never answers, the
+failure ends with the Lookout's output and where it was stuck. Last, compare the zip's
 SHA-256 with the `zip_sha256` line of the build record beside it:
 
 ```
