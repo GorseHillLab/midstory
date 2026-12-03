@@ -63,7 +63,8 @@ If your home is not `~/midstory-home`, add `--home <that folder>` to each comman
 There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The first release, Midstory 0.1.0, is signed with a Developer ID
 and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.0.zip` on the Releases page of the Midstory
 repository on GitHub, which is private. There is no public download yet. If you have it: open the zip, drag **Midstory** into
-**Applications**, and open it from there (see [testing Midstory](testing-midstory.md)). Otherwise, or if you want your own
+**Applications**, and open it from there (see [testing Midstory](testing-midstory.md), and [the apps](apps.md) for what each
+screen and menu item does). Otherwise, or if you want your own
 build, you build the app yourself, unsigned. That needs Xcode.
 
 **Updates ask first.** On its second launch a signed build asks whether it may check for updates by itself (about once a

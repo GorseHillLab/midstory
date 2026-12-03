@@ -40,6 +40,8 @@ midstory ask
 - [Privacy: what may leave your computer](docs/privacy.md)
 - [The Lookout on your desktop](docs/lookout-on-your-desktop.md)
 - [The Lookout on your phone](docs/lookout-on-your-phone.md)
+- [The Mac, iPhone and Watch apps](docs/apps.md)
+- [Every command](docs/commands.md)
 - [Add a note to one line](docs/notes-on-items.md)
 - [The Claude Code plugin](docs/claude-code-plugin.md)
 - [Writing a module](docs/writing-a-module.md)

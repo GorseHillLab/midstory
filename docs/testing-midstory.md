@@ -12,7 +12,7 @@ fix it or work out why.
 **On a Mac (Apple silicon, macOS 14 or newer):** use the app.
 
 1. On the repository's **Releases** page on GitHub, download `Midstory-0.1.0.zip`. The repository is private for now, so sign
-   in with the GitHub account you were invited with.
+   in with the GitHub account you were invited with; the invitation email links to the repository.
 2. Open the zip. You get **Midstory**.
 3. Drag **Midstory** into your **Applications** folder *before* you open it. The app won't set up its background services
    from Downloads, a disk image or a temporary folder, because the services would point there and break. If you open it from
@@ -35,7 +35,7 @@ When we post a new version, download its zip again, quit Midstory, drag the new 
 **Replace**, then open it. Your home and settings stay as they are. On its first launch the new copy brings the background
 services onto the new version by itself, if you had installed them, so you don't set anything up again.
 
-**The terminal commands on this page** need the `midstory` command. In the app's menu bar item choose **Install the midstory
+**The terminal commands on this page** need the `midstory` command ([every command](commands.md) lists them all). In the app's menu bar item choose **Install the midstory
 command** (optional). The app's home is the one you chose, not `~/midstory-home`, so add `--home <your home folder>` to each
 command, or set `MIDSTORY_HOME` to it.
 
