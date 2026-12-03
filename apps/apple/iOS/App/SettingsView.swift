@@ -67,6 +67,8 @@ struct SettingsView: View {
     @ViewBuilder private var actions: some View {
         VStack(alignment: .leading, spacing: 18) {
             if model.isDemo {
+                Button("Reset the demo") { model.resetDemo(); isPresented = false }.buttonStyle(OrganizerButtonStyle())
+                Text("Puts the invented questions back, as on a fresh launch.").font(Organizer.small)
                 Button("Leave the demo") { model.leaveDemo(); isPresented = false }.buttonStyle(OrganizerButtonStyle(filled: true))
             } else {
                 Button("Pair again…") { isPresented = false; showPair = true }.buttonStyle(OrganizerButtonStyle())

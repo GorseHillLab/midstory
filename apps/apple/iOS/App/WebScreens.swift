@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import Combine
 import UIKit
 import MidstoryKit
 
@@ -82,7 +83,7 @@ final class PagesSession: NSObject, ObservableObject, WKNavigationDelegate {
 /// against a page sending the person away are the Lookout's CSP and that its redirects are always local paths), and `/app/record` and `/app/settings` are
 /// cancelled and handed to the app's own sheets. The app's bearer token is never in it. The pages know a browser by a session cookie of its own (a `browser`-kind child of this app's device,
 /// signed in by `PagesSession`), which only the Lookout can set and which the app never reads. In demo mode the view loads local pages
-/// made from invented data and can go nowhere else.
+/// made from invented data, and the only links it follows are the pages' own `midstory-demo://` buttons (`DemoAction`); it can go nowhere else.
 @MainActor
 final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKUIDelegate {
     let webView: WKWebView
@@ -92,6 +93,9 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
     @Published private(set) var failure: String?
     var onNative: (ConsoleNavigation.Native) -> Void = { _ in }
     var onPullToRefresh: () async -> Void = {}
+    /// The demo Lookout whose pages are showing (nil outside the demo), and what to do after a tap changed it.
+    var demoSource: () -> DemoLookout? = { nil }
+    var onDemoChanged: () -> Void = {}
     private var allowed: Origin?
     private var demo = false
 
@@ -117,14 +121,32 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
         webView.scrollView.refreshControl = refresh
     }
 
-    /// Shows the demo's local page for a Lookout path.
-    func loadDemo(path: String, changes: [Change], status: String) {
+    /// Shows the demo's local page for a Lookout path (`/`, `/today`, `/changes`, `/more`, `/status`, `/?ask=<id>`). The pages carry their own
+    /// strip of four buttons, so the app's own bar goes.
+    func loadDemo(path: String) {
         demo = true
         allowed = nil
         failure = nil
-        pageHasKeys = false
-        let screen = DemoPages.Screen(rawValue: ConsoleNavigation.demoScreenName(forPath: path)) ?? .today
-        webView.loadHTMLString(DemoPages.html(screen, changes: changes, status: status), baseURL: nil)
+        pageHasKeys = true
+        guard let lookout = demoSource() else { return }
+        let screen = DemoPages.Screen(rawValue: ConsoleNavigation.demoScreenName(forPath: path)) ?? .waiting
+        let items = URLComponents(string: path)?.queryItems ?? []
+        let snapshot = lookout.snapshot()
+        let n = items.first { $0.name == "ask" }?.value.flatMap { id in snapshot.asks.firstIndex { $0.id == id }.map { $0 + 1 } }
+            ?? items.first { $0.name == "n" }?.value.flatMap(Int.init) ?? 1
+        showDemo(DemoResult(screen: screen, n: n, flash: nil), of: lookout)
+    }
+
+    private func showDemo(_ result: DemoResult, of lookout: DemoLookout) {
+        webView.loadHTMLString(DemoPages.html(result.screen, lookout.snapshot(), n: result.n, flash: result.flash), baseURL: nil)
+    }
+
+    /// A tap on a demo page: Record and Settings open the app's own sheets; everything else changes the in-memory demo and loads the page it leads to.
+    private func demoTapped(_ action: DemoAction) {
+        if case .app(let piece) = action { onNative(piece); return }
+        guard let lookout = demoSource() else { return }
+        showDemo(lookout.perform(action), of: lookout)
+        onDemoChanged()
     }
 
     /// Loads a path of the Lookout (`/`, `/?ask=<id>`, `/status`).
@@ -147,7 +169,16 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         let url = navigationAction.request.url
         if demo {
-            decisionHandler(url?.absoluteString.lowercased() == "about:blank" ? .allow : .cancel)
+            // Only the page's own load (about:blank) and a tapped `midstory-demo://` link in the page itself; nothing else is ever loaded.
+            let tapped = navigationAction.navigationType == .linkActivated && navigationAction.targetFrame?.isMainFrame == true
+            if url?.absoluteString.lowercased() == "about:blank" {
+                decisionHandler(.allow)
+            } else if tapped, let action = DemoAction.parse(url) {
+                decisionHandler(.cancel)
+                demoTapped(action)
+            } else {
+                decisionHandler(.cancel)
+            }
             return
         }
         guard let allowed = allowed else { decisionHandler(.cancel); return }
@@ -219,13 +250,16 @@ struct ConsoleView: View {
         .task {
             controller.onNative = openNative
             controller.onPullToRefresh = { await refresh() }
+            controller.demoSource = { model.demo }
+            controller.onDemoChanged = { Task { await model.refresh() } }
             if !model.isDemo { await session.signIn(model: model) }
             await model.refresh()
         }
+        .onReceive(model.$demoResets.dropFirst()) { _ in path = "/" } // "Reset the demo" starts it over at Waiting
         .task(id: LoadKey(ready: ready, path: path)) {
             guard ready, let base = model.base, let p = path else { return }
             if model.isDemo {
-                controller.loadDemo(path: p, changes: model.changes, status: model.demo?.summaryStatus ?? "")
+                controller.loadDemo(path: p)
             } else {
                 controller.load(path: p, base: base)
             }

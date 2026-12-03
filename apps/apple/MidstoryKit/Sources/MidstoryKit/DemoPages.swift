@@ -17,6 +17,8 @@ public struct DemoSnapshot: Sendable {
 public struct DemoFlash: Equatable, Sendable {
     public let ok: Bool
     public let text: String
+
+    public init(ok: Bool, text: String) { self.ok = ok; self.text = text }
 }
 
 /// Which page to show after a tap. `n` is the 1-based card on Waiting.
@@ -24,6 +26,10 @@ public struct DemoResult: Equatable, Sendable {
     public let screen: DemoPages.Screen
     public let n: Int
     public let flash: DemoFlash?
+
+    public init(screen: DemoPages.Screen, n: Int, flash: DemoFlash?) {
+        self.screen = screen; self.n = n; self.flash = flash
+    }
 }
 
 /// A tap on a demo page. The pages hold no script: every button is a link to a `midstory-demo://` address, which the web view's

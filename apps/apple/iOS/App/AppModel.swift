@@ -136,6 +136,16 @@ final class AppModel: ObservableObject {
     }
 
     /// The demo: a Lookout inside the app, with invented data. It holds no token, touches no keychain and writes only to a temporary folder.
+    /// Counts the times the demo was started over, so the pages can load Waiting again.
+    @Published private(set) var demoResets = 0
+
+    /// "Reset the demo" in Settings: a fresh Lookout with its first questions, an empty outbox, and Waiting on screen.
+    func resetDemo() {
+        guard isDemo else { return }
+        enterDemo()
+        demoResets += 1
+    }
+
     func enterDemo() {
         let lookout = DemoLookout()
         demo = lookout
