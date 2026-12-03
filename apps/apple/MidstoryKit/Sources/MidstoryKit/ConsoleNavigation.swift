@@ -55,13 +55,15 @@ public enum ConsoleNavigation {
     /// web view, so every page of the Lookout has them one tap away.
     public static let pageHasKeysScript = "document.querySelector('a[href$=\"/more\"]') !== null"
 
-    /// The demo has no Lookout: it shows the local page that matches a path.
+    /// The demo has no Lookout: it shows the local page that matches a path (Waiting for `/`, and for `/?ask=<id>`).
     public static func demoScreenName(forPath path: String) -> String {
         let first = path.split(separator: "?").first.map(String.init) ?? path
         switch first.trimmingCharacters(in: CharacterSet(charactersIn: "/")).lowercased() {
+        case "today": return "today"
         case "changes": return "changes"
+        case "more": return "more"
         case "status": return "status"
-        default: return "today"
+        default: return "waiting"
         }
     }
 
@@ -69,7 +71,7 @@ public enum ConsoleNavigation {
     public static func path(forLaunchScreen name: String?) -> String? {
         switch name {
         case "waiting": return "/"
-        case "today", "changes", "status": return "/" + (name ?? "")
+        case "today", "changes", "more", "status": return "/" + (name ?? "")
         case "ask": return "/?ask=\(DemoLookout.applyId)"
         default: return nil
         }

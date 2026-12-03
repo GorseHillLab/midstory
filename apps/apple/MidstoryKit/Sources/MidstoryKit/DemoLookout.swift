@@ -30,6 +30,18 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
     private var changes: [[String: Any]]
     private var notes: [String: [String: Any]] = [:]
     private var counter = 0
+    /// The lines on Today that are ticked (positions in `checklist`); one starts done so a done line can be seen.
+    private var ticks: Set<Int> = [2]
+    /// The question an answer closed, by the run that recorded it, so Undo on Changes can bring it back where it was.
+    private var closed: [String: (ask: DemoAsk, index: Int)] = [:]
+
+    /// The short invented checklist on Today.
+    public static let checklist = [
+        "Send the agenda to Sam Sample",
+        "Review the badge design",
+        "Call Pat Example about the Q3 numbers",
+        "Book the Example Corp room for Friday",
+    ]
 
     public init() {
         let yes: [String: Any] = ["id": "yes", "label": "Do it", "recommended": true]
@@ -62,6 +74,52 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
     // MARK: pages (the web screens, in demo mode)
 
     public var summaryStatus: String { "Midstory is working. Questions are waiting for you.\n\nJob              State   Last run  Result\ncommitments.sweep shadow  2h ago    ok\nnotes.daily       shadow  yesterday ok\n" }
+
+    // MARK: the web pages' state and actions
+
+    /// What the demo's pages show, read in one go.
+    public func snapshot() -> DemoSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        let list = (try? JSONSerialization.data(withJSONObject: ["schema": "midstory.api.asks/1", "asks": asks.map(Self.render)])) ?? Data()
+        let shown = (try? JSONDecoder().decode(AsksResponse.self, from: list))?.asks ?? []
+        let made = (try? JSONSerialization.data(withJSONObject: ["schema": "midstory.api.changes/1", "changes": changes])) ?? Data()
+        let all = (try? JSONDecoder().decode(ChangesResponse.self, from: made))?.changes ?? []
+        return DemoSnapshot(asks: shown, changes: all, ticks: ticks, status: summaryStatus)
+    }
+
+    /// Applies one tap on a demo page to this Lookout, the same way the native screens do, and says which page to show next.
+    /// Nothing leaves the phone: this only changes what is held in memory.
+    public func perform(_ action: DemoAction) -> DemoResult {
+        lock.lock()
+        defer { lock.unlock() }
+        switch action {
+        case .show(let screen, let n):
+            return DemoResult(screen: screen, n: n, flash: nil)
+        case .app:
+            return DemoResult(screen: .more, n: 1, flash: nil) // the app opens its own screen; nothing changes here
+        case .answer(let id, let option):
+            let at = asks.firstIndex { $0.id == id } ?? 0
+            let reply = answer(id, ["option": option, "nonce": Self.nonce(id)])
+            return DemoResult(screen: .waiting, n: at + 1, flash: Self.flash(reply, ok: "Recorded. You can undo it on Changes."))
+        case .dismiss(let id):
+            let at = asks.firstIndex { $0.id == id } ?? 0
+            return DemoResult(screen: .waiting, n: at + 1, flash: Self.flash(dismiss(id), ok: "Dismissed."))
+        case .undo(let run):
+            let back = closed[run] != nil
+            let reply = undo(run)
+            return DemoResult(screen: .changes, n: 1, flash: Self.flash(reply, ok: back ? "Undone. The question is back on Waiting." : "Undone."))
+        case .tick(let item):
+            if ticks.contains(item) { ticks.remove(item) } else if Self.checklist.indices.contains(item) { ticks.insert(item) }
+            return DemoResult(screen: .today, n: 1, flash: nil)
+        }
+    }
+
+    private static func flash(_ reply: HTTPResponse, ok: String) -> DemoFlash {
+        if (200..<300).contains(reply.status) { return DemoFlash(ok: true, text: ok) }
+        let text = (try? JSONSerialization.jsonObject(with: reply.body) as? [String: Any])?["error"] as? String
+        return DemoFlash(ok: false, text: text ?? "That didn't work.")
+    }
 
     // MARK: transport
 
@@ -103,15 +161,19 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
     private func answer(_ id: String, _ json: [String: Any]) -> HTTPResponse {
         guard let i = asks.firstIndex(where: { $0.id == id }) else { return Self.error(409, "That question was already answered.") }
         guard json["nonce"] as? String == Self.nonce(id) else { return Self.error(409, "That question has changed; look again before answering.") }
-        let option = json["option"] as? String
-        if option == "yes", let plan = asks[i].plan, plan["ok"] as? Bool == false {
+        let ask = asks[i]
+        guard let option = json["option"] as? String, let chosen = ask.options.first(where: { $0["id"] as? String == option }) else {
+            return Self.error(400, "That is not one of this question's answers.")
+        }
+        if option == "yes", let plan = ask.plan, plan["ok"] as? Bool == false {
             return Self.error(409, "The change can't be shown, so it can't be approved from here.")
         }
-        if option == "yes", asks[i].plan != nil {
-            counter += 1
-            changes.insert(Self.change(run: "20261202T14000\(counter)Z-demo\(counter)", kind: "apply", summary: "Applied: \(asks[i].title)",
-                                       module: "notes", files: 1, person: false, canUndo: true, via: nil), at: 0)
-        }
+        counter += 1
+        let run = Self.runId(counter)
+        let summary = option == "yes" && ask.plan != nil ? "Applied: \(ask.title)" : "Answered \"\(chosen["label"] as? String ?? option)\": \(ask.title)"
+        changes.insert(Self.change(run: run, kind: "apply", summary: summary, module: "notes", files: ask.plan == nil ? 0 : 1, person: false,
+                                   canUndo: true, via: nil), at: 0)
+        closed[run] = (ask, i)
         asks.remove(at: i)
         return Self.ok(["schema": "midstory.api.answered/1", "id": id])
     }
@@ -127,6 +189,9 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
             return Self.error(409, "That change can't be undone.")
         }
         changes[i]["can_undo"] = false
+        if let was = closed.removeValue(forKey: run), !asks.contains(where: { $0.id == was.ask.id }) {
+            asks.insert(was.ask, at: min(was.index, asks.count))
+        }
         return Self.ok(["schema": "midstory.api.undone/1", "run_id": run])
     }
 
@@ -151,7 +216,7 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
             return Self.ok(["schema": "midstory.api.note/1", "intent": "reword", "kept": true, "run_id": NSNull()])
         }
         counter += 1
-        let run = "20261202T15000\(counter)Z-note\(counter)"
+        let run = "20261202T15\(String(format: "%02d", counter % 60))00Z-note\(counter)"
         changes.insert(Self.change(run: run, kind: "apply", summary: "Added a detail under \(item.split(separator: "@").first ?? "a line")",
                                    module: "you", files: 1, person: true, canUndo: true, via: "app-iphone"), at: 0)
         return Self.ok(["schema": "midstory.api.note/1", "intent": "detail", "kept": false, "run_id": run])
@@ -211,6 +276,8 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
 
     // MARK: JSON
 
+    static func runId(_ n: Int) -> String { String(format: "20261202T14%02d00Z-demo%02d", n % 60, n) }
+
     static func nonce(_ id: String) -> String { "demo-nonce-" + id.prefix(8) }
 
     private static func render(_ a: DemoAsk) -> [String: Any] {
@@ -238,77 +305,4 @@ public final class DemoLookout: HTTPTransport, @unchecked Sendable {
     }
 
     private static func error(_ status: Int, _ sentence: String) -> HTTPResponse { ok(["error": sentence], status: status) }
-}
-
-/// The three web screens in demo mode: local pages in the organizer look, made from invented data, so Today, Changes and Status can be shown
-/// without a Mac. Every piece of text is escaped. They hold no script and no link.
-public enum DemoPages {
-    public enum Screen: String, CaseIterable, Sendable { case today, changes, status }
-
-    public static func escape(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")
-            .replacingOccurrences(of: "'", with: "&#39;")
-    }
-
-    private static func css(_ hex: OrganizerHex) -> String { String(format: "#%06X", hex.value) }
-
-    private static func css(_ colour: OrganizerColour) -> String {
-        let r = Int((colour.hex.red * 255).rounded()), g = Int((colour.hex.green * 255).rounded()), b = Int((colour.hex.blue * 255).rounded())
-        return "rgba(\(r),\(g),\(b),\(colour.alpha))"
-    }
-
-    /// The organizer's colour roles as CSS variables (`docs/design/look.md`), from the same numbers the apps' own screens use.
-    static func variables(dark: Bool) -> String {
-        let c = OrganizerTheme.system.colors(dark: dark)
-        return "--ink:\(css(c.ink));--ink-2:\(css(c.ink2));--screen:\(css(c.screen));--grid:\(css(c.grid));--tint:\(css(c.tint))"
-    }
-
-    /// The organizer look in the page's own inline style (the demo's pages are local, with their own policy): the screen colour with
-    /// its faint grid, a title tab, outlined cards and ink text, "Match the system" (Classic, Night in dark mode). Atkinson
-    /// Hyperlegible is used by name if the app registered it (it lists the font in `UIAppFonts`), else the system font.
-    private static let style = """
-        :root{\(variables(dark: false))}
-        @media (prefers-color-scheme: dark){:root{\(variables(dark: true))}}
-        html{background:var(--screen)}
-        body{margin:0;min-height:100vh;box-sizing:border-box;padding:16px;background-color:var(--screen);
-        background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);
-        background-size:3px 3px;color:var(--ink);font:17px/1.4 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif}
-        main{max-width:560px;margin:0 auto}
-        h1{display:inline-block;margin:0 0 12px;padding:4px 14px 2px;background:var(--ink);color:var(--screen);
-        font:400 20px/1.3 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;border-radius:0 10px 10px 0}
-        .demo{color:var(--ink-2);font-size:14px;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
-        .card{background:var(--tint);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin:0 0 10px}
-        ul{list-style:none;margin:0;padding:0}
-        pre{background:var(--tint);border:2px solid var(--ink);border-radius:12px;padding:12px;margin:0;overflow-x:auto;
-        font:14px/1.4 ui-monospace,Menlo,monospace}
-        p{margin:0 0 10px}
-        """
-
-    private static func page(_ title: String, _ body: String) -> String {
-        """
-        <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-        <meta name="color-scheme" content="light dark">
-        <title>\(escape(title))</title><style>
-        \(style)
-        </style></head><body><main><h1>\(escape(title))</h1><div class="demo">Demo: invented notes, no Mac.</div>\(body)</main></body></html>
-        """
-    }
-
-    public static func html(_ screen: Screen, changes: [Change], status: String) -> String {
-        switch screen {
-        case .today:
-            return page("Today", """
-            <p>Wednesday, 2 December</p><ul>
-            <li class="card">Call with Pat Example about the Q3 numbers</li><li class="card">Send the agenda to Sam Sample</li>
-            <li class="card">Review the badge design</li></ul><p>Two questions are waiting for you in Midstory.</p>
-            """)
-        case .changes:
-            let rows = changes.map { "<li class=\"card\">\(escape($0.summary))\($0.canUndo ? "" : " (undone)")</li>" }.joined()
-            return page("Changes", rows.isEmpty ? "<p>No changes yet.</p>" : "<ul>\(rows)</ul>")
-        case .status:
-            return page("Status", "<pre>\(escape(status))</pre>")
-        }
-    }
 }

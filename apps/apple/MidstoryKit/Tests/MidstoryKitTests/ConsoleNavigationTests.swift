@@ -86,7 +86,10 @@ final class ConsoleNavigationTests: XCTestCase {
         XCTAssertNil(ConsoleNavigation.path(forLaunchScreen: "settings"))
         XCTAssertNil(ConsoleNavigation.path(forLaunchScreen: nil))
         XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/changes"), "changes")
-        XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/?ask=abc"), "today")
+        XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/?ask=abc"), "waiting")
+        XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/"), "waiting")
+        XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/today"), "today")
+        XCTAssertEqual(ConsoleNavigation.demoScreenName(forPath: "/more"), "more")
     }
 
     func testThePageCheckLooksForTheLookoutsOwnStrip() {

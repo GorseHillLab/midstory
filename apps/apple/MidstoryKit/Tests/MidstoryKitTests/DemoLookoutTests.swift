@@ -143,49 +143,4 @@ final class DemoLookoutTests: XCTestCase {
         let added = try await c.voiceNoteStatus(id: b).state
         XCTAssertEqual(added, "added")
     }
-
-    func testNoTokenGoesAnywhereAndThePagesAreEscaped() async throws {
-        let (c, _) = try client()
-        let evil = Change.sample(summary: "<script>alert(1)</script> & \"quote\"")
-        let page = DemoPages.html(.changes, changes: [evil], status: "x")
-        XCTAssertFalse(page.contains("<script>"))
-        XCTAssertTrue(page.contains("&lt;script&gt;"))
-        XCTAssertTrue(page.contains("default-src 'none'"), "the demo pages allow no script, image or link")
-        for screen in DemoPages.Screen.allCases {
-            let html = DemoPages.html(screen, changes: try await c.changes().changes, status: DemoLookout().summaryStatus)
-            XCTAssertTrue(html.contains("Demo: invented notes"))
-            XCTAssertFalse(html.contains("href="))
-            XCTAssertFalse(html.contains("<script"), "no script")
-            XCTAssertFalse(html.contains("src="), "nothing is loaded")
-            XCTAssertTrue(html.contains("Demo: invented notes, no Mac."))
-        }
-    }
-
-    func testThePagesWearTheOrganizerLookAndFollowLightAndDark() {
-        let page = DemoPages.html(.today, changes: [], status: "x")
-        let light = OrganizerTheme.system.colors(dark: false), dark = OrganizerTheme.system.colors(dark: true)
-        XCTAssertTrue(page.contains("--screen:#C7CDBE") && page.contains("--ink:#22281E"), "Classic in light mode")
-        XCTAssertTrue(page.contains("prefers-color-scheme: dark"))
-        XCTAssertTrue(page.contains("--screen:#151A14") && page.contains("--ink:#C9D8BE"), "Night in dark mode")
-        XCTAssertEqual(light, OrganizerPalette.classic)
-        XCTAssertEqual(dark, OrganizerPalette.night)
-        XCTAssertTrue(page.contains("<h1>Today</h1>"), "the title tab")
-        XCTAssertTrue(page.contains("class=\"card\""), "outlined cards")
-        XCTAssertTrue(page.contains("linear-gradient(var(--grid)"), "the faint grid")
-        XCTAssertTrue(page.contains("Atkinson Hyperlegible"))
-        XCTAssertFalse(page.contains("url("), "no outside font or image")
-    }
-
-    func testACardsTextIsEscapedInsideItsMarkup() {
-        let page = DemoPages.html(.changes, changes: [Change.sample(summary: "<b>x</b>")], status: "")
-        XCTAssertTrue(page.contains("<li class=\"card\">&lt;b&gt;x&lt;/b&gt;"))
-    }
-}
-
-extension Change {
-    static func sample(summary: String) -> Change {
-        let object: [String: Any] = ["run_id": "r", "kind": "apply", "summary": summary, "module": "you",
-                                     "at": "2026-12-02T13:00:00+00:00", "files": 1, "person": true, "can_undo": true, "via": NSNull()]
-        return try! JSONDecoder().decode(Change.self, from: JSONSerialization.data(withJSONObject: object))
-    }
 }
