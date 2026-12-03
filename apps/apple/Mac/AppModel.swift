@@ -308,17 +308,25 @@ final class AppModel: ObservableObject {
         var login: [String] = []
         if case .folders(let f) = result { login = f }
         if login.isEmpty { login = ["/usr/bin", "/bin", "/usr/sbin", "/sbin"] }
-        let merged = LoginPath.merged(login: login, home: NSHomeDirectory(), enginesFolder: enginesFolder, directories: FileManagerDirectoryChecker())
+        let merged = LoginPath.merged(login: login, home: NSHomeDirectory(), enginesFolder: enginesFolder, directories: FileManagerDirectoryChecker(),
+                                   files: FileManagerFileReader())
         // `claude` may be on a PATH that only `.zshrc` sets, which a login shell misses: remember the path once it is found, and
         // use the remembered one when a later launch doesn't find it.
         var claude = merged.map { $0 + "/claude" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+        var how = "known folders"
         if let found = claude {
             defaults.set(found, forKey: "claudePath")
         } else if let saved = defaults.string(forKey: "claudePath"), saved.hasPrefix("/"), FileManager.default.isExecutableFile(atPath: saved) {
             claude = saved
+            how = "remembered path"
+        } else if let found = await LoginPath.findClaudeInteractively(shell: shell, runner: LoginShellRunner(), files: FileManagerFileReader()) {
+            // In no known folder: an interactive shell (which reads `.zshrc`) knows where it is.
+            claude = found
+            defaults.set(found, forKey: "claudePath")
+            how = "interactive shell"
         }
         let git = merged.map { $0 + "/git" }.first { FileManager.default.isExecutableFile(atPath: $0) }
-        AppLog.log(.ui, "path: login shell \(login.count) folders, merged \(merged.count); claude \(claude ?? "not found"), git \(git ?? "not found")")
+        AppLog.log(.ui, "path: login shell \(login.count) folders, merged \(merged.count); claude \(claude ?? "not found")\(claude == nil ? "" : " (via \(how))"), git \(git ?? "not found")")
         claudeFound = claude != nil
         gitFound = git != nil
         lastPathFolders = RuntimeCommands.pathFolders(login: merged, claudePath: claude)

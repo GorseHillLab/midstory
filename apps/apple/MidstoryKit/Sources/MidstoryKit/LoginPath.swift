@@ -55,10 +55,16 @@ public enum LoginPath {
         return best
     }
 
-    /// The usual places (`~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`) and the engines folder, merged after the login
-    /// folders, keeping only folders that exist and dropping repeats.
-    public static func merged(login: [String], home: String, enginesFolder: String?, directories: DirectoryChecking) -> [String] {
+    /// The usual places and the engines folder, merged after the login folders, keeping only folders that exist and dropping
+    /// repeats. The usual places: `~/.local/bin`, `/opt/homebrew/bin`, `/usr/local/bin`, then the folders Node version managers and
+    /// Claude Code's own installs use (the nvm version in use, `~/.volta/bin`, `~/.asdf/shims`, `~/.local/share/mise/shims`,
+    /// `~/.bun/bin`, `~/.npm-global/bin`, `~/.claude/local`). Several of those are put on PATH from `.zshrc`, which a login shell
+    /// doesn't read.
+    public static func merged(login: [String], home: String, enginesFolder: String?, directories: DirectoryChecking,
+                              files: FileReading? = nil) -> [String] {
         var extra = ["\(home)/.local/bin", "/opt/homebrew/bin", "/usr/local/bin"]
+        if let files = files, let nvm = nvmBinFolder(home: home, files: files) { extra.append(nvm) }
+        extra += [".volta/bin", ".asdf/shims", ".local/share/mise/shims", ".bun/bin", ".npm-global/bin", ".claude/local"].map { "\(home)/\($0)" }
         if let engines = enginesFolder { extra.append(engines) }
         var seen = Set<String>()
         var out: [String] = []
@@ -84,7 +90,96 @@ public protocol ShellRunning: Sendable {
     func run(shell: String, arguments: [String], timeout: TimeInterval) async throws -> ShellOutput
 }
 
+/// What the `claude` lookup needs from the disk besides folders: a folder's entries, a small text file, and whether a path is an
+/// executable file. The real one is `FileManagerFileReader`; tests use a fake.
+public protocol FileReading: Sendable {
+    func entries(atPath path: String) -> [String]
+    func text(atPath path: String) -> String?
+    func isExecutableFile(atPath path: String) -> Bool
+}
+
+public struct FileManagerFileReader: FileReading {
+    public init() {}
+    public func entries(atPath path: String) -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] }
+    public func text(atPath path: String) -> String? {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir), !isDir.boolValue,
+              let data = FileManager.default.contents(atPath: path), data.count < 4096 else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+    public func isExecutableFile(atPath path: String) -> Bool {
+        var isDir: ObjCBool = false
+        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && !isDir.boolValue && FileManager.default.isExecutableFile(atPath: path)
+    }
+}
+
 extension LoginPath {
+    /// `~/.nvm/versions/node/<version>/bin` for the version nvm uses by default (`~/.nvm/alias/default`, following alias files as
+    /// far as they go), else for the highest installed version. Nothing is run. `nil` when no version is installed.
+    public static func nvmBinFolder(home: String, files: FileReading) -> String? {
+        let root = "\(home)/.nvm/versions/node"
+        let installed = files.entries(atPath: root).compactMap { name -> (name: String, version: [Int])? in
+            versionNumbers(name).map { (name, $0) }
+        }
+        guard !installed.isEmpty else { return nil }
+        func highest(_ list: [(name: String, version: [Int])]) -> String? {
+            list.max { compareVersions($0.version, $1.version) < 0 }?.name
+        }
+        var chosen: String?
+        var value = files.text(atPath: "\(home)/.nvm/alias/default")?.trimmingCharacters(in: .whitespacesAndNewlines)
+        var hops = 0
+        while let v = value, !v.isEmpty, hops < 5, chosen == nil {
+            hops += 1
+            // `lts/*` is a file too (`alias/lts/*`), so one `/` is fine; `..` never is.
+            if !v.contains(".."), let next = files.text(atPath: "\(home)/.nvm/alias/\(v)")?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !next.isEmpty, next != v {
+                value = next
+                continue
+            }
+            if let want = versionNumbers(v) {
+                chosen = highest(installed.filter { Array($0.version.prefix(want.count)) == want })
+            }
+            break
+        }
+        guard let name = chosen ?? highest(installed) else { return nil }
+        return "\(root)/\(name)/bin"
+    }
+
+    /// `v20.11.0`, `20` or `20.11` as numbers; `nil` for anything else (`node`, `lts/*`, `system`).
+    static func versionNumbers(_ text: String) -> [Int]? {
+        var t = Substring(text)
+        if t.hasPrefix("v") { t = t.dropFirst() }
+        var out: [Int] = []
+        for p in t.split(separator: ".", omittingEmptySubsequences: false) {
+            guard !p.isEmpty, p.allSatisfy({ $0.isASCII && $0.isNumber }), let n = Int(p) else { return nil }
+            out.append(n)
+        }
+        return out.isEmpty ? nil : out
+    }
+
+    /// Compares as version numbers (10 is after 9), with missing parts as 0.
+    static func compareVersions(_ a: [Int], _ b: [Int]) -> Int {
+        for i in 0..<max(a.count, b.count) {
+            let x = i < a.count ? a[i] : 0, y = i < b.count ? b[i] : 0
+            if x != y { return x < y ? -1 : 1 }
+        }
+        return 0
+    }
+
+    /// The `-c` script for the interactive fallback: the shell's answer to `command -v claude`, between the same markers.
+    public static var claudeScript: String { "printf '%s' '\(beginMarker)'; command -v claude; printf '%s' '\(endMarker)'" }
+
+    /// Last resort when `claude` is in no known folder: ask an interactive login shell (`-l -i -c`, so `.zshrc` runs). Anything the
+    /// profile prints is ignored. Only an absolute path to an executable file is accepted; a timeout, an alias line, a relative path
+    /// or garbage gives `nil`.
+    public static func findClaudeInteractively(shell: String, runner: ShellRunning, files: FileReading) async -> String? {
+        guard let out = try? await runner.run(shell: shell, arguments: ["-l", "-i", "-c", claudeScript], timeout: timeout),
+              !out.timedOut, let value = between(out.stdout) else { return nil }
+        let path = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard path.hasPrefix("/"), !path.contains("\n"), !path.contains("\0"), files.isExecutableFile(atPath: path) else { return nil }
+        return path
+    }
+
     public static func resolve(shell: String, runner: ShellRunning, directories: DirectoryChecking) async -> Result {
         do {
             let out = try await runner.run(shell: shell, arguments: ["-l", "-c", script], timeout: timeout)
