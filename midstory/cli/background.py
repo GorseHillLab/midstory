@@ -14,7 +14,7 @@ from datetime import datetime, time, timedelta, timezone
 from pathlib import Path
 from typing import Callable
 
-from midstory import actions, approvals, asks, itemnotes, notify, offers, retention, scheduler, setup_actions, status, voice
+from midstory import actions, approvals, asks, itemnotes, notify, offers, retention, scheduler, setup_actions, status, tailscale_setup, voice
 from midstory.cli import common, home_parent
 from midstory.cli import wispr as wispr_cli
 from midstory.cli.common import Home
@@ -622,6 +622,28 @@ def _lookout_pair(args: argparse.Namespace) -> int:
     return 0
 
 
+def _lookout_tailscale(args: argparse.Namespace) -> int:
+    """Put the Lookout on the tailnet: `tailscale serve` (never funnel) and the name in allowed_hosts. See tailscale_setup.py."""
+    home = common.open_home(args.home)
+
+    def restart() -> bool:
+        if scheduler.read_service(home.path) is None:  # no service installed: nothing to restart
+            return False
+        setup_actions.schedule_restart(home)
+        return True
+
+    result = tailscale_setup.setup(home.path, home.config.lookout_port, restart=restart, dry_run=args.dry_run)
+    if args.json:
+        print(json.dumps(result.as_json()))
+    else:
+        print(result.message)
+        if result.link:
+            print(f"  {result.link}")
+        for line in result.would:
+            print(f"  would {line}")
+    return 0 if result.status == "ok" else 1
+
+
 def _lookout_is_up(host: str, port: int) -> bool:
     """True when something is listening where the Lookout should be. A plain connect; nothing is sent."""
     import socket
@@ -894,6 +916,10 @@ def register(subparsers) -> None:
     s.add_argument("--ttl", type=int, default=None, metavar="SECONDS", help="how long the code lives, at most 600 (with --json; a QR view uses 120)")
     s.add_argument("--revoke", default=None, metavar="CODE", help="make an unused code stop working (the code, or its link)")
     s.set_defaults(func=_lookout_pair)
+    s = sub.add_parser("tailscale", help="put the Lookout on your tailnet for your phone (tailscale serve, never funnel)", parents=[hp()])
+    s.add_argument("--json", action="store_true", help='print {"status", "message", "host", "base", "link"} instead of text (for apps)')
+    s.add_argument("--dry-run", action="store_true", help="show what would run and change, and change nothing")
+    s.set_defaults(func=_lookout_tailscale)
     s = sub.add_parser("open", help="open a fresh pairing link in your browser (to use the Lookout as a desktop app)", parents=[hp()])
     s.add_argument("--host", default=None, help="address the Lookout listens on (default: from config.toml)")
     s.add_argument("--port", type=int, default=None, help="port the Lookout listens on (default: from config.toml)")

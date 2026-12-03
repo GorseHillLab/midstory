@@ -70,6 +70,10 @@ public struct RuntimeCommands: Sendable {
         midstory(["lookout", "pair", "--json", "--revoke", code])
     }
 
+    /// Puts the Lookout on the tailnet (`tailscale serve`, never funnel) and adds the Mac's name to its allowed hosts. Run only when
+    /// the person presses the button.
+    public func tailscaleSetup() -> RuntimeCommand { midstory(["lookout", "tailscale", "--json"]) }
+
     public func devices() -> RuntimeCommand { midstory(["lookout", "devices", "--json"]) }
     public func forget(deviceId: String) -> RuntimeCommand { midstory(["lookout", "forget", deviceId]) }
     public func scheduleCheck() -> RuntimeCommand { midstory(["schedule", "check"]) }

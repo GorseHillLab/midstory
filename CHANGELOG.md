@@ -5,6 +5,15 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+### Added
+
+- **One step to put the Lookout on your tailnet for your phone.** In the Mac app, **Pair a phone…** now has **Set up Tailscale for
+  my phone**; the command is `midstory lookout tailscale` (`--dry-run`, `--json`). It runs `tailscale serve` for the Lookout's
+  port (never `funnel`), adds your `.ts.net` name to `allowed_hosts` in `config.toml`, restarts the Lookout service and goes on to
+  the code. It stops with one plain sentence if Tailscale is missing, signed out, has no `.ts.net` name or needs HTTPS turned on
+  (with a button to Tailscale's own page), and it never changes a serve setup that is already there. The manual steps stay in the
+  phone guide.
+
 ## 0.1.3 - 2026-12-03 (preview)
 
 A fourth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.3`. Like 0.1.1 it is for Apple-silicon

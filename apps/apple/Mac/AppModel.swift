@@ -33,6 +33,10 @@ enum QRState: Equatable {
     case paired(name: String)
     /// The Lookout has no Tailscale name, so there is nothing a phone could reach.
     case needsTailscale
+    /// "Set up Tailscale for my phone" is running.
+    case settingUpTailscale
+    /// The setup stopped at something that isn't right: its sentence shows, with an extra button when there is one.
+    case tailscaleStopped(TailscaleSetup)
     case expired
     case failed(String)
 }
@@ -714,6 +718,32 @@ final class AppModel: ObservableObject {
                 self.qr = .failed(error.localizedDescription)
             }
         }
+    }
+
+    /// The "Set up Tailscale for my phone" button: runs `lookout tailscale --json`; on `ok` goes on to the QR code.
+    func setUpTailscale() {
+        guard let commands = commands, phase == .ready else { return }
+        qrTask?.cancel()
+        qr = .settingUpTailscale
+        qrTask = Task { [weak self] in
+            guard let self = self else { return }
+            let r = await Runner.run(commands.tailscaleSetup(), timeout: 60)
+            if Task.isCancelled { return }
+            // The command prints its JSON for every outcome, so it is read whatever the exit status was.
+            guard let result = try? CLIOutput.tailscaleSetup(r.stdout) else {
+                AppLog.log(.pairing, "tailscale setup: no answer could be read (exit \(r.status))", error: true)
+                self.qr = .failed(r.text.isEmpty ? "Midstory could not set up Tailscale." : r.text)
+                return
+            }
+            AppLog.log(.pairing, "tailscale setup: \(result.status)", error: !result.isOK)
+            if result.isOK { self.beginQR() } else { self.qr = .tailscaleStopped(result) }
+        }
+    }
+
+    /// Opens Tailscale's own page (the enabling link, or the download page) in the browser, after checking it again.
+    func openTailscalePage(_ url: URL) {
+        guard url == TailscaleSetup.downloadURL || (url.scheme == "https" && url.host == TailscaleSetup.enableHost) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     // MARK: the Devices window

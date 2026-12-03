@@ -118,8 +118,32 @@ struct QRSheet: View {
                     Text("A device just paired: \(name)").font(Organizer.bodyBold(15))
                     Text("The code is cancelled. This closes by itself.").font(Organizer.body(13))
                 case .needsTailscale:
-                    Text("Your phone can't reach this Mac yet, so there is no code to show. Set up Tailscale serve first, and add your Tailscale name to the Lookout's allowed hosts. The phone guide (docs/lookout-on-your-phone.md) has the steps.")
+                    Text("Your phone can't reach this Mac yet, so there is no code to show. One step sets that up: Midstory puts the Lookout on your private Tailscale network, which only your own devices can join.")
                         .multilineTextAlignment(.center)
+                    Button("Set up Tailscale for my phone") { model.setUpTailscale() }
+                        .buttonStyle(OrganizerButtonStyle(filled: true))
+                        .accessibilityLabel("Set up Tailscale for my phone")
+                        .accessibilityHint("Puts the Lookout on your private Tailscale network, then shows the pairing code")
+                    Text("Or do it yourself: run tailscale serve --bg 8765, then add your Tailscale name to allowed_hosts in config.toml. The phone guide has the steps.")
+                        .font(Organizer.body(13)).multilineTextAlignment(.center)
+                case .settingUpTailscale:
+                    ProgressView().controlSize(.small).tint(Organizer.ink)
+                    Text("Setting up Tailscale…").accessibilityLabel("Setting up Tailscale, please wait")
+                case .tailscaleStopped(let result):
+                    Text(result.message).multilineTextAlignment(.center)
+                    switch result.extra {
+                    case .openTailscalePage(let url):
+                        Button("Open Tailscale's page") { model.openTailscalePage(url) }
+                            .buttonStyle(OrganizerButtonStyle(filled: true))
+                            .accessibilityLabel("Open Tailscale's page to turn on HTTPS")
+                    case .downloadTailscale:
+                        Button("Get Tailscale") { model.openTailscalePage(TailscaleSetup.downloadURL) }
+                            .buttonStyle(OrganizerButtonStyle(filled: true))
+                            .accessibilityLabel("Open Tailscale's download page")
+                    case .none:
+                        EmptyView()
+                    }
+                    Button("Try again") { model.setUpTailscale() }.buttonStyle(OrganizerButtonStyle())
                 case .expired:
                     Text("That code ran out.")
                     Button("Make a new one") { model.beginQR() }.buttonStyle(OrganizerButtonStyle(filled: true))

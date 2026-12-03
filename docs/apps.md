@@ -86,13 +86,15 @@ for you.") or "Midstory needs a look. Open the app." Clicking it opens the windo
 The iPhone reaches your Mac over Tailscale, so before pairing:
 
 - Tailscale is on the Mac and on the iPhone, signed in to the same account.
-- `tailscale serve --bg 8765` is running on the Mac, and its `.ts.net` name is in the Lookout's allowed hosts. Steps 2 to 4 of
-  [the Lookout on your phone](lookout-on-your-phone.md) show how.
+- `tailscale serve --bg 8765` is running on the Mac, and its `.ts.net` name is in the Lookout's allowed hosts. The Mac app does
+  both in one step: in **Pair a phone…**, press **Set up Tailscale for my phone** (or run `midstory lookout tailscale`). Steps 2
+  and 3 of [the Lookout on your phone](lookout-on-your-phone.md) show it, and the manual way.
 
 Then:
 
 1. On the Mac, choose **Pair a phone…** in the window's toolbar. It shows a QR code. If the Lookout has no Tailscale name yet, it
-   says so and shows no code.
+   says so and shows **Set up Tailscale for my phone**; press it and, when it is done, the code appears. If it stops, it says why
+   in one sentence (for HTTPS not yet turned on for your tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
 2. On the iPhone, open Midstory and tap **PAIR WITH YOUR MAC**, then **Scan the QR code**. (If there is no camera, or camera access
    is off, paste the link instead: run `midstory lookout pair` on the Mac and send yourself the link.)
 3. The phone shows the Mac's host name and asks first. It accepts only `.ts.net` names, so a code from anyone else's server is

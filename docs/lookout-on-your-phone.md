@@ -46,17 +46,24 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    `midstory lookout` yourself. It listens on `127.0.0.1` port 8765 by default. Open the pairing
    link it prints in a browser on that computer to pair it and see the Lookout.
 2. **Install Tailscale** on the computer and on the phone (tailscale.com/download) and sign in to the same account on both.
-3. **Put the Lookout on your tailnet with HTTPS.** On the computer run:
+3. **Put the Lookout on your tailnet, and tell it its name (one step).** In the Mac app, press **Set up Tailscale for my phone**
+   in **Pair a phone…**; or run:
 
    ```
-   tailscale serve --bg 8765
+   midstory lookout tailscale
    ```
 
-   Tailscale prints an address that starts with `https://`, then your computer's name, then your tailnet's name, and ends in
-   `.ts.net`. Only your own devices can open it.
-4. **Tell the Lookout that name is its own.** Start the Lookout with that name in its allowed hosts: the same address without the
-   `https://` part (`<your-computer>.<your-tailnet>` followed by the ending Tailscale printed). Without this the Lookout answers "this address is not one the Lookout
-   answers to" and shows nothing.
+   It runs `tailscale serve` for the Lookout's port (only your own devices can open the address, never the public internet), adds
+   your computer's `.ts.net` name to `allowed_hosts` under `[lookout]` in `config.toml`, and restarts the Lookout if it runs as a
+   service. It stops with one plain sentence at the first thing that isn't right: Tailscale isn't installed, isn't signed in, has
+   no `.ts.net` name (turn on MagicDNS), HTTPS isn't turned on for your tailnet yet (it shows Tailscale's own page for that), or
+   something else already uses HTTPS port 443 on this computer (Midstory never changes another serve setup). `--dry-run` shows what
+   it would do and changes nothing; `--json` is for apps. Nothing here runs unless you ask.
+
+   **Or do it yourself.** Run `tailscale serve --bg 8765`. Tailscale prints an address that starts with `https://`, then your
+   computer's name, then your tailnet's name, and ends in `.ts.net`. Then start the Lookout with that name in its allowed hosts:
+   the same address without the `https://` part (`--allow-host`, or `allowed_hosts` under `[lookout]` in `config.toml`). Without
+   this the Lookout answers "this address is not one the Lookout answers to" and shows nothing.
 5. **Pair the phone and add it to your home screen.** On the computer run `midstory lookout pair`. It prints the pairing link;
    if you started the Lookout with your tailnet name in its allowed hosts (`--allow-host`, or `allowed_hosts` under `[lookout]`
    in `config.toml`; give the same name to `pair`), it also prints the `https://` form. Open that link on the phone, in Safari (iPhone) or Chrome (Android), then use Share, then

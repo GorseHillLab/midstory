@@ -115,6 +115,8 @@ extension QRState {
         case .code(_, let expires): return "showing a code that expires \(DevLogFile.stamp(expires))"
         case .paired: return "a device paired"
         case .needsTailscale: return "says the phone can't reach this Mac (needs Tailscale)"
+        case .settingUpTailscale: return "setting up Tailscale"
+        case .tailscaleStopped(let r): return "Tailscale setup stopped: \(r.status)"
         case .expired: return "code ran out"
         case .failed: return "failed (the message is not logged)"
         }

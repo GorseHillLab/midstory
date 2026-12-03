@@ -60,6 +60,7 @@ Decisions as files, answered by compare-and-set.
 
 - `midstory/asks.py` (660 lines) **(S)**: Asks: one file per decision, raised only by the kernel, answered under the lock with a nonce and an expiry.
 - `midstory/actions.py` (200 lines) **(S)**: The fixed list of actions an answer may run: apply or discard a proposal, set a job state or setting, approve a module change.
+- `midstory/tailscale_setup.py` (260 lines): `midstory lookout tailscale`: `tailscale serve` for the Lookout (never funnel) and its `.ts.net` name in `allowed_hosts`.
 - `midstory/status.py` (550 lines): The run record and the quiet status view: shows only what needs attention.
 - `midstory/notify.py` (200 lines) **(S)**: ntfy alerts: the topic address is a secret (`secrets/ntfy.url`, mode 600); alert text is written by Midstory, never by a model.
 - `midstory/retention.py` (150 lines) **(S)**: Deletes what `docs/privacy.md` promises is gone: spoken text after 30 days, old logs and run plans.

@@ -105,4 +105,43 @@ public enum CLIOutput {
         let known = Set(before.map(\.id))
         return after.filter { !known.contains($0.id) }
     }
+
+    /// `midstory lookout tailscale --json`. It prints its JSON for every outcome (and exits 1 for all but `ok`), so the text is
+    /// read whatever the exit status was.
+    public static func tailscaleSetup(_ stdout: String) throws -> TailscaleSetup {
+        guard let d = firstJSONLine(stdout) else { throw ParseError.noJSON }
+        return try JSONDecoder().decode(TailscaleSetup.self, from: d)
+    }
+}
+
+/// `midstory lookout tailscale --json`: one status word and one plain sentence.
+public struct TailscaleSetup: Decodable, Equatable, Sendable {
+    public let status: String
+    public let message: String
+    public let host: String?
+    public let base: String?
+    public let link: String?
+
+    /// The only page the app opens for `needs_enabling`: an `https://login.tailscale.com/` address, nothing else.
+    public static let enableHost = "login.tailscale.com"
+    /// Tailscale's download page, for `not_installed`.
+    public static let downloadURL = URL(string: "https://tailscale.com/download")!
+
+    public var isOK: Bool { status == "ok" }
+
+    /// The link to open, only when it is `https` on exactly `login.tailscale.com` (no user name, no other port).
+    public var enableURL: URL? {
+        guard status == "needs_enabling", let text = link, let url = URL(string: text),
+              url.scheme?.lowercased() == "https", url.host?.lowercased() == Self.enableHost,
+              url.user == nil, url.port == nil else { return nil }
+        return url
+    }
+
+    /// Which extra button the view shows under the sentence.
+    public enum Extra: Equatable, Sendable { case none, openTailscalePage(URL), downloadTailscale }
+
+    public var extra: Extra {
+        if let url = enableURL { return .openTailscalePage(url) }
+        return status == "not_installed" ? .downloadTailscale : .none
+    }
 }

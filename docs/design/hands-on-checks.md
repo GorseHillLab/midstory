@@ -154,7 +154,7 @@ Write down: the click opened the window (yes/no) ___ (dev mode: the build reads 
 ### 7. Pair a phone with no Tailscale name
 
 Open **Pair a phone…** from the menu.
-Should happen: it explains Tailscale and shows no code. Close it, then run `"$MS" lookout devices --home "$TMP/home"`: still
+Should happen: it explains Tailscale, shows **Set up Tailscale for my phone** (don't press it here; check 8a does) and shows no code. Close it, then run `"$MS" lookout devices --home "$TMP/home"`: still
 only the app's two rows (no stray pairing).
 Write down: ___
 
@@ -170,6 +170,22 @@ If this Mac has a Tailscale name set up (see `docs/lookout-on-your-phone.md`), a
 3. Run `"$MS" lookout devices --home "$TMP/home"`: it is gone.
 
 Write down: ___ (or "no Tailscale name, skipped")
+
+### 8a. Set up Tailscale for my phone [SAFETY]
+
+Needs Tailscale installed and signed in on this Mac, and nothing else already served on its HTTPS port (check with
+`tailscale serve status`). This changes the Mac's Tailscale serve setup and the temporary home's `config.toml`; undo it at the end
+with `tailscale serve reset` only if nothing else of yours was served.
+1. Open **Pair a phone…**. It shows **Set up Tailscale for my phone** and, below it, a short "Or do it yourself" line.
+2. Press the button. It shows "Setting up Tailscale…", then the QR code.
+3. Run `tailscale serve status`: HTTPS 443 proxies to `http://127.0.0.1:8765` and nothing is public (no "Funnel on").
+4. Open `"$TMP/home/config.toml"`: your `.ts.net` name is in `allowed_hosts` under `[lookout]`, and the other lines are as they were.
+5. Close the view and open it again, press the button again if shown: nothing is added twice.
+6. Optional: turn Tailscale off in its menu, open **Pair a phone…** and press the button: it says Tailscale isn't running or isn't
+   signed in, and shows a **Try again** button. If HTTPS isn't turned on for your tailnet, it says so and **Open Tailscale's page**
+   opens a `login.tailscale.com` page.
+Should happen: as above; every stop is one plain sentence and nothing is changed when it stops.
+Write down: ___ (or "no Tailscale on this Mac, skipped")
 
 ### 9. Install the midstory command
 

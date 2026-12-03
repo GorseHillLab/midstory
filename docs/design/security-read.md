@@ -202,6 +202,14 @@ All of this is visible in the repository; none of it replaces an outside read.
   notes. A stolen, unlocked phone can do these until `midstory lookout forget <id>`. Device tokens and cookies have no expiry other than
   being forgotten (the browser cookie is set for ten years). A captured pairing link or QR code works for whoever uses it first in its
   10 minutes (2 for a QR).
+- **What `midstory lookout tailscale` can and can't change.** It runs only `tailscale status --json`, `tailscale serve status --json`
+  and `tailscale serve --bg <the Lookout's port>`, each with a timeout, and only when a person runs it or presses the Mac app's
+  button. Serve is tailnet only: no code path builds a `funnel` command (a test checks), so it can't put the Lookout on the public
+  internet. It serves only the Lookout's own port, and if HTTPS 443 already serves anything else it stops and changes nothing, so
+  it never overwrites another serve setup. Its one change to Midstory is adding the Mac's `.ts.net` name to `allowed_hosts` in
+  `config.toml` (the rest of the file is kept as it was; the new text is checked by the config loader before it is written). The
+  only link it ever hands the app is an `https://login.tailscale.com/` address (for turning on HTTPS), and the app checks that again
+  before opening it.
 - **What the Lookout trusts about the network.** Over Tailscale it relies on Tailscale for transport encryption and for who can
   reach the port; the Lookout itself speaks plain HTTP, and the phone requires an `https` link from `tailscale serve`. Anyone who can
   reach the port sees only the pairing page and refusals without a valid code or token. On a shared tailnet an attacker can host a
