@@ -160,6 +160,7 @@ A native shell around the Lookout's pages. No sandbox. The services run beside t
 - `apps/apple/Mac/Updater.swift` (70 lines) **(S)**: Sparkle: starts only with a checked feed and public key; the feed address comes only from the build.
 - `apps/apple/Mac/Views.swift` (230 lines): The app's own screens.
 - `apps/apple/Mac/Support.swift` (100 lines): Dialogs and small helpers.
+- `apps/apple/Fonts/README.md` (15 lines): The organizer look's fonts as TTF for the apps' own screens, with their licences.
 - `apps/apple/Mac/Log.swift` (150 lines): App log and dev-mode log.
 - `apps/apple/Mac/ConsoleStyle.swift` (230 lines): The console look for native screens.
 - `apps/apple/Mac/QRCodeDrawing.swift` (20 lines): Draws the pairing QR code.

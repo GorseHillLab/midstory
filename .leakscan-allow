@@ -9,6 +9,8 @@ tests/fixtures/receipt-vector.json secret  # one voice-note receipt test vector 
 midstory/lookout/static/fonts/*.woff2 binary-file  # bundled fonts under the SIL Open Font License 1.1; see README.md beside them
 midstory/lookout/static/fonts/OFL-VT323.txt email  # the font's licence names its author's address; an OFL licence must ship unchanged
 midstory/lookout/static/fonts/OFL-*.txt web-address  # the OFL text links to its own site and the font's project; it must ship unchanged
+apps/apple/Fonts/*.ttf binary-file  # the same OFL fonts as TTF for the apps' own screens; see README.md beside them
+apps/apple/Fonts/OFL-*.txt web-address  # the OFL text links to its own site and the font's project; it must ship unchanged
 apps/apple/Midstory.xcodeproj/project.pbxproj web-address  # the pinned Sparkle package's repository address (Swift Package Manager needs it)
 apps/apple/Midstory.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved web-address  # Package.resolved is written by Xcode: the pinned Sparkle repository address
 apps/apple/Midstory.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved secret  # Package.resolved is written by Xcode: a manifest hash and the pinned Sparkle commit, both public
