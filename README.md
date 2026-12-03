@@ -16,6 +16,25 @@ It does **not** send mail or messages, delete or move your notes, or buy anythin
 still not published to a package index, and there is no public download yet; install it from a clone (see
 [install](docs/install.md)). The built-in jobs' prompts are still being written, so try the demo first.
 
+## What it looks like
+
+These are Midstory's demo notes: invented people and a made-up team.
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/desktop-lookout.png" alt="The Lookout's main page on a desktop: four status lamps, page keys, and a card asking whether to file seven changes" width="100%"></td>
+<td width="50%"><img src="docs/images/phone-decision.png" alt="The same card on a phone, with a File them button and a Not these button" width="48%"> <img src="docs/images/phone-change.png" alt="The change shown line by line on a phone before you approve it" width="48%"></td>
+</tr>
+<tr>
+<td>On a desktop, the Lookout shows what is waiting for you.</td>
+<td>On a phone, a card waits for your yes, and you see the change first.</td>
+</tr>
+</table>
+
+<img src="docs/images/phone-undo.png" alt="The Changes page on a phone, with an Undo button for each change" width="200">
+
+Changed your mind? Every change has an Undo button.
+
 ## Try it
 
 ```

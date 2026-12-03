@@ -254,7 +254,16 @@ For the maintainer and CI.
 - `tools/release.py` (300 lines): Version bump, changelog section and wheel check; never tags, pushes or publishes.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
-- `tools/demo_video.py` (750 lines): Makes the silent demo video from invented notes; runs the leak check on each live page first.
+- `tools/demo_video.py` (830 lines): Makes the silent demo video from invented notes; runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's screenshots instead (the `STILLS` list), with the same check before each one.
+
+## README images
+
+Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills docs/images`. Binary files, shown in the README.
+
+- `docs/images/phone-decision.png`: A decision card waiting for a yes (phone, 390 wide).
+- `docs/images/phone-change.png`: The change shown line by line before you approve (phone).
+- `docs/images/phone-undo.png`: The Changes page with an Undo button for each change (phone).
+- `docs/images/desktop-lookout.png`: The Lookout's main page on a desktop (1280 wide).
 
 ## Docs and project files
 
