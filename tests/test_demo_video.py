@@ -245,6 +245,18 @@ def test_stills_plan_points_at_real_page_scenes():
     for scene_id in plan:
         assert by_id[scene_id].card is None
     assert not any("setup" in (st.path + st.scene).lower() for st in dv.STILLS)  # Setup pages show paths
+    desktop = next(st for st in dv.STILLS if st.desktop)
+    assert not desktop.view.open_details  # the list of changes stays closed, so File them and Not these show in 800 pixels
+
+
+def test_the_stage_uses_the_organizer_colours_and_nothing_of_the_console():
+    for palette in (dv.LIGHT, dv.DARK):
+        assert set(palette) == {"bg", "ink", "muted", "strip"}
+    assert dv.LIGHT["bg"] == "#C7CDBE" and dv.DARK["bg"] == "#151A14"  # Classic's and Night's screen
+    scene = next(s for s in dv.STORYBOARD if s.card is None)
+    for dark in (False, True):
+        page = dv.stage_html(scene, 2, 16, "phone.png", dark=dark).lower()
+        assert "#0000aa" not in page and "#000;" not in page and "#fff;" not in page
 
 
 @pytest.mark.parametrize("bad", [
