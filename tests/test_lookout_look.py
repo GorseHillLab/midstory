@@ -316,3 +316,28 @@ def test_first_run_serves_the_same_static_files_and_no_others(world, path, ctype
     assert status == 200 and headers["Content-Type"].startswith(ctype)
     assert first_req(world, "GET", "/static/fonts/OFL-VT323.txt")[0] == 404
     assert first_req(world, "GET", "/static/..%2frender.py")[0] == 404
+
+
+def _bottom_margin_em(rule: str) -> float:
+    value = re.search(r"margin(?:-bottom)?:([^;]*);", rule).group(1).split()
+    bottom = value[2] if len(value) >= 3 else value[0]
+    return float(bottom.removesuffix("em")) if bottom.endswith("em") else 0.0
+
+
+def test_dialogs_and_cards_leave_room_for_their_shadow():
+    """A .dlg/.card is position:relative, so it paints over a plain button after it. Its bottom margin must be at least the
+    shadow's downward reach, on wide and narrow screens, or the next box or button sits under the shadow."""
+    css = (STATIC / "lookout.css").read_text()
+    wide = re.search(r"^\.dlg, \.card \{[^}]*\}", css, re.M).group(0)
+    narrow = re.search(r"@media \(max-width:560px\) \{[^\n]*?(\.dlg, \.card \{[^}]*\})", css).group(1)
+    for rule in (wide, narrow):
+        reach = float(re.search(r"box-shadow:[\d.]+ch ([\d.]+)em", rule).group(1))
+        assert _bottom_margin_em(rule) >= reach, rule
+
+
+def test_first_run_form_has_two_boxes_then_the_button_outside_them(world):
+    cookie = start(world)
+    _, _, page = first_req(world, "GET", "/setup", headers=cookie)
+    assert page.count('<section class="card">') == 2
+    assert page.count("</section>") >= 2
+    assert re.search(r'</section><button type="submit" class="recommended">Set up Midstory</button>', page)

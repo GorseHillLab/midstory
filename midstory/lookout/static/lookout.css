@@ -74,7 +74,7 @@ a.key.lit-white:active, a.key.lit-white.down { box-shadow:inset 0 0 0 2px #111,0
 .crt code { word-break:break-all; font:inherit; }
 
 /* dialogs: grey, a double white frame, a hard black shadow */
-.dlg, .card { background:var(--d-bg); color:var(--d-fg); border:3px double var(--d-fr); box-shadow:2ch 1.15em 0 var(--sh); padding:1em 2ch 1.2em; position:relative; margin:0 2ch 0 0; }
+.dlg, .card { background:var(--d-bg); color:var(--d-fg); border:3px double var(--d-fr); box-shadow:2ch 1.15em 0 var(--sh); padding:1em 2ch 1.2em; position:relative; margin:0 2ch 1.45em 0; }  /* the bottom margin is the shadow's 1.15em plus a gap, so what follows is never under it */
 .dlg .dt { position:absolute; top:-.62em; left:0; right:0; text-align:center; }
 .dlg .dt span { background:var(--d-bg); color:var(--d-fg); padding:0 1ch; }
 .dlg.blocker .dt span { background:var(--e-bg); color:var(--e-fg); }
@@ -141,6 +141,6 @@ details.plan summary { cursor:pointer; min-height:44px; display:flex; align-item
 @keyframes blink-open { 0%,94%,100% { visibility:visible; } 95%,97% { visibility:hidden; } }
 @media (prefers-reduced-motion: reduce) { a.key, .crt button, .crt a.tv { transition:none; } .eyes .shut, .eyes .open { animation:none; } .eyes .shut { visibility:hidden; } .eyes .open { visibility:visible; } }
 
-@media (max-width:560px) { .crt { font-size:19px; min-height:320px; } .body { padding:1.2em 1ch 1.6em; } .dlg, .card { margin-right:1ch; box-shadow:1ch .8em 0 var(--sh); padding:1em 1.5ch 1.2em; }
+@media (max-width:560px) { .crt { font-size:19px; min-height:320px; } .body { padding:1.2em 1ch 1.6em; } .dlg, .card { margin-right:1ch; margin-bottom:1.15em; box-shadow:1ch .8em 0 var(--sh); padding:1em 1.5ch 1.2em; }
   .crt button, .crt a.tv { padding:.35em 1.5ch; } .perch { padding:0 1ch .6em; } .day { display:none; } }
 @media (max-width:480px) { .brand { display:none; } }
