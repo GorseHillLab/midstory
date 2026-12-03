@@ -22,6 +22,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- `midstory doctor --live`, and **Check the Claude sign-in (makes one call)** on Setup, told people who were signed in to sign
+  in. Claude Code hands back the answer as a `StructuredOutput` tool call, which the check took for a failure; it now accepts that
+  one tool, and any other tool call still fails the check.
 - Ticking a line, or adding a detail, in a note that mixes two kinds of line ending is refused with a plain sentence and changes
   nothing; a copy of a list line inside a code block no longer gets a checkbox.
 - On Today at phone width, a checklist line's **Add a note** link ran off the edge of its card. It now follows the line's words,

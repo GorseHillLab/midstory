@@ -700,6 +700,30 @@ def test_doctor_live_sets_the_claude_ai_mcp_variable_and_fails_on_tool_calls(env
     assert "The test call to Claude failed" in out
 
 
+@needs_git
+@pytest.mark.parametrize("tool, passes", [("StructuredOutput", True), ("Read", False)])
+def test_doctor_live_accepts_the_structured_output_tool_and_no_other(env, capsys, monkeypatch, tool, passes):
+    """Claude Code hands back a --json-schema answer as a StructuredOutput tool call. That alone is a success (it said "sign in"
+    to everyone who was signed in); any other tool call still fails the check."""
+    home = make_home(env, capsys)
+    approve_all(home)
+    fake_claude(env)
+    real = setup_cli.subprocess.run
+
+    def fake_run(cmd, *a, **k):
+        if "--tools" in cmd:
+            out = json.dumps({"type": "assistant", "message": {"content": [{"type": "tool_use", "name": tool}]}}) + "\n"
+            out += json.dumps({"type": "result", "subtype": "success", "is_error": False, "result": "{}",
+                               "structured_output": {}}) + "\n"
+            return setup_cli.subprocess.CompletedProcess(cmd, 0, out, "")
+        return real(cmd, *a, **k)
+
+    monkeypatch.setattr(setup_cli.subprocess, "run", fake_run)
+    code, out, err = run(capsys, "doctor", "--live", "--home", str(home))
+    assert ("sign-in works" in out) is passes
+    assert ("The test call to Claude failed" in out) is not passes
+
+
 def test_claude_version_and_help_are_cached_for_ten_minutes_when_asked(env, monkeypatch):
     fake_claude(env)
     monkeypatch.setattr(setup_cli, "_CLAUDE_CACHE", {})
