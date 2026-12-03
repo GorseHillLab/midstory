@@ -237,7 +237,7 @@ struct ConsoleView: View {
 
     @ViewBuilder private var content: some View {
         if case .failed(let why) = session.state, !model.isDemo {
-            OrganizerErrorView(headline: "The console couldn't be opened.", why: why, offline: model.offline) {
+            OrganizerErrorView(headline: "The Lookout couldn't be opened.", why: why, offline: model.offline) {
                 Task { await session.signIn(model: model, force: true); if path == nil { path = "/" } }
             }
         } else if let why = controller.failure, !model.isDemo {
@@ -246,11 +246,11 @@ struct ConsoleView: View {
             WebHost(controller: controller)
         } else {
             OrganizerScreen(title: "Midstory") {
-                Text("Opening the console from your Mac…")
+                Text("Opening the Lookout from your Mac…")
                 Spacer(minLength: 0)
             }
             .accessibilityElement(children: .combine)
-            .accessibilityLabel("Opening the console from your Mac")
+            .accessibilityLabel("Opening the Lookout from your Mac")
         }
     }
 
