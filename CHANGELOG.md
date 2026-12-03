@@ -5,6 +5,10 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+- **The iPhone app's pages open after pairing.** The phone's web view signs in to the Lookout's pages with `Origin: null`,
+  which the Lookout refused, so the app said the pages couldn't be opened. It now accepts that only together with
+  `Sec-Fetch-Site: none`, which a page from another site can't send. The app's messages say "Lookout", not "console".
+
 ## 0.1.2 - 2026-12-03 (preview)
 
 A third signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.2`. Like 0.1.1 it is for Apple-silicon

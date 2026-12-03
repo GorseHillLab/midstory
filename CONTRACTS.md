@@ -289,7 +289,8 @@ Asks are raised only by the kernel. One file per ask in the home, `asks/open/<id
   counted toward the device cap, and never longer-lived than its parent and its session (the maintainer's decision of 12-02).
   The API ignores cookies, refuses any request carrying an `Origin` header and grants no cross-origin access. Every form a page
   posts has its origin and a form token checked; the one exception is a page code's redemption, which may come with no `Origin`
-  or `Referer` (the app's web view may not send one) but is refused with a foreign one, and only a page code redeems that way.
+  or `Referer`, or with `Origin: null` and `Sec-Fetch-Site: none` (what the app's web view sends for a request it starts
+  itself), but is refused with any other `Origin` or any `Referer`, and only a page code redeems that way.
   Any paired browser or app can be unpaired immediately. Every request has its
   `Host` checked. `midstory setup` uses a second one-time link of the same kind, served only on `127.0.0.1` before a home exists.
   No API route changes setup: setup is changed only from the computer itself, meaning a loopback client, a loopback `Host` with

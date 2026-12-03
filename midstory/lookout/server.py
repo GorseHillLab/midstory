@@ -288,9 +288,14 @@ class _Handler(BaseHTTPRequestHandler):
             return self._fail(413, "That request is too large.")
         self.rfile.read(int(length_text))
         from_page = self._origin_ok()
-        # The app's own web view posts a page code with no Origin or Referer. A request from another site always carries an
-        # Origin, so this is not open to one; and it can only redeem a page code (below), which is an app token's secret.
-        from_app = self.headers.get("Origin") is None and self.headers.get("Referer") is None
+        # The app's own web view posts a page code itself. WebKit sends that navigation with `Origin: null` and
+        # `Sec-Fetch-Site: none` (a request the app started, not a page); an engine without those headers sends no Origin. A
+        # request from another site carries that site's Origin, or `null` (a sandboxed frame) with `Sec-Fetch-Site: cross-site`,
+        # so this is not open to one; and it can only redeem a page code (below), which is an app token's secret.
+        origin = self.headers.get("Origin")
+        fetch_site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        started_by_app = origin is None or (origin == "null" and fetch_site == "none")
+        from_app = started_by_app and self.headers.get("Referer") is None
         if not (from_page or from_app):
             return self._fail(403, "That request did not come from the pairing page, so nothing was changed.")
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):

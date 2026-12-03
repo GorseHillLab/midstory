@@ -95,7 +95,8 @@ at mode 600; Midstory refuses a secrets file that others can read, and keeps `se
   as hashes. A cap of 50 devices refuses further pairing instead of dropping the oldest.
 - *Page codes.* A paired app asks `POST /api/v1/page-code` for a code (60 seconds, one use, tied to that app) and redeems it in its own
   web view for a session cookie. That browser device is the app's child: one per app, forgotten with its parent, outside the cap.
-  The redemption is the one POST that may come with no `Origin` or `Referer`; one with a foreign `Origin` is refused, and only a
+  The redemption is the one POST that may come with no `Origin` or `Referer`, or with `Origin: null` and `Sec-Fetch-Site: none`
+  (WebKit's own navigation); any other `Origin` (a sandboxed frame's `null` included) or any `Referer` is refused, and only a
   page code redeems that way.
 - *Pages.* Cookie only. Every POST needs `Origin` (or `Referer`) equal to `Host`, a form token fresh at each server start,
   `application/x-www-form-urlencoded`, and a length under 64 KB. Responses carry a strict content security policy, `no-store`,

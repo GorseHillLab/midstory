@@ -202,6 +202,35 @@ def test_a_page_code_from_another_site_is_refused_and_not_spent(app):  # noqa: F
     assert redeem(app, code)[0] == 303
 
 
+WEBKIT_APP_POST = {"Origin": "null", "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate"}  # what WKWebView sends for load(POST)
+
+
+def test_a_page_code_redeems_with_the_headers_webkit_sends(app):  # noqa: F811
+    code = page_code(app)
+    response = redeem(app, code, headers=WEBKIT_APP_POST)
+    assert response[0] == 303 and response[1]["Location"] == "/"
+    assert cookie_of(response).startswith(f"{pairing.COOKIE}=")
+    assert len(children(app)) == 1
+
+
+def test_a_null_origin_from_a_page_is_refused_and_not_spent(app):  # noqa: F811
+    code = page_code(app)
+    for site in ("cross-site", "same-site", "same-origin", ""):
+        headers = {"Origin": "null", **({"Sec-Fetch-Site": site} if site else {})}
+        assert redeem(app, code, headers=headers)[0] == 403, site
+    with_referer = {**WEBKIT_APP_POST, "Referer": "https://example.com/x"}
+    assert redeem(app, code, headers=with_referer)[0] == 403
+    assert children(app) == []
+    assert redeem(app, code, headers=WEBKIT_APP_POST)[0] == 303  # none of that spent it
+
+
+def test_an_ordinary_code_is_not_redeemed_by_the_app_path_even_with_webkit_headers(app):  # noqa: F811
+    code = pairing.new_code(app.home, NOON)
+    assert redeem(app, code, headers=WEBKIT_APP_POST)[0] == 401
+    assert pairing.code_is_open(app.home, code, NOON)
+    assert children(app) == []
+
+
 def test_a_page_code_is_stored_only_as_a_hash(app):  # noqa: F811
     code = page_code(app)
     cookie = cookie_of(redeem(app, code))
