@@ -109,7 +109,7 @@ details[open] > summary { min-height:0; margin-bottom:6px; }
 .btns { display:flex; flex-wrap:wrap; gap:8px; }
 .btns .btn, .btns button { flex:1 1 auto; }
 form { margin:0; }
-.card form + form { margin-top:8px; }
+.card form + form, .card form > button { margin-top:8px; }
 
 /* form fields: a line to write on */
 .org input[type=text], .org input[type=password], .org textarea { -webkit-appearance:none; appearance:none; font:400 15px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif; color:var(--ink); background:transparent; border:0; border-bottom:2px solid var(--ink); border-radius:0; padding:6px 2px; width:100%; min-height:44px; display:block; }

@@ -6,7 +6,6 @@ It binds 127.0.0.1 by default; any other address must be a Tailscale address. Ev
 
 from __future__ import annotations
 
-import dataclasses
 import hmac
 import ipaddress
 import json
