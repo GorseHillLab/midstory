@@ -21,6 +21,10 @@ automated helper.
 
    Update any test that names the old version (for example `tests/test_smoke.py`), then run the tests.
 
+   **The Mac app's version is not set by the tool yet.** In `apps/apple/Midstory.xcodeproj/project.pbxproj`, set every
+   `MARKETING_VERSION` to the new version and raise every `CURRENT_PROJECT_VERSION` by one, in the same commit. Otherwise the
+   signed app and its zip carry the old number (0.1.2's first build did).
+
 3. **Draft the changelog.** This adds a dated `## 0.1.0` section from the commit subjects since the last version tag (or since
    the first commit), grouped plainly. It never invents entries and refuses to add a section twice.
 
