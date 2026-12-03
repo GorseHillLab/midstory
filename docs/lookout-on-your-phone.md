@@ -86,7 +86,7 @@ The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in,
 [the Mac, iPhone and Watch apps](apps.md) for a guide to it, and to the Watch app that records voice notes for it. It needs Tailscale on the phone and
 `tailscale serve` on the Mac, as above. It is the Lookout's own screen, with no native tab bar: the four buttons (Waiting, Today, Changes and More) are along the bottom,
 and **Record** and **Settings** are the first two rows on **More**. Record opens the recorder (or a typed note about a line or a
-question); Settings opens the app's settings. A web link (`https://`) in a note opens in Safari; no other link does anything.
+question); Settings opens the app's settings. On **Today**, tap the box beside a checklist line to mark it done in the note; tap it again to mark it not done. Done lines stay where they are, ticked and struck through, and every tick can be undone from **Changes**. A web link (`https://`) in a note opens in Safari; no other link does anything.
 
 - **Pair it.** On the Mac, open the Mac app's "Pair a phone…" (it shows a QR code that lives 2 minutes), or run
   `midstory lookout pair` and send the link to your phone. In the app choose "Pair with your Mac", then scan the code or paste the

@@ -98,7 +98,8 @@ the current bytes into the undo's own record first. All files or none. A file th
 deleted. Undo works while `STOP` or quiet hours are on. Prior copies are kept for 30 days (configurable).
 
 **Person changes.** A change the person asks for from the command line, the Lookout or a paired device, applied without a
-separate yes because the request is the yes: a line added to today's note, a detail added under one line, and a voice note's
+separate yes because the request is the yes: a line added to today's note, a detail added under one line, one checklist line ticked or unticked on Today (only the box inside
+the brackets changes), and a voice note's
 detail. It is never made by an agent. The kernel builds the proposal itself, as module `you` (that name, `kernel` and
 `person` are reserved: no manifest may use them), with its own run id, only on the notes the feature names (today's daily
 note and the Commitments list), checked before the proposal is built, under a policy for that note's folder. A `replace`

@@ -74,6 +74,15 @@ battery level, and the status rules say never guess.
   **Settings** at the top, linking to `/app/record` and `/app/settings`. The app intercepts both and opens its native screens.
   No other browser sees them, and the Lookout answers 404 on those paths.
 
+## Checklist lines on Today
+
+- **A real checkbox.** A checklist line in Commitments or the daily note starts with a box that is a button (44 by 44 points to
+  tap, no script). Empty when open, filled with a check when done; drawn in CSS in the ink colour (no glyph from the pixel font).
+  Its name says what it does: "Tick: <the line>" or "Untick: <the line>". A checklist line with no id shows a read-only box.
+- **Done lines stay.** A ticked line stays where it is, struck through in the normal ink (readable, never faded). Nothing moves,
+  hides or tidies away. The maintainer's reason: seeing a list of ticked-off items is the reward, and making done items disappear
+  is much less rewarding.
+
 ## On a computer: the companion window
 
 The phone layout stays as it is. A computer gets a **companion window**, like the desktop programs old pocket organizers came

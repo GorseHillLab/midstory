@@ -527,6 +527,13 @@ Make two questions wait, then tap the ntfy notification for the second.
 Should happen: the app opens on the Lookout at that question's card. In private mode it opens the Lookout's first page.
 Write down: the right card (yes/no) ___; private mode (yes/no) ___
 
+### C.8 Ticking a line on Today
+Put `- [ ] Call Pat Example` in today's daily note (a copy, never your own notes). On the Mac window, open Today and tick the line.
+Untick it. Tick it again, open Changes and press Undo on that change. Then do the same from the phone.
+Should happen: ticking fills the box and strikes the line through, in the normal ink, and the line stays in place; unticking
+empties the box; the note's text changes only inside the brackets; Undo puts the line back as it was. No message appears on a tick.
+Write down: Mac tick and untick (yes/no) ___; line stayed in place, struck through (yes/no) ___; Undo restored it (yes/no) ___; phone (yes/no) ___
+
 ---
 
 ## After the checks

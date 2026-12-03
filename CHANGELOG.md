@@ -5,6 +5,12 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+### Added
+
+- On Today, each checklist line in your Commitments and your daily note is a real checkbox. Tick it and the line is marked done in
+  the note (`[x]`); untick it to undo. Done lines stay where they are, ticked and struck through. You can undo a tick from
+  Changes, on the Mac window or on a paired phone.
+
 ### Fixed
 
 - Updating on a Mac no longer leaves the background services stopped: Midstory waits for the old copy to stop before starting

@@ -19,6 +19,10 @@ folders and `~/Notes` and `~/Documents/Notes` it finds, you can type a path, or 
 **Set up Midstory**. Midstory makes its home exactly as `midstory init` does, pairs this browser, and carries on as the
 Lookout on the **Setup** page.
 
+On **Today**, a checklist line (`- [ ] ...`) in your Commitments or your daily note is a checkbox: tick it to mark the line done in
+the note, tick it again to mark it not done. A done line stays where it is, ticked and struck through; it is never moved or hidden.
+Every tick is your own change and shows in **Changes** with an Undo button.
+
 From then on, use the four buttons: **Waiting**, **Today**, **Changes** and **More** (F1 to F4 on a keyboard). The pages
 that did not fit on a button are listed on **More** (a **Voice notes** page joins them while voice notes are on):
 

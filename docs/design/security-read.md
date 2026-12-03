@@ -106,7 +106,7 @@ at mode 600; Midstory refuses a secrets file that others can read, and keeps `se
   the token anywhere (an HMAC over a challenge).
 - *Local-only changes.* No API route changes setup. Setup actions (`pages_setup.ACTIONS`) work only for a request that `_is_local()`
   accepts: a loopback socket address, a loopback `Host` with the Lookout's own port, no forwarding headers. A phone can answer asks,
-  undo, add a note to one line, change the page colours and handle voice notes; it cannot change setup.
+  undo, add a note to one line, tick or untick one checklist line on Today (`POST /check`, the person's own undoable change, like a note), change the page colours and handle voice notes; it cannot change setup.
 - *Output.* Everything that came from a note, ask, card, run or feed goes through `esc`; links in notes must be `https://` and show
   the site they go to after their words.
 - *Asks.* Answers are compare-and-set under the writer lock with a nonce and an expiry; free text never runs an action; an apply ask
