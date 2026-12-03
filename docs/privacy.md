@@ -25,9 +25,12 @@ goes to after its words: "Join the call (meet.example.com)".
 
 ## Update checks (the Mac app)
 
-The Mac app asks once whether it may check for updates by itself. If you say yes, it fetches a small update feed from
-Midstory's download site about once a day, and that site sees your Mac's address and the app's version. Nothing about your
-notes or your setup is sent. You can also check by hand from the app's menu, and an update is installed only when you say so.
+Midstory 0.1.0 has updates switched off: it was built with no update feed, so **Check for Updates…** in its menu is greyed out and
+the app asks no web site about new versions. To get a newer version you download the new zip yourself.
+
+A build that does carry an update feed asks once whether it may check by itself. If you say yes, it fetches a small signed update
+feed about once a day, and the site that holds it sees your Mac's address and the app's version. Nothing about your notes or
+your setup is sent. You can also check by hand from the app's menu, and an update is installed only when you say so.
 
 ## Read the report
 
@@ -50,7 +53,8 @@ If `transcripts` may not go to Claude, nothing is fetched and you get one questi
 
 ## Voice notes
 
-Voice notes are off until you turn them on (`enabled = true` under `[voice]` in `config.toml`). A recording from a paired phone
+Voice notes are off until you turn them on (`enabled = true` under `[voice]` in `config.toml`, or the switch on the Lookout's
+Sources page, from this computer). A recording from a paired phone
 is turned into text on this computer, by the same speech-to-text program as your audio files; the recording is never sent to
 Claude, and the text never goes to the audio feed's transcripts folder.
 
@@ -111,6 +115,15 @@ refuses to start anywhere else. See [the Lookout on your phone](lookout-on-your-
 midstory notify set
 ```
 
-It reads the topic address from standard input, and saves it with mode 600. What is sent is short alert text that Midstory
-itself writes, such as "A job is waiting for your answer" or "A change to your notes was put back". It is sent only for those cases, not for every question. It never includes your notes, transcripts, calendar text or anything a
-model wrote. Anyone who knows your topic address can read your alerts, so choose a long one nobody could guess.
+It reads the topic address from standard input, and saves it with mode 600. `midstory notify` says whether a topic is saved and
+whether pushes are private; `midstory notify remove` forgets the address. You can also save it on the Lookout's Sources page.
+
+A push is sent only in three cases: a change to your notes was put back, a job cannot go on until you answer, or a job has been
+failing for 6 hours or more. What is sent is short text that Midstory itself writes, such as "A job is waiting for your answer".
+It never includes your notes, transcripts, calendar text or anything a model wrote. A failing-job push names the job (for example
+`meeting-notes.daily`) and says what kind of problem it is.
+
+`private = true` under `[notify]` in `config.toml` makes every push say only "N questions waiting" or "Midstory needs a look",
+with no job names and no link to your Lookout (a link would tell the ntfy server your computer's name). `midstory init` writes
+that line. Without it, pushes are not private and carry the titles and details above. Either way they pass through the ntfy
+server, and anyone who knows your topic address can read your alerts, so choose a long one nobody could guess.
