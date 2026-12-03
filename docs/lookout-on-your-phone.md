@@ -81,7 +81,9 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 
 ## The iPhone app
 
-The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in. It needs Tailscale on the phone and
+The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in, instead of the Lookout in the phone's browser
+(steps 1 to 5 above). For now the maintainer installs it on your phone; there is no App Store listing. See
+[the Mac, iPhone and Watch apps](apps.md) for a guide to it, and to the Watch app that records voice notes for it. It needs Tailscale on the phone and
 `tailscale serve` on the Mac, as above. It is one console screen, with no tab bar: the page keys (WAITING, TODAY, CHANGES, STATUS and the rest) are along the top, and
 **RECORD** and **SETTINGS** sit beside them. RECORD opens the recorder (or a typed note about a line or a question); SETTINGS
 opens the app's settings. A web link (`https://`) in a note opens in Safari; no other link does anything.
@@ -97,7 +99,7 @@ opens the app's settings. A web link (`https://`) in a note opens in Safari; no 
   running.
 - **Answer.** On WAITING, use Prev and Next to find a question, then tap its options. An apply question shows its diff first; "Do it" is off if the change can't be shown. A voice reply
   becomes a draft on the question: nothing is answered until you press Send.
-- **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes) waits in the phone's outbox and uploads in the
+- **Notes.** Typed notes go straight to your Mac. A recording (up to 2 minutes; voice notes must be turned on, see [privacy](privacy.md)) waits in the phone's outbox and uploads in the
   background, even when the app is closed. If your Mac is asleep or Tailscale is off, it says "Waiting for your Mac" and tries
   again; nothing is thrown away.
 - **Notifications.** For prompt pushes use ntfy (see the notifications section of the setup guide). Once an iPhone app is paired,
