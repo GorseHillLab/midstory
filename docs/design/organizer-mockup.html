@@ -19,8 +19,15 @@
         for everything else, at 13px or more (body 15px). DotGothic16's subset has no check mark or small triangles; those fall
         back to Atkinson or the system font.
    LAYOUT the title tab and clock; a quiet status line; the page; then the strip fixed to the bottom of the phone screen:
-          Waiting (with its count while anything waits), Today, Changes, More. On a computer the organizer is centred, up to
-          about 760px wide, with the strip under it. More lists Status, Jobs, Sources, Privacy, Setup and Voice (Voice only
+          Waiting (with its count while anything waits), Today, Changes, More. On a computer (a window about 900px wide or
+          more) it is a companion window, like the desktop programs old pocket organizers came with: the same four round-icon
+          buttons run down the left, and the screen fills the rest with a rounded top-left corner. The window's own title bar
+          is the computer's, not the page's, so it is not drawn here (and no drawing of the device on a desk, ever).
+          Waiting has two panes: left (330px) the list of waiting cards, one row each (question, source, time; the open one in
+          ink; each row a link to /?n=N), then "Answered today" (only when the Lookout has those answers at hand) and the owl;
+          right, the open card in full with its changes open (the 20-line rule), the option buttons, Prev and Next. Nothing
+          waiting: the sleeping owl centred. Every other page is one column up to 820px, centred (Changes stays one column).
+          Below 900px the phone layout is unchanged. More lists Status, Jobs, Sources, Privacy, Setup and Voice (Voice only
           when the voice notes page is on); inside the iPhone app's own web view it also lists Record and Settings at the top.
    RULES that carry over into the product:
      - no inline scripts or styles in the product (this mockup may have them); nothing from the web; every page works without
@@ -54,7 +61,8 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:#e9e7df;color:#222;font:15px/1.45 "Atkinson Hyperlegible",system-ui,sans-serif}
 @media (prefers-color-scheme:dark){body{background:#1d1f1c;color:#ddd}}
-.wrap{max-width:900px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:16px}
+.wrap{max-width:1480px;margin:0 auto;padding:14px 16px 40px;display:grid;gap:16px}
+.wrap>.ctl,.wrap>.note,.wrap>section{width:100%;max-width:868px;justify-self:center}
 .ctl{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;padding:10px 12px;border:1px solid #8886;border-radius:6px;font-size:14px}
 .ctl label{display:flex;gap:6px;align-items:center}
 .ctl select{font:inherit;padding:3px 6px}
@@ -66,8 +74,12 @@ table.ct tr.low td{font-weight:700}
 table.ct .fail{background:#c33;color:#fff}
 
 /* the organizer */
-.org{width:min(390px,100%);height:844px;margin:0 auto;display:flex;flex-direction:column;background:var(--strip);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink);border-radius:18px;overflow:hidden}
-.org[data-w=computer]{width:min(760px,100%)}
+/* the stage is only the mockup's way to test a window's width: the product uses @media (min-width:900px) on the viewport */
+.stage{container-type:inline-size;margin:0 auto;width:min(390px,100%)}
+.stage[data-w=narrow]{width:min(880px,100%)}
+.stage[data-w=window]{width:min(1000px,100%)}
+.stage[data-w=large]{width:min(1440px,100%)}
+.org{width:100%;height:844px;display:flex;flex-direction:column;background:var(--strip);font-family:"Atkinson Hyperlegible",system-ui,sans-serif;color:var(--ink);border-radius:18px;overflow:hidden}
 .dot{font-family:"DotGothic16",system-ui,sans-serif;font-weight:400}
 .lcd{flex:1;min-height:0;overflow:auto;background-color:var(--screen);background-image:linear-gradient(var(--grid) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:3px 3px;color:var(--ink);padding:16px 16px 14px;display:flex;flex-direction:column;gap:12px;border-radius:0 0 14px 14px}
 .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--ink);flex:none}
@@ -154,6 +166,48 @@ fieldset .opt:first-of-type{border-top:0}
 .strip .ic{position:relative;display:block;width:34px;height:30px}
 .cnt{position:absolute;top:-6px;right:-10px;min-width:20px;height:20px;border-radius:10px;background:var(--strip-on);color:var(--strip);font:400 16px/20px "DotGothic16",system-ui,sans-serif;padding:0 5px;text-align:center}
 .org[data-count="0"] .cnt{display:none}
+/* the companion window (computer): the phone rules above are untouched; everything in the container query applies from 900px */
+.day,.wlist{display:none}
+.wmain{display:contents}
+.lbl{font-size:14px;font-weight:700}
+.item{display:flex;gap:10px;align-items:flex-start;border:2px solid var(--ink);border-radius:6px;padding:10px 12px;background:var(--tint);color:var(--ink);text-decoration:none}
+.item.on{background:var(--ink);color:var(--screen)}
+.item .t{font-size:16px;line-height:1.3}
+.item .s{font-size:13px;margin-top:2px}
+.item .chk{margin-top:2px;border-color:currentColor}
+.ans{display:flex;gap:10px;border-top:1px dotted var(--ink);padding:6px 0;font-size:14px}
+.ans:last-child{border-bottom:1px dotted var(--ink)}
+.ans .r{margin-left:auto;color:var(--ink-2)}
+.wowl{margin-top:auto}
+@container (min-width:900px){
+  .org{flex-direction:row;height:800px;border-radius:0}
+  .org .strip{order:-1;width:108px;display:flex;flex-direction:column;align-items:center;gap:28px;padding:26px 0}
+  .org .lcd{border-radius:14px 0 0 0;padding:20px 26px 22px;gap:14px}
+  .org[data-bare] .lcd{border-radius:0}
+  .org .bat{display:none}
+  .org .day{display:inline}
+  .org .pg:not([data-pg^=waiting]):not([data-pg=answered]):not([data-pg=clear]){width:100%;max-width:820px;margin:0 auto}
+  .org .pg[data-pg=waiting]:not([hidden]),.org .pg[data-pg=waiting2]:not([hidden]),.org .pg[data-pg=answered]:not([hidden]){display:grid;grid-template-columns:330px minmax(0,1fr);gap:26px;min-height:0}
+  .org .wlist{display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0}
+  .org .wlist .lbl:not(:first-child){margin-top:14px}
+  .org .wmain{display:grid;grid-template-columns:1fr auto;grid-template-rows:minmax(0,1fr) auto auto;gap:12px 10px;min-width:0;min-height:0}
+  .org .wmain>.card{grid-column:1/-1;grid-row:1;overflow:auto;padding:16px 18px;gap:11px;min-height:0}
+  .org .wmain>.card.next,.org .navrow .owl{display:none}
+  .org .wmain h1{font-size:28px;line-height:1.2}
+  .org .wmain>.reply{grid-column:1/-1;grid-row:2}
+  .org .wmain>.grid3{grid-column:1;grid-row:3;display:flex;gap:10px;align-items:center;margin-top:0}
+  .org .wmain>.grid3 .btn{padding:0 20px;flex:none}
+  .org .wmain{grid-template-rows:minmax(0,1fr) auto auto auto}
+  .org .wmain>.navrow{grid-column:1/-1;grid-row:4;justify-content:flex-end}
+  .org .pg[data-pg=answered] .wmain{grid-template-rows:auto minmax(0,1fr) auto}
+  .org .pg[data-pg=answered] .wmain>.card{grid-row:2}
+  .org .pg[data-pg=answered] .wmain>.done{grid-column:1/-1;grid-row:1}
+  .org .pg[data-pg=answered] .wmain>.grid3{grid-row:3}
+}
+@container (min-width:1200px){
+  .org .pg:not([data-pg=answered]) .wmain{grid-template-rows:minmax(0,1fr) auto auto}
+  .org .wmain>.navrow{grid-column:2;grid-row:3}
+}
 @media (prefers-reduced-motion:reduce){.btn:active{transform:none}}
 </style>
 </head><body>
@@ -183,7 +237,7 @@ fieldset .opt:first-of-type{border-top:0}
     <option value="firstrun">First run (bare chrome)</option>
     <option value="error">An error box</option>
   </select></label>
-  <label>Width <select id="c-w"><option value="phone">Phone, 390px</option><option value="computer">Computer, up to 760px</option></select></label>
+  <label>Width <select id="c-w"><option value="phone">Phone, 390px</option><option value="narrow">Narrow window, 880px (still the phone layout)</option><option value="window">Window, 1000px (companion)</option><option value="large">Large window, 1440px (companion)</option></select></label>
   <label>Theme <select id="c-theme">
     <option value="system">Match the system (default)</option><option value="classic">Classic</option><option value="backlight">Backlight</option>
     <option value="paper">Paper</option><option value="night">Night</option><option value="amber">Amber</option>
@@ -191,11 +245,12 @@ fieldset .opt:first-of-type{border-top:0}
   <label><input type="checkbox" id="c-prob"> Show a problem (Timer stopped)</label>
 </form>
 
-<div class="org" id="org" data-theme="system" data-w="phone" data-page="waiting" data-count="2">
+<div class="stage" id="stage" data-w="phone">
+<div class="org" id="org" data-theme="system" data-page="waiting" data-count="2">
 <div class="lcd">
   <header class="hd">
     <span class="tab dot" id="tab">Waiting</span>
-    <span class="clock dot"><span id="clk">8:35</span><svg class="bat" width="26" height="13" viewBox="0 0 26 13" role="img" aria-label="Battery full"><rect x="1" y="1" width="21" height="11" fill="none" stroke="currentColor" stroke-width="2"/><rect x="22" y="4" width="3" height="5" fill="currentColor"/><rect x="4" y="4" width="15" height="5" fill="currentColor"/></svg></span>
+    <span class="clock dot"><span class="day">Wed 3 Dec · </span><span id="clk">8:35</span><svg class="bat" width="26" height="13" viewBox="0 0 26 13" role="img" aria-label="Battery full"><rect x="1" y="1" width="21" height="11" fill="none" stroke="currentColor" stroke-width="2"/><rect x="22" y="4" width="3" height="5" fill="currentColor"/><rect x="4" y="4" width="15" height="5" fill="currentColor"/></svg></span>
   </header>
 
   <div class="status" aria-label="Status">
@@ -205,6 +260,16 @@ fieldset .opt:first-of-type{border-top:0}
 
   <!-- WAITING: a card -->
   <section class="pg" data-pg="waiting">
+    <aside class="wlist" aria-label="Waiting cards">
+      <div class="lbl">2 waiting on you</div>
+      <a class="item on" href="/?n=1" data-go="waiting"><span class="chk"></span><div><div class="t">File 7 changes from Meeting notes?</div><div class="s">Meeting notes · 8:10</div></div></a>
+      <a class="item" href="/?n=2" data-go="waiting2"><span class="chk"></span><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
+      <!-- shown only when the Lookout has these answers at hand; otherwise the label and rows are left out -->
+      <div class="lbl">Answered today</div>
+      <div><div class="ans"><span>Filed 2 voice notes</span><span class="r">7:20</span></div><div class="ans"><span>Kept Friday for the Q1 numbers</span><span class="r">6:55</span></div></div>
+      <svg class="owl wowl" width="56" height="56" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg>
+    </aside>
+    <div class="wmain">
     <section class="card" aria-label="Waiting on you, 1 of 2">
       <div class="meta"><span class="chk"></span><span>1 of 2 · from Meeting notes</span><span class="bang dot" title="Needs an answer">!</span></div>
       <h1 class="dot">File 7 changes from Meeting notes?</h1>
@@ -215,7 +280,7 @@ fieldset .opt:first-of-type{border-top:0}
       </div>
       <p class="p">Nothing is changed until you say yes, and you can undo it afterwards.</p>
       <p class="p2">Budget review · Pat Example, Sam Sample and 2 more.</p>
-      <details><summary>All 7 changes ▸</summary>
+      <details data-wide-open><summary>All 7 changes ▸</summary>
         <ul class="chg">
           <li class="add"><b>+</b><span>Notes/Meetings/2026-12-02 Budget review.md</span></li>
           <li class="add"><b>+</b><span>Notes/Meetings/2026-12-02 Site visit, Example Corp.md</span></li>
@@ -231,10 +296,21 @@ fieldset .opt:first-of-type{border-top:0}
     <div class="navrow"><button class="btn sm dot" type="button" data-go="waiting2">◂ Prev</button><svg class="owl" width="42" height="42" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg><button class="btn sm dot" type="button" data-go="waiting2">Next ▸</button></div>
         <div class="reply" id="reply"><label for="rp1">Or write a reply</label><input id="rp1" placeholder="Type here"><button class="btn sm dot" type="button">Send</button></div>
     <div class="grid3"><button class="btn on dot" type="button" data-go="answered">File them</button><button class="btn dot" type="button">Not these</button><a class="btn dot" href="#reply" data-focus="rp1">Reply</a></div>
+    </div>
   </section>
 
   <!-- WAITING: the second card -->
   <section class="pg" data-pg="waiting2" hidden>
+    <aside class="wlist" aria-label="Waiting cards">
+      <div class="lbl">2 waiting on you</div>
+      <a class="item" href="/?n=1" data-go="waiting"><span class="chk"></span><div><div class="t">File 7 changes from Meeting notes?</div><div class="s">Meeting notes · 8:10</div></div></a>
+      <a class="item on" href="/?n=2" data-go="waiting2"><span class="chk"></span><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
+      <!-- shown only when the Lookout has these answers at hand; otherwise the label and rows are left out -->
+      <div class="lbl">Answered today</div>
+      <div><div class="ans"><span>Filed 2 voice notes</span><span class="r">7:20</span></div><div class="ans"><span>Kept Friday for the Q1 numbers</span><span class="r">6:55</span></div></div>
+      <svg class="owl wowl" width="56" height="56" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg>
+    </aside>
+    <div class="wmain">
     <section class="card" aria-label="Waiting on you, 2 of 2">
       <div class="meta"><span class="chk"></span><span>2 of 2 · from Commitments</span><span class="bang dot">!</span></div>
       <h1 class="dot">Move 3 finished tasks out of Daily?</h1>
@@ -243,7 +319,7 @@ fieldset .opt:first-of-type{border-top:0}
         <div class="row"><span class="num dot">3</span><span>lines added to <b>Archive</b></span></div>
       </div>
       <p class="p">Nothing is changed until you say yes, and you can undo it afterwards.</p>
-      <details><summary>All 6 changes ▸</summary>
+      <details data-wide-open><summary>All 6 changes ▸</summary>
         <ul class="chg">
           <li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Book the site visit room</s></span></li>
           <li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Send Pat Example the agenda</s></span></li>
@@ -258,10 +334,19 @@ fieldset .opt:first-of-type{border-top:0}
     <div class="navrow"><button class="btn sm dot" type="button" data-go="waiting">◂ Prev</button><svg class="owl" width="42" height="42" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg><button class="btn sm dot" type="button" data-go="waiting">Next ▸</button></div>
         <div class="reply"><label for="rp2">Or write a reply</label><input id="rp2" placeholder="Type here"><button class="btn sm dot" type="button">Send</button></div>
     <div class="grid3"><button class="btn on dot" type="button" data-go="answered">Move them</button><button class="btn dot" type="button">Not these</button><a class="btn dot" href="#waiting2" data-focus="rp2">Reply</a></div>
+    </div>
   </section>
 
   <!-- WAITING: right after an answer (the happy owl; the first card still waiting follows) -->
   <section class="pg" data-pg="answered" hidden>
+    <aside class="wlist" aria-label="Waiting cards">
+      <div class="lbl">1 waiting on you</div>
+      <a class="item on" href="/?n=1" data-go="answered"><span class="chk"></span><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
+      <!-- shown only when the Lookout has these answers at hand; otherwise the label and rows are left out -->
+      <div class="lbl">Answered today</div>
+      <div><div class="ans"><span>Filed 2 voice notes</span><span class="r">7:20</span></div><div class="ans"><span>Kept Friday for the Q1 numbers</span><span class="r">6:55</span></div></div>
+      </aside>
+    <div class="wmain">
     <div class="done"><svg class="owl" width="56" height="56" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-happy"/></svg><span>Filed 7 changes. Undo puts them back.</span><button class="btn sm dot" type="button" style="margin-left:auto">Undo</button></div>
     <section class="card" aria-label="Waiting on you, 1 of 1">
       <div class="meta"><span class="chk"></span><span>1 of 1 · from Commitments</span><span class="bang dot">!</span></div>
@@ -271,9 +356,10 @@ fieldset .opt:first-of-type{border-top:0}
         <div class="row"><span class="num dot">3</span><span>lines added to <b>Archive</b></span></div>
       </div>
       <p class="p">Nothing is changed until you say yes, and you can undo it afterwards.</p>
-      <details><summary>All 6 changes ▸</summary><ul class="chg"><li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Book the site visit room</s></span></li><li class="add"><b>+</b><span>Notes/Archive/2026-12.md: Book the site visit room</span></li><li class="q">…and 4 more</li></ul></details>
+      <details data-wide-open><summary>All 6 changes ▸</summary><ul class="chg"><li class="del"><b>−</b><span><s>Notes/Daily/2026-12-02.md: Book the site visit room</s></span></li><li class="add"><b>+</b><span>Notes/Archive/2026-12.md: Book the site visit room</span></li><li class="q">…and 4 more</li></ul></details>
     </section>
     <div class="grid3"><button class="btn on dot" type="button" data-go="clear">Move them</button><button class="btn dot" type="button" data-go="clear">Not these</button><a class="btn dot" href="#answered">Reply</a></div>
+    </div>
   </section>
 
   <!-- WAITING: nothing waiting -->
@@ -488,6 +574,7 @@ fieldset .opt:first-of-type{border-top:0}
   <a href="#more" data-go="more" data-nav="more"><span class="ic"><svg width="34" height="30" viewBox="0 0 34 30" aria-hidden="true"><circle cx="17" cy="15" r="13" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="11" cy="15" r="1.8" fill="currentColor"/><circle cx="17" cy="15" r="1.8" fill="currentColor"/><circle cx="23" cy="15" r="1.8" fill="currentColor"/></svg></span>More</a>
 </nav>
 </div>
+</div>
 
 <p class="note">Mockup with invented sample data; the controls above are part of the mockup only. Keys: F1 to F4 press Waiting, Today, Changes and More; PageUp and PageDown move between waiting cards. On the Waiting button the count shows while anything waits. The sleeping owl, the happy owl and the bare first-run page are in the Page list.</p>
 
@@ -500,7 +587,7 @@ fieldset .opt:first-of-type{border-top:0}
 
 <script>
 {
-  const org = document.getElementById("org");
+  const org = document.getElementById("org"), stage = document.getElementById("stage");
   const PAGES = {
     waiting: {tab: "Waiting", count: 2, nav: "waiting"}, waiting2: {tab: "Waiting", count: 2, nav: "waiting"},
     answered: {tab: "Waiting", count: 1, nav: "waiting"}, clear: {tab: "Waiting", count: 0, nav: "waiting"},
@@ -540,16 +627,18 @@ fieldset .opt:first-of-type{border-top:0}
     if ((p === "waiting" || p === "waiting2") && (e.key === "PageUp" || e.key === "PageDown")) { e.preventDefault(); go(p === "waiting" ? "waiting2" : "waiting"); }
   });
   $("#c-page").addEventListener("change", e => go(e.target.value));
-  $("#c-w").addEventListener("change", e => org.dataset.w = e.target.value);
+  $("#c-w").addEventListener("change", e => stage.dataset.w = e.target.value);
+  /* the companion opens each card's change list (the product opens it on both layouts when it is 20 lines or fewer; the phone page here stays collapsed to keep it short) */
+  new ResizeObserver(() => { const wide = stage.getBoundingClientRect().width >= 900; document.querySelectorAll("details[data-wide-open]").forEach(d => d.open = wide); }).observe(stage);
   const setTheme = t => { org.dataset.theme = t; $("#c-theme").value = t; const r = document.querySelector('input[name=theme][value=' + t + ']'); if (r) r.checked = true; };
   $("#c-theme").addEventListener("change", e => setTheme(e.target.value));
   document.querySelectorAll("input[name=theme]").forEach(r => r.addEventListener("change", () => setTheme(r.value)));
   $("#c-prob").addEventListener("change", e => { if (e.target.checked) org.setAttribute("data-problem", ""); else org.removeAttribute("data-problem"); });
   if (PAGES[location.hash.slice(1)]) go(location.hash.slice(1));
-  /* a link can set the rest: ?theme=night&w=computer&problem=1 (handy for checking every page in every theme) */
+  /* a link can set the rest: ?theme=night&w=window&problem=1 (handy for checking every page in every theme) */
   const q = new URLSearchParams(location.search);
   if (q.get("theme")) setTheme(q.get("theme"));
-  if (q.get("w")) { org.dataset.w = q.get("w"); $("#c-w").value = q.get("w"); }
+  if (q.get("w")) { const w = q.get("w") === "computer" ? "window" : q.get("w"); stage.dataset.w = w; $("#c-w").value = w; }
   if (q.get("problem")) { org.setAttribute("data-problem", ""); $("#c-prob").checked = true; }
 
   /* the contrast table: read each theme's real variables, compute WCAG contrast of every pair */
