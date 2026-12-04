@@ -15,6 +15,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   line and what is on screen, records it, plays it back and lets you keep, redo, skip or quit. Mac only. It records with
   macOS's own recorder (a small Swift program it builds the first time), because ffmpeg's Mac capture lost about one chunk of
   sound in eight, which sounded like pops.
+- **The README has the narrated demo video**, three minutes on the demo's invented notes, hosted by GitHub (not stored in
+  git).
 - **The demo video shows the Mac app.** Two scenes show the Waiting page in a window drawn around the real page. The storyboard
   has new lines to read, and a card on privacy after the title.
 - **The demo video's Chrome stays away from the keychain.** It starts with a stand-in keychain, so a run with a temporary home

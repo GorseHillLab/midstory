@@ -24,7 +24,11 @@ notes but not yet tried by testers on real ones, so expect rough edges and try t
 
 ## What it looks like
 
-These are Midstory's demo notes: invented people and a made-up team.
+These are Midstory's demo notes: invented people and a made-up team. Here is a three-minute narrated tour of them. The words are
+on screen too, so it works with the sound off:
+
+https://github.com/user-attachments/assets/b4beb4b9-b4ac-4cfe-af08-fb081072b73b
+
 
 <table>
 <tr>

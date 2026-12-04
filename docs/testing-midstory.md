@@ -213,6 +213,11 @@ Each scene lasts as long as its line takes to say, plus a short lead-in after th
 in the silent video. The clips are mixed into one track and set to a steady volume, and the audio is in the same `midstory-demo.mp4`. The tool prints the
 video's length and warns if it is outside 150 to 200 seconds.
 
+The README's video is this tool's narrated output, uploaded to GitHub rather than kept in git (a new render would add megabytes to
+the history each time). To replace it, drop the new `midstory-demo.mp4` into the comment box of a new issue on GitHub without
+posting it, copy the `user-attachments/assets` address GitHub writes there, and swap it into the README. The leak scanner lets that
+one kind of GitHub address through (a random id that names no one) and still refuses every other GitHub address.
+
 It uses only invented data (Pat Example and friends), calls no model and sends nothing anywhere. Before each screenshot it checks
 the page for a file path, this computer's names, your user name and a network name, and stops if one is there; pages that show
 paths (Setup) are not in the video. The output stays in `build/demo-video/` (the `midstory-demo.mp4` and the frames it was made
