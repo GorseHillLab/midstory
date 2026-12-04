@@ -1,65 +1,76 @@
 #!/usr/bin/env python3
-"""record_narration: record the demo video's voiceover, one clip per scene, in the terminal. Standard library and ffmpeg only.
+"""record_narration: record the demo video's voiceover, one clip per scene, in the terminal. Standard library and Swift.
 
-  uv run python tools/record_narration.py --out DIR [--scene ID] [--redo] [--device N] [--list-devices] [--ffmpeg PATH]
+  uv run python tools/record_narration.py --out DIR [--scene ID] [--redo]
 
 For each scene of the demo video (the list lives in tools/demo_video.py, STORYBOARD) it shows the scene's number, what is on
 screen and the line to read. You press Enter to start, read the line, press Enter to stop. The clip is played back, and you keep
-it, redo it, skip the scene or quit. Clips are saved as DIR/<scene id>.wav (mono, 48 kHz); `demo_video.py --narration DIR` uses
-them. Scenes that already have a clip are skipped unless you pass --redo. A clip is only replaced when you keep a new take.
+it, redo it, skip the scene or quit. Clips are saved as DIR/<scene id>.wav (mono, 48 kHz, 24-bit); `demo_video.py --narration
+DIR` uses them. Scenes that already have a clip are skipped unless you pass --redo. A clip is only replaced when you keep a new
+take.
 
-It records with ffmpeg and the Mac's avfoundation, so it works on macOS only. Nothing is written inside the repository unless you
-choose a folder there with --out, and nothing is sent anywhere. The first time, macOS asks whether your terminal app may use the
-microphone; say yes (System Settings, Privacy & Security, Microphone, if you said no by mistake).
+It records with macOS's own recorder (tools/mic_record.swift, built with swiftc the first time into a temporary folder; swiftc
+comes with Apple's command line tools, the ones git uses), from the input chosen in System Settings, Sound, Input. Not ffmpeg:
+its Mac capture keeps one chunk of sound at a time and loses about one in eight when it falls behind, which sounds like pops.
+Nothing is written inside the repository unless you choose a folder there with --out, and nothing is sent anywhere. The first
+time, macOS asks whether your terminal app may use the microphone; say yes (System Settings, Privacy & Security, Microphone, if
+you said no by mistake).
 
-Exit codes: 0 done (or quit), 1 a recording failed, 2 usage error (or not macOS).
+Exit codes: 0 done (or quit), 1 a recording failed, 2 usage error (or not macOS, or no swiftc).
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import select
 import shutil
 import subprocess
 import sys
+import tempfile
 import textwrap
-import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import demo_video  # noqa: E402  (the one place the scenes and their lines live)
 
 AUDIO_EXTS = demo_video.AUDIO_EXTS
+SWIFT_SOURCE = Path(__file__).resolve().parent / "mic_record.swift"
 MIC_NOTE = ("The first time, macOS asks whether your terminal app (Terminal, or the editor you run this in) may use the "
-            "microphone. Say yes. If you said no by mistake: System Settings, Privacy & Security, Microphone, and switch that "
-            "app on.")
+            "microphone. Say yes, then redo that first take. If you said no by mistake: System Settings, Privacy & Security, "
+            "Microphone, and switch that app on. It records from the input chosen in System Settings, Sound, Input.")
 
 
-def record_command(ffmpeg: str, device: int, dest: Path) -> list[str]:
-    """Record the microphone to a mono 48 kHz WAV until ffmpeg is told to stop."""
-    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", f":{device}", "-ac", "1", "-ar", "48000",
-            "-c:a", "pcm_s16le", str(dest)]
+def compile_command(swiftc: str, src: Path, exe: Path) -> list[str]:
+    return [swiftc, "-O", "-o", str(exe), str(src)]
 
 
-def list_devices_command(ffmpeg: str) -> list[str]:
-    return [ffmpeg, "-hide_banner", "-f", "avfoundation", "-list_devices", "true", "-i", ""]
+def recorder_program(swiftc: str, cache: Path | None = None, src: Path = SWIFT_SOURCE) -> Path:
+    """Build mic_record.swift once (named by the source's hash, so an edited source is built again) and return the program."""
+    exe = (cache or Path(tempfile.gettempdir())) / f"midstory-mic-record-{hashlib.sha256(src.read_bytes()).hexdigest()[:12]}"
+    if not exe.exists():
+        done = subprocess.run(compile_command(swiftc, src, exe), capture_output=True, text=True)  # noqa: S603
+        if done.returncode != 0 or not exe.exists():
+            raise RuntimeError("could not build the recorder: " + (done.stderr.strip().splitlines() or ["no message"])[-1])
+    return exe
 
 
-class FfmpegRecorder:
-    """Starts ffmpeg on the microphone and stops it cleanly by sending `q` on its stdin."""
+class MicRecorder:
+    """Runs mic_record on one take: start() returns once it says "recording"; stop() sends `q` and waits for it to finish."""
 
-    def __init__(self, ffmpeg: str, device: int) -> None:
-        self.ffmpeg, self.device = ffmpeg, device
+    def __init__(self, program: Path) -> None:
+        self.program = program
         self.proc: subprocess.Popen | None = None
 
-    def start(self, dest: Path, wait: float = 3.0) -> None:
-        """Start recording, and return once sound is reaching the file (the microphone can take a moment to open), so the
-        "Recording" prompt never appears before the recording does."""
-        self.proc = subprocess.Popen(record_command(self.ffmpeg, self.device, dest), stdin=subprocess.PIPE,  # noqa: S603
-                                     stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        end = time.time() + wait
-        while time.time() < end and self.proc.poll() is None:
-            if dest.exists() and dest.stat().st_size > 4096:  # past the WAV header: samples are arriving
-                return
-            time.sleep(0.05)
+    def start(self, dest: Path, wait: float = 10.0) -> None:
+        self.proc = subprocess.Popen([str(self.program), str(dest)], stdin=subprocess.PIPE,  # noqa: S603
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        ready, _, _ = select.select([self.proc.stdout], [], [], wait)
+        if not ready or self.proc.stdout.readline().strip() != b"recording":
+            proc, self.proc = self.proc, None
+            proc.kill()
+            proc.wait()
+            err = (proc.stderr.read().decode("utf-8", "replace").strip().splitlines() or ["it did not say so in time"])[-1]
+            raise RuntimeError(f"the microphone did not start: {err}")
 
     def stop(self) -> None:
         proc, self.proc = self.proc, None
@@ -70,15 +81,15 @@ class FfmpegRecorder:
             proc.stdin.flush()
             proc.stdin.close()
         except (BrokenPipeError, OSError):
-            pass  # ffmpeg already ended; its exit code says why
+            pass  # it already ended; its exit code says why
         try:
             proc.wait(timeout=15)
         except subprocess.TimeoutExpired:
             proc.terminate()
             proc.wait(timeout=5)
-        if proc.returncode not in (0, 255):  # 255: ffmpeg's code when it is stopped by `q` on some builds
+        if proc.returncode != 0:
             err = (proc.stderr.read().decode("utf-8", "replace").strip().splitlines() or ["no message"])[-1] if proc.stderr else "no message"
-            raise RuntimeError(f"ffmpeg stopped with an error: {err}")
+            raise RuntimeError(f"the recorder stopped with an error: {err}")
 
 
 def existing_clip(out: Path, scene_id: str) -> Path | None:
@@ -142,7 +153,7 @@ def record_all(scenes, out: Path, recorder, *, redo: bool = False, only: str | N
                 break
             recorder.stop()
             if not take.exists() or take.stat().st_size == 0:
-                say("Nothing was recorded. Check the microphone (--list-devices) and the permission note above.")
+                say("Nothing was recorded. Check the input in System Settings, Sound, and the permission note above.")
                 take.unlink(missing_ok=True)
                 answer = "r"
             else:
@@ -183,21 +194,11 @@ def main(argv: list[str] | None = None, *, platform: str | None = None, recorder
     p.add_argument("--out", help="the folder for the clips (not inside the repository; it is created if needed)")
     p.add_argument("--scene", metavar="ID", help="record only this scene's line")
     p.add_argument("--redo", action="store_true", help="record scenes that already have a clip too")
-    p.add_argument("--device", type=int, default=0, help="the microphone's number (default 0; see --list-devices)")
-    p.add_argument("--list-devices", action="store_true", help="list the microphones and stop")
-    p.add_argument("--ffmpeg", help="path to ffmpeg")
     args = p.parse_args(argv)
     if (platform or sys.platform) != "darwin":
-        say("record_narration works on macOS only (it records through avfoundation). Record on a Mac, then copy the clips here.")
+        say("record_narration works on macOS only (it records with macOS's own recorder). Record on a Mac, or record the lines "
+            "any other way and name each file <scene id>.wav or .m4a.")
         return 2
-    ffmpeg = demo_video.find_ffmpeg(args.ffmpeg)
-    if not ffmpeg:
-        say("No ffmpeg found. Install it, or pass --ffmpeg PATH.")
-        return 2
-    if args.list_devices:
-        done = subprocess.run(list_devices_command(ffmpeg), capture_output=True, text=True)  # noqa: S603
-        say((done.stderr + done.stdout).strip())  # ffmpeg prints the list on stderr and exits with an error: that is normal here
-        return 0
     if not args.out:
         say("--out DIR is required (a folder outside the repository, for example ~/Movies/midstory-narration).")
         return 2
@@ -205,10 +206,14 @@ def main(argv: list[str] | None = None, *, platform: str | None = None, recorder
     if args.scene and args.scene not in [s.id for s in scenes]:
         say(f"No scene called {args.scene!r}. The scenes are: " + ", ".join(s.id for s in scenes))
         return 2
+    swiftc = shutil.which("swiftc")
+    if recorder_factory is None and not swiftc:
+        say("No swiftc found. It comes with Apple's command line tools: run  xcode-select --install")
+        return 2
     out = Path(args.out).expanduser().resolve()
     say(MIC_NOTE)
-    recorder = recorder_factory(ffmpeg, args.device) if recorder_factory else FfmpegRecorder(ffmpeg, args.device)
     try:
+        recorder = recorder_factory() if recorder_factory else MicRecorder(recorder_program(swiftc))
         status = record_all(scenes, out, recorder, redo=args.redo, only=args.scene, input_fn=input_fn, say=say, play=play)
     except RuntimeError as exc:
         say(f"record_narration: {exc}")

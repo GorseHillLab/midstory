@@ -188,11 +188,17 @@ The captions are also the lines to read, and they stay on screen, so the video s
    ```
    uv run python tools/record_narration.py --out ~/Movies/midstory-narration
    ```
-   This works on a Mac only. The first time, macOS asks whether your terminal app (Terminal, or the editor you run it in) may use
-   the microphone: say yes (if you said no, switch that app on in System Settings, Privacy & Security, Microphone). For each scene
-   it shows the line and what is on screen. Press Enter, wait for "Recording", read the line, press Enter again. It plays the clip back; press Enter to keep it, `r` to record it again, `s` to skip or
-   `q` to quit. Scenes that already have a clip are skipped unless you add `--redo`; `--scene ID` records one line; `--device N`
-   picks another microphone and `--list-devices` lists them. The clips are `<scene id>.wav` files, one for each scene.
+   This works on a Mac only. It records with macOS's own recorder, a small Swift program in `tools/` that is built the first time
+   (it needs `swiftc`, from Apple's command line tools: `xcode-select --install`), from the input chosen in System Settings,
+   Sound, Input. The first time, macOS asks whether your terminal app (Terminal, or the editor you run it in) may use the
+   microphone: say yes, then record that first line again (if you said no, switch that app on in System Settings, Privacy &
+   Security, Microphone). For each scene it shows the line and what is on screen. Press Enter, wait for "Recording", read the
+   line, press Enter again. It plays the clip back; press Enter to keep it, `r` to record it again, `s` to skip or `q` to quit.
+   Scenes that already have a clip are skipped unless you add `--redo`, and `--scene ID` records one line. The clips are
+   `<scene id>.wav` files, one for each scene.
+
+   You can also record the lines any other way, for example as Voice Memos on a phone: give each file its scene's id
+   (`title.m4a`, `privacy.m4a` and so on; the ids are in the storyboard) and put them in one folder.
 2. Make the video with the voice:
    ```
    uv run python tools/demo_video.py --narration ~/Movies/midstory-narration

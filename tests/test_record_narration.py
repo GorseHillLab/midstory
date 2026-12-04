@@ -1,9 +1,13 @@
-"""tools/record_narration.py: the ffmpeg commands, and the keep, redo, skip and quit loop, with a fake recorder and fake input.
+"""tools/record_narration.py: building the Swift recorder, starting and stopping it, and the keep, redo, skip and quit loop,
+with a fake recorder and fake input.
 
-No microphone, no ffmpeg run and no playback: the recorder, the input and the player are replaced.
+No microphone, no swiftc run and no playback: the recorder, the compiler, the input and the player are replaced.
 """
 
 import importlib.util
+import io
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -56,41 +60,79 @@ def run(tmp_path, *answers, scenes=SCENES, recorder=None, **kw):
 
 # ---------------------------------------------------------------- the commands
 
-def test_record_command_is_mono_48k_wav_from_the_chosen_microphone(tmp_path):
-    cmd = rn.record_command("ffmpeg", 2, tmp_path / "title.wav")
-    assert cmd[:1] == ["ffmpeg"] and cmd[cmd.index("-f") + 1] == "avfoundation" and cmd[cmd.index("-i") + 1] == ":2"
-    assert cmd[cmd.index("-ac") + 1] == "1" and cmd[cmd.index("-ar") + 1] == "48000" and cmd[-1] == str(tmp_path / "title.wav")
+class _Proc:
+    """A stand-in for the mic_record process: what it prints first, and what it is sent."""
+
+    def __init__(self, first_line=b"recording\n", returncode=0):
+        r, w = os.pipe()
+        os.write(w, first_line)
+        os.close(w)
+        self.stdout = os.fdopen(r, "rb")
+        self.stderr = io.BytesIO(b"mic_record: the microphone did not start\n")
+        self.sent, self.returncode, self.killed = [], returncode, False
+        proc = self
+
+        class Stdin:
+            def write(self, b): proc.sent.append(b)
+            def flush(self): pass
+            def close(self): proc.sent.append("closed")
+
+        self.stdin = Stdin()
+
+    def wait(self, timeout=None):
+        return self.returncode
+
+    def kill(self):
+        self.killed = True
 
 
-def test_list_devices_command():
-    cmd = rn.list_devices_command("ffmpeg")
-    assert cmd[cmd.index("-f") + 1] == "avfoundation" and "-list_devices" in cmd and cmd[-2:] == ["-i", ""]
-
-
-def test_the_recorder_stops_ffmpeg_by_sending_q(monkeypatch):
-    sent = []
-
-    class Proc:
-        returncode = 0
-        stderr = None
-
-        class stdin:
-            write = staticmethod(lambda b: sent.append(b))
-            flush = staticmethod(lambda: None)
-            close = staticmethod(lambda: sent.append("closed"))
-
-        def wait(self, timeout=None):
-            return 0
-
-        def poll(self):
-            return None  # still recording; x.wav never fills, so start() waits out its short limit
-
-    monkeypatch.setattr(rn.subprocess, "Popen", lambda cmd, **kw: Proc())
-    r = rn.FfmpegRecorder("ffmpeg", 0)
-    r.start(Path("x.wav"), wait=0.1)
+def test_the_recorder_starts_on_recording_and_stops_by_sending_q(monkeypatch):
+    proc = _Proc()
+    monkeypatch.setattr(rn.subprocess, "Popen", lambda cmd, **kw: proc)
+    r = rn.MicRecorder(Path("mic_record"))
+    r.start(Path("x.wav"), wait=1)
     r.stop()
-    assert sent == [b"q", "closed"]
+    assert proc.sent == [b"q", "closed"]
     r.stop()  # a second stop does nothing
+
+
+def test_a_recorder_that_never_says_recording_is_an_error(monkeypatch):
+    proc = _Proc(first_line=b"", returncode=1)
+    monkeypatch.setattr(rn.subprocess, "Popen", lambda cmd, **kw: proc)
+    with pytest.raises(RuntimeError, match="did not start"):
+        rn.MicRecorder(Path("mic_record")).start(Path("x.wav"), wait=1)
+    assert proc.killed
+
+
+def test_the_recorder_is_built_once_per_source(tmp_path, monkeypatch):
+    src = tmp_path / "mic_record.swift"
+    src.write_text("print(1)\n")
+    built = []
+
+    def run(cmd, **kw):
+        built.append(cmd)
+        Path(cmd[cmd.index("-o") + 1]).write_bytes(b"program")
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+
+    monkeypatch.setattr(rn.subprocess, "run", run)
+    exe = rn.recorder_program("swiftc", tmp_path, src)
+    assert rn.recorder_program("swiftc", tmp_path, src) == exe and len(built) == 1  # the second call reuses it
+    assert built[0] == ["swiftc", "-O", "-o", str(exe), str(src)]
+    src.write_text("print(2)\n")
+    assert rn.recorder_program("swiftc", tmp_path, src) != exe and len(built) == 2  # an edited source is built again
+
+
+def test_a_failed_build_is_an_error(tmp_path, monkeypatch):
+    src = tmp_path / "mic_record.swift"
+    src.write_text("broken\n")
+    monkeypatch.setattr(rn.subprocess, "run", lambda cmd, **kw: subprocess.CompletedProcess(cmd, 1, "", "error: nope\n"))
+    with pytest.raises(RuntimeError, match="nope"):
+        rn.recorder_program("swiftc", tmp_path, src)
+
+
+def test_the_swift_recorder_is_in_the_repo():
+    text = rn.SWIFT_SOURCE.read_text(encoding="utf-8")
+    assert "AVAudioRecorder" in text and 'print("recording")' in text and "48000" in text
 
 
 # ---------------------------------------------------------------- the loop
@@ -159,53 +201,20 @@ def test_the_summary_lists_both_kinds():
 
 # ---------------------------------------------------------------- main
 
-def test_main_needs_a_mac_and_an_out_folder(tmp_path, monkeypatch):
+def test_main_needs_a_mac_an_out_folder_and_swiftc(tmp_path, monkeypatch):
     lines = []
-    monkeypatch.setattr(rn.demo_video, "find_ffmpeg", lambda given=None: "/x/ffmpeg")
     assert rn.main(["--out", str(tmp_path)], platform="linux", say=lines.append) == 2 and "macOS only" in lines[-1]
     assert rn.main([], platform="darwin", say=lines.append) == 2 and "--out" in lines[-1]
     assert rn.main(["--out", str(tmp_path), "--scene", "nope"], platform="darwin", say=lines.append) == 2
+    monkeypatch.setattr(rn.shutil, "which", lambda name: None)
+    assert rn.main(["--out", str(tmp_path)], platform="darwin", say=lines.append) == 2 and "xcode-select" in lines[-1]
 
 
-def test_main_records_with_the_permission_note_and_a_summary(tmp_path, monkeypatch):
-    monkeypatch.setattr(rn.demo_video, "find_ffmpeg", lambda given=None: "/x/ffmpeg")
+def test_main_records_with_the_permission_note_and_a_summary(tmp_path):
     lines = []
-    made = []
-
-    def factory(ffmpeg, device):
-        made.append((ffmpeg, device))
-        return FakeRecorder()
-
     out = tmp_path / "voice"
-    code = rn.main(["--out", str(out), "--scene", "undo", "--device", "3"], platform="darwin", recorder_factory=factory,
+    code = rn.main(["--out", str(out), "--scene", "undo"], platform="darwin", recorder_factory=FakeRecorder,
                    input_fn=keys("", "", ""), say=lines.append, play=lambda p, s: None)
-    assert code == 0 and made == [("/x/ffmpeg", 3)] and (out / "undo.wav").exists()
+    assert code == 0 and (out / "undo.wav").exists()
     assert "microphone" in lines[0] and "Terminal" in lines[0]  # told once, at the start
     assert "Still to record" in lines[-1]
-
-
-def test_list_devices_runs_ffmpegs_list_and_records_nothing(monkeypatch):
-    monkeypatch.setattr(rn.demo_video, "find_ffmpeg", lambda given=None: "/x/ffmpeg")
-    calls = []
-
-    class Done:
-        stderr, stdout = "[AVFoundation] [0] Example Microphone", ""
-
-    monkeypatch.setattr(rn.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or Done())
-    lines = []
-    assert rn.main(["--list-devices"], platform="darwin", say=lines.append) == 0
-    assert calls == [rn.list_devices_command("/x/ffmpeg")] and "Example Microphone" in lines[-1]
-
-
-def test_start_returns_once_sound_reaches_the_file(tmp_path, monkeypatch):
-    dest = tmp_path / "take.wav"
-
-    class Proc:
-        def poll(self):
-            dest.write_bytes(b"\0" * 8192)  # the microphone opened: samples are arriving
-            return None
-
-    monkeypatch.setattr(rn.subprocess, "Popen", lambda cmd, **kw: Proc())
-    started = rn.time.time()
-    rn.FfmpegRecorder("ffmpeg", 0).start(dest, wait=5)
-    assert rn.time.time() - started < 1

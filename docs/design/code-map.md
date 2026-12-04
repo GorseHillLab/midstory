@@ -262,7 +262,8 @@ For the maintainer and CI.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
 - `tools/demo_video.py` (1060 lines): Makes the demo video from invented notes: captioned and silent, or with a voiceover from `--narration DIR` (one clip per scene, trimmed and mixed into the mp4). Phone scenes and Mac scenes (the real Lookout page in a drawn window frame). Runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's screenshots instead (the `STILLS` list), with the same check before each one.
-- `tools/record_narration.py` (220 lines): A terminal recorder for the voiceover: shows each scene's line from `demo_video.STORYBOARD`, records it from the microphone with `ffmpeg` (macOS only), plays it back, and offers keep, redo, skip or quit.
+- `tools/record_narration.py` (230 lines): A terminal recorder for the voiceover: shows each scene's line from `demo_video.STORYBOARD`, records it with `tools/mic_record.swift` (macOS only), plays it back, and offers keep, redo, skip or quit.
+- `tools/mic_record.swift` (30 lines): Records the Mac's sound input to a WAV until told to stop, with macOS's own recorder; `record_narration.py` builds it with `swiftc`. Not ffmpeg, whose Mac capture loses chunks of sound.
 
 ## README images
 
