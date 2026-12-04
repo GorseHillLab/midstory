@@ -10,7 +10,8 @@ midstory, and your files are the ground.
 The Lookout can approve changes to your notes. Anyone who could reach it could answer for you. So it only listens on two places:
 
 - this computer (`127.0.0.1`), or
-- your own private Tailscale network (the "tailnet"), which only your own devices can join.
+- your private Tailscale network (the "tailnet"). On a tailnet you share, such as one at work, the others on it can reach the
+  Lookout's address too, but pairing (below) keeps them out.
 
 If you ask it to listen anywhere else, it refuses to start. Every request also has its address and origin checked, and every form
 carries a one-time token, so a web page you visit by accident cannot press its buttons.
@@ -62,9 +63,9 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    midstory lookout tailscale
    ```
 
-   It runs `tailscale serve` for the Lookout's port (only your own devices can open the address, never the public internet), adds
-   your computer's `.ts.net` name to `allowed_hosts` under `[lookout]` in `config.toml`, and restarts the Lookout if it runs as a
-   service. It stops with one plain sentence at the first thing that isn't right: Tailscale isn't installed, isn't signed in, has
+   It runs `tailscale serve` for the Lookout's port (only devices on your tailnet can open the address, never the public
+   internet), puts your computer's `.ts.net` name first in `allowed_hosts` under `[lookout]` in `config.toml` (pairing uses the
+   first name), and restarts the Lookout if it runs as a service (only the Lookout: a job that is running carries on). It stops with one plain sentence at the first thing that isn't right: Tailscale isn't installed, isn't signed in, has
    no `.ts.net` name (turn on MagicDNS), HTTPS isn't turned on for your tailnet yet (it shows Tailscale's own page for that), or
    something else already uses HTTPS port 443 on this computer (Midstory never changes another serve setup). `--dry-run` shows what
    it would do and changes nothing; `--json` is for apps. Nothing here runs unless you ask.

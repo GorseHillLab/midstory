@@ -78,8 +78,10 @@ def test_config_is_edited_in_place_and_idempotent(home):
 @pytest.mark.parametrize("body,expect", [
     ("[lookout]\nport = 9000\n[time]\n", '[lookout]\nallowed_hosts = ["{n}"]\nport = 9000\n[time]\n'),
     ("[lookout]\nallowed_hosts = []  # none\n", '[lookout]\nallowed_hosts = ["{n}"]  # none\n'),
-    ('[lookout]\nallowed_hosts = ["a.example.com"]\nport = 9000\n', '[lookout]\nallowed_hosts = ["a.example.com", "{n}"]\nport = 9000\n'),
-    ('[lookout]\nallowed_hosts = [\n  "a.example.com"\n]\n', '[lookout]\nallowed_hosts = [\n  "a.example.com",\n  "{n}",\n]\n'),
+    ('[lookout]\nallowed_hosts = ["a.example.com"]\nport = 9000\n', '[lookout]\nallowed_hosts = ["{n}", "a.example.com"]\nport = 9000\n'),
+    ('[lookout]\nallowed_hosts = [\n  "a.example.com"\n]\n', '[lookout]\nallowed_hosts = [\n  "{n}",\n  "a.example.com"\n]\n'),
+    ('[lookout]\nallowed_hosts = [ "a.example.com",\n  "b.example.com"\n]\n',
+     '[lookout]\nallowed_hosts = ["{n}", "a.example.com",\n  "b.example.com"\n]\n'),
 ])
 def test_edits_keep_other_lines(home, body, expect):
     head = (home / "config.toml").read_text().replace("[time]\nzone = 'UTC'\n", "")
@@ -278,3 +280,74 @@ def test_the_command_prints_json_and_text(home, monkeypatch, capsys):
     monkeypatch.setattr(ts, "setup", lambda h, p, **kw: ts.Result("not_installed", "Install it."))
     assert main(["lookout", "tailscale", "--home", str(home)]) == 1
     assert "Install it." in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- after the pre-release review
+
+
+def test_a_renamed_mac_puts_the_new_name_first_so_pairing_uses_it(home):
+    old = "old-mac.example.ts.net"
+    (home / "config.toml").write_text((home / "config.toml").read_text() + f'[lookout]\nallowed_hosts = ["{old}"]\n')
+    r = run(home, Fake())
+    assert r.status == "ok" and "can now pair" in r.message
+    assert hosts(home) == (NAME, old)
+
+
+def test_a_name_already_listed_but_not_first_says_pairing_uses_the_other(home):
+    old = "old-mac.example.ts.net"
+    (home / "config.toml").write_text((home / "config.toml").read_text() + f'[lookout]\nallowed_hosts = ["{old}", "{NAME}"]\n')
+    r = run(home, Fake())
+    assert r.status == "ok" and old in r.message and "front" in r.message and "can now pair" not in r.message
+    assert hosts(home) == (old, NAME)
+
+
+@pytest.mark.parametrize("odd", ["https://[x", LINK.replace(".com/", ".com:99999/")])
+def test_an_address_urlparse_cannot_read_is_no_link_not_a_traceback(home, odd):
+    assert ts.enable_link(odd) == ""
+    assert ts.enable_link(f"{odd} then {LINK}") == LINK
+    r = run(home, Fake(serve=ts.Run(-1, f"Serve is not enabled. To enable, visit: {odd}", timed_out=True)))
+    assert r.status == "failed" and not r.link
+
+
+def test_a_failed_config_write_after_serve_says_serve_is_on(home, monkeypatch):
+    def boom(home, new):
+        raise OSError("disk full")
+    monkeypatch.setattr(ts, "write_allowed_host", boom)
+    fake = Fake()
+    r = run(home, fake)
+    assert fake.serve_calls() and r.status == "config_failed"
+    assert "Tailscale now serves the Lookout" in r.message and "disk full" not in r.message and hosts(home) == ()
+
+
+def test_an_edit_made_while_serve_ran_is_kept(home):
+    class Slow(Fake):
+        def __call__(self, argv, timeout):
+            if argv[1:3] == ["serve", "--bg"]:  # the person edits config.toml while `tailscale serve` runs
+                (home / "config.toml").write_text((home / "config.toml").read_text() + "# added meanwhile\n")
+            return super().__call__(argv, timeout)
+    r = run(home, Slow())
+    assert r.status == "ok" and "# added meanwhile" in (home / "config.toml").read_text() and hosts(home) == (NAME,)
+
+
+def test_a_config_broken_while_serve_ran_writes_nothing(home):
+    class Breaks(Fake):
+        def __call__(self, argv, timeout):
+            if argv[1:3] == ["serve", "--bg"]:
+                (home / "config.toml").write_text((home / "config.toml").read_text() + "this is not toml\n")
+            return super().__call__(argv, timeout)
+    r = run(home, Breaks())
+    assert r.status == "config_failed" and "Tailscale now serves the Lookout" in r.message
+    assert (home / "config.toml").read_text().endswith("this is not toml\n")
+
+
+@pytest.mark.parametrize("backend,unit", [("launchd", "kickstart"), ("systemd", "restart")])
+def test_the_setup_restarts_only_the_lookout_not_the_timer(tmp_path, backend, unit):
+    from types import SimpleNamespace
+
+    from midstory import scheduler
+    calls = []
+    run_ = lambda argv, *a, **k: calls.append(list(argv)) or SimpleNamespace(returncode=0, stdout="", stderr="")  # noqa: E731
+    both = scheduler.restart(backend, home=tmp_path, run=run_, lookout=True)
+    only = scheduler.restart(backend, home=tmp_path, run=run_, lookout=True, timer=False)
+    assert len(both) == 2 and only == [both[1]]
+    assert all(unit in " ".join(c) for c in calls) and len(calls) == 3

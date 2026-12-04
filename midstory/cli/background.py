@@ -629,8 +629,7 @@ def _lookout_tailscale(args: argparse.Namespace) -> int:
     def restart() -> bool:
         if scheduler.read_service(home.path) is None:  # no service installed: nothing to restart
             return False
-        setup_actions.schedule_restart(home)
-        return True
+        return bool(setup_actions.lookout_restart(home))  # only the Lookout: a timer restart would kill a running job
 
     result = tailscale_setup.setup(home.path, home.config.lookout_port, restart=restart, dry_run=args.dry_run)
     if args.json:

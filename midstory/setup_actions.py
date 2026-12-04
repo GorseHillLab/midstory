@@ -380,6 +380,12 @@ def schedule_restart(home: Home) -> tuple[str, list]:
     return backend, list(done)
 
 
+def lookout_restart(home: Home) -> list:
+    """Restart only the Lookout service (after its settings change); the timer, and any job it is running, are left alone."""
+    backend = scheduler.resolve_backend("auto")
+    return list(scheduler.restart("auto", lookout=True, timer=False, **common.scheduler_args(home.path, backend, installed=True)))
+
+
 def schedule_check(home: Home) -> list[str]:
     backend = scheduler.resolve_backend("auto")
     return list(scheduler.check("auto", lookout=True, **common.scheduler_args(home.path, backend, installed=True)))
@@ -478,13 +484,15 @@ def audio_set_folder(home: Path, folder_text: str | Path) -> Path:
 
 def audio_run(home: Path) -> tuple[list[str], list[str], bool]:
     """Transcribe what is waiting in the audio folder now, then carry the transcripts in. Returns (lines, notes, ok); ok is False
-    when no speech-to-text program could be used, so nothing could be transcribed."""
+    when no speech-to-text program could be used, or when it was run and failed on every file. Another run holding the lock is
+    not a failure."""
     folder = audio_feed.audio_folder(home)
     if folder is None:
         raise MidstoryError("No audio folder is set; set one with: midstory transcripts audio PATH")
     r = audio_feed.run(home, folder, settings=audio_feed.read_settings(home))
     sync_audio_transcripts(home)
-    return list(r.lines), list(r.notes), r.engine is not None
+    ok = r.busy or (r.engine is not None and not (r.failed and not r.transcribed))
+    return list(r.lines), list(r.notes), ok
 
 
 # ------------------------------------------------------------------ job states, through asks

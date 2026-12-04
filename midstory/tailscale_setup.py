@@ -96,8 +96,12 @@ def enable_link(output: str) -> str:
         url = match.rstrip(".,;)")
         if not all(" " < c <= "~" for c in url):  # printable ASCII only: no control characters
             continue
-        parts = urlparse(url)
-        if parts.scheme == "https" and parts.hostname == ENABLE_HOST and parts.username is None and parts.port is None:
+        try:
+            parts = urlparse(url)
+            plain = parts.scheme == "https" and parts.hostname == ENABLE_HOST and parts.username is None and parts.port is None
+        except ValueError:  # an address urlparse can't read (a bad port, a broken bracket): not a link
+            continue
+        if plain:
             return url
     return ""
 
@@ -196,21 +200,20 @@ def _add_host_text(raw: str, name: str) -> str:
         m = re.match(r"^([ \t]*allowed_hosts[ \t]*=[ \t]*)\[", lines[i])
         if not m:
             continue
-        if "]" in lines[i][m.end():]:  # the whole list is on this line
-            line = lines[i]
+        # The new name goes first: pairing uses the first entry (a renamed Mac keeps its old name in the list).
+        line, rest = lines[i], lines[i][m.end():]
+        if "]" in rest:  # the whole list is on this line
             close = line.index("]", m.end())  # a host name never holds "]"
             inner = line[m.end():close].strip()
-            insert = (", " if inner and not inner.endswith(",") else " " if inner else "") + quoted
-            lines[i] = line[:close].rstrip(" \t") + insert + line[close:]
+            lines[i] = line[:m.end()] + quoted + (", " if inner else "") + line[m.end():].lstrip(" \t")
             return "".join(lines)
-        for j in range(i + 1, end):  # a list over several lines: add one before the closing bracket
-            if lines[j].strip().startswith("]"):
-                prev = next((k for k in range(j - 1, i, -1) if lines[k].strip() and not lines[k].strip().startswith("#")), None)
-                if prev is not None and "#" not in lines[prev] and not lines[prev].rstrip().endswith((",", "[")):
-                    lines[prev] = lines[prev].rstrip("\r\n").rstrip() + "," + lines[prev][len(lines[prev].rstrip("\r\n")):]
-                eol = "\r\n" if lines[j].endswith("\r\n") else "\n"
-                lines.insert(j, f"  {quoted},{eol}")
-                return "".join(lines)
+        if any(lines[j].strip().startswith("]") for j in range(i + 1, end)):  # a list over several lines
+            if rest.strip() and not rest.strip().startswith("#"):  # an entry on the opening line
+                lines[i] = line[:m.end()] + quoted + ", " + rest.lstrip(" \t")
+            else:
+                eol = "\r\n" if line.endswith("\r\n") else "\n"
+                lines.insert(i + 1, f"  {quoted},{eol}")
+            return "".join(lines)
         raise MidstoryError("allowed_hosts in config.toml has a shape Midstory can't edit safely.")
     eol = "\r\n" if lines[start].endswith("\r\n") else "\n"
     if not lines[start].endswith("\n"):
@@ -234,7 +237,8 @@ def prepare_allowed_host(home: Path, name: str) -> Optional[str]:
     with tempfile.TemporaryDirectory() as tmp:  # check the result in a scratch copy first
         (Path(tmp) / "config.toml").write_bytes(new.encode("utf-8"))
         try:
-            ok = name in config_mod.load(Path(tmp)).lookout_allowed_hosts
+            hosts = list(config_mod.load(Path(tmp)).lookout_allowed_hosts)
+            ok = bool(hosts) and hosts[0] == name
         except MidstoryError:
             ok = False
     if not ok:
@@ -312,11 +316,13 @@ def setup(
         if r.returncode != 0:
             detail = " ".join((r.stderr or r.stdout).split())[:200]
             return Result("failed", "Tailscale could not set up serve" + (f": {detail}" if detail else ".") , host=name)
-    try:
+    try:  # read config.toml again: serve can take half a minute, and an edit made meanwhile must not be lost
+        new_config = prepare_allowed_host(home, name)
         if new_config is not None:
             write_allowed_host(home, new_config)
-    except (MidstoryError, OSError) as e:
-        return Result("config_failed", str(e), host=name)
+    except (MidstoryError, OSError):
+        return Result("config_failed", f"Tailscale now serves the Lookout, but Midstory could not add {name} to allowed_hosts "
+                      "in config.toml. Run this again, or add it under [lookout] yourself.", host=name)
     restarted = False
     if restart is not None:
         try:
@@ -325,6 +331,13 @@ def setup(
             return Result("failed", f"The name is saved, but the Lookout did not restart ({e}). Restart it with: midstory schedule restart",
                           host=name)
     message = "Your phone can now pair: open Pair a phone in the Mac app, or run `midstory lookout pair`."
+    try:
+        hosts = list(config_mod.load(Path(home)).lookout_allowed_hosts)
+    except MidstoryError:
+        hosts = [name]
+    if hosts and hosts[0] != name:  # it was already in the list, but not first: pairing would use the other name
+        message = (f"Tailscale serves the Lookout, but pairing uses the first name in allowed_hosts, {hosts[0]}. Move {name} "
+                   "to the front of allowed_hosts under [lookout] in config.toml, then pair.")
     if not restarted:
         message += " If you started the Lookout by hand, restart it so it picks up the new name."
     return Result("ok", message, host=name, base=base)

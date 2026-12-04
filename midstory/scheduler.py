@@ -615,19 +615,21 @@ def install(
 
 
 def restart(
-    backend: str, *, home: Union[str, Path], unit_dir: Union[str, Path] = "", run=subprocess.run, lookout: bool = True, **_unused
+    backend: str, *, home: Union[str, Path], unit_dir: Union[str, Path] = "", run=subprocess.run, lookout: bool = True,
+    timer: bool = True, **_unused
 ) -> list[str]:
     """Restart the Lookout service and the timer cleanly (launchd `kickstart -k`, systemd `restart`), for after an update.
+    `timer=False` restarts only the Lookout (a timer restart kills a job that is running).
     Returns the units restarted (none for cron, which has no service to restart: the next tick is already a fresh process)."""
     backend = resolve_backend(backend, run)
     home_s = str(resolve_home(home))
     if backend == "cron":
         return []
     if backend == "launchd":
-        names = [label(home_s)] + ([lookout_label(home_s)] if lookout else [])
+        names = ([label(home_s)] if timer else []) + ([lookout_label(home_s)] if lookout else [])
         cmds = [["/bin/launchctl", "kickstart", "-k", f"{_gui()}/{n}"] for n in names]
     else:
-        names = [_names(home_s)[2]] + ([lookout_service(home_s)] if lookout else [])
+        names = ([_names(home_s)[2]] if timer else []) + ([lookout_service(home_s)] if lookout else [])
         cmds = [["systemctl", "--user", "restart", n] for n in names]
     fix = f"run `midstory schedule install --home {shlex.quote(home_s)}` first"
     for n, cmd in zip(names, cmds):

@@ -118,7 +118,7 @@ struct QRSheet: View {
                     Text("A device just paired: \(name)").font(Organizer.bodyBold(15))
                     Text("The code is cancelled. This closes by itself.").font(Organizer.body(13))
                 case .needsTailscale:
-                    Text("Your phone can't reach this Mac yet, so there is no code to show. One step sets that up: Midstory puts the Lookout on your private Tailscale network, which only your own devices can join.")
+                    Text("Your phone can't reach this Mac yet, so there is no code to show. One step sets that up: Midstory puts the Lookout on your private Tailscale network, never the public internet, and only a phone you pair can use it.")
                         .multilineTextAlignment(.center)
                     Button("Set up Tailscale for my phone") { model.setUpTailscale() }
                         .buttonStyle(OrganizerButtonStyle(filled: true))
