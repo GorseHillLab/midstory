@@ -374,7 +374,7 @@ def _waiting_list(waiting: list, n: int, names: dict[str, str] | None = None) ->
     total = len(waiting)
     rows = "".join(
         f'<a class="item{" on" if i == n else ""}" href="/?n={i}"{" aria-current=" + chr(34) + "true" + chr(34) if i == n else ""}>'
-        f'<span class="chk"></span><span><span class="t">{esc(a.title)}</span>'
+        f'<span><span class="t">{esc(a.title)}</span>'
         f'<span class="s">{esc(_from_name(a.module, names))}{" &middot; " + _when(a.created) if _when(a.created) else ""}</span></span></a>'
         for i, a in enumerate(waiting, 1)
     )
@@ -413,8 +413,7 @@ def asks_page(
     state = owl_state(total)  # the small owl between Prev and Next; the happy one is in the row that says what was recorded
     out = [f'<section class="card open" aria-label="Waiting on you, {n} of {total}">']
     out.append(
-        f'<div class="meta"><span class="chk"></span><span>{n} of {total} &middot; from {esc(_from_name(a.module, names))}</span>'
-        '<span class="bang" title="Needs an answer">!</span></div>'
+        f'<div class="meta"><span>{n} of {total} &middot; from {esc(_from_name(a.module, names))}</span></div>'
     )
     out.append(f"<h2>{esc(a.title)}</h2>")
     if a.blocks:
@@ -431,7 +430,7 @@ def asks_page(
     if total > 1:  # the next card shows dimmed under this one
         nxt = waiting[n % total]
         card += (
-            f'<a class="card next" href="/?n={n % total + 1}"><span class="chk"></span>'
+            f'<a class="card next" href="/?n={n % total + 1}">'
             f'<span>{n % total + 1} of {total} &middot; {esc(nxt.title)}</span></a>'
         )
     if a.is_card:

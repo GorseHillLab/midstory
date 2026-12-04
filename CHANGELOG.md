@@ -3,6 +3,13 @@
 Newest first. `tools/release.py changelog` adds a section for each release; a person edits it before the release is made
 (see [releasing](docs/releasing.md)).
 
+## Unreleased
+
+### Changed
+
+- **Waiting's cards are plainer.** The small empty box and the "!" on every question card (and the box on each line of the list
+  beside them) are gone: they looked pressable but did nothing, and a mark on every card singled nothing out.
+
 ## 0.1.4 - 2026-12-04 (preview)
 
 A fifth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.4`. Like 0.1.3 it is for Apple-silicon

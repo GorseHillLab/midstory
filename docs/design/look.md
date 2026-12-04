@@ -51,8 +51,9 @@ battery level, and the status rules say never guess.
   - It is worked out once per request from what the Status page already computes, as the console look's lamps were.
 - **Asks waiting** show on Waiting's button (as its count) and in the title tab, not as a lamp.
 - **A blocking ask** is one a job is stopped on (it lights the ASKS lamp red in the console look). It adds a fourth item to the
-  status line, only while one exists: a dark ink block in words, "A job is waiting on you" (or "2 jobs are waiting on you"). The
-  "!" box on each card marks a card that needs an answer, on every card; it is not the blocking signal.
+  status line, only while one exists: a dark ink block in words, "A job is waiting on you" (or "2 jobs are waiting on you").
+  Waiting's cards and list rows carry no decorative box and no "!" (removed 12-04, the maintainer's choice): nothing on a card
+  looks pressable unless it is, and a mark on every card singles nothing out.
 - **Waiting is one card at a time:**
   - "1 of 2" (`/?n=N`, clamped), the question, its changes, Prev and Next. The next card shows dimmed under the current one.
   - The changes list is open when it is 20 lines or fewer, else collapsed.

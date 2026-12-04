@@ -338,7 +338,8 @@ def test_after_an_answer_the_redirect_lands_on_the_first_still_waiting(env):
 def test_a_card_shows_its_parts(env):
     raise_ask(env, title="Blocking one", blocks=True)
     page = req(env, "GET", "/")[2]
-    assert "A job is waiting on this." in page and "Body text." in page and 'class="bang"' in page
+    assert "A job is waiting on this." in page and "Body text." in page
+    assert 'class="bang"' not in page and 'class="chk"' not in page  # no decorative box or "!" (the maintainer's choice, 12-04)
     assert 'class="btn on">Do it<span class="sr"> (suggested)</span></button>' in page  # the suggested option is the filled one
     assert 'class="btn">Not now</button>' in page
     assert re.search(r'<label for="t-[^"]+">Or write a reply</label><textarea', page) and 'name="nonce"' in page
@@ -603,7 +604,7 @@ def test_the_big_titles_are_24px_on_a_phone_and_32px_in_a_wide_window():
 def test_tab_clock_headings_buttons_and_badges_are_atkinson_bold():
     css = re.sub(r"/\*.*?\*/", "", (STATIC / "lookout.css").read_text(), flags=re.S)
     bold = r'font:700 (\d+)px/[\d.]+(?:px)? "Atkinson Hyperlegible"'
-    for sel in (r"\.tab", r"\.clock", r"\.org h2, \.org h3, \.org h4", r"\.dlg \.dt", r"\.bang", r"\.notice\.error::before",
+    for sel in (r"\.tab", r"\.clock", r"\.org h2, \.org h3, \.org h4", r"\.dlg \.dt", r"\.notice\.error::before",
                 r"\.org button, \.org \.btn", r"\.cnt"):
         m = re.search(sel + r" \{[^}]*" + bold, css)
         assert m, sel
