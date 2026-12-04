@@ -21,6 +21,13 @@ docs/images/phone-change.png binary-file  # README screenshot of the demo's inve
 docs/images/phone-undo.png binary-file  # README screenshot of the demo's invented notes; viewed before it was listed
 docs/images/iphone-demo.png binary-file  # README capture of the iPhone app's demo (invented notes, Simulator); viewed before it was listed
 docs/images/mac-app.png binary-file  # README capture of the Mac app's window on the demo's invented notes; viewed before it was listed
+docs/images/desktop-setup-start.png binary-file  # guide picture: the first-run page on a temporary home, rendered by demo_video.py --stills; viewed before it was listed
+docs/images/desktop-setup.png binary-file  # guide picture: the Setup page scrolled to its install button (the demo home's path scrolled out); viewed before it was listed
+docs/images/desktop-sources.png binary-file  # guide picture: the Sources page on the demo home, rendered by demo_video.py --stills; viewed before it was listed
+docs/images/desktop-jobs.png binary-file  # guide picture: the Jobs page on the demo home, rendered by demo_video.py --stills; viewed before it was listed
+docs/images/desktop-privacy.png binary-file  # guide picture: the Privacy page on the demo home, rendered by demo_video.py --stills; viewed before it was listed
+docs/images/phone-today.png binary-file  # guide picture: the Today page on the demo's invented notes, rendered by demo_video.py --stills; viewed before it was listed
+docs/images/phone-pair.png binary-file  # guide picture: the pairing page, rendered by demo_video.py --stills; viewed before it was listed
 # History only (12-04, so the full history can go to GitHub, the maintainer's choice): each entry below is one exact old
 # version of a file (path@blob id), reviewed; it covers that content and nothing else. All are invented test values
 # written before the tailnet, web-address and local-host rules got stricter; later versions reword them and pass.
