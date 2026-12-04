@@ -69,7 +69,7 @@ TOTAL_RANGE = (150.0, 180.0)  # the silent video's length in seconds, fades take
 NARRATED_RANGE = (150.0, 200.0)  # a narrated video's length; outside it the tool warns and still makes the video
 LEAD = 0.6  # seconds from a scene's start to its first spoken word (at least FADE, so speech starts after the cross-fade in)
 TAIL = 0.8  # seconds of room after the last spoken word
-SILENCE_DB = -50  # below this a clip is silence; low, so soft starts and endings stay
+SILENCE_DB = -45  # average loudness below this is silence: above a laptop microphone's hiss, below soft speech
 KEEP_ROOM = 0.1  # seconds of room kept at each end of a trimmed clip
 AUDIO_EXTS = (".wav", ".m4a", ".aif", ".aiff", ".mp3")
 HOLD_TITLE, HOLD_MAC, HOLD_NOTE, HOLD_SHORT = 3.5, 3.0, 3.0, 2.5  # extra seconds on a scene, after the caption's own time
@@ -142,12 +142,12 @@ STORYBOARD: tuple[Scene, ...] = (
     Scene("title", "Midstory is a chief of staff for your notes. It reads your meetings and your day, proposes changes, and waits "
           "for your yes.",
           card=("MIDSTORY", "A demo on invented notes"), shows="the title card", hold=HOLD_TITLE),
-    Scene("privacy", "It's built for privacy. Midstory runs on your own computer, with no cloud service and no account. Each job "
-          "sends the AI only the kinds of data you've allowed, and your meetings can be transcribed right on your machine. The aim "
+    Scene("privacy", "It's built for privacy. Midstory runs on your own computer. There's no Midstory cloud and no account. Each "
+          "job sends the AI only the kinds of data you've allowed, and your meetings can be transcribed right on your machine. The aim "
           "is to move as much of the AI onto your computer as possible, with a local-model option next on the roadmap. "
           "Everything in this demo is invented, and nothing in it leaves this computer.",
           card=("PRIVATE", "On your computer. Only what you allow. Local AI next."), shows="the privacy card"),
-    Scene("mac-waiting", "This is the Midstory app on a Mac. This morning, a job read yesterday's two meeting transcripts, and now "
+    Scene("mac-waiting", "This is Midstory's desktop app. This morning, a job read yesterday's two meeting transcripts, and now "
           "two things are waiting for you.",
           steps=(Run("meeting-notes.daily", "meeting"), Open("/?ask={meeting}")), mac=True,
           shows="Mac: the Waiting page, two questions", hold=HOLD_MAC),
@@ -173,7 +173,7 @@ STORYBOARD: tuple[Scene, ...] = (
           shows="phone: after the tap", hold=HOLD_SHORT),
     Scene("brief-note", "And there's the brief in today's note: the day's events, what's due, and what's overdue.",
           steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), shows="phone: today's note", hold=HOLD_NOTE),
-    Scene("mac-after", "Back on the Mac, your answers are already there. One thing is left: a heads-up that the Q3 numbers are due "
+    Scene("mac-after", "Back on the desktop, your answers are already there. One thing is left: a heads-up that the Q3 numbers are due "
           "Friday. It needs no answer, just a glance.",
           steps=(Open("/"),), mac=True, shows="Mac: the Waiting page, one heads-up left", hold=HOLD_MAC),
     Scene("changes", "The Changes page lists everything Midstory has written, newest first, each with its own Undo button.",
@@ -845,7 +845,7 @@ def find_ffprobe(ffmpeg: str) -> str | None:
 def trim_command(ffmpeg: str, src: Path, dest: Path) -> list[str]:
     """Cut silence off both ends (the end by reversing, trimming and reversing back), keeping KEEP_ROOM at each end. 48 kHz mono
     WAV, whatever the source was."""
-    one = f"silenceremove=start_periods=1:start_threshold={SILENCE_DB}dB:start_silence={KEEP_ROOM}:detection=peak"
+    one = f"silenceremove=start_periods=1:start_threshold={SILENCE_DB}dB:start_silence={KEEP_ROOM}:detection=rms"
     return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-af", f"{one},areverse,{one},areverse",
             "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(dest)]
 
@@ -948,9 +948,7 @@ def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | No
                 walk_scene(scene, rig, driver, phone)
             else:
                 walk_scene(scene, rig, driver)  # a card has no page, but its steps (none) still run
-            # The captions are the storyboard's own words (one of them says "a Mac", which a computer named Mac would trip), so
-            # the stage check looks at everything around them.
-            stage = stage_html(dataclasses.replace(scene, caption=""), n, total, phone.name if phone else None, dark)
+            stage = stage_html(scene, n, total, phone.name if phone else None, dark)
             check_page(stage, f"stage {scene.id}")
             html_path = work / f"stage-{n:02d}-{scene.id}.html"
             html_path.write_text(stage_html(scene, n, total, phone.name if phone else None, dark, fonts), encoding="utf-8")

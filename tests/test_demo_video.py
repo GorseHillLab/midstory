@@ -59,8 +59,8 @@ def test_video_is_about_three_minutes():
 
 LINES = {
     "title": "Midstory is a chief of staff for your notes. It reads your meetings and your day, proposes changes, and waits for your yes.",
-    "privacy": "It's built for privacy. Midstory runs on your own computer, with no cloud service and no account. Each job sends the AI only the kinds of data you've allowed, and your meetings can be transcribed right on your machine. The aim is to move as much of the AI onto your computer as possible, with a local-model option next on the roadmap. Everything in this demo is invented, and nothing in it leaves this computer.",
-    "mac-waiting": "This is the Midstory app on a Mac. This morning, a job read yesterday's two meeting transcripts, and now two things are waiting for you.",
+    "privacy": "It's built for privacy. Midstory runs on your own computer. There's no Midstory cloud and no account. Each job sends the AI only the kinds of data you've allowed, and your meetings can be transcribed right on your machine. The aim is to move as much of the AI onto your computer as possible, with a local-model option next on the roadmap. Everything in this demo is invented, and nothing in it leaves this computer.",
+    "mac-waiting": "This is Midstory's desktop app. This morning, a job read yesterday's two meeting transcripts, and now two things are waiting for you.",
     "waiting": "The same questions reach your phone. The first one: file seven changes from those meetings. Two new meeting notes, a line in today's note, and four additions to people's pages.",
     "diff": "Before you answer, you see exactly what would be written, line by line. A job can never change your notes by itself. It can only ask.",
     "yes": "You decide with one tap. File them applies the changes. Not these leaves your notes exactly as they are.",
@@ -70,7 +70,7 @@ LINES = {
     "brief-yes": "Same kind of card, same buttons. Nothing happens until you press one.",
     "brief-pressed": "Yes again. Two jobs, two changes, both made with your say-so.",
     "brief-note": "And there's the brief in today's note: the day's events, what's due, and what's overdue.",
-    "mac-after": "Back on the Mac, your answers are already there. One thing is left: a heads-up that the Q3 numbers are due Friday. It needs no answer, just a glance.",
+    "mac-after": "Back on the desktop, your answers are already there. One thing is left: a heads-up that the Q3 numbers are due Friday. It needs no answer, just a glance.",
     "changes": "The Changes page lists everything Midstory has written, newest first, each with its own Undo button.",
     "undo": "Changed your mind? Undo is one tap too.",
     "undo-pressed": "Both changes undone, newest first.",
@@ -547,6 +547,7 @@ def test_trim_command_never_writes_to_the_source(tmp_path):
     af = cmd[cmd.index("-af") + 1]
     assert af.count("silenceremove") == 2 and af.count("areverse") == 2  # both ends
     assert f"start_threshold={dv.SILENCE_DB}dB" in af and f"start_silence={dv.KEEP_ROOM}" in af
+    assert "detection=rms" in af  # peak detection never finds silence under a microphone's hiss
     assert cmd[cmd.index("-ar") + 1] == "48000"
 
 
