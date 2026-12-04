@@ -253,6 +253,9 @@ changes nothing.) If the run fails, Midstory says the cause when it knows it: Cl
 usage limit is reached, or `claude` was not found. It also prints the path of the run's log. If it says "refused", the message names the note or folder it could not
 change.
 
+When jobs fail like this on their own schedule, the status says the cause once, however many jobs it stopped, with what to do:
+sign in again, or wait for the limit to reset. The jobs run again at their next time, so you don't need to start them by hand.
+
 To let a job act, ask to move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from
 Meeting notes?", with a count of what changes and where. The Lookout shows the diff to read; in the terminal, `midstory ask`
 lists the questions and `midstory ask show ID` prints one in full, with the whole diff. Nothing is applied until you say yes.

@@ -245,3 +245,49 @@ def test_alerts_never_carry_the_run_reason(tmp_path):
     for a in found:
         assert "Pat" not in a.title + a.body and "outside the folders" not in a.body
         assert "was refused" in a.body
+
+
+SIGNED_OUT = "Claude Code is not signed in: run `claude` once and sign in."
+
+
+def test_a_recognised_cause_gives_its_own_next_step(tmp_path):
+    all_ok(tmp_path)
+    record(tmp_path, "notes.daily", "failed", 30, reason=SIGNED_OUT)
+    record(tmp_path, "notes.daily", "failed", 6, reason=SIGNED_OUT)
+    s = status.summary(tmp_path, JOBS, NOW)
+    text = status.render_text(s)
+    assert "notes.daily failed 2 times in a row" in text and SIGNED_OUT in text
+    assert "look at its log" not in text and "Run it again" not in text
+    assert SIGNED_OUT in status.alerts(s, NOW)[0].body  # the cause sentence is fixed text, so an alert may carry it
+
+
+def test_several_jobs_with_one_cause_are_one_line(tmp_path):
+    for j in JOBS:
+        record(tmp_path, j, "failed", 40, reason=SIGNED_OUT)
+        record(tmp_path, j, "failed", 16, reason=SIGNED_OUT)
+    text = status.render_text(status.summary(tmp_path, JOBS, NOW))
+    lines = [ln for ln in text.splitlines() if "not signed in" in ln]
+    assert lines == [f"3 jobs could not run since 40 h ago: {SIGNED_OUT} They will run again at their next time."]
+    assert "failed 2 times" not in text and "look at its log" not in text
+
+
+def test_two_causes_and_a_stray_failure_each_keep_their_own_line(tmp_path):
+    limit = "Claude Code has reached its usage limit: wait for it to reset, then run the job again."
+    record(tmp_path, "notes.daily", "failed", 3, reason=SIGNED_OUT)
+    record(tmp_path, "brief.morning", "failed", 3, reason=SIGNED_OUT)
+    record(tmp_path, "demo.weekly", "failed", 3, reason="The agent run failed, so nothing was proposed.")
+    text = status.render_text(status.summary(tmp_path, JOBS, NOW))
+    assert "2 jobs could not run since 3 h ago" in text
+    assert "demo.weekly failed. The agent run failed, so nothing was proposed. Run it again; if it keeps failing, look at its log." in text
+    record(tmp_path, "demo.weekly", "failed", 1, reason=limit)
+    text = status.render_text(status.summary(tmp_path, JOBS, NOW))
+    assert f"demo.weekly failed. {limit}" in text
+
+
+def test_an_unrecognised_failure_keeps_its_wording(tmp_path):
+    for j in JOBS:
+        record(tmp_path, j, "failed", 2, reason="The model did not answer")
+    text = status.render_text(status.summary(tmp_path, JOBS, NOW))
+    assert "jobs could not run" not in text
+    for j in JOBS:
+        assert f"{j} failed. The model did not answer. Run it again; if it keeps failing, look at its log." in text

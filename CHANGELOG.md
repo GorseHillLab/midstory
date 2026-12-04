@@ -22,6 +22,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- When Claude Code signs out (or reaches its usage limit) in the middle of the week, the status now says so once, for all the
+  jobs it stopped, with the right step (sign in, or wait for the reset) and that they run again at their next time. It used to
+  give one line per job, each ending "Run it again; if it keeps failing, look at its log."
 - `midstory transcripts audio-run` exits 1 when no speech-to-text program can be used (it said why, but exited 0), and
   the Sources page shows that run as an error.
 - `midstory ask answer ID yes` on a question that files changes now says the change was made and prints the `midstory undo`
@@ -46,6 +49,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - A test runs a home unattended for a simulated week across the clocks going back (ticks every 15 minutes, a night asleep, a day
   shut): no step fails, each daily job runs once per due slot, nothing piles up, the clean-week offer comes once, and the notes
   stay untouched.
+- A second simulated week has Claude Code signed out from Tuesday morning to Thursday noon (and, in a short case, at its usage
+  limit): the status names the cause once with the right step, nothing is written, no step fails, each job runs once per slot
+  after sign-in, and the clean-week offer waits seven clean days and comes once.
 
 ## 0.1.3 - 2026-12-03 (preview)
 
