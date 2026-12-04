@@ -37,6 +37,12 @@ your setup is sent. You can also check by hand from the app's menu, and an updat
 
 ## Read the report
 
+In the Lookout and the Mac app, the **Privacy** page (on **More**) shows the same report:
+
+<img src="images/desktop-privacy.png" alt="The Privacy page: a report that lists each job, what it reads, the kinds of data it carries, where each kind may go, and that it is allowed to run with Claude" width="600">
+
+In a terminal:
+
 ```
 midstory privacy
 ```

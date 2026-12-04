@@ -55,6 +55,8 @@ run through it). If the app can't find the `claude` command it says so in a bann
 The window is the Lookout, the same pages you see in a browser (see [the Lookout on your desktop](lookout-on-your-desktop.md)).
 If the background services need a fix, a banner says so with an **Open Setup** button. The toolbar has one button, **Pair a phone…**, which works once the Lookout is showing.
 
+<img src="images/mac-app.png" alt="The Midstory Mac app's window in its dark colours: the Waiting page with two waiting questions, a card asking whether to file seven changes from meeting notes with File them and Not these buttons, and Pair a phone at the top right" width="600">
+
 The window can show these notices instead of the Lookout: "Starting…", the home question above, "Move Midstory to Applications",
 "Midstory can't start", or the services question.
 
@@ -120,6 +122,8 @@ phone, and nothing is kept: **Settings, Reset the demo** (or a fresh launch) sta
 The Lookout's own screen, with no native tab bar. Its four buttons (Waiting, Today, Changes and More) are along the bottom, and
 **Record** and **Settings** are the first two rows on **More**. It shows the same pages as the Lookout in the phone's browser; the app signs in to them
 by itself each time it starts, so there is nothing to paste or press.
+
+<img src="images/iphone-demo.png" alt="The Midstory iPhone app in its demo: a question about moving the Example Corp notes, with Do it and Not now buttons, Prev and Next, and the four buttons along the bottom" width="240">
 
 The app's own screens (pairing, Settings, the recorder's sheet and the welcome screen) and the Mac app's own windows use the
 organizer look: a title tab, outlined cards, rounded buttons, in DotGothic16 and Atkinson Hyperlegible. The apps follow the
