@@ -50,6 +50,8 @@ steps.
   would have done, but writes nothing. Your notes are only read. See [safety](safety.md).
 - Midstory sends data to Claude only as far as your privacy settings allow. See [privacy](privacy.md).
 - Have Claude Code installed and signed in. If you don't, [install](install.md) tells you how.
+- If you want Midstory to read your meetings, install [LokalBot](https://lokalbot.com), the app we recommend for meeting
+  transcripts and dictation, and turn on its **Meeting note export** before step 6 of the first hour.
 
 ## 1. The first hour
 

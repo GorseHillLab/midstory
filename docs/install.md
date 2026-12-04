@@ -100,6 +100,13 @@ it) and checks the runtime inside. The app carries its own Python, so it needs n
 - **If you also use the command line,** `midstory schedule install` says when the app owns the timers for a home and refuses
   unless you add `--take-over`; the app asks before it does the same the other way.
 
+## Meetings and dictation: LokalBot (recommended)
+
+Midstory doesn't record meetings. For that, and for dictation, we recommend [LokalBot](https://lokalbot.com): free and open
+source, and it transcribes on your computer. Turn on its **Meeting note export** and point Midstory at that folder; the steps
+are in [your first hour](first-hour.md#6-choose-where-meeting-transcripts-come-from). On a Mac, LokalBot needs Apple silicon
+and macOS 15 or newer.
+
 ## Wispr Flow (optional)
 
 If you record meetings with Wispr Flow's notetaker, Midstory can fetch the transcripts for the meeting-notes job. Set it up once:

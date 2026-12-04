@@ -12,6 +12,11 @@ approved, and every change can be undone.
 
 It does **not** send mail or messages, delete or move your notes, or buy anything. It has no way to.
 
+**For meetings and dictation, we recommend [LokalBot](https://lokalbot.com).** Midstory doesn't record anything itself.
+LokalBot is a free, open-source app that records and transcribes your meetings on your computer, with no bot joining the call,
+and types what you say wherever your cursor is. Midstory reads the meeting notes LokalBot saves; the steps are in
+[your first hour](docs/first-hour.md#6-choose-where-meeting-transcripts-come-from).
+
 **Status:** pre-release, for macOS and Linux. A signed, notarized Mac app preview (Midstory 0.1.5) goes to invited testers. It is
 still not published to a package index, and there is no public download yet; install it from a clone (see
 [install](docs/install.md)). The built-in jobs' prompts are still being written, so try the demo first.

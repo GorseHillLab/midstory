@@ -31,7 +31,8 @@ that did not fit on a button are listed on **More** (a **Voice notes** page join
   (makes one call)**: one tiny real call, only when you press it). **Theme** is at the top.
 - **Sources** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
   "2 calendar links saved, last refreshed 06:10" and has **Remove all**), choose the transcripts folder and the app that wrote
-  it (any app, or LokalBot), choose the audio drop folder, turn voice notes on or off, and save your ntfy topic (also never shown
+  it (LokalBot, which we recommend, or any app; see [the first hour](first-hour.md#6-choose-where-meeting-transcripts-come-from)),
+  choose the audio drop folder, turn voice notes on or off, and save your ntfy topic (also never shown
   again). Audio recordings need a speech-to-text program, and `whisper-cli` also needs a speech model file: the steps are in
   [the first hour](first-hour.md) (under "No transcription app?"). ntfy is a free app that shows Midstory's alerts on your
   phone; the steps are in [the phone guide](lookout-on-your-phone.md) (step 5). Voice notes add what you say to your Commitments

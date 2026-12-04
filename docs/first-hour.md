@@ -150,30 +150,34 @@ links are saved.
 
 ## 6. Choose where meeting transcripts come from
 
-Midstory does not record meetings. It reads transcript files your transcription app already saves: a folder of `.md`, `.txt`,
-`.vtt` or `.srt` files. Point it at that folder:
+Midstory does not record meetings. It reads the transcripts your transcription app already saves.
 
-```
-midstory transcripts folder ~/Transcripts
-midstory transcripts sync
-```
+**We recommend [LokalBot](https://lokalbot.com).** It is free and open source, records and transcribes meetings on your
+computer (no bot joins the call), and also does dictation: hold **⌥ Space**, talk, and your words appear at the cursor, in your
+notes app or anywhere else. On a Mac it needs Apple silicon and macOS 15 or newer (Midstory itself runs on macOS 14); it also
+has Windows and Linux versions, still in alpha. Its site has the download and the other ways to install it.
 
-`sync` copies new and changed transcripts into the home now. The timers do it every minute after that. Your original files
-are only read.
-
-Use LokalBot (the free, open-source meeting recorder)? Turn on its "Meeting note export", pick a folder, and tell Midstory
-the files come from LokalBot:
+In LokalBot, turn on **Meeting note export** (Settings > Meetings) and pick a folder. Then tell Midstory the files come from
+LokalBot:
 
 ```
 midstory transcripts folder ~/LokalBot-Export --app lokalbot
 midstory transcripts sync
 ```
 
-Midstory then takes only the meeting exports in that folder (anything else LokalBot writes there is ignored) and adds a short
-header above each one with its title, date, start time in your time zone and participants. The export itself is not changed. A
-file LokalBot is still writing waits until it has been quiet for 10 seconds, and a file that cannot be read as an export is
-named once. `doctor` says how many exports it found. This was built from LokalBot's public description of the export, so if
-`doctor` finds none, check that the file names start with the date and that each file begins with a front matter block.
+`sync` copies new and changed meeting notes into the home now. The timers do it every minute after that. Your original files
+are only read. Midstory takes only the meeting notes in that folder (anything else there is ignored) and adds a short header
+above each one with its title, date, start time in your time zone and participants. The note itself is not changed. A file
+LokalBot is still writing waits until it has been quiet for 10 seconds, and a file that cannot be read as a meeting note is
+named once. `doctor` says how many it found. This was built from LokalBot's public description of the export, so if `doctor`
+finds none, check that the file names start with the date and that each file begins with a front matter block.
+
+Use another app? Point Midstory at the folder where it saves transcripts (`.md`, `.txt`, `.vtt` or `.srt` files):
+
+```
+midstory transcripts folder ~/Transcripts
+midstory transcripts sync
+```
 
 No transcription app? Drop recordings (`.m4a`, `.mp3`, `.wav` and similar) into a folder and Midstory transcribes them on
 this computer with a speech-to-text program you install yourself (`parakeet-mlx` or `mlx_whisper` on a Mac, `whisper-cli` or

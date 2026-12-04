@@ -3,6 +3,14 @@
 Newest first. `tools/release.py changelog` adds a section for each release; a person edits it before the release is made
 (see [releasing](docs/releasing.md)).
 
+## Unreleased
+
+### Changed
+
+- **The guides recommend LokalBot for meetings and dictation.** The README, install, first-hour, desktop and testing guides
+  name [LokalBot](https://lokalbot.com) (free, open source, transcribes on your computer) as the app to use, with its
+  **Meeting note export** first in the first hour's transcripts step and any other app's folder after it.
+
 ## 0.1.5 - 2026-12-04 (preview)
 
 A sixth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.5`, and the first that updates
