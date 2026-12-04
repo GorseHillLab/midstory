@@ -2,7 +2,7 @@
 """demo_video: make the 3-minute demo video from this repo, on invented notes. Standard library only.
 
   uv run python tools/demo_video.py [--dark] [--frames-only] [--out DIR] [--chrome PATH] [--ffmpeg PATH] [--narration DIR]
-  uv run python tools/demo_video.py --stills DIR [--dark] [--chrome PATH]
+  uv run python tools/demo_video.py --stills DIR [--dark] [--chrome PATH]   (the README's and the guides' pictures)
 
 It builds the same demo home `midstory demo` builds (Pat Example and friends), starts a Lookout on 127.0.0.1 for it, pairs a
 headless Chrome, and walks the storyboard below: a proposal, the change shown, your yes (the Yes button pressed in the page, so
@@ -22,8 +22,12 @@ A scene with no clip stops the run (exit 2) before anything is rendered.
 Pixels cannot be leak-scanned, so before each screenshot the live page's HTML is checked for a path, this computer's names, the
 user name or a tailnet name, and the run stops if one is there. Pages that show paths (the Setup pages) are not in the storyboard.
 
-With --stills DIR it makes no video. It walks the same storyboard and writes the README's screenshots into DIR (the STILLS list
-below: phone shots and desktop shots), with the same HTML check before each one. Never a Setup page.
+With --stills DIR it makes no video. It walks the same storyboard and writes the README's and the guides' pictures into DIR (the
+STILLS list below: phone shots and desktop shots of the real Lookout pages, and the first-run page `midstory setup` serves, on a
+second temporary home), with the same HTML check before each one. The Setup page is shot scrolled to its install button: the
+checks above it name the temporary demo home, so that part is out of the picture, and only the demo home's own path is let past
+the HTML check. Pages that look at this computer (the speech-to-text program on Sources) are rendered with a program
+search path holding only `claude`, so the picture says nothing about what is installed here.
 
 Exit codes: 0 done, 1 a step failed or a page failed the leak check, 2 usage error.
 """
@@ -31,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
 import dataclasses
 import getpass
 import html as html_lib
@@ -197,8 +202,11 @@ class Still:
     name: str            # the file name, without .png
     scene: str           # the storyboard scene it belongs to
     desktop: bool = False
-    path: str = ""       # desktop only: the page to open ({meeting} and so on, as in a scene's URL)
+    path: str = ""       # a page to open after the scene ({meeting}, {pair} and so on); a phone still with no path is the scene
     view: View = field(default_factory=View)
+    first_run: bool = False   # the first-run page of a home that is not set up yet, on a second temporary home (desktop only)
+    no_programs: bool = False  # render the page with an empty program search path, so it cannot see what is installed here
+    allow_home: bool = False   # the page names the demo home's own temporary path; it is scrolled out of the picture
 
 
 STILLS: tuple[Still, ...] = (
@@ -206,6 +214,15 @@ STILLS: tuple[Still, ...] = (
     Still("phone-change", "diff"),        # the change shown before you approve
     Still("phone-undo", "undo"),          # the Undo button
     Still("desktop-lookout", "waiting", desktop=True, path="/?ask={meeting}"),   # the list of changes stays closed
+    # the guides' pictures
+    Still("desktop-setup-start", "waiting", desktop=True, first_run=True),   # "Start setting up", on a home not set up yet
+    Still("desktop-setup", "waiting", desktop=True, path="/setup", allow_home=True,
+          view=View(scroll="h2:nth-of-type(3)")),   # scrolled to "Install the timers and the Lookout service"
+    Still("desktop-sources", "waiting", desktop=True, path="/sources", no_programs=True),
+    Still("desktop-jobs", "waiting", desktop=True, path="/jobs"),
+    Still("desktop-privacy", "waiting", desktop=True, path="/privacy"),
+    Still("phone-today", "waiting", path="/today"),   # Today, before any change
+    Still("phone-pair", "waiting", path="/pair/{pair}"),   # the page a phone opens to pair, before its button is pressed
 )
 
 
@@ -220,7 +237,9 @@ def stills_plan(stills=STILLS, storyboard=STORYBOARD) -> dict[str, list[Still]]:
             raise ValueError(f"still {still.name}: no page scene called {still.scene!r}")
         if still.name in names or not re.fullmatch(r"[a-z0-9-]+", still.name):
             raise ValueError(f"still {still.name!r}: a repeated or odd file name")
-        if still.desktop and not still.path:
+        if still.first_run and not still.desktop:
+            raise ValueError(f"still {still.name}: the first-run page is a desktop still")
+        if still.desktop and not (still.path or still.first_run):
             raise ValueError(f"still {still.name}: a desktop still needs a page to open")
         names.add(still.name)
         plan.setdefault(still.scene, []).append(still)
@@ -369,8 +388,12 @@ class Rig:
         return f"http://127.0.0.1:{self.server.server_port}"
 
     def pair_url(self) -> str:
+        return f"{self.base}/pair/{self.pair_code()}"
+
+    def pair_code(self) -> str:
+        """A new one-time pairing code on the demo home (the same way `midstory lookout pair` makes one)."""
         from midstory.lookout import pairing
-        return f"{self.base}/pair/{pairing.new_code(self.env.home_dir, self.clock)}"
+        return pairing.new_code(self.env.home_dir, self.clock)
 
     def advance(self, minutes: int = 5) -> None:
         self.clock += timedelta(minutes=minutes)
@@ -1013,6 +1036,47 @@ def shrink_png(path: Path, limit: int = MAX_STILL_BYTES, sips: str | None = None
             raise RuntimeError(f"sips could not shrink {path.name}")
 
 
+@contextlib.contextmanager
+def no_programs():
+    """A program search path with nothing on it but `claude`, for a moment, so a page that looks for installed programs (the
+    speech-to-text one) finds none while the Lookout's own status line still sees Claude Code, as it does for a person who has
+    set it up. Chrome and the Lookout are already running; only the page being made is affected (the Lookout answers in this
+    same process)."""
+    saved = os.environ.get("PATH")
+    claude = shutil.which("claude")
+    with tempfile.TemporaryDirectory(prefix="midstory-demo-nopath-") as only:
+        if claude:
+            os.symlink(claude, Path(only) / "claude")
+        os.environ["PATH"] = only
+        try:
+            yield
+        finally:
+            if saved is None:
+                os.environ.pop("PATH", None)
+            else:
+                os.environ["PATH"] = saved
+
+
+def first_run_still(driver: "ChromeDriver", dest: Path, name: str) -> None:
+    """The page `midstory setup` opens, on a second temporary home that is not set up: the same SetupServer, with the same
+    headless Chrome and the same HTML check. Nothing is pressed, so no home is made."""
+    from midstory.lookout.firstrun import SetupServer
+
+    with tempfile.TemporaryDirectory(prefix="midstory-demo-firstrun-") as tmp:
+        server = SetupServer(default_home=Path(tmp) / "home", discover=lambda: [])  # no search of this computer's folders
+        threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            port = server.server_address[1]
+            driver.set_viewport(*DESKTOP, 1)
+            driver._navigate(f"http://127.0.0.1:{port}/setup/{server.new_code()}")
+            driver.prepare(View())
+            check_page(driver.html(), f"still {name}")
+            driver.screenshot(dest)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 def make_stills(out: Path, *, dark: bool, chrome_exe: str | None, say=print) -> int:
     chrome_path = find_chrome(chrome_exe)
     if not chrome_path:
@@ -1030,19 +1094,32 @@ def make_stills(out: Path, *, dark: bool, chrome_exe: str | None, say=print) -> 
             if scene.card is not None:
                 continue
             here = plan.get(scene.id, [])
-            phone = next((s for s in here if not s.desktop), None)
+            phone = next((s for s in here if not s.desktop and not s.path), None)
             walk_scene(scene, rig, driver, out / f"{phone.name}.png" if phone else None)
             if phone:
                 shrink_png(out / f"{phone.name}.png")
                 say(f"  {phone.name}.png")
                 taken += 1
-            for still in (s for s in here if s.desktop):
-                driver.set_viewport(*DESKTOP, 1)
-                driver.open(rig.url(still.path))
-                driver.prepare(still.view)
-                check_page(driver.html(), f"still {still.name}")
-                driver.screenshot(out / f"{still.name}.png")
-                shrink_png(out / f"{still.name}.png")
+            for still in (s for s in here if s is not phone):
+                dest = out / f"{still.name}.png"
+                if still.first_run:
+                    first_run_still(driver, dest, still.name)
+                else:
+                    driver.set_viewport(*DESKTOP, 1) if still.desktop else driver.set_viewport(*PHONE, SCALE)
+                    if "{pair}" in still.path:
+                        rig.asks["pair"] = rig.pair_code()
+                    with no_programs() if still.no_programs else contextlib.nullcontext():
+                        driver.open(rig.url(still.path))
+                    driver.prepare(still.view)
+                    page = driver.html()
+                    if still.allow_home:
+                        page = page.replace(str(rig.tmp), "[the demo home]")
+                    if still.no_programs:  # the product's own install advice names "a Mac" in general, which the name check reads as this one
+                        from midstory.feeds import audio as audio_feed
+                        page = page.replace(html_lib.escape(audio_feed.install_hint()), "[install advice]")
+                    check_page(page, f"still {still.name}")
+                    driver.screenshot(dest)
+                shrink_png(dest)
                 driver.set_viewport(*PHONE, SCALE)
                 say(f"  {still.name}.png")
                 taken += 1
@@ -1061,7 +1138,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--chrome", help="path to Chrome or Chromium")
     p.add_argument("--ffmpeg", help="path to ffmpeg")
     p.add_argument("--narration", metavar="DIR", help="add a voiceover: one clip per scene, DIR/<scene id>.wav (or m4a, aif, mp3)")
-    p.add_argument("--stills", metavar="DIR", help="make no video; write the README's screenshots into DIR")
+    p.add_argument("--stills", metavar="DIR", help="make no video; write the README's and the guides' pictures into DIR")
     args = p.parse_args(argv)
     if args.stills and args.narration:
         p.error("--stills makes no video, so --narration does not apply")
