@@ -75,7 +75,7 @@ Sources bring your calendar and your meetings in. See steps 5 and 6 of [your fir
 | `midstory calendar refresh` | Fetches the calendar now. The timers do it every half hour. |
 | `midstory calendar remove` | Forgets every saved calendar link. |
 | `midstory transcripts` | Prints help for the `transcripts` actions. |
-| `midstory transcripts folder PATH` | Sets the folder your transcription app saves transcripts in. `--app NAME` says which app wrote the files (the default is `generic`; `lokalbot` is another). |
+| `midstory transcripts folder PATH` | Sets the folder your transcription app saves transcripts in. `--app NAME` says which app wrote the files (the default is `generic`; `lokalbot` for LokalBot's meeting notes, the app we recommend). |
 | `midstory transcripts sync` | Copies new transcripts in now. Your original files are only read. |
 | `midstory transcripts audio PATH` | Sets a folder where you drop audio recordings, to be transcribed on this computer. |
 | `midstory transcripts audio-run` | Transcribes the recordings in the audio folder now. If no speech-to-text program can be used, or the program fails on every file, it says why and exits 1. If another run is already going, it does nothing and exits 0. |

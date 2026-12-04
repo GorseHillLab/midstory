@@ -31,13 +31,14 @@ that did not fit on a button are listed on **More** (a **Voice notes** page join
   (makes one call)**: one tiny real call, only when you press it). **Theme** is at the top.
 - **Sources** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
   "2 calendar links saved, last refreshed 06:10" and has **Remove all**), choose the transcripts folder and the app that wrote
-  it (LokalBot, which we recommend, or any app; see [the first hour](first-hour.md#6-choose-where-meeting-transcripts-come-from)),
-  choose the audio drop folder, turn voice notes on or off, and save your ntfy topic (also never shown
-  again). Audio recordings need a speech-to-text program, and `whisper-cli` also needs a speech model file: the steps are in
-  [the first hour](first-hour.md) (under "No transcription app?"). ntfy is a free app that shows Midstory's alerts on your
-  phone; the steps are in [the phone guide](lookout-on-your-phone.md) (step 5). Voice notes add what you say to your Commitments
-  note and today's daily note; jobs that read those notes wait until you allow voice notes on the Privacy page, and turning
-  voice notes off later does not undo that, because what you said stays in your notes.
+  it (LokalBot is listed first, marked as recommended, then any app; see
+  [the first hour](first-hour.md#6-choose-where-meeting-transcripts-come-from)), choose the audio drop folder, turn voice notes
+  on or off, and save your ntfy topic (also never shown again). Audio recordings need a speech-to-text program, and
+  `whisper-cli` also needs a speech model file: the steps are in [the first hour](first-hour.md) (under "No transcription app?").
+  ntfy is a free app that shows Midstory's alerts on your phone; the steps are in [the phone guide](lookout-on-your-phone.md)
+  (step 5). Voice notes add what you say to your Commitments note and today's daily note; jobs that read those notes wait until
+  you allow voice notes on the Privacy page, and turning voice notes off later does not undo that, because what you said stays
+  in your notes.
 - **Privacy** shows what each job reads and lets you choose, for each kind of data, where it may go. If you later edit
   `config.toml` for that kind, the file wins, and the page says so.
 - **Jobs** shows each job's state, schedule, next run and last result. **Ask before each change**, **Let it file changes**

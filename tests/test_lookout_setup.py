@@ -363,6 +363,7 @@ def test_transcripts_folder_is_saved_synced_and_shown_escaped(lk):
     shown = req(lk, "GET", "/sources")[2]
     assert "meeting&lt;i&gt;exports" in shown and "meeting<i>exports" not in shown and "LokalBot" in shown
     assert 'value="lokalbot" selected' in shown
+    assert "LokalBot, recommended (free, open source and private)" in shown
     _, _, page = post(lk, "/sources/transcripts/sync")
     assert page.count("Transcripts: ") == 1 and "skipped" in page
 
@@ -620,3 +621,12 @@ def test_schedule_words_name_the_zone_once_only_when_asked():
     from midstory.lookout.pages_setup import schedule_words
 
     assert schedule_words("07:45", _at("2026-12-04 07:45"), _at("2026-12-03 23:12"), "America/New_York")[1] == "tomorrow at 7:45 (America/New_York)"
+
+
+def test_lokalbot_is_listed_first_as_recommended_and_plain_files_stays_the_default(lk):
+    shown = req(lk, "GET", "/sources")[2]
+    select = shown[shown.index('<select id="tr-app"'):]
+    select = select[:select.index("</select>")]
+    assert select.index('value="lokalbot"') < select.index('value="generic"')
+    assert "LokalBot, recommended (free, open source and private)" in select
+    assert 'value="generic" selected' in select and 'value="lokalbot" selected' not in select

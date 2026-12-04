@@ -197,7 +197,8 @@ path to the file) or with `whisper_model = "<path>"` under `[audio]` in `config.
 speech-to-text program is installed, but it has no speech model yet", and `doctor` and `transcripts audio-run` give the
 exact setting to add.
 
-In the Mac app: the **Sources** page (on **More**) sets the transcripts folder, the app that wrote it and the audio folder.
+In the Mac app: the **Sources** page (on **More**) sets the transcripts folder, the app that wrote it (LokalBot is listed
+first, as **LokalBot, recommended (free, open source and private)**) and the audio folder.
 
 ## 7. Start the timers
 

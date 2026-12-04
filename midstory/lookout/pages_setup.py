@@ -29,6 +29,7 @@ from midstory.manifest import job_kinds
 log = logging.getLogger("midstory.lookout")
 
 READ_ONLY = "Change this on your computer."
+LOKALBOT_CHOICE = "LokalBot, recommended (free, open source and private)"
 _KIND_SAFE = set("abcdefghijklmnopqrstuvwxyz0123456789_")
 JOB_STATES = (("ask", "Ask before each change"), ("live", "Let it file changes"), ("shadow", "Back to shadow"))
 
@@ -309,8 +310,10 @@ def sources_page(env: Env, flash) -> str:
             f'<input id="tr-path" type="text" name="path" value="{esc(folder) if folder else ""}" autocomplete="off" required>'
             '<label for="tr-app">Which app wrote them</label>'
             '<select id="tr-app" name="app">'
-            f'<option value="generic"{" selected" if app != lokalbot_feed.APP else ""}>Any app (plain files)</option>'
-            f'<option value="lokalbot"{" selected" if app == lokalbot_feed.APP else ""}>LokalBot</option></select>'
+            # LokalBot, the app the guides recommend, comes first; the saved choice (plain files unless set) stays selected
+            f'<option value="lokalbot"{" selected" if app == lokalbot_feed.APP else ""}>'
+            f'{esc(LOKALBOT_CHOICE)}</option>'
+            f'<option value="generic"{" selected" if app != lokalbot_feed.APP else ""}>Any app (plain files)</option></select>'
             + _button("Save the folder", cls="recommended"),
         )
         + (_form(env, "/sources/transcripts/sync", _button("Sync now")) if folder else "")

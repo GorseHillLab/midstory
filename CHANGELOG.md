@@ -10,6 +10,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - **The guides recommend LokalBot for meetings and dictation.** The README, install, first-hour, desktop and testing guides
   name [LokalBot](https://lokalbot.com) (free, open source, transcribes on your computer) as the app to use, with its
   **Meeting note export** first in the first hour's transcripts step and any other app's folder after it.
+- **Sources lists LokalBot first, as recommended.** The choice of which app wrote your transcripts reads "LokalBot,
+  recommended (free, open source and private)", above "Any app (plain files)". What is selected doesn't change: plain files
+  until you choose LokalBot.
 
 ## 0.1.5 - 2026-12-04 (preview)
 
