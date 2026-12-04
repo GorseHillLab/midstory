@@ -1,0 +1,59 @@
+name: Tester report
+description: Tell us what went wrong or what confused you while trying Midstory.
+labels: ["tester report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **This issue is public.** Anyone can read it. Run `midstory report`, open the file it writes, and read it before you paste it below.
+
+        **For a security problem, do not use this form.** Use private reporting instead (see SECURITY.md in the repository).
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you run Midstory?
+      options:
+        - Mac app
+        - Terminal on a Mac
+        - Terminal on Linux
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Midstory version
+      description: Shown by `midstory --version`, or in the Mac app's About window.
+    validations:
+      required: true
+  - type: textarea
+    id: doing
+    attributes:
+      label: What were you doing?
+      description: The step of the first hour, or the page or command.
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: The report text (optional)
+      description: Paste the text of the `midstory report` file, after you have read it.
+      render: text
+  - type: checkboxes
+    id: read
+    attributes:
+      label: Before you send
+      options:
+        - label: I read the report and removed anything private.
+          required: true
