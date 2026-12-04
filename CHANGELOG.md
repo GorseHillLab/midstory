@@ -13,11 +13,13 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   (Waiting, Today, Changes, More) move between the pages. Nothing leaves the phone. **Settings, Reset the demo** starts it over.
 - **One step to put the Lookout on your tailnet for your phone.** In the Mac app, **Pair a phone…** now has **Set up Tailscale for
   my phone**; the command is `midstory lookout tailscale` (`--dry-run`, `--json`). It runs `tailscale serve` for the Lookout's
-  port (never `funnel`), adds your `.ts.net` name to `allowed_hosts` in `config.toml`, restarts the Lookout service and goes on to
+  port (never `funnel`), puts your `.ts.net` name first in `allowed_hosts` in `config.toml` (pairing uses the first name, so a
+  renamed Mac pairs with its new one), restarts the Lookout service (not the timer, so a running job carries on) and goes on to
   the code. It stops with one plain sentence if Tailscale is missing, signed out, has no `.ts.net` name or needs HTTPS turned on
   (with a button to Tailscale's own page), and it never changes a serve setup that is already there. It refuses while Tailscale
   Funnel is on (that would put the Lookout on the open internet), and stops, changing nothing, on a serve running in a terminal,
-  on output it can't read, or when the edit to `config.toml` can't be made. The manual steps stay in the phone guide, which now
+  on output it can't read, or when the edit to `config.toml` can't be made. It reads `config.toml` again after `tailscale serve`,
+  so an edit made meanwhile is kept. The manual steps stay in the phone guide, which now
   says that turning on HTTPS publishes the computer's `.ts.net` name in public certificate logs.
 
 ### Fixed
@@ -26,15 +28,16 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   jobs it stopped, with the right step (sign in, or wait for the reset) and that they run again at their next time. It used to
   give one line per job, each ending "Run it again; if it keeps failing, look at its log." The status line under the title
   says "Claude signed out" or "Claude at its limit" then, not "Timer failing".
-- `midstory transcripts audio-run` exits 1 when no speech-to-text program can be used (it said why, but exited 0), and
-  the Sources page shows that run as an error.
+- `midstory transcripts audio-run` exits 1 when no speech-to-text program can be used, or when the program fails on every file
+  (it said why, but exited 0), and the Sources page shows that run as an error. Another run already going is not an error.
 - `midstory ask answer ID yes` on a question that files changes now says the change was made and prints the `midstory undo`
   command for it, as the first-hour guide says.
 - `midstory doctor --live`, and **Check the Claude sign-in (makes one call)** on Setup, told people who were signed in to sign
   in. Claude Code hands back the answer as a `StructuredOutput` tool call, which the check took for a failure; it now accepts that
   one tool, and any other tool call still fails the check.
 - Ticking a line, or adding a detail, in a note that mixes two kinds of line ending is refused with a plain sentence and changes
-  nothing; a copy of a list line inside a code block no longer gets a checkbox.
+  nothing; a copy of a list line inside a code block no longer gets a checkbox, nor do two lines that differ only by trailing
+  spaces (a tick on either was refused).
 - On Today at phone width, a checklist line's **Add a note** link ran off the edge of its card. It now follows the line's words,
   as on a plain line, and a done line's strike-through doesn't cross it.
 - Today no longer shows the daily note's front matter (the `---` block with its date and tags) as text, as Commitments already

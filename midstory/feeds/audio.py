@@ -60,6 +60,8 @@ class AudioResult:
     lines: list[str] = field(default_factory=list)  # one plain line per file
     transcribed: list[str] = field(default_factory=list)  # transcript file names written
     notes: list[str] = field(default_factory=list)
+    failed: int = 0  # files the engine was run on this time and failed
+    busy: bool = False  # another run held the lock, so this one did nothing (not a failure)
 
 
 # ------------------------------------------------------------------ settings and engines
@@ -318,7 +320,7 @@ def run(home: Path, folder: Path, *, settings: dict | None = None, limit: int | 
     """
     with _run_lock(Path(home)) as got:
         if not got:
-            return AudioResult(notes=["Another audio run is already running, so this one did nothing."])
+            return AudioResult(notes=["Another audio run is already running, so this one did nothing."], busy=True)
         return _run_locked(home, folder, settings=settings, limit=limit, now=now, timeout=timeout)
 
 
@@ -378,6 +380,7 @@ def _run_locked(home: Path, folder: Path, *, settings: dict | None, limit: int |
             output = read_output(out_dir) if ok else reason
         if isinstance(output, str):
             tries = failed.get("tries", 0) + 1
+            result.failed += 1
             state["failed"][sha] = {"source": label, "tries": tries, "reason": output, "last": stamp}
             tail = "will try again later" if tries < MAX_TRIES else "giving up"
             result.lines.append(f"{label}: failed ({output}); try {tries} of {MAX_TRIES}, {tail}")

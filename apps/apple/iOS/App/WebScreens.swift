@@ -122,13 +122,14 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
     }
 
     /// Shows the demo's local page for a Lookout path (`/`, `/today`, `/changes`, `/more`, `/status`, `/?ask=<id>`). The pages carry their own
-    /// strip of four buttons, so the app's own bar goes.
-    func loadDemo(path: String) {
+    /// strip of four buttons, so the app's own bar goes. The caller passes the demo Lookout, so the page never depends on which
+    /// `.task` ran first; with none, nothing changes (the app's own bar stays).
+    func loadDemo(path: String, lookout given: DemoLookout?) {
+        guard let lookout = given ?? demoSource() else { return }
         demo = true
         allowed = nil
         failure = nil
         pageHasKeys = true
-        guard let lookout = demoSource() else { return }
         let screen = DemoPages.Screen(rawValue: ConsoleNavigation.demoScreenName(forPath: path)) ?? .waiting
         let items = URLComponents(string: path)?.queryItems ?? []
         let snapshot = lookout.snapshot()
@@ -259,7 +260,7 @@ struct ConsoleView: View {
         .task(id: LoadKey(ready: ready, path: path, resets: model.demoResets)) {
             guard ready, let base = model.base, let p = path else { return }
             if model.isDemo {
-                controller.loadDemo(path: p)
+                controller.loadDemo(path: p, lookout: model.demo)
             } else {
                 controller.load(path: p, base: base)
             }

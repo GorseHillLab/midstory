@@ -163,6 +163,12 @@ def test_a_copy_in_a_code_block_gets_no_link_and_no_checkbox(lk):
     assert page.count("Send it") == 2 and "/note?item=Daily" not in page and 'value="Daily/' not in page
 
 
+def test_two_lines_that_differ_only_by_trailing_spaces_get_no_checkbox(lk):
+    (lk.notes / DAILY).write_text("- [ ] Call Pat Example\n- [ ] Call Pat Example  \n- [ ] Other\n")
+    page = req(lk, "GET", "/today")[2]
+    assert page.count("Call Pat Example") == 2 and page.count('value="Daily/') == 1  # only "Other" can be ticked
+
+
 def test_a_fenced_line_is_never_linked_even_when_the_map_has_it():
     out = _md("```\n- [ ] Send it\n```\n- [ ] Other\n", {"- [ ] Send it": "Daily/d.md@aaaaaaaa", "- [ ] Other": "Daily/d.md@bbbbbbbb"})
     assert "aaaaaaaa" not in out and "bbbbbbbb" in out

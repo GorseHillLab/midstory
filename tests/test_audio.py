@@ -311,6 +311,27 @@ def test_audio_run_says_it_failed_when_no_speech_program_can_be_used(cli, capsys
     assert not (e.home / "feeds" / "transcripts" / "retro.txt").exists()
 
 
+def test_audio_run_exits_1_when_the_program_fails_on_every_file(cli, capsys, monkeypatch):
+    e, drop = cli
+    assert main(["transcripts", "audio", str(drop)]) == 0
+    put(drop, "retro.m4a", "we agreed to cut scope")
+    monkeypatch.setattr(audio, "run_engine", lambda *a, **k: (False, "the program stopped"))
+    capsys.readouterr()
+    assert main(["transcripts", "audio-run"]) == 1
+    assert "retro.m4a: failed (the program stopped)" in capsys.readouterr().out
+
+
+def test_audio_run_is_not_a_failure_when_another_run_holds_the_lock(cli, capsys, monkeypatch):
+    import contextlib
+    e, drop = cli
+    assert main(["transcripts", "audio", str(drop)]) == 0
+    put(drop, "retro.m4a", "we agreed to cut scope")
+    monkeypatch.setattr(audio, "_run_lock", lambda home: contextlib.nullcontext(False))
+    capsys.readouterr()
+    assert main(["transcripts", "audio-run"]) == 0
+    assert "Another audio run is already running" in capsys.readouterr().out
+
+
 def test_the_old_folder_setting_stays_readable_beside_the_new_one(cli):
     e, drop = cli
     src = e.tmp / "export"
