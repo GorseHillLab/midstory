@@ -20,7 +20,8 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
   it with `apps/apple/scripts/install-iphone.sh` (see [releasing](releasing.md)). The Watch app is inside it.
 - **Updates come through the app from 0.1.5.** **Check for Updates…** offers each new version and installs it when you say
   yes; the background services move to the new version by themselves. 0.1.4 and earlier have no feed: install 0.1.5 by hand
-  once (quit, drag it into Applications, **Replace**).
+  once (quit, drag it into Applications, **Replace**). The first time a version that updates opens, it says nothing about
+  updates; the second time, it asks "Check for updates automatically?". **Check Automatically** looks about once a day.
 - **The iPhone and Watch apps do not update themselves.**
 
 ## The Mac app
