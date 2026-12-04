@@ -137,3 +137,17 @@ def test_a_lookout_started_by_hand_still_prints_the_link(env, monkeypatch, capsy
     monkeypatch.setattr(srv, "run_until_stopped", lambda server, *a, **kw: None)
     assert main(["lookout", "--port", "0"]) == 0
     assert "/pair/" in capsys.readouterr().out
+
+
+def test_schedule_check_plain_names_no_path(env, monkeypatch, tmp_path, capsys):
+    as_app(monkeypatch, tmp_path)
+    assert main(["schedule", "install"]) == 0
+    for p in common.unit_dir("launchd").glob("*.plist"):
+        p.unlink()
+    capsys.readouterr()
+    assert main(["schedule", "check"]) == 1
+    assert str(tmp_path) in capsys.readouterr().out  # the command line keeps its paths
+    assert main(["schedule", "check", "--plain"]) == 1
+    first = capsys.readouterr().out.splitlines()[0]
+    assert str(tmp_path) not in first and "/" not in first and ".plist" not in first
+    assert first.startswith("The background timer for this home is missing")

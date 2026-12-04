@@ -386,9 +386,10 @@ def lookout_restart(home: Home) -> list:
     return list(scheduler.restart("auto", lookout=True, timer=False, **common.scheduler_args(home.path, backend, installed=True)))
 
 
-def schedule_check(home: Home) -> list[str]:
+def schedule_check(home: Home, *, paths: bool = True) -> list[str]:
+    """Problems with the timer and the Lookout service. With `paths` off, each sentence names no file or folder."""
     backend = scheduler.resolve_backend("auto")
-    return list(scheduler.check("auto", lookout=True, **common.scheduler_args(home.path, backend, installed=True)))
+    return list(scheduler.check("auto", lookout=True, paths=paths, **common.scheduler_args(home.path, backend, installed=True)))
 
 
 # ------------------------------------------------------------------ calendar links, ntfy topic

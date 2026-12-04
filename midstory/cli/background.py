@@ -397,7 +397,7 @@ def _schedule_restart(args: argparse.Namespace) -> int:
 
 def _schedule_check(args: argparse.Namespace) -> int:
     home = common.open_home(args.home)
-    problems = setup_actions.schedule_check(home)
+    problems = setup_actions.schedule_check(home, paths=not getattr(args, "plain", False))
     if not problems:
         print("The timer and the Lookout service are installed and match what Midstory writes.")
         return 0
@@ -828,6 +828,8 @@ def register(subparsers) -> None:
         ("show", _schedule_show, "list each job, its schedule and its next time"),
     ):
         s = sub.add_parser(name, help=text, parents=[hp()])
+        if name == "check":
+            s.add_argument("--plain", action="store_true", help="say what is wrong in plain words, with no file paths (what the Mac app shows)")
         if name == "install":
             s.add_argument("--no-lookout", action="store_true", help="install only the timer, not the Lookout background service")
             s.add_argument("--take-over", action="store_true", help="replace timers that the Mac app (or another install) set up for this home")

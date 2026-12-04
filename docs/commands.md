@@ -59,7 +59,7 @@ The timers run Midstory for you, once a minute, so nothing needs to stay open. S
 | `midstory schedule install` | Installs the one-minute timer and the Lookout background service. `--no-lookout` installs only the timer. `--take-over` replaces timers that the Mac app (or another install) set up for this home. `--dry-run` prints the files and commands it would use and changes nothing. |
 | `midstory schedule uninstall` | Removes the timer and the Lookout service (on cron, only the timer). |
 | `midstory schedule restart` | Restarts the timer and the Lookout service. Use it after an update. |
-| `midstory schedule check` | Checks that the timer is installed and current. |
+| `midstory schedule check` | Checks that the timer is installed and current. `--plain` says what is wrong in plain words, with no file paths (the Mac app's warning line uses it). |
 | `midstory schedule show` | Lists each job, its schedule and its next time. |
 | `midstory tick` | Runs what is due now: syncs your sources and runs the jobs that are due. The timer calls it every minute; you can run it by hand. |
 
