@@ -72,7 +72,8 @@ build, you build the app yourself, unsigned. That needs Xcode.
 day); either way it has **Check for Updates…** in its menu. It looks at the feed its build came with, checks
 that the feed and the download carry the maker's signature, and tells you what is new. It installs nothing until you say yes,
 and it never installs in the background. A build with no feed leaves the item greyed out, and hovering over it says why. That is the case for anything you build
-yourself, and for the 0.1.4 preview, which has no feed yet: to update it, download the new zip and replace the app. After an update the app brings the background services onto the new version by itself.
+yourself, and for previews before 0.1.5, which have no feed: to update one of those, download the 0.1.5 zip once and replace the
+app; from then on updates come through the app. After an update the app brings the background services onto the new version by itself.
 
 ```
 apps/apple/scripts/build-runtime.sh     # makes the bundled Python (downloads one pinned archive; add --from FILE to work offline)

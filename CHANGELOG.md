@@ -5,6 +5,13 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+### Added
+
+- **The Mac app updates itself.** From 0.1.5, **Check for Updates…** works: the app checks Midstory's update feed (and about
+  once a day, if you allow it), shows what is new and installs it when you say yes, checking the maker's signature on the feed and
+  the download first. The background services move to the new version by themselves. Install 0.1.5 by hand once (quit Midstory,
+  drag it into Applications, **Replace**); later versions arrive through the app.
+
 ### Changed
 
 - **Waiting's cards are plainer.** The small empty box and the "!" on every question card (and the box on each line of the list

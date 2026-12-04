@@ -25,8 +25,10 @@ goes to after its words: "Join the call (meet.example.com)".
 
 ## Update checks (the Mac app)
 
-Midstory 0.1.4 has updates switched off: it was built with no update feed, so **Check for Updates…** in its menu is greyed out and
-the app asks no web site about new versions. To get a newer version you download the new zip yourself. [The apps guide](apps.md)
+From 0.1.5 the Mac app checks Midstory's update feed, a public page hosted by GitHub Pages: when you choose **Check for
+Updates…**, and about once a day if you allow it. The request names the app and its version; nothing from your notes or your
+home goes with it, and GitHub sees your Mac's internet address, as any web site would. 0.1.4 and earlier have no feed and ask
+no web site about new versions. [The apps guide](apps.md)
 says what else the app and its iPhone and Watch companions do.
 
 A build that does carry an update feed asks once whether it may check by itself. If you say yes, it fetches a small signed update

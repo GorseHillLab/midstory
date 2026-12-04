@@ -135,7 +135,7 @@ and on the feed, verification before extraction, and a prompt before install. Th
 equals `sparkle-tools.pin`; `release-mac.sh` builds a fresh runtime, checks the feed address and public key against the signing key,
 signs every nested program and bundle, runs `check-signing.sh`, notarizes and staples. `--no-updates` builds an app that never
 updates itself and is accepted only when no feed or key is set. The updater takes its feed address only from the build, not from the
-user defaults (`Updater.swift`). There is no download host yet. Publishing and the Apple account stay with the maintainer.
+user defaults (`Updater.swift`). The feed and its downloads live in a separate public GitHub Pages repository; the maintainer's private update key is a file outside the repository, never in it. Publishing and the Apple account stay with the maintainer.
 
 ## Where to start reading
 
@@ -238,7 +238,7 @@ All of this is visible in the repository; none of it replaces an outside read.
   alerts, which are short text Midstory writes (a count only, for new homes).
 - **Wispr Flow.** Wispr Flow offers no read-only sign-in, so anyone who steals the user's Claude Code sign-in could change their Wispr
   Flow notes ([safety.md](../safety.md)).
-- **Updates.** There is no download host yet. A stolen EdDSA private key lets its holder sign updates; losing it means nobody can
+- **Updates.** The feed is public (GitHub Pages); every download and the feed itself are signed. A stolen EdDSA private key lets its holder sign updates; losing it means nobody can
   be updated by a later build. A `--no-updates` build never updates.
 - **Dev mode.** An unsigned build starts in dev mode and writes more (`logs/app.log`, `logs/ui.log`), with redaction
   (`DevMode.swift`, `midstory/devlog.py`). A signed release has it off unless turned on.

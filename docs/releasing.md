@@ -173,10 +173,11 @@ grep zip_sha256 /path/to/Midstory-0.1.0.build.txt
 
 The two hashes must match. Delete `~/midstory-check` when you are done.
 
-**Giving it to testers.** Until there is an update feed and a download site, a release goes out by hand. On the repository's
-**Releases** page on GitHub, make a new release for the tag, tick **Set as a pre-release**, attach `Midstory-0.1.0.zip`, and write
-short install notes: the Mac it needs (Apple silicon, macOS 14 or newer), unzip and drag **Midstory** to Applications, and that
-**Check for Updates…** is greyed out in this build, so a new version means a new zip. Put the zip's SHA-256 in the notes so a
+**Giving it to testers.** From 0.1.5 a release made with `--appcast` (below) reaches everyone on 0.1.5 or later through
+**Check for Updates…** once the feed repository is pushed. A first install still goes by hand: on the repository's **Releases**
+page on GitHub, make a new release for the tag, tick **Set as a pre-release**, attach the zip, and write short install notes:
+the Mac it needs (Apple silicon, macOS 14 or newer), unzip, quit any older Midstory, drag **Midstory** to Applications and
+choose **Replace**; later versions arrive through the app. Put the zip's SHA-256 in the notes so a
 tester can check it. While the repository is private, only people you invited as collaborators can see the page.
 
 **What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):
@@ -196,8 +197,11 @@ one), before anyone else gets it.
 The Mac app updates itself with Sparkle, pinned to one exact release in the Xcode project
 (`Package.resolved` is committed). Only the Mac target links it. The app checks a feed (`appcast.xml`) that lists each release
 with its size and an EdDSA signature; the feed itself is signed too. The app needs both signatures to verify before it extracts
-anything, and it asks the person before it installs. The feed must be `https`. **There is no download host yet**, so no real
-feed address exists: the steps below work with a feed served on your own Mac.
+anything, and it asks the person before it installs. The feed must be `https`. The feed is a separate public repository
+served by GitHub Pages; its address is `SPARKLE_FEED_URL` in the untracked `Signing.local.xcconfig`. A local checkout of that
+repository is the `--appcast` folder, and pushing the checkout publishes the release. The maintainer's private key is a file
+outside this checkout (made the way `make-test-key.sh` makes a test key, so no release ever stops for a keychain prompt), passed
+with `--ed-key-file`; `sparkle-keys.sh` below is the keychain alternative.
 
 **Making the keys, once.** Sparkle's tools come with the pinned package: after the first `apps/apple/scripts/build-mac.sh`
 they are in `apps/apple/build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin/`. **Never run a tool from that folder

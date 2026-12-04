@@ -30,9 +30,10 @@ What the first launch asks:
 
 If Claude Code is not found, a banner says so. Install it and sign in before the jobs run.
 
-**Updates are off in 0.1.4.** **Check for Updates…** in the menu is greyed out, because this preview has no update feed yet.
-When we post a new version, download its zip again, quit Midstory, drag the new **Midstory** into **Applications** and choose
-**Replace**, then open it. (If you end up with a second copy called "Midstory 2" instead, drag the old **Midstory** to the
+**Updates come through the app from 0.1.5.** Install 0.1.5 by hand once; after that, **Check for Updates…** in the menu (or
+the app's own daily check, if you allow it) offers each new version and installs it when you say yes. Earlier previews (0.1.4
+and before) have no update feed: to get 0.1.5, download its zip, quit Midstory, drag the new **Midstory** into
+**Applications** and choose **Replace**, then open it. (If you end up with a second copy called "Midstory 2" instead, drag the old **Midstory** to the
 Trash and drag the new one in again.) Your home and settings stay as they are. On its first launch the new copy brings the
 background services onto the new version by itself, if you had installed them, so you don't set anything up again.
 

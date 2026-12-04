@@ -18,8 +18,9 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
   on GitHub, which is private for now: you need to be invited. There is no public download and nothing on a package index.
 - **The iPhone app is installed by the maintainer, for now.** It is not a release. It is built for a particular phone and put on
   it with `apps/apple/scripts/install-iphone.sh` (see [releasing](releasing.md)). The Watch app is inside it.
-- **Updates are off in 0.1.4.** The app has no update feed yet, so **Check for Updates…** is greyed out. To get a new version,
-  download the new zip.
+- **Updates come through the app from 0.1.5.** **Check for Updates…** offers each new version and installs it when you say
+  yes; the background services move to the new version by themselves. 0.1.4 and earlier have no feed: install 0.1.5 by hand
+  once (quit, drag it into Applications, **Replace**).
 - **The iPhone and Watch apps do not update themselves.**
 
 ## The Mac app
@@ -60,7 +61,7 @@ The window can show these notices instead of the Lookout: "Starting…", the hom
 
 The same four items are in the app's menu (the one under "Midstory" in the top bar) and in the menu bar item:
 
-- **Check for Updates…** Greyed out in 0.1.4 (see above). Hover over it to see why.
+- **Check for Updates…** Looks for a new version (see above). Greyed out only in a build with no update feed (0.1.4 and earlier, or one you built yourself); hover over it to see why.
 - **Devices…** Opens the Devices window: every paired device with its kind, platform and when it was last seen, a **Refresh**
   button, and **Forget** for each. Forgetting asks first and names the device. The app's own two logins are marked "This app's
   own" and can't be forgotten here.
