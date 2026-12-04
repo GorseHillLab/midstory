@@ -410,7 +410,7 @@ POSTCODE_OK = {"A1 1AA", "AA1 1AA", "AA11 1AA", "A11 1AA", "X1 1XX", "XX1 1XX", 
 URL_RE = re.compile(r"(?<![\w])(?:https?|wss?|ftp|sftp)://(?:[^/\s@]*@)?([A-Za-z0-9][A-Za-z0-9.\-]*\.[A-Za-z]{2,})(?::\d+)?")
 # hosts the project really uses; reserved example/test names are always fine
 URL_HOSTS_OK = ("example.com", "example.org", "example.net", "localhost", "127.0.0.1", "0.0.0.0",
-                "api.wisprflow.ai", "ntfy.sh", "astral.sh", "claude.com", "claude.ai", "anthropic.com",
+                "api.wisprflow.ai", "lokalbot.com", "ntfy.sh", "astral.sh", "claude.com", "claude.ai", "anthropic.com",
                 "pypi.org", "pythonhosted.org", "www.apple.com", "www.w3.org", "www.python.org")
 URL_TLDS_OK = ("example", "test", "invalid", "localhost")
 
