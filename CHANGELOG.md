@@ -7,6 +7,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
+- **The README says who Midstory is for and how to get it.** A download line for the Mac app, a short "Who it's for" list (what notes, which computers, Claude Code and your own Claude usage, a phone being optional and needing Tailscale), a list of the words you'll see, and a short "Is it safe for my notes?" block. The iPhone and Watch apps are said plainly not to be available to testers yet, and the install guide says where to find the clone address and how to get `uv`.
+- **A tester report form.** Problem reports go to GitHub issues through a **Tester report** form that asks how you run Midstory, what happened and what you expected, takes the `midstory report` text, and makes you confirm you removed anything private.
+- **The tester guide is for anyone.** [Testing Midstory](docs/testing-midstory.md) no longer assumes an invitation; its "send a report" step now says to use the form, that issues are public and that security problems go to private reporting.
+- **The demo video and pictures notes have their own page.** [The demo video and the pictures](docs/demo-video-and-pictures.md) holds what was in the tester guide, linked from [CONTRIBUTING](CONTRIBUTING.md).
+- **First-hour fixes.** It says early that a phone is optional and needs Tailscale, says the Mac app has had a Tailscale button since 0.1.4, and tells you to back up your notes before letting a job file changes on its own.
 - **The guides have pictures.** [The first hour](docs/first-hour.md), [the Lookout on your desktop](docs/lookout-on-your-desktop.md), [the Lookout on your phone](docs/lookout-on-your-phone.md), [the apps guide](docs/apps.md) and [privacy](docs/privacy.md) now show the page or button each step names: the first-run setup page, Setup, Sources, Jobs, Privacy, Today, the pairing page, the decision card and Undo. They are renders of the real Lookout pages on the demo's invented notes, made by `tools/demo_video.py --stills` (no screen captures).
 - **The demo video can have a voiceover.** `tools/demo_video.py --narration DIR` reads one recording for each scene (from the
   recorder below, or any other, such as phone voice memos), trims the silence and the tap that starts or stops a recording,
