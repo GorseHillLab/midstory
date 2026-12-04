@@ -12,7 +12,7 @@ approved, and every change can be undone.
 
 It does **not** send mail or messages, delete or move your notes, or buy anything. It has no way to.
 
-**Status:** pre-release, for macOS and Linux. A signed, notarized Mac app preview (Midstory 0.1.3) goes to invited testers. It is
+**Status:** pre-release, for macOS and Linux. A signed, notarized Mac app preview (Midstory 0.1.4) goes to invited testers. It is
 still not published to a package index, and there is no public download yet; install it from a clone (see
 [install](docs/install.md)). The built-in jobs' prompts are still being written, so try the demo first.
 
@@ -34,6 +34,10 @@ These are Midstory's demo notes: invented people and a made-up team.
 <img src="docs/images/phone-undo.png" alt="The Changes page on a phone, with an Undo button on each recent change" width="200">
 
 Changed your mind? Every change has an Undo button.
+
+<img src="docs/images/iphone-demo.png" alt="The Midstory iPhone app in its demo: a question about moving the Example Corp notes, with Do it and Not now buttons, Prev and Next, and the four buttons along the bottom" width="200">
+
+The iPhone app works before you pair it: its demo answers questions on invented notes, with no Mac needed.
 
 ## Try it
 

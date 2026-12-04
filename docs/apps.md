@@ -13,12 +13,12 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
 ## What isn't available yet
 
 - **No App Store.** There is no listing for any of the apps.
-- **The Mac app goes to invited testers only.** The newest release is Midstory 0.1.3, signed with a Developer ID and notarized by
-  Apple, for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.3.zip` on the Releases page of the Midstory repository
+- **The Mac app goes to invited testers only.** The newest release is Midstory 0.1.4, signed with a Developer ID and notarized by
+  Apple, for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.4.zip` on the Releases page of the Midstory repository
   on GitHub, which is private for now: you need to be invited. There is no public download and nothing on a package index.
 - **The iPhone app is installed by the maintainer, for now.** It is not a release. It is built for a particular phone and put on
   it with `apps/apple/scripts/install-iphone.sh` (see [releasing](releasing.md)). The Watch app is inside it.
-- **Updates are off in 0.1.3.** The app has no update feed yet, so **Check for Updates…** is greyed out. To get a new version,
+- **Updates are off in 0.1.4.** The app has no update feed yet, so **Check for Updates…** is greyed out. To get a new version,
   download the new zip.
 - **The iPhone and Watch apps do not update themselves.**
 
@@ -31,7 +31,7 @@ run through it). If the app can't find the `claude` command it says so in a bann
 
 ### First launch
 
-1. **Open it from the zip.** Unzip `Midstory-0.1.3.zip` and open Midstory.
+1. **Open it from the zip.** Unzip `Midstory-0.1.4.zip` and open Midstory.
 2. **It offers to move itself to Applications.** If the app is somewhere else, it asks: **Move to Applications**, **Not now** or
    **Don't ask again**. Nothing moves unless you say yes. Moving copies the app, puts the old copy in the Trash and opens the new
    one. If the app is running from a temporary place (for example straight out of a download, before you moved it), it can't set
@@ -59,7 +59,7 @@ The window can show these notices instead of the Lookout: "Starting…", the hom
 
 The same four items are in the app's menu (the one under "Midstory" in the top bar) and in the menu bar item:
 
-- **Check for Updates…** Greyed out in 0.1.3 (see above). Hover over it to see why.
+- **Check for Updates…** Greyed out in 0.1.4 (see above). Hover over it to see why.
 - **Devices…** Opens the Devices window: every paired device with its kind, platform and when it was last seen, a **Refresh**
   button, and **Forget** for each. Forgetting asks first and names the device. The app's own two logins are marked "This app's
   own" and can't be forgotten here.
@@ -86,17 +86,16 @@ for you.") or "Midstory needs a look. Open the app." Clicking it opens the windo
 The iPhone reaches your Mac over Tailscale, so before pairing:
 
 - Tailscale is on the Mac and on the iPhone, signed in to the same account.
-- `tailscale serve --bg 8765` is running on the Mac, and its `.ts.net` name is in the Lookout's allowed hosts. In 0.1.3 you do
-  both by hand: step 3 of [the Lookout on your phone](lookout-on-your-phone.md) shows how. The next release does both in one
-  step: **Set up Tailscale for my phone** in **Pair a phone…** (or `midstory lookout tailscale`).
+- `tailscale serve --bg 8765` (the Lookout's port) is running on the Mac, and its `.ts.net` name is in the Lookout's allowed
+  hosts. Since 0.1.4 one step does both: **Set up Tailscale for my phone** in **Pair a phone…** (or
+  `midstory lookout tailscale`). Step 3 of [the Lookout on your phone](lookout-on-your-phone.md) shows the steps by hand.
 
 Then:
 
 1. On the Mac, choose **Pair a phone…** in the window's toolbar. It shows a QR code. If the Lookout has no Tailscale name yet, it
-   says "Your phone can't reach this Mac yet, so there is no code to show" and tells you to set up Tailscale first (in 0.1.3 there
-   is no button for it; do the steps in the phone guide, then open **Pair a phone…** again). In the next release the same view
-   has **Set up Tailscale for my phone**: press it and, when it is done, the code appears. If it stops, it says why in one
-   sentence (for HTTPS not yet turned on for your tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
+   says "Your phone can't reach this Mac yet, so there is no code to show" and offers **Set up Tailscale for my phone**: press
+   it and, when it is done, the code appears. If it stops, it says why in one sentence (for HTTPS not yet turned on for your
+   tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
 2. On the iPhone, open Midstory and tap **Pair with your Mac**, then **Scan the QR code**. (If there is no camera, or camera access
    is off, paste the link instead: run `midstory lookout pair` on the Mac and send yourself the link.)
 3. The phone shows the Mac's host name and asks first. It accepts only `.ts.net` names, so a code from anyone else's server is

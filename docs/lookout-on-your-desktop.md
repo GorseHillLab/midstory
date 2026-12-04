@@ -105,10 +105,10 @@ opens the Lookout instead.
 
 ## The Mac app
 
-On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midstory.app`. Midstory 0.1.3 is signed with a
-Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.3.zip` on the Releases page of the
+On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midstory.app`. Midstory 0.1.4 is signed with a
+Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.4.zip` on the Releases page of the
 Midstory repository on GitHub, which is private for now; there is no public download yet (see
-[the Mac app in the install guide](install.md#the-mac-app)). Updates are off in 0.1.3, so **Check for Updates…** is greyed out;
+[the Mac app in the install guide](install.md#the-mac-app)). Updates are off in 0.1.4, so **Check for Updates…** is greyed out;
 a new version means downloading the new zip. [The apps guide](apps.md) covers its window and menus. The app shows the same Lookout pages in its own window, and adds the parts a web
 page can't:
 
@@ -131,7 +131,7 @@ page can't:
   never a title or a note's text, and clicking one opens the app. Nothing is answered from a notification.
 - **A QR code for your phone** (**Pair a phone…** in the window). It lives two minutes, works once, and is cancelled the moment
   you close it. It needs a Tailscale name in the Lookout's allowed hosts; without one, the app says so instead of showing a code
-  (the next release adds a **Set up Tailscale for my phone** button there; see [apps](apps.md#pairing-the-iphone-with-your-mac)).
+  and offers **Set up Tailscale for my phone** there (see [apps](apps.md#pairing-the-iphone-with-your-mac)).
   When a phone pairs while the code is showing, the view says "A device just paired: <its name>" and closes.
 - **The `midstory` command.** The menu item **Install the midstory command** links `~/.local/bin/midstory` to the one inside the
   app. It will not replace a `midstory` it didn't make (for example the one `uv tool install` made); it tells you what is there.
