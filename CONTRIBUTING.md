@@ -2,6 +2,9 @@
 
 Thanks for looking. Midstory is early, so please open an issue to talk through a change before you write a large one.
 
+Send changes as a pull request from your own fork. `main` and the release tags are protected: changes reach `main` only through
+a reviewed pull request, and only the maintainer makes release tags.
+
 Ground rules:
 
 - **Modules declare what they touch.** Every module declares the data it reads and the folders it writes, in its manifest
