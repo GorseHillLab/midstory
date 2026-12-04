@@ -265,10 +265,11 @@ For the maintainer and CI.
 - `tools/record_narration.py` (230 lines): A terminal recorder for the voiceover: shows each scene's line from `demo_video.STORYBOARD`, records it with `tools/mic_record.swift` (macOS only), plays it back, and offers keep, redo, skip or quit.
 - `tools/mic_record.swift` (30 lines): Records the Mac's sound input to a WAV until told to stop, with macOS's own recorder; `record_narration.py` builds it with `swiftc`. Not ffmpeg, whose Mac capture loses chunks of sound.
 
-## README images
+## README and guide images
 
-Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills docs/images` (except `iphone-demo.png` and `mac-app.png`). Binary
-files, shown in the README.
+Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills DIR` into a temporary folder and copied in by
+hand after a look (except `iphone-demo.png` and `mac-app.png`; see [testing Midstory](../testing-midstory.md)). Binary files,
+shown in the README and the guides.
 
 - `docs/images/phone-decision.png`: A decision card waiting for a yes, in the organizer look (phone, 390 wide).
 - `docs/images/phone-change.png`: The change shown line by line before you approve (phone).
@@ -276,6 +277,13 @@ files, shown in the README.
 - `docs/images/desktop-lookout.png`: The Lookout's Waiting page as a companion window: four buttons, the waiting list, the decision with its buttons (1280 by 800).
 - `docs/images/iphone-demo.png`: The iPhone app's demo (a real capture from the iOS Simulator, status bar set to 9:41), made by hand, not by `--stills`.
 - `docs/images/mac-app.png`: The Mac app's window on Waiting, in dark mode (Night colours), on the demo's invented notes with its background services running: a real window capture made by hand, not by `--stills`.
+- `docs/images/desktop-setup-start.png`: The first-run page `midstory setup` opens, with Start setting up, on a home not set up yet (1280 by 800).
+- `docs/images/desktop-setup.png`: The Setup page scrolled to Install the timers and the Lookout service (1280 by 800).
+- `docs/images/desktop-sources.png`: The Sources page: calendar link, transcripts folder, audio recordings (1280 by 800).
+- `docs/images/desktop-jobs.png`: The Jobs page: each job's state, next run and buttons (1280 by 800).
+- `docs/images/desktop-privacy.png`: The Privacy page's report of what each job reads and where it may go (1280 by 800).
+- `docs/images/phone-today.png`: The Today page before any change: calendar and commitments (phone).
+- `docs/images/phone-pair.png`: The page a phone opens from a pairing link, with Pair this device (phone).
 
 ## Docs and project files
 
