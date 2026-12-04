@@ -357,7 +357,9 @@ def test_stills_plan_points_at_real_page_scenes():
     assert sum(1 for st in dv.STILLS if not st.desktop) >= 3 and sum(1 for st in dv.STILLS if st.desktop) >= 1
     for scene_id in plan:
         assert by_id[scene_id].card is None
-    assert not any("setup" in (st.path + st.scene).lower() for st in dv.STILLS)  # Setup pages show paths
+    for st in dv.STILLS:  # the Setup page names the temporary demo home: only a still that scrolls it away and says so may show it
+        if "setup" in (st.path + st.scene).lower():
+            assert st.allow_home and st.view.scroll
     desktop = next(st for st in dv.STILLS if st.desktop)
     assert not desktop.view.open_details  # the list of changes stays closed, so File them and Not these show in 800 pixels
 
@@ -377,6 +379,7 @@ def test_the_stage_uses_the_organizer_colours_and_nothing_of_the_console():
     dv.Still("x", "no-such-scene"),
     dv.Still("Bad Name", "waiting"),
     dv.Still("x", "waiting", desktop=True),            # a desktop still needs a path
+    dv.Still("x", "waiting", first_run=True),          # the first-run page is a desktop still
 ])
 def test_stills_plan_refuses_a_bad_still(bad):
     with pytest.raises(ValueError):
@@ -602,3 +605,58 @@ def test_mac_names_come_from_scutil_on_a_mac_only(monkeypatch):
     assert [c[-1] for c in calls] == ["LocalHostName", "ComputerName"]
     monkeypatch.setattr(dv.sys, "platform", "linux")
     assert dv.mac_names() == []
+
+
+# ---------------------------------------------------------------- the guides' pictures
+
+GUIDE_STILLS = {"desktop-setup-start", "desktop-setup", "desktop-sources", "desktop-jobs", "desktop-privacy", "phone-today", "phone-pair"}
+
+
+def test_the_guides_pictures_are_in_the_stills_plan():
+    names = [st.name for st in dv.STILLS]
+    assert len(names) == len(set(names))
+    assert GUIDE_STILLS <= set(names)
+    dv.stills_plan()  # raises for a missing scene, a card or an odd name
+    by_name = {st.name: st for st in dv.STILLS}
+    assert by_name["desktop-setup-start"].first_run and by_name["desktop-setup-start"].desktop
+    assert by_name["phone-pair"].path == "/pair/{pair}" and not by_name["phone-pair"].desktop
+    assert by_name["phone-today"].path == "/today" and not by_name["phone-today"].desktop
+    for name in ("desktop-setup", "desktop-sources", "desktop-jobs", "desktop-privacy"):
+        assert by_name[name].desktop and by_name[name].path.startswith("/")
+
+
+def test_no_programs_leaves_only_claude_on_the_path_and_puts_it_back(monkeypatch):
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    with dv.no_programs():
+        now = os.environ["PATH"]
+        assert ":" not in now and Path(now).is_dir()
+        assert not any(p.name != "claude" for p in Path(now).iterdir())
+    assert os.environ["PATH"] == "/usr/bin:/bin"
+
+
+def test_rig_makes_a_pair_code_that_is_open_until_pressed():
+    from midstory.lookout import pairing
+
+    with dv.Rig() as rig:
+        code = rig.pair_code()
+        assert pairing.code_is_open(rig.env.home_dir, code, rig.clock)
+        assert rig.pair_url().startswith(rig.base + "/pair/")
+
+
+def test_the_docs_pictures_exist_are_all_used_and_have_alt_text():
+    root = Path(__file__).resolve().parent.parent
+    images = root / "docs" / "images"
+    used = set()
+    pages = [root / "README.md", *sorted((root / "docs").glob("*.md"))]
+    for page in pages:
+        text = page.read_text(encoding="utf-8")
+        for tag in re.findall(r"<img\b[^>]*>", text):
+            src = re.search(r'src="([^"]+)"', tag)
+            alt = re.search(r'alt="([^"]*)"', tag)
+            assert src, f"{page.name}: an <img> with no src"
+            assert alt and alt.group(1).strip(), f"{page.name}: {src.group(1)} has no alt text"
+        for name in re.findall(r"(?:docs/)?images/([A-Za-z0-9_.-]+\.png)", text):
+            assert (images / name).is_file(), f"{page.name} names images/{name}, which does not exist"
+            used.add(name)
+    unused = {p.name for p in images.glob("*.png")} - used
+    assert not unused, f"pictures no page names: {sorted(unused)}"

@@ -180,6 +180,17 @@ picture. A Mac scene is the real Lookout page at desktop width inside a window t
 the title "Midstory" and the **Pair a phone…** button), not a picture of the app. `ffmpeg` joins the scenes with short
 cross-fades. The scenes and their captions are one list near the top of `tools/demo_video.py`.
 
+### The pictures in the README and the guides
+
+`uv run python tools/demo_video.py --stills DIR` makes no video. It writes the README's and the guides' pictures into `DIR`:
+phone and desktop shots of the real Lookout pages on the demo's invented notes, and the first-run setup page on a second
+temporary home. It needs Chrome (or Chromium), and runs the same leak check on each page first. To remake them:
+
+1. Write into a temporary folder, never straight into `docs/images`.
+2. Open every picture and look at it: invented data only, nothing from your own computer, nothing cut off, and the button the
+   guide names in view.
+3. Copy into `docs/images` only the pictures you meant to change. Another run makes slightly different bytes for the rest.
+
 ### Adding a voice
 
 The captions are also the lines to read, and they stay on screen, so the video still works with the sound off.
