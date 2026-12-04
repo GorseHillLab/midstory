@@ -20,7 +20,7 @@ struct PairView: View {
                     HStack {
                         OrganizerTab(text: "Pair", size: 20)
                         Spacer()
-                        Button("CANCEL") { isPresented = false }.buttonStyle(OrganizerButtonStyle(minHeight: 44)).frame(width: 110)
+                        Button("Cancel") { isPresented = false }.buttonStyle(OrganizerButtonStyle(minHeight: 44)).frame(width: 110)
                     }
                     VStack(alignment: .leading, spacing: 18) {
                         Text("On your Mac, open Midstory and choose “Pair a phone…”. Then scan the code, or send yourself the link and paste it here.")
