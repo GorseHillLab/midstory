@@ -93,6 +93,7 @@ class Live:
     clock: str = ""
     voice: bool = False
     zone: str = ""  # the time zone the clock is in ("" when not known): used to show when a question was raised
+    ticking: bool = False  # the clock is the real time, so the page script keeps it current (a demo's fixed time is left as served)
 
 
 class _Source:
@@ -234,7 +235,7 @@ def layout(title: str, here: str, body: str, *, bare: bool = False, wide: bool =
     tab = esc("Waiting" if here == "/" and live is not None else title)
     if live is not None and here == "/" and live.waiting:
         tab += f' <span class="tabn">{live.waiting}</span>'
-    zone_attr = f' data-zone="{esc(live.zone)}"' if live is not None and live.zone else ""
+    zone_attr = f' data-zone="{esc(live.zone)}"' if live is not None and live.zone and live.ticking else ""
     when = f'<span class="clock"{zone_attr}><span class="day">{esc(live.day)} &middot; </span>{esc(live.clock)}</span>' if live is not None else ""
     status = _status_line(live) if live is not None else ""
     strip = _strip(live, here) if live is not None else ""

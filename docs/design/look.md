@@ -122,6 +122,8 @@ was considered and turned down; don't add anything like it.
   ("today", "tomorrow", else weekday and date). The zone's name appears once, in brackets, only when it differs from the
   computer's. Changes show their time in the home's zone, with the module's name and "1 file" or "2 files".
 - **The clock keeps time:** the page script redraws it once a minute in the Lookout's zone (`data-zone`), in the server's format.
+  Only a clock that shows the real time carries `data-zone`; the demo's fixed story time (the video, the README pictures) stays
+  as served.
 - Every theme works in the companion layout with the same colours, so the contrast table has no new pairs.
 
 ## Colour and themes

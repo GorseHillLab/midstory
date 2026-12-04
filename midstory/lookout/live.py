@@ -9,6 +9,7 @@ that is not known cheaply shows "--": never a guess.
 from __future__ import annotations
 
 import shutil
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 from midstory import config as config_mod
@@ -53,6 +54,11 @@ def status_items(summary: status_mod.Summary | None, claude: bool) -> tuple[Stat
 def build(home, ctx) -> Live:
     """The live state for the request being served (`ctx` is the server's `LookoutContext`)."""
     now = ctx.now()
+    # The page script keeps the clock current only when it shows the real time; a demo or a test runs on its own fixed time.
+    try:
+        ticking = abs((now - datetime.now(timezone.utc)).total_seconds()) <= 120
+    except TypeError:  # a time without a zone
+        ticking = False
     voice, zone = False, ""
     try:
         cfg = config_mod.load(home)
@@ -73,4 +79,5 @@ def build(home, ctx) -> Live:
         clock=f"{now.hour}:{now.minute:02d}",
         voice=voice,
         zone=zone,
+        ticking=ticking,
     )

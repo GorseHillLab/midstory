@@ -668,10 +668,27 @@ def test_changes_say_the_time_in_the_homes_zone_the_module_name_and_one_file_or_
     assert "by morning-brief" in plain  # no name known: the id
 
 
-def test_the_clock_carries_its_zone_and_the_page_policy_is_unchanged(env):
-    page = req(env, "GET", "/today")[2]
-    assert re.search(r'<span class="clock" data-zone="[A-Za-z_/+-]+">', page)
+def test_the_clock_carries_its_zone_only_when_it_shows_the_real_time():
+    for ticking in (True, False):
+        render.set_live(lambda: render.Live(day="Wed 2 Dec", clock="8:35", zone="America/New_York", ticking=ticking))
+        try:
+            page = render.layout("Today", "/today", "<p>x</p>")
+        finally:
+            render.set_live(None)
+        has = '<span class="clock" data-zone="America/New_York">' in page
+        assert has == ticking, ticking  # a demo's fixed time (the video, the README pictures) is left as served
     assert "connect-src" not in server.CSP and "unsafe" not in server.CSP
+
+
+def test_live_ticks_on_the_real_clock_and_not_on_a_fixed_one(tmp_path):
+    from datetime import timedelta
+
+    from midstory.lookout import live as live_mod
+
+    real = SimpleNamespace(now=lambda: datetime.now(timezone.utc), jobs=lambda: {})
+    fixed = SimpleNamespace(now=lambda: datetime.now(timezone.utc) - timedelta(days=2), jobs=lambda: {})
+    assert live_mod.build(tmp_path, real).ticking is True
+    assert live_mod.build(tmp_path, fixed).ticking is False
 
 
 def test_the_script_formats_the_clock_as_the_server_does():
