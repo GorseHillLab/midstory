@@ -392,7 +392,7 @@ class _Handler(BaseHTTPRequestHandler):
                 if is_api:
                     return api.refuse(self, 421, "This address is not one the Lookout answers to.")
                 return self._fail(421, "This address is not one the Lookout answers to.")
-            if self.command in ("GET", "HEAD") and path in render.PRE_PAIRING_STATIC:
+            if self.command == "GET" and path in render.PRE_PAIRING_STATIC:  # GET only, as on the paired path
                 # The look (colours and fonts) is the same fixed files for everyone and holds no data: an unpaired device may load
                 # it, as the first-run setup server allows. An exact-path list; the script, manifest and icons stay behind pairing.
                 body, ctype = render.static_asset(path)

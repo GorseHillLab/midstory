@@ -545,6 +545,7 @@ def test_an_unpaired_device_may_load_the_style_sheet_and_fonts(env, path, ctype)
     assert req(env, "GET", path)[2] == body  # the same fixed file a paired device gets
     assert req(env, "GET", path, host="evil.example", paired=False)[0] == 421  # a wrong Host is still refused first
     assert req(env, "POST", path, paired=False)[0] == 401  # only a read
+    assert req(env, "HEAD", path, paired=False)[0] == 401  # GET only, as on the paired path
 
 
 def test_the_pair_page_and_the_not_paired_page_have_the_look_with_bare_chrome(env, calm):
