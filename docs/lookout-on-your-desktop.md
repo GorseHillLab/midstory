@@ -14,14 +14,24 @@ midstory setup
 ```
 
 Your browser opens a setup page on this computer (`127.0.0.1`, a port picked for you). Press **Start setting up**: the link
-works once and for 10 minutes, and only on this computer. Then choose your notes folder (Midstory lists the Obsidian
+works once and for 10 minutes, and only on this computer.
+
+<img src="images/desktop-setup-start.png" alt="The first-run setup page on a computer with no Midstory home yet: a title tab reading Set up Midstory, a sentence saying Midstory will make its own folder, and a Start setting up button" width="600">
+
+Then choose your notes folder (Midstory lists the Obsidian
 folders and `~/Notes` and `~/Documents/Notes` it finds, you can type a path, or have it make a new notes folder), check the time zone, and press
 **Set up Midstory**. Midstory makes its home exactly as `midstory init` does, pairs this browser, and carries on as the
-Lookout on the **Setup** page.
+Lookout on the **Setup** page. Scroll down it to **Install the timers and the Lookout service**:
+
+<img src="images/desktop-setup.png" alt="The Setup page scrolled down: the Timers and the Lookout service card with the Install the timers and the Lookout service button, then Connect your data and Try it, with the four buttons down the left" width="600">
 
 On **Today**, a checklist line (`- [ ] ...`) in your Commitments or your daily note is a checkbox: tick it to mark the line done in
 the note, tick it again to mark it not done. A done line stays where it is, ticked and struck through; it is never moved or hidden.
 Every tick is your own change and shows in **Changes** with an Undo button.
+
+This is the Lookout's Waiting page in a wide window:
+
+<img src="images/desktop-lookout.png" alt="The Lookout's Waiting page in a wide window: four buttons down the left, the list of waiting decisions, a card asking whether to file seven changes with File them and Not these buttons, and the small owl" width="600">
 
 From then on, use the four buttons: **Waiting**, **Today**, **Changes** and **More** (F1 to F4 on a keyboard). The pages
 that did not fit on a button are listed on **More** (a **Voice notes** page joins them while voice notes are on):

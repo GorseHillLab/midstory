@@ -32,6 +32,10 @@ You can also do the whole first hour from pages, with one command to start. Inst
 midstory setup
 ```
 
+The page it opens first looks like this:
+
+<img src="images/desktop-setup-start.png" alt="The first-run setup page on a computer with no Midstory home yet: a title tab reading Set up Midstory, a sentence saying Midstory will make its own folder, and a Start setting up button" width="600">
+
 It opens a setup page in your browser, on this computer only. Press **Start setting up**, pick your notes folder and press
 **Set up Midstory**, and you are in the Lookout with this browser paired. Then press **Install the timers and the Lookout
 service** on the Setup page, so the Lookout keeps running without the terminal. The **Setup**, **Sources**, **Privacy** and
@@ -148,6 +152,8 @@ After this, the timers refresh it every half hour. `midstory calendar remove` fo
 In the Mac app: use the **Sources** page (on **More**). Paste the link there once; the page never shows it again and says how many
 links are saved.
 
+<img src="images/desktop-sources.png" alt="The Sources page: a calendar card with a box for a private link and a Save the link button, then a transcripts card with a folder box, a choice of app and a Save the folder button, then the audio recordings card" width="600">
+
 ## 6. Choose where meeting transcripts come from
 
 Midstory does not record meetings. It reads the transcripts your transcription app already saves.
@@ -228,6 +234,8 @@ the window, if it offers that). It is the same step. **Remove background service
 do that before you put the app in the Trash. If you later run `midstory schedule install` in a terminal, it refuses while the
 app owns the timers, unless you add `--take-over`.
 
+<img src="images/desktop-setup.png" alt="The Setup page scrolled down: the Timers and the Lookout service card with the Install the timers and the Lookout service button, then Connect your data and Try it, with the four buttons down the left" width="600">
+
 ## 8. Open the Lookout
 
 ```
@@ -244,7 +252,9 @@ Waiting (your decisions, one at a time, with Prev and Next), Today, Changes and 
 Privacy and Setup. One quiet line under the tab reads "Timer · Lookout · Claude" while all is well, and turns into a dark block
 that says what is wrong when something needs a look. To keep it as an app with its own window and icon, follow
 [the Lookout on your desktop](lookout-on-your-desktop.md). To answer from your phone, follow
-[the Lookout on your phone](lookout-on-your-phone.md).
+[the Lookout on your phone](lookout-on-your-phone.md). This is the Today page on a phone:
+
+<img src="images/phone-today.png" alt="The Today page on a phone: a title tab reading Today, the day's calendar, the Commitments list with checkboxes and Add a note links, and the four-button bar along the bottom" width="240">
 
 In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It has the same four
 buttons as the browser. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…** in the
@@ -271,6 +281,8 @@ sign in again, or wait for the limit to reset. The jobs run again at their next 
 To let a job act, ask to move it on. The careful step is **ask**: each proposal becomes a question like "File 5 changes from
 Meeting notes?", with a count of what changes and where. The Lookout shows the diff to read; in the terminal, `midstory ask`
 lists the questions and `midstory ask show ID` prints one in full, with the whole diff. Nothing is applied until you say yes.
+
+<img src="images/phone-decision.png" alt="A decision card on a phone, with a title tab, File them and Not these buttons above the four-button bar" width="240"> <img src="images/phone-change.png" alt="The changes shown line by line on a phone before you approve them" width="240">
 
 ```
 midstory ask confirm meeting-notes.daily
@@ -311,13 +323,20 @@ version first.
 
 In the Mac app: the **Changes** page has an **Undo** button for each run.
 
+<img src="images/phone-undo.png" alt="The Changes page on a phone, with an Undo button on each recent change" width="240">
+
 ## 11. After a clean week in shadow
 
 Watch a job in shadow for a week. When it has run cleanly for seven days (at least five good runs, none failed or refused),
 Midstory asks you whether to let it file its changes: **ask** (it asks before each change), **live** (it files new notes and
 additions on its own; replacing a note still asks) or **not now** (asked again in two weeks). If you don't answer, the
 question closes after a week with nothing changed and is asked again within a day, so after a few weeks away there is still
-one question per job, and the job stays in shadow. You don't have to wait for the offer:
+one question per job, and the job stays in shadow. In the Mac app and the browser, the **Jobs** page (on **More**) shows each
+job's state, with the buttons for these choices:
+
+<img src="images/desktop-jobs.png" alt="The Jobs page: a card for each job with its state, when it runs next and its last result, and buttons such as Ask before each change, Let it file changes and Back to shadow" width="600">
+
+You don't have to wait for the offer:
 
 ```
 midstory ask live meeting-notes.daily
