@@ -5,6 +5,18 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ## Unreleased
 
+### Added
+
+- **The demo video can have a voiceover.** `tools/demo_video.py --narration DIR` reads one recording for each scene, trims the
+  silence, makes each scene as long as its line takes to say and mixes the clips into the video. The captions stay, so it still
+  works with the sound off. Without `--narration` the video is silent, as before.
+- **`tools/record_narration.py` records the voiceover.** A terminal tool for the person who reads the script: it shows each
+  line and what is on screen, records it, plays it back and lets you keep, redo, skip or quit. Mac only.
+- **The demo video shows the Mac app.** Two scenes show the Waiting page in a window drawn around the real page. The storyboard
+  has new lines to read, and a card on privacy after the title.
+- **The demo video's Chrome stays away from the keychain.** It starts with a stand-in keychain, so a run with a temporary home
+  folder no longer puts a "Keychain Not Found" dialog on the screen.
+
 ### Changed
 
 - **The repository is public, as an early preview.** No announcement yet. The guides no longer say the repository is private

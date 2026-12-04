@@ -261,7 +261,8 @@ For the maintainer and CI.
 - `tools/release.py` (300 lines): Version bump, changelog section and wheel check; never tags, pushes or publishes.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
-- `tools/demo_video.py` (850 lines): Makes the silent demo video from invented notes; runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's screenshots instead (the `STILLS` list), with the same check before each one.
+- `tools/demo_video.py` (1060 lines): Makes the demo video from invented notes: captioned and silent, or with a voiceover from `--narration DIR` (one clip per scene, trimmed and mixed into the mp4). Phone scenes and Mac scenes (the real Lookout page in a drawn window frame). Runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's screenshots instead (the `STILLS` list), with the same check before each one.
+- `tools/record_narration.py` (220 lines): A terminal recorder for the voiceover: shows each scene's line from `demo_video.STORYBOARD`, records it from the microphone with `ffmpeg` (macOS only), plays it back, and offers keep, redo, skip or quit.
 
 ## README images
 

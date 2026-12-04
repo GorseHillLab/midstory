@@ -162,23 +162,52 @@ link off in your calendar app.
 
 ## The demo video
 
-The repo can make its own short demo video, a silent captioned draft of about three minutes: a proposal, the change shown, your
-yes, the note updated, then undo. From a checkout of the repo:
+The repo can make its own demo video, about three minutes long: the Mac app and a phone, a proposal, the change shown, your yes,
+the note updated, then undo. It has captions, and it can carry a voice. From a checkout of the repo:
 
 ```
 uv run python tools/demo_video.py
 ```
 
 It needs Chrome (or Chromium) and `ffmpeg` on your computer; give their paths with `--chrome` and `--ffmpeg` if it cannot find
-them. Options: `--dark` for the dark look, `--frames-only` to stop after the pictures (no `ffmpeg`), and `--out DIR` to write
-somewhere else.
+them. Options: `--dark` for the dark look, `--frames-only` to stop after the pictures (no `ffmpeg`), `--out DIR` to write
+somewhere else and `--narration DIR` to add a voice (below). Without `--narration` the video is silent.
 
 What it does: it builds the same demo home as `midstory demo` (invented notes, recorded agent answers), starts a Lookout on this
 computer only, and drives a headless Chrome through it, so no window opens. The yes and the undo are real button presses in the
-page, the same form posts a phone makes. Each scene is a phone-sized screenshot beside its caption on a 1920 by 1080 picture, and
-`ffmpeg` joins them with short cross-fades. The scenes and their captions are one list near the top of `tools/demo_video.py`.
+page, the same form posts a phone makes. Each phone scene is a phone-sized screenshot beside its caption on a 1920 by 1080
+picture. A Mac scene is the real Lookout page at desktop width inside a window that is drawn around it (the three window buttons,
+the title "Midstory" and the **Pair a phone…** button), not a picture of the app. `ffmpeg` joins the scenes with short
+cross-fades. The scenes and their captions are one list near the top of `tools/demo_video.py`.
+
+### Adding a voice
+
+The captions are also the lines to read, and they stay on screen, so the video still works with the sound off.
+
+1. Record the lines. Pick a folder outside the repo, for example `~/Movies/midstory-narration`:
+   ```
+   uv run python tools/record_narration.py --out ~/Movies/midstory-narration
+   ```
+   This works on a Mac only. The first time, macOS asks whether your terminal app (Terminal, or the editor you run it in) may use
+   the microphone: say yes (if you said no, switch that app on in System Settings, Privacy & Security, Microphone). For each scene
+   it shows the line and what is on screen. Press Enter, wait for "Recording", read the line, press Enter again. It plays the clip back; press Enter to keep it, `r` to record it again, `s` to skip or
+   `q` to quit. Scenes that already have a clip are skipped unless you add `--redo`; `--scene ID` records one line; `--device N`
+   picks another microphone and `--list-devices` lists them. The clips are `<scene id>.wav` files, one for each scene.
+2. Make the video with the voice:
+   ```
+   uv run python tools/demo_video.py --narration ~/Movies/midstory-narration
+   ```
+   Every scene needs a clip (the title and closing cards too). If one is missing, the tool lists them and stops (exit 2) before it
+   renders anything; a file that matches no scene gets a warning, because a renamed scene leaves its clip behind. Clips named
+   `<scene id>.wav`, `.m4a`, `.aif`, `.aiff` or `.mp3` all work. Your files are never changed: the tool trims the silence at both
+   ends of a copy in the work folder.
+
+Each scene lasts as long as its line takes to say, plus a short lead-in after the fade, a short tail and the scene's hold. The
+clips are mixed into one track and set to a steady volume, and the audio is in the same `midstory-demo.mp4`. The tool prints the
+video's length and warns if it is outside 150 to 200 seconds.
 
 It uses only invented data (Pat Example and friends), calls no model and sends nothing anywhere. Before each screenshot it checks
 the page for a file path, this computer's names, your user name and a network name, and stops if one is there; pages that show
 paths (Setup) are not in the video. The output stays in `build/demo-video/` (the `midstory-demo.mp4` and the frames it was made
-from), which git ignores. The tests cover the scenes, the check and the `ffmpeg` command, but never render the whole video.
+from), which git ignores. The tests cover the scenes, the check, the window frame, the clip handling, the `ffmpeg` commands and the
+recorder's loop, but never render the whole video or use a microphone.

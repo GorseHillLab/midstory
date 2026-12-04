@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """demo_video: make the 3-minute demo video from this repo, on invented notes. Standard library only.
 
-  uv run python tools/demo_video.py [--dark] [--frames-only] [--out DIR] [--chrome PATH] [--ffmpeg PATH]
+  uv run python tools/demo_video.py [--dark] [--frames-only] [--out DIR] [--chrome PATH] [--ffmpeg PATH] [--narration DIR]
   uv run python tools/demo_video.py --stills DIR [--dark] [--chrome PATH]
 
 It builds the same demo home `midstory demo` builds (Pat Example and friends), starts a Lookout on 127.0.0.1 for it, pairs a
@@ -9,8 +9,15 @@ headless Chrome, and walks the storyboard below: a proposal, the change shown, y
 the phone's own form post), the note updated, then undo (the Undo button pressed in the page). Each scene is a phone-sized
 screenshot placed beside its caption on a 1920 by 1080 stage that is itself rendered by Chrome; ffmpeg joins the stills.
 
-The video is silent, with captions, so a voice can be added later. Everything is written under build/demo-video/ (git ignores
-build/). Chrome is always headless with a temporary profile: no window opens. Nothing is sent anywhere and no model is called.
+The video has captions and is silent unless --narration is given. The Mac app's scenes show the real Lookout page at desktop
+width inside a window frame drawn in HTML and CSS (no app, no screenshot of one). Everything is written under build/demo-video/
+(git ignores build/). Chrome is always headless with a temporary profile: no window opens. Nothing is sent anywhere and no model
+is called.
+
+With --narration DIR it adds a voiceover: one recording per scene, DIR/<scene id>.wav (or .m4a, .aif, .aiff, .mp3), read by a
+person (tools/record_narration.py records them). The clips are trimmed of silence at both ends into the work folder (the files in
+DIR are never changed), each scene lasts as long as its line takes to say, and the clips are mixed into one AAC track in the mp4.
+A scene with no clip stops the run (exit 2) before anything is rendered.
 
 Pixels cannot be leak-scanned, so before each screenshot the live page's HTML is checked for a path, this computer's names, the
 user name or a tailnet name, and the run stops if one is there. Pages that show paths (the Setup pages) are not in the storyboard.
@@ -58,13 +65,21 @@ FPS = 30
 FADE = 0.5  # seconds of cross-fade between scenes
 WORDS_PER_SECOND = 3.0
 MIN_SECONDS = 4.0
-TOTAL_RANGE = (150.0, 180.0)  # the video's length in seconds, fades taken off
+TOTAL_RANGE = (150.0, 180.0)  # the silent video's length in seconds, fades taken off
+NARRATED_RANGE = (150.0, 200.0)  # a narrated video's length; outside it the tool warns and still makes the video
+LEAD = 0.6  # seconds from a scene's start to its first spoken word (at least FADE, so speech starts after the cross-fade in)
+TAIL = 0.8  # seconds of room after the last spoken word
+SILENCE_DB = -50  # below this a clip is silence; low, so soft starts and endings stay
+KEEP_ROOM = 0.1  # seconds of room kept at each end of a trimmed clip
+AUDIO_EXTS = (".wav", ".m4a", ".aif", ".aiff", ".mp3")
+HOLD_TITLE, HOLD_MAC, HOLD_NOTE, HOLD_SHORT = 3.5, 3.0, 3.0, 2.5  # extra seconds on a scene, after the caption's own time
+NARRATED_HOLD = 0.5  # with a voice, a scene holds this share of its hold after the line: the voice sets the pace
 START = datetime(2026, 12, 2, 8, 30, tzinfo=timezone.utc)  # the demo's own day, so the pages do not depend on today's date
 PHONE_AGENT = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Version/17.0 Mobile/15E148 Safari/604.1"
 
 # ------------------------------------------------------------------------------------------------------------------------------
 # The storyboard. One place to edit: each scene is its id, what to do (steps), what to show (view), its caption and its time.
-# A scene lasts max(MIN_SECONDS, caption words / WORDS_PER_SECOND) + hold seconds. {meeting} and {brief} in a URL are the ids of
+# A scene lasts max(MIN_SECONDS, caption words / WORDS_PER_SECOND) + hold seconds (with narration: LEAD + clip + TAIL + hold * NARRATED_HOLD). {meeting} and {brief} in a URL are the ids of
 # the asks the two demo jobs raised.
 # ------------------------------------------------------------------------------------------------------------------------------
 
@@ -112,6 +127,8 @@ class Scene:
     view: View = field(default_factory=View)
     hold: float = 0.0
     card: tuple[str, str] | None = None  # (headline, line) for a full-stage card with no phone
+    mac: bool = False   # shown as the Mac app's window (the Lookout page at desktop width, in a drawn frame), not a phone
+    shows: str = ""     # a few words on what is on screen; the recorder tells the reader this next to the line
 
 
 DAILY_NOTE = "section.dlg:last-of-type"  # the Today page's last dialog is the daily note
@@ -122,43 +139,53 @@ UNDO_NEXT = Press(r"/changes/{change1}/undo$")
 UNDO_BUTTON = 'form[action$="/undo"] button'
 
 STORYBOARD: tuple[Scene, ...] = (
-    Scene("title", "An AI chief of staff for your Markdown notes: it proposes, you decide, one writer applies, and everything can "
-          "be undone.", card=("MIDSTORY", "A demo on invented notes"), hold=4),
-    Scene("today", "This is Midstory's Today page, on invented notes for a made-up team. The quiet line under the title names a "
-          "problem only when there is one. Everything in this video is invented, and nothing is sent anywhere.",
-          steps=(Open("/today"),), hold=2),
-    Scene("waiting", "Midstory read yesterday's two meeting transcripts and proposes seven changes: two new meeting notes, a line "
-          "in the daily note and four additions to people's pages. Nothing changes until you say yes.",
-          steps=(Run("meeting-notes.daily", "meeting"), Open("/?ask={meeting}")), hold=2),
-    Scene("diff", "Here is exactly what it would write, line by line. A job never writes to your notes itself; it can only "
-          "propose, and you see the change first.",
-          steps=(Open("/?ask={meeting}"),), view=View(scroll="details.plan", open_details=True), hold=2),
-    Scene("yes", "You decide. On a phone this is one tap. The filled button applies the change; the other one leaves your notes exactly as they are.",
-          view=View(scroll=YES_BUTTON, highlight=YES_BUTTON), hold=2),
-    Scene("yes-pressed", "That tap is a real form post to Midstory's Lookout. One guarded writer applies what you approved, and "
-          "saves what it needs to put things back.", steps=(YES,), hold=2),
-    Scene("note", "And here is the daily note, updated: it now links the two new meeting notes that the job filed, and the people's "
-          "pages were added to as well.", steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), hold=4),
-    Scene("brief", "A second job, the morning brief, looks at the day ahead and proposes a short summary for the daily note. It "
-          "waits for a yes in the same way.",
+    Scene("title", "Midstory is a chief of staff for your notes. It reads your meetings and your day, proposes changes, and waits "
+          "for your yes.",
+          card=("MIDSTORY", "A demo on invented notes"), shows="the title card", hold=HOLD_TITLE),
+    Scene("privacy", "It's built for privacy. Midstory runs on your own computer, with no cloud service and no account. Each job "
+          "sends the AI only the kinds of data you've allowed, and your meetings can be transcribed right on your machine. The aim "
+          "is to move as much of the AI onto your computer as possible, with a local-model option next on the roadmap. "
+          "Everything in this demo is invented, and nothing in it leaves this computer.",
+          card=("PRIVATE", "On your computer. Only what you allow. Local AI next."), shows="the privacy card"),
+    Scene("mac-waiting", "This is the Midstory app on a Mac. This morning, a job read yesterday's two meeting transcripts, and now "
+          "two things are waiting for you.",
+          steps=(Run("meeting-notes.daily", "meeting"), Open("/?ask={meeting}")), mac=True,
+          shows="Mac: the Waiting page, two questions", hold=HOLD_MAC),
+    Scene("waiting", "The same questions reach your phone. The first one: file seven changes from those meetings. Two new meeting "
+          "notes, a line in today's note, and four additions to people's pages.",
+          steps=(Open("/?ask={meeting}"),), shows="phone: the question", hold=HOLD_SHORT),
+    Scene("diff", "Before you answer, you see exactly what would be written, line by line. A job can never change your notes by "
+          "itself. It can only ask.",
+          steps=(Open("/?ask={meeting}"),), view=View(scroll="details.plan", open_details=True),
+          shows="phone: the changes, line by line", hold=HOLD_SHORT),
+    Scene("yes", "You decide with one tap. File them applies the changes. Not these leaves your notes exactly as they are.",
+          view=View(scroll=YES_BUTTON, highlight=YES_BUTTON), shows="phone: the Yes button", hold=HOLD_SHORT),
+    Scene("yes-pressed", "That tap goes to Midstory's one guarded writer. It makes the change, and keeps what it needs to put "
+          "things back.", steps=(YES,), shows="phone: after the tap", hold=HOLD_SHORT),
+    Scene("note", "Here's today's note. It now links the two new meeting notes, and the people's pages were updated too.",
+          steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), shows="phone: today's note", hold=HOLD_NOTE),
+    Scene("brief", "A second job, the morning brief, looks at the day ahead and offers a short summary for today's note.",
           steps=(Run("morning-brief.daily", "brief"), Open("/?ask={brief}")), view=View(scroll="details.plan", open_details=True),
-          hold=2),
-    Scene("brief-yes", "Same kind of card, same kind of button. Nothing is applied until it is pressed.",
-          view=View(scroll=YES_BUTTON, highlight=YES_BUTTON), hold=2),
-    Scene("brief-pressed", "Yes again. Two jobs, two changes, both made with your say-so.", steps=(YES,), hold=2),
-    Scene("brief-note", "And the morning brief is now in the daily note: today's events, what is due and what is overdue, in a few "
-          "lines.", steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), hold=4),
-    Scene("changes", "The Changes page keeps every change Midstory has made, newest first, with a button to undo each one. Every "
-          "write is reversible.", steps=(Mark(), Open("/changes")), hold=2),
-    Scene("undo", "Changed your mind? Undo is one tap too. The writer puts the note back exactly as it was before.",
-          view=View(scroll=UNDO_BUTTON, highlight=UNDO_BUTTON), hold=2),
+          shows="phone: the brief's question", hold=HOLD_SHORT),
+    Scene("brief-yes", "Same kind of card, same buttons. Nothing happens until you press one.",
+          view=View(scroll=YES_BUTTON, highlight=YES_BUTTON), shows="phone: the Yes button", hold=HOLD_SHORT),
+    Scene("brief-pressed", "Yes again. Two jobs, two changes, both made with your say-so.", steps=(YES,),
+          shows="phone: after the tap", hold=HOLD_SHORT),
+    Scene("brief-note", "And there's the brief in today's note: the day's events, what's due, and what's overdue.",
+          steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), shows="phone: today's note", hold=HOLD_NOTE),
+    Scene("mac-after", "Back on the Mac, your answers are already there. One thing is left: a heads-up that the Q3 numbers are due "
+          "Friday. It needs no answer, just a glance.",
+          steps=(Open("/"),), mac=True, shows="Mac: the Waiting page, one heads-up left", hold=HOLD_MAC),
+    Scene("changes", "The Changes page lists everything Midstory has written, newest first, each with its own Undo button.",
+          steps=(Mark(), Open("/changes")), shows="phone: the Changes page", hold=HOLD_SHORT),
+    Scene("undo", "Changed your mind? Undo is one tap too.",
+          view=View(scroll=UNDO_BUTTON, highlight=UNDO_BUTTON), shows="phone: the Undo button", hold=HOLD_SHORT),
     Scene("undo-pressed", "Both changes undone, newest first.",
-          steps=(UNDO_NEWEST, UNDO_NEXT), hold=2),
-    Scene("note-back", "The daily note is back as it was: the same words, byte for byte. Nothing is lost and nothing is left behind.",
-          steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), hold=2),
-    Scene("closing", "Your notes stay on your computer, and nothing in this demo was sent anywhere. You can run the same demo "
-          "yourself, on your own machine, with one command.",
-          card=("MIDSTORY", "Local-first. Open source. Try it: midstory demo"), hold=5),
+          steps=(UNDO_NEWEST, UNDO_NEXT), shows="phone: after the undo", hold=HOLD_SHORT),
+    Scene("note-back", "Today's note is back exactly as it was, byte for byte. Nothing lost, nothing left behind.",
+          steps=(Open("/today"),), view=View(scroll=DAILY_NOTE), shows="phone: today's note", hold=HOLD_SHORT),
+    Scene("closing", "Midstory is open source. To try this same demo yourself, run one command: midstory demo.",
+          card=("MIDSTORY", "Local-first. Open source. Try it: midstory demo"), shows="the closing card", hold=HOLD_TITLE),
 )
 
 
@@ -199,14 +226,33 @@ def stills_plan(stills=STILLS, storyboard=STORYBOARD) -> dict[str, list[Still]]:
     return plan
 
 
-def scene_seconds(scene: Scene) -> float:
+def scene_seconds(scene: Scene, clip: float | None = None) -> float:
+    """How long a scene lasts. Without a voice: the caption's reading time (at least MIN_SECONDS) plus the hold. With a clip of
+    `clip` seconds (trimmed): the lead-in, the clip, the tail and part of the hold (NARRATED_HOLD). This is the one place the timing lives."""
+    if clip is not None:
+        return LEAD + clip + TAIL + scene.hold * NARRATED_HOLD
     return max(MIN_SECONDS, len(scene.caption.split()) / WORDS_PER_SECOND) + scene.hold
 
 
-def video_seconds(scenes=STORYBOARD) -> float:
+def scene_durations(scenes=STORYBOARD, clips: dict[str, float] | None = None) -> list[float]:
+    """Each scene's length. `clips` maps a scene id to its trimmed clip's seconds (None means a silent video)."""
+    return [scene_seconds(s, None if clips is None else clips[s.id]) for s in scenes]
+
+
+def scene_starts(durations: list[float]) -> list[float]:
+    """When each scene begins on the cross-faded timeline: the sum of the scenes before it. The xfade chain's offsets and the
+    audio placement both come from here, so the two cannot drift apart."""
+    starts, total = [], 0.0
+    for d in durations:
+        starts.append(total)
+        total += d
+    return starts
+
+
+def video_seconds(scenes=STORYBOARD, clips: dict[str, float] | None = None) -> float:
     """The length of the finished video: each scene's own time, plus the last scene's closing fade (each fade lies over the start
     of the next scene's still, so the scenes' times add up as they are)."""
-    return sum(scene_seconds(s) for s in scenes) + FADE
+    return sum(scene_durations(scenes, clips)) + FADE
 
 
 # ------------------------------------------------------------------------------------------------------------------------------
@@ -514,16 +560,23 @@ class Cdp:
         raise RuntimeError(f"timed out waiting for {expression}")
 
 
+def chrome_args(exe: str, profile: Path) -> list[str]:
+    """Chrome's command line. --use-mock-keychain and --password-store=basic keep it away from the Mac's keychain and the Linux
+    keyring: with a temporary HOME, macOS would otherwise put up a "Keychain Not Found" dialog on the screen."""
+    args = [exe, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}", "--no-first-run",
+            "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic", "--disable-gpu", "--hide-scrollbars",
+            "--mute-audio", "about:blank"]
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        args.insert(-1, "--no-sandbox")
+    return args
+
+
 class Chrome:
     """A headless Chrome with a temporary profile. No window opens."""
 
     def __init__(self, exe: str, profile: Path) -> None:
         self.profile = profile
-        args = [exe, "--headless=new", "--remote-debugging-port=0", f"--user-data-dir={profile}", "--no-first-run",
-                "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars", "--mute-audio", "about:blank"]
-        if hasattr(os, "geteuid") and os.geteuid() == 0:
-            args.append("--no-sandbox")
-        self.proc = subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
+        self.proc = subprocess.Popen(chrome_args(exe, profile), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # noqa: S603
         port_file = profile / "DevToolsActivePort"
         end = time.time() + 30
         while not port_file.exists() and time.time() < end:
@@ -634,6 +687,36 @@ def _font_css() -> str:
     return "".join(css)
 
 
+MAC_WINDOW = (1088, 680)  # the Lookout page as shown in the drawn window, in stage pixels (DESKTOP scaled to 85%)
+MAC_BAR = 44          # the title bar's height
+MAC_LEFT, MAC_TOP = 60, 190
+
+
+def mac_css(c: dict, dark: bool) -> str:
+    """The Mac app's window, drawn: title bar in the screen colour the app uses (Classic in light, Night in dark), three plain
+    circles, the title, a "Pair a phone…" button at the right, then the page. Rounded corners and a soft shadow."""
+    w, h = MAC_WINDOW
+    edge = "rgba(201,216,190,.16)" if dark else "rgba(34,40,30,.28)"
+    return (f".macwin{{position:absolute;left:{MAC_LEFT}px;top:{MAC_TOP}px;width:{w}px;height:{h + MAC_BAR}px;border-radius:16px;"
+            f"overflow:hidden;background:{c['bg']};box-shadow:0 0 0 1px {edge},0 30px 70px rgba(0,0,0,.38),0 8px 20px rgba(0,0,0,.25);}}"
+            f".macbar{{position:relative;height:{MAC_BAR}px;display:flex;align-items:center;background:{c['bg']};"
+            f"border-bottom:1px solid {edge};}}"
+            ".macbtns{display:flex;gap:9px;margin-left:16px;}"
+            ".macbtns i{display:block;width:13px;height:13px;border-radius:50%;}"
+            ".macbtns i:nth-child(1){background:#ff5f57;}.macbtns i:nth-child(2){background:#febc2e;}.macbtns i:nth-child(3){background:#28c840;}"
+            f".mactitle{{margin-left:26px;font:700 17px/1 'Atkinson Hyperlegible',sans-serif;color:{c['ink']};}}"
+            f".macpair{{position:absolute;right:14px;top:8px;height:26px;padding:0 14px;border-radius:14px;box-sizing:border-box;"
+            f"border:1px solid {edge};font:700 14px/24px 'Atkinson Hyperlegible',sans-serif;color:{c['ink']};}}"
+            f".macwin img{{display:block;width:{w}px;height:{h}px;}}"
+            f".macap{{left:{MAC_LEFT + w + 60}px;right:70px;}}.macap p{{font-size:48px;}}")
+
+
+def mac_window_html(img_name: str) -> str:
+    return ('<div class="macwin"><div class="macbar"><div class="macbtns"><i></i><i></i><i></i></div>'
+            '<div class="mactitle">Midstory</div><div class="macpair">Pair a phone&hellip;</div></div>'
+            f'<img src="{img_name}" alt=""></div>')
+
+
 def stage_html(scene: Scene, index: int, total: int, phone_name: str | None, dark: bool, fonts: str = "") -> str:
     c = DARK if dark else LIGHT
     css = (f"{fonts}html,body{{margin:0;width:1920px;height:1080px;overflow:hidden;background:{c['bg']};color:{c['ink']};"
@@ -651,12 +734,16 @@ def stage_html(scene: Scene, index: int, total: int, phone_name: str | None, dar
            f"background:{c['strip']};color:{c['bg']};padding:0 50px;}}"
            ".card h2{margin:56px 0 0;font-size:64px;font-weight:500;}"
            f".card p{{margin:40px 160px 0;font-size:46px;line-height:1.3;color:{c['muted']};}}")
+    if scene.mac:
+        css += mac_css(c, dark)
     tag = f'<div class="tag"><b>MIDSTORY</b><span>DEMO &middot; INVENTED NOTES</span></div><div class="count">{index} / {total}</div>'
     if scene.card is not None:
         head, line = scene.card
         body = (f'<div class="card"><h1>{html_lib.escape(head)}</h1><h2>{html_lib.escape(line)}</h2>'
                 f"<p>{html_lib.escape(scene.caption)}</p></div>")
         tag = ""
+    elif scene.mac:
+        body = (mac_window_html(phone_name) + f'<div class="cap macap"><p>{html_lib.escape(scene.caption)}</p></div>')
     else:
         body = (f'<div class="phone"><img src="{phone_name}" alt=""></div>'
                 f'<div class="cap"><p>{html_lib.escape(scene.caption)}</p></div>')
@@ -668,7 +755,9 @@ def stage_html(scene: Scene, index: int, total: int, phone_name: str | None, dar
 # ------------------------------------------------------------------------------------------------------------------------------
 
 def walk_scene(scene: Scene, rig: Rig, driver: Driver, dest: Path | None = None) -> str:
-    """Do a scene's steps, check the live page, and (with a `dest`) photograph it. Returns the page's HTML."""
+    """Do a scene's steps, check the live page, and (with a `dest`) photograph it. Returns the page's HTML. A Mac scene is the same
+    page at desktop width (device scale 2, for a sharp picture in the drawn window); every other scene is phone-sized."""
+    driver.set_viewport(*DESKTOP, 2) if scene.mac else driver.set_viewport(*PHONE, SCALE)
     for step in scene.steps:
         if isinstance(step, Run):
             rig.run_job(step.job, step.key)
@@ -686,23 +775,104 @@ def walk_scene(scene: Scene, rig: Rig, driver: Driver, dest: Path | None = None)
     return page
 
 
-def ffmpeg_command(ffmpeg: str, frames: list[Path], durations: list[float], out: Path, fade: float = FADE, fps: int = FPS) -> list[str]:
+def ffmpeg_command(ffmpeg: str, frames: list[Path], durations: list[float], out: Path, fade: float = FADE, fps: int = FPS,
+                   clips: list[Path] | None = None, lead: float = LEAD, room: float = KEEP_ROOM) -> list[str]:
     """One looped still per scene, joined by cross-fades. Each still is looped for its duration plus a fade, and each fade starts
-    where the scene's duration ends, so the scenes' times add up as they are (the video is their sum plus the last fade)."""
+    where the scene's duration ends, so the scenes' times add up as they are (the video is their sum plus the last fade).
+    With `clips` (one trimmed clip per scene, in order) the clips are placed at each scene's start plus `lead`, mixed into one
+    track (a trimmed clip keeps `room` seconds of quiet at its start, so it is placed that much earlier and the first spoken word
+    lands `lead` seconds after the scene's start), high-passed at 80 Hz, loudness-normalised to about -16 LUFS and written as AAC at 48 kHz."""
     if len(frames) != len(durations) or not frames:
         raise ValueError("one duration for each frame, and at least one frame")
+    if clips is not None and len(clips) != len(frames):
+        raise ValueError("one clip for each frame")
     cmd = [ffmpeg, "-y", "-hide_banner", "-loglevel", "error"]
     for f, d in zip(frames, durations):
         cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{d + fade:.3f}", "-i", str(f)]
+    starts = scene_starts(durations)
     parts = [f"[{i}:v]format=yuv420p,setsar=1,fps={fps}[v{i}]" for i in range(len(frames))]
-    last, offset = "v0", 0.0
+    last = "v0"
     for i in range(1, len(frames)):
-        offset += durations[i - 1]
-        parts.append(f"[{last}][v{i}]xfade=transition=fade:duration={fade}:offset={offset:.3f}[x{i}]")
+        parts.append(f"[{last}][v{i}]xfade=transition=fade:duration={fade}:offset={starts[i]:.3f}[x{i}]")
         last = f"x{i}"
-    cmd += ["-filter_complex", ";".join(parts), "-map", f"[{last}]", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps),
+    audio_args: list[str] = []
+    if clips:
+        total = sum(durations) + fade
+        n = len(frames)
+        for clip in clips:  # the clips are inputs after the stills, so their indexes follow the last frame's
+            cmd += ["-i", str(clip)]
+        for k in range(n):
+            delay_ms = round((starts[k] + lead - room) * 1000)
+            parts.append(f"[{n + k}:a]aresample=48000,aformat=channel_layouts=mono,adelay={delay_ms}:all=1[a{k}]")
+        mix = "".join(f"[a{k}]" for k in range(n))
+        parts.append(f"{mix}amix=inputs={n}:normalize=0:duration=longest,highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=11,"
+                     f"aresample=48000,atrim=end={total:.3f}[aout]")
+        audio_args = ["-map", "[aout]", "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "160k", "-t", f"{total:.3f}"]
+    graph = ";".join(parts)
+    cmd += ["-filter_complex"]
+    cmd += [graph, "-map", f"[{last}]", *audio_args, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps),
             "-movflags", "+faststart", str(out)]
     return cmd
+
+
+# ------------------------------------------------------------------------------------------------------------------------------
+# Narration: find a clip for every scene, trim each one, measure it.
+# ------------------------------------------------------------------------------------------------------------------------------
+
+def find_clips(folder: Path, scenes=STORYBOARD) -> tuple[dict[str, Path], list[str], list[Path], list[str]]:
+    """Look in `folder` for one clip per scene (`<scene id>.<ext>`, ext in AUDIO_EXTS, any case). Returns (clips by scene id,
+    ids with no clip, audio files that match no scene, ids with more than one clip). Hidden files and sub-folders are ignored."""
+    ids = [s.id for s in scenes]
+    found: dict[str, list[Path]] = {i: [] for i in ids}
+    extra: list[Path] = []
+    for f in sorted(folder.iterdir()):
+        if f.name.startswith(".") or not f.is_file() or f.suffix.lower() not in AUDIO_EXTS:
+            continue
+        (found[f.stem] if f.stem in found else extra).append(f)
+    missing = [i for i in ids if not found[i]]
+    dupes = [i for i in ids if len(found[i]) > 1]
+    return {i: found[i][0] for i in ids if found[i]}, missing, extra, dupes
+
+
+def find_ffprobe(ffmpeg: str) -> str | None:
+    """ffprobe next to the given ffmpeg, or else on the PATH."""
+    sibling = Path(ffmpeg).with_name("ffprobe")
+    if os.path.isabs(ffmpeg) and os.access(sibling, os.X_OK):
+        return str(sibling)
+    return shutil.which("ffprobe")
+
+
+def trim_command(ffmpeg: str, src: Path, dest: Path) -> list[str]:
+    """Cut silence off both ends (the end by reversing, trimming and reversing back), keeping KEEP_ROOM at each end. 48 kHz mono
+    WAV, whatever the source was."""
+    one = f"silenceremove=start_periods=1:start_threshold={SILENCE_DB}dB:start_silence={KEEP_ROOM}:detection=peak"
+    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-af", f"{one},areverse,{one},areverse",
+            "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(dest)]
+
+
+def probe_seconds(ffprobe: str, path: Path) -> float:
+    done = subprocess.run([ffprobe, "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(path)],  # noqa: S603
+                          capture_output=True, text=True)
+    try:
+        return float(done.stdout.strip())
+    except ValueError:
+        raise RuntimeError(f"ffprobe could not measure {path.name}") from None
+
+
+def prepare_clips(ffmpeg: str, ffprobe: str, clips: dict[str, Path], work: Path) -> dict[str, tuple[Path, float]]:
+    """Trim each clip into `work` (the originals are never touched) and measure it. {scene id: (trimmed file, seconds)}."""
+    work.mkdir(parents=True, exist_ok=True)
+    out: dict[str, tuple[Path, float]] = {}
+    for scene_id, src in clips.items():
+        dest = work / f"{scene_id}.wav"
+        done = subprocess.run(trim_command(ffmpeg, src, dest), capture_output=True, text=True)  # noqa: S603
+        if done.returncode != 0:
+            raise RuntimeError(f"ffmpeg could not read the clip for {scene_id!r}: " + (done.stderr.strip().splitlines() or ["no message"])[-1])
+        seconds = probe_seconds(ffprobe, dest)
+        if seconds < 0.2:
+            raise RuntimeError(f"the clip for {scene_id!r} is silent or empty")
+        out[scene_id] = (dest, seconds)
+    return out
 
 
 class StageRenderer:
@@ -724,7 +894,22 @@ class StageRenderer:
         dest.write_bytes(base64.b64decode(self.cdp.call("Page.captureScreenshot", format="png")["data"]))
 
 
-def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | None, ffmpeg_exe: str | None, say=print) -> int:
+def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | None, ffmpeg_exe: str | None, say=print,
+               narration: Path | None = None) -> int:
+    clips: dict[str, Path] = {}
+    if narration is not None:  # checked first, so a missing line stops the run before anything is rendered
+        if not narration.is_dir():
+            say(f"--narration: {narration.name} is not a folder.")
+            return 2
+        clips, missing, extra, dupes = find_clips(narration)
+        for f in extra:
+            say(f"warning: {f.name} matches no scene (was a scene renamed?); it is not used.")
+        if dupes:
+            say("More than one clip for: " + ", ".join(dupes) + ". Keep one for each scene.")
+        if missing:
+            say("No clip for: " + ", ".join(missing) + ". Every scene needs one (cards too), named <scene id>.wav.")
+        if dupes or missing:
+            return 2
     chrome_path = find_chrome(chrome_exe)
     if not chrome_path:
         say("No Chrome or Chromium found. Install one, or pass --chrome PATH.")
@@ -739,6 +924,14 @@ def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | No
     for d in (work, frames_dir):
         shutil.rmtree(d, ignore_errors=True)
         d.mkdir(parents=True)
+    trimmed: dict[str, tuple[Path, float]] = {}
+    if clips and ffmpeg_path:
+        ffprobe = find_ffprobe(ffmpeg_path)
+        if not ffprobe:
+            say("No ffprobe found next to ffmpeg or on the PATH.")
+            return 1
+        say("Trimming the clips...")
+        trimmed = prepare_clips(ffmpeg_path, ffprobe, clips, work / "clips")
     fonts = _font_css()
     total = len(STORYBOARD)
     frames: list[Path] = []
@@ -750,12 +943,14 @@ def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | No
         before = rig.snapshot()
         for n, scene in enumerate(STORYBOARD, 1):
             phone = None
-            if scene.card is None:
+            if scene.card is None:  # a phone or Mac scene: the page's picture
                 phone = work / f"phone-{n:02d}-{scene.id}.png"
                 walk_scene(scene, rig, driver, phone)
             else:
                 walk_scene(scene, rig, driver)  # a card has no page, but its steps (none) still run
-            stage = stage_html(scene, n, total, phone.name if phone else None, dark)
+            # The captions are the storyboard's own words (one of them says "a Mac", which a computer named Mac would trip), so
+            # the stage check looks at everything around them.
+            stage = stage_html(dataclasses.replace(scene, caption=""), n, total, phone.name if phone else None, dark)
             check_page(stage, f"stage {scene.id}")
             html_path = work / f"stage-{n:02d}-{scene.id}.html"
             html_path.write_text(stage_html(scene, n, total, phone.name if phone else None, dark, fonts), encoding="utf-8")
@@ -770,13 +965,20 @@ def make_video(out: Path, *, dark: bool, frames_only: bool, chrome_exe: str | No
     if frames_only:
         return 0
     video = out / "midstory-demo.mp4"
-    cmd = ffmpeg_command(ffmpeg_path, frames, [scene_seconds(s) for s in STORYBOARD], video)
+    seconds = {i: t[1] for i, t in trimmed.items()} if trimmed else None
+    durations = scene_durations(STORYBOARD, seconds)
+    cmd = ffmpeg_command(ffmpeg_path, frames, durations, video,
+                         clips=[trimmed[s.id][0] for s in STORYBOARD] if trimmed else None)
     say("Joining the frames with ffmpeg...")
     done = subprocess.run(cmd, capture_output=True, text=True)  # noqa: S603
     if done.returncode != 0:
         say("ffmpeg failed: " + (done.stderr.strip().splitlines() or ["no message"])[-1])
         return 1
-    say(f"{video.name}: about {video_seconds():.0f} seconds, {video.stat().st_size / 1e6:.1f} MB")
+    length = video_seconds(STORYBOARD, seconds)
+    say(f"{video.name}: about {length:.0f} seconds, {video.stat().st_size / 1e6:.1f} MB")
+    low, high = NARRATED_RANGE if seconds else TOTAL_RANGE
+    if seconds and not low <= length <= high:
+        say(f"warning: the narrated video is {length:.0f} seconds; the aim is {low:.0f} to {high:.0f}.")
     return 0
 
 
@@ -839,13 +1041,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default=str(ROOT / "build" / "demo-video"), help="where to write (default build/demo-video)")
     p.add_argument("--chrome", help="path to Chrome or Chromium")
     p.add_argument("--ffmpeg", help="path to ffmpeg")
+    p.add_argument("--narration", metavar="DIR", help="add a voiceover: one clip per scene, DIR/<scene id>.wav (or m4a, aif, mp3)")
     p.add_argument("--stills", metavar="DIR", help="make no video; write the README's screenshots into DIR")
     args = p.parse_args(argv)
+    if args.stills and args.narration:
+        p.error("--stills makes no video, so --narration does not apply")
     try:
         if args.stills:
             return make_stills(Path(args.stills).resolve(), dark=args.dark, chrome_exe=args.chrome)
         return make_video(Path(args.out).resolve(), dark=args.dark, frames_only=args.frames_only, chrome_exe=args.chrome,
-                          ffmpeg_exe=args.ffmpeg)
+                          ffmpeg_exe=args.ffmpeg,
+                          narration=Path(args.narration).resolve() if args.narration else None)
     except (LeakError, RuntimeError) as exc:
         print(f"demo_video: {exc}", file=sys.stderr)
         return 1
