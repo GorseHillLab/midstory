@@ -101,7 +101,7 @@
     for (var i = 0; i < parts.length; i++) {
       p[parts[i].type] = parts[i].value;
     }
-    return { day: p.weekday + " " + p.day + " " + p.month, clock: String(Number(p.hour) % 24) + ":" + p.minute };
+    return { day: p.weekday + " " + p.day + " " + p.month.slice(0, 3), clock: String(Number(p.hour) % 24) + ":" + p.minute };
   }
 
   if (typeof module !== "undefined" && module.exports) {

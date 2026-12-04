@@ -685,7 +685,7 @@ def test_the_script_formats_the_clock_as_the_server_does():
         pytest.skip("no node to run the page script")
     cases = [("2026-12-04T03:44:00+00:00", "America/New_York"), ("2026-12-03T05:05:00+00:00", "Europe/Berlin"),
              ("2026-12-03T00:00:00+00:00", "Pacific/Auckland"), ("2026-07-15T23:59:00+00:00", "America/Los_Angeles"),
-             ("2026-12-03T12:00:00+00:00", "UTC")]
+             ("2026-12-03T12:00:00+00:00", "UTC"), ("2026-09-08T09:05:00+00:00", "Europe/London")]  # en-GB says "Sept"
     script = (
         "const m = {exports: {}}; const doc = {addEventListener() {}, querySelector() { return null; }};"
         "new Function('module', 'document', require('fs').readFileSync(process.argv[1], 'utf8'))(m, doc);"
