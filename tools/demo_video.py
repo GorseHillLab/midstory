@@ -263,6 +263,22 @@ class LeakError(RuntimeError):
     pass
 
 
+def mac_names() -> list[str]:
+    """A Mac's own names (the local network name and the computer's name in Sharing settings). The host name Python sees can
+    be a bare "Mac" from the network, which names no one, while these two often hold the owner's name."""
+    if sys.platform != "darwin":
+        return []
+    found = []
+    for key in ("LocalHostName", "ComputerName"):
+        try:
+            done = subprocess.run(["scutil", "--get", key], capture_output=True, text=True, timeout=5)  # noqa: S603, S607
+        except (OSError, subprocess.SubprocessError):
+            continue
+        if done.returncode == 0 and done.stdout.strip():
+            found.append(done.stdout.strip())
+    return found
+
+
 def forbidden_strings() -> list[tuple[str, bool]]:
     """(needle, whole_word). Paths and the tailnet suffix match anywhere; names match only as whole words."""
     out: list[tuple[str, bool]] = [(s, False) for s in ("/Users/", "/home/", "/var/folders", "/private/", "/tmp/", ".ts.net")]
@@ -272,6 +288,7 @@ def forbidden_strings() -> list[tuple[str, bool]]:
         names += [host, host.split(".")[0]]
     except OSError:
         pass
+    names += mac_names()
     try:
         names.append(getpass.getuser())
     except Exception:  # no user name to find; nothing to forbid

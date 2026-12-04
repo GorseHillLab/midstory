@@ -209,6 +209,7 @@ def test_a_press_with_no_such_button_fails_loudly(tmp_path):
 def names(monkeypatch):
     monkeypatch.setattr(socket, "gethostname", lambda: "pat-laptop.example")
     monkeypatch.setattr(dv.getpass, "getuser", lambda: "patexample")
+    monkeypatch.setattr(dv, "mac_names", lambda: ["Pats-Example-Book", "Pat's Example Book"])
 
 
 S = "/"  # the paths are put together here so this file itself holds no path-like text for the leak scanner to flag
@@ -217,7 +218,8 @@ USERS, HOME, TAIL = f"{S}Users{S}pat", f"{S}home{S}pat", "box.tail1234." + "ts.n
 
 @pytest.mark.parametrize("bad", [
     USERS + "/notes", HOME + "/notes", "/var/folders/ab/cd", "/private/var/x", "/tmp/midstory-demo", TAIL,
-    "PAT-LAPTOP.example", "pat-laptop", "PatExample", "signed in as patexample.",
+    "PAT-LAPTOP.example", "pat-laptop", "PatExample", "signed in as patexample.", "pats-example-book",
+    "on Pat's Example Book today",
 ])
 def test_leak_check_refuses_each_forbidden_string(bad, names):
     with pytest.raises(dv.LeakError):
@@ -582,3 +584,18 @@ def test_chrome_never_touches_the_keychain(tmp_path):
     args = dv.chrome_args("chrome", tmp_path / "profile")
     assert "--headless=new" in args and "--use-mock-keychain" in args and "--password-store=basic" in args
     assert f"--user-data-dir={tmp_path / 'profile'}" in args and args[-1] == "about:blank"
+
+
+def test_mac_names_come_from_scutil_on_a_mac_only(monkeypatch):
+    calls = []
+
+    def run(cmd, **kw):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, stdout="Pats-Example-Book\n" if cmd[-1] == "LocalHostName" else "", stderr="")
+
+    monkeypatch.setattr(dv.subprocess, "run", run)
+    monkeypatch.setattr(dv.sys, "platform", "darwin")
+    assert dv.mac_names() == ["Pats-Example-Book"]  # an empty answer adds nothing
+    assert [c[-1] for c in calls] == ["LocalHostName", "ComputerName"]
+    monkeypatch.setattr(dv.sys, "platform", "linux")
+    assert dv.mac_names() == []
