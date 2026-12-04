@@ -175,7 +175,9 @@ The two hashes must match. Delete `~/midstory-check` when you are done.
 
 **Giving it to testers.** From 0.1.5 a release made with `--appcast` (below) reaches everyone on 0.1.5 or later through
 **Check for Updates…** once the feed repository is pushed. A first install still goes by hand: on the repository's **Releases**
-page on GitHub, make a new release for the tag, tick **Set as a pre-release**, attach the zip, and write short install notes:
+page on GitHub, make a new release for the tag, leave **Set as a pre-release** unticked and **Set as the latest release**
+ticked (the README's download link opens the latest release; from 0.1.5 releases are full releases), attach the zip, and write
+short install notes:
 the Mac it needs (Apple silicon, macOS 14 or newer), unzip, quit any older Midstory, drag **Midstory** to Applications and
 choose **Replace**; later versions arrive through the app. Put the zip's SHA-256 in the notes so a
 tester can check it. The repository is public, so anyone can see the page and download the zip.

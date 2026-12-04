@@ -30,6 +30,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Changed
 
+- **0.1.5 is a full release now, not a pre-release**, so the README's download link opens it directly. Later releases are
+  made the same way ([releasing](docs/releasing.md)).
+
 - **The pairing page and the not-paired page have Midstory's look.** They used to be plain black text on white. They now have the organizer's screen, title tab and filled button, with nothing live on them. To draw them, a device that is not paired may now load the style sheet and the fonts (the same fixed files for everyone, holding no data); the script, the manifest and the icons still need pairing.
 - **The repository is public, as an early preview.** No announcement yet. The guides no longer say the repository is private
   or that you need an invitation: anyone can download the Mac app from the Releases page. Security problems go through
