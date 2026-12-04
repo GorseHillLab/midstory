@@ -7,8 +7,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
-- **The demo video can have a voiceover.** `tools/demo_video.py --narration DIR` reads one recording for each scene, trims the
-  silence, makes each scene as long as its line takes to say and mixes the clips into the video. The captions stay, so it still
+- **The demo video can have a voiceover.** `tools/demo_video.py --narration DIR` reads one recording for each scene (from the
+  recorder below, or any other, such as phone voice memos), trims the silence and the tap that starts or stops a recording,
+  makes each scene as long as its line takes to say and mixes the clips into the video, with none of their tags. The captions stay, so it still
   works with the sound off. Without `--narration` the video is silent, as before.
 - **`tools/record_narration.py` records the voiceover.** A terminal tool for the person who reads the script: it shows each
   line and what is on screen, records it, plays it back and lets you keep, redo, skip or quit. Mac only. It records with

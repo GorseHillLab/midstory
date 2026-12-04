@@ -206,7 +206,8 @@ The captions are also the lines to read, and they stay on screen, so the video s
    Every scene needs a clip (the title and closing cards too). If one is missing, the tool lists them and stops (exit 2) before it
    renders anything; a file that matches no scene gets a warning, because a renamed scene leaves its clip behind. Clips named
    `<scene id>.wav`, `.m4a`, `.aif`, `.aiff` or `.mp3` all work. Your files are never changed: the tool trims the silence at both
-   ends of a copy in the work folder.
+   ends of a copy in the work folder, along with the tap that starts or stops a phone recording. No file's tags reach the video
+   (a voice memo's title can be the place where it was recorded).
 
 Each scene lasts as long as its line takes to say, plus a short lead-in after the fade, a short tail and half the pause it has
 in the silent video. The clips are mixed into one track and set to a steady volume, and the audio is in the same `midstory-demo.mp4`. The tool prints the
