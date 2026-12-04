@@ -16,6 +16,7 @@ from test_lookout_firstrun import req as first_req
 from test_lookout_firstrun import start, world  # noqa: F401 - `world` is a fixture
 from test_lookout_pagecode import cookie_of, page_code, redeem
 
+from midstory.agents import FAILURE_SENTENCES
 from midstory.lookout import live, render, server
 
 STATIC = Path(server.__file__).resolve().parent / "static"
@@ -28,8 +29,9 @@ LIVE_PARTS = ('class="strip"', 'class="status"', "/static/lookout.js", 'class="o
 FONTS = ("DotGothic16-Regular.woff2", "AtkinsonHyperlegible-Regular.woff2", "AtkinsonHyperlegible-Bold.woff2")
 
 
-def job(failing=False, ok=False):
-    return SimpleNamespace(failing=failing, last_ok=datetime(2026, 12, 2, tzinfo=timezone.utc) if ok else None)
+def job(failing=False, ok=False, reason=None):
+    return SimpleNamespace(failing=failing, last_ok=datetime(2026, 12, 2, tzinfo=timezone.utc) if ok else None,
+                           streak_status="failed" if failing else None, streak_reason=reason if failing else None)
 
 
 def summary(jobs=(), asks=0, blockers=0):
@@ -207,6 +209,23 @@ def test_status_item_rules():
     assert items(summary([job(failing=True, ok=True)]), True)[0] == ("Timer", "bad", "Timer failing")
     assert items(None, True)[0] == ("Timer", "unknown", "--")
     assert items(summary(), False)[2] == ("Claude", "bad", "Claude not found")
+
+
+def test_a_job_failing_for_claudes_reason_names_claude_not_the_timer():
+    def items(*a, **k):
+        return [(i.name, i.state, i.words) for i in live.status_items(*a, **k)]
+
+    signed_out = job(failing=True, ok=True, reason=FAILURE_SENTENCES["not_signed_in"])
+    limit = job(failing=True, ok=True, reason=FAILURE_SENTENCES["usage_limit"])
+    other = job(failing=True, ok=True, reason="The agent run failed, so nothing was proposed.")
+    assert items(summary([signed_out, signed_out]), True) == [
+        ("Timer", "ok", ""), ("Lookout", "ok", ""), ("Claude", "bad", "Claude signed out")]
+    assert items(summary([limit]), True)[::2] == [("Timer", "ok", ""), ("Claude", "bad", "Claude at its limit")]
+    # a failure Midstory can't name is still the timer's, and Claude is named too when its reason is known
+    assert items(summary([signed_out, other]), True)[::2] == [("Timer", "bad", "Timer failing"), ("Claude", "bad", "Claude signed out")]
+    assert items(summary([other]), True)[2] == ("Claude", "ok", "")
+    # no `claude` on the PATH wins over what the last runs said
+    assert items(summary([signed_out]), False)[2] == ("Claude", "bad", "Claude not found")
 
 
 def test_a_page_still_draws_when_the_status_cannot_be_read(env, monkeypatch):

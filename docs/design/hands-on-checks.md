@@ -502,7 +502,8 @@ With nothing waiting and the timers installed, open the Mac window and the phone
 Should happen: under the title tab one pale line reads "Timer · Lookout · Claude" and the owl sleeps. Make a question wait
 (`"$MS" ask live meeting-notes.daily --home <home>`): the Waiting button and the tab show a count and the owl wakes; the status
 line does not change. Then make something wrong (remove the timers, or run with no `claude` command on the path): that item
-becomes a dark block that says what is wrong ("Timer failing" or "Claude not found") with a link to Status.
+becomes a dark block that says what is wrong ("Timer failing" or "Claude not found") with a link to Status. A job that failed
+because Claude is signed out shows "Claude signed out" there instead of "Timer failing".
 Write down: quiet when well (yes/no) ___; count on Waiting (yes/no) ___; the problem named in words (yes/no) ___
 
 ### C.2 Page buttons, F-keys, Prev and Next

@@ -349,8 +349,9 @@ _NEXT = {
 _CAUSE_OF = {sentence: key for key, sentence in FAILURE_SENTENCES.items()}
 
 
-def _cause(h: JobHealth) -> str | None:
-    """The recognised cause of a job's failing streak, if its newest run's reason is one of the runner's fixed cause sentences."""
+def recognised_cause(h: JobHealth) -> str | None:
+    """The recognised cause of a job's failing streak (a key of `agents.FAILURE_SENTENCES`), if its newest run's reason is one
+    of the runner's fixed cause sentences."""
     return _CAUSE_OF.get(h.streak_reason or "") if h.streak_status == "failed" else None
 
 
@@ -364,7 +365,7 @@ def _failing_line(h: JobHealth, now: datetime, *, with_reason: bool = True) -> s
     since = ""
     if h.consecutive_failures > 1 and h.failing_since is not None:
         since = f" {h.consecutive_failures} times in a row, since {_ago(h.failing_since, now)}"
-    cause = _cause(h)
+    cause = recognised_cause(h)
     if cause:  # the cause's own sentence says what to do, and is fixed text, so alerts may carry it
         return f"{h.job} {what}{since}. {FAILURE_SENTENCES[cause]}"
     nxt = _NEXT.get(h.streak_status or "", _NEXT["failed"])
@@ -399,18 +400,19 @@ def render_text(s: Summary) -> str:
     failing = [h for h in s.jobs if h.failing]
     by_cause: dict[str, list[JobHealth]] = {}
     for h in failing:
-        if (c := _cause(h)) is not None:
+        if (c := recognised_cause(h)) is not None:
             by_cause.setdefault(c, []).append(h)
     said: set[str] = set()
     for h in failing:
-        c = _cause(h)
+        c = recognised_cause(h)
         if c is None or len(by_cause[c]) < 2:
             lines.append(_failing_line(h, s.now))
         elif c not in said:  # several jobs with one cause: say it once
             said.add(c)
-            since = min(x.failing_since for x in by_cause[c] if x.failing_since is not None)
+            since = min((x.failing_since for x in by_cause[c] if x.failing_since is not None), default=None)
+            when = f" since {_ago(since, s.now)}" if since is not None else ""
             tail = "" if c == "usage_limit" else " They will run again at their next time."
-            lines.append(f"{len(by_cause[c])} jobs could not run since {_ago(since, s.now)}: {FAILURE_SENTENCES[c]}{tail}")
+            lines.append(f"{len(by_cause[c])} jobs could not run{when}: {FAILURE_SENTENCES[c]}{tail}")
     lines.extend(s.problems)
 
     if s.jobs:

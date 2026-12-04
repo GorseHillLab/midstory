@@ -47,8 +47,9 @@ and they are read-only and say "Change this on your computer". You can still ans
 then four round buttons. On a phone they run along the bottom; in a window wider than about 900 pixels they run down the left
 and **Waiting** shows two panes, the list of waiting questions beside the open one. One thin line under the title tab reads
 "Timer · Lookout · Claude" while all is well. When something needs a look, that part turns into a dark block that says what is
-wrong ("Timer failing", "Claude not found"); a state Midstory can't tell cheaply shows as "--". While a question blocks a job,
-a block says "A job is waiting on you". Questions that wait are counted on the **Waiting** button and its tab. **Waiting**
+wrong ("Timer failing", "Claude not found", "Claude signed out", "Claude at its limit"); a state Midstory can't tell cheaply
+shows as "--". While a question blocks a job, a block says "A job is waiting on you". Questions that wait are counted on the
+**Waiting** button and its tab. **Waiting**
 shows one question at a time: use **Prev** and **Next**, or PageUp and PageDown, and the suggested answer is the filled button.
 The owl sleeps when nothing waits. A change shows as a bold **+** for what is added and a **−** with the text struck through for
 what is removed.

@@ -24,7 +24,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 - When Claude Code signs out (or reaches its usage limit) in the middle of the week, the status now says so once, for all the
   jobs it stopped, with the right step (sign in, or wait for the reset) and that they run again at their next time. It used to
-  give one line per job, each ending "Run it again; if it keeps failing, look at its log."
+  give one line per job, each ending "Run it again; if it keeps failing, look at its log." The status line under the title
+  says "Claude signed out" or "Claude at its limit" then, not "Timer failing".
 - `midstory transcripts audio-run` exits 1 when no speech-to-text program can be used (it said why, but exited 0), and
   the Sources page shows that run as an error.
 - `midstory ask answer ID yes` on a question that files changes now says the change was made and prints the `midstory undo`

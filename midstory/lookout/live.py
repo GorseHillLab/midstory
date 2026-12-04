@@ -23,10 +23,21 @@ def claude_found() -> bool:
     return shutil.which("claude") is not None
 
 
+# A job failing for one of these reasons is Claude's problem, not the timer's: the line names Claude instead.
+CLAUDE_WORDS = {"not_found": "Claude not found", "not_signed_in": "Claude signed out", "usage_limit": "Claude at its limit"}
+
+
 def status_items(summary: status_mod.Summary | None, claude: bool) -> tuple[Status, ...]:
+    failing = [h for h in summary.jobs if h.failing] if summary is not None else []
+    causes = {status_mod.recognised_cause(h) for h in failing}
+    claude_words = next((w for c, w in CLAUDE_WORDS.items() if c in causes), None)
+    if not claude:
+        claude_words = CLAUDE_WORDS["not_found"]
     if summary is None:
         timer = Status("Timer", UNKNOWN, "--")
-    elif any(h.failing for h in summary.jobs):
+    elif failing and None not in causes:
+        timer = Status("Timer")  # every failing job failed for a reason of Claude's; the timer did its part
+    elif failing:
         timer = Status("Timer", BAD, "Timer failing")
     elif any(h.last_ok is not None for h in summary.jobs):
         timer = Status("Timer")
@@ -35,7 +46,7 @@ def status_items(summary: status_mod.Summary | None, claude: bool) -> tuple[Stat
     return (
         timer,
         Status("Lookout"),  # this page is being served by it
-        Status("Claude") if claude else Status("Claude", BAD, "Claude not found"),
+        Status("Claude", BAD, claude_words) if claude_words else Status("Claude"),
     )
 
 
