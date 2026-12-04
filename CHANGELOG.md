@@ -7,6 +7,7 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
+- **The guides have pictures.** [The first hour](docs/first-hour.md), [the Lookout on your desktop](docs/lookout-on-your-desktop.md), [the Lookout on your phone](docs/lookout-on-your-phone.md), [the apps guide](docs/apps.md) and [privacy](docs/privacy.md) now show the page or button each step names: the first-run setup page, Setup, Sources, Jobs, Privacy, Today, the pairing page, the decision card and Undo. They are renders of the real Lookout pages on the demo's invented notes, made by `tools/demo_video.py --stills` (no screen captures).
 - **The demo video can have a voiceover.** `tools/demo_video.py --narration DIR` reads one recording for each scene (from the
   recorder below, or any other, such as phone voice memos), trims the silence and the tap that starts or stops a recording,
   makes each scene as long as its line takes to say and mixes the clips into the video, with none of their tags. The captions stay, so it still
