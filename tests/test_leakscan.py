@@ -417,6 +417,53 @@ def test_allow_file_cannot_allow_names(tmp_path, names_file):
     assert_no_term(out, err)
 
 
+def _blob(data):
+    import hashlib
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+
+def test_allow_entry_for_one_exact_version_covers_that_content_only(tmp_path):
+    body = "mail " + BAD_EMAIL + "\n"
+    (tmp_path / "doc.md").write_text(body)
+    (tmp_path / ".leakscan-allow").write_text("doc.md@%s email  # reviewed old version\n" % _blob(body.encode()))
+    code, out, _ = run(["--paths", "doc.md", "--generic-only"], tmp_path)
+    assert code == 0, out
+    # any change to the file is a new version: scanned as usual
+    (tmp_path / "doc.md").write_text(body + "more\n")
+    code, out, _ = run(["--paths", "doc.md", "--generic-only"], tmp_path)
+    assert code == 1 and "email" in rules(out), out
+    # the same content under another path is not covered either
+    (tmp_path / "doc.md").write_text(body)
+    (tmp_path / "other.md").write_text(body)
+    code, out, _ = run(["--paths", "doc.md", "other.md", "--generic-only"], tmp_path)
+    assert code == 1 and "other.md:1: email" in out and "doc.md:1" not in out, out
+
+
+def test_a_blob_id_after_at_passes_only_in_the_allow_file(tmp_path):
+    hexid = "b" * 20 + "0123456789abcdef0123"
+    (tmp_path / ".leakscan-allow").write_text("doc.md@%s email  # reviewed\n" % hexid)
+    (tmp_path / "doc.md").write_text("token x@%s\n" % hexid)
+    code, out, _ = run(["--paths", ".leakscan-allow", "doc.md", "--generic-only"], tmp_path)
+    assert code == 1 and "doc.md:1: secret" in out and ".leakscan-allow:1" not in out, out
+
+
+@pytest.mark.parametrize("suffix", ["@abc123", "@" + "A" * 40, "@" + "a" * 39])
+def test_allow_entry_with_a_bad_version_id_is_refused(tmp_path, suffix):
+    (tmp_path / "doc.md").write_text("mail " + BAD_EMAIL + "\n")
+    (tmp_path / ".leakscan-allow").write_text("doc.md%s email  # bad id\n" % suffix)
+    code, out, _ = run(["--paths", "doc.md", "--generic-only"], tmp_path)
+    assert code == 1 and "email" in rules(out) and "allow-file" in rules(out), out
+
+
+def test_exact_version_entry_cannot_allow_names(tmp_path, names_file):
+    body = "met " + TERM_PERSON + "\n"
+    (tmp_path / "a.md").write_text(body)
+    (tmp_path / ".leakscan-allow").write_text("a.md@%s names  # nope\n" % _blob(body.encode()))
+    code, out, err = run(["--paths", "a.md"], tmp_path, names=names_file)
+    assert code == 1 and "names: category" in out and "cannot be allowed" in out
+    assert_no_term(out, err)
+
+
 # ---- git: pre-push, tree, worktree --------------------------------------------------------
 
 def git(repo, *args, env=None):
@@ -546,6 +593,23 @@ def test_pre_push_new_remote_scans_all_history(tmp_path):
     assert code == 1
     assert "gone.md:1: tailnet" in out, out          # added and removed before the tip
     assert "session-link" in rules(out), out         # message of the oldest commit
+
+
+def test_pre_push_reviewed_old_version_passes_and_new_content_is_still_caught(tmp_path):
+    repo = make_repo(tmp_path / "r")
+    old = "host " + ".".join(["192", "168", "0", "9"]) + "\n"
+    commit(repo, {"t.md": old}, "first")
+    commit(repo, {"t.md": "host nas-example.internal\n"}, "reword it")
+    entry = "t.md@%s tailnet  # reviewed old version\n" % _blob(old.encode())
+    tip = commit(repo, {".leakscan-allow": entry}, "allow the reviewed old version")
+    bare = _bare(tmp_path / "new.git")
+    git(repo, "remote", "add", "fresh", str(bare))
+    code, out, err = run(["--pre-push", "--generic-only", "fresh", str(bare)], repo, stdin=push_line(tip))
+    assert code == 0, out + err
+    # a new leak in the same file, even the same rule, is a new version and is caught
+    tip2 = commit(repo, {"t.md": "host " + ".".join(["192", "168", "0", "10"]) + "\n"}, "new leak")
+    code, out, _ = run(["--pre-push", "--generic-only", "fresh", str(bare)], repo, stdin=push_line(tip2))
+    assert code == 1 and "t.md:1: tailnet" in out, out
 
 
 def test_pre_push_only_the_target_remotes_refs_count(tmp_path):

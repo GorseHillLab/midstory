@@ -256,7 +256,7 @@ Run by the maintainer, never by an automated helper. The tests run them with sta
 
 For the maintainer and CI.
 
-- `tools/leakscan.py` (1120 lines) **(S)**: The leak scanner: stops anything that identifies a real person, employer, account or machine from entering the repository or its history.
+- `tools/leakscan.py` (1158 lines) **(S)**: The leak scanner: stops anything that identifies a real person, employer, account or machine from entering the repository or its history.
 - `tools/release.py` (300 lines): Version bump, changelog section and wheel check; never tags, pushes or publishes.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
@@ -288,7 +288,7 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `.githooks/pre-push` (10 lines) **(S)**: Runs the leak scanner before every push.
 - `.github/workflows/test.yml` (20 lines): Runs the tests on Linux and macOS.
 - `.github/workflows/leakscan.yml` (10 lines): Runs the leak scanner in CI.
-- `.leakscan-allow` (20 lines): Lines the leak scanner is told to let through; each needs a reason.
+- `.leakscan-allow` (42 lines): Lines the leak scanner is told to let through; each needs a reason. A `path@<blob id>` entry covers one exact old version of a file only (history kept as it was).
 - `docs/install.md` (200 lines): Installing Midstory.
 - `docs/first-hour.md` (260 lines): Setting up and the first hour.
 - `docs/safety.md` (140 lines): What keeps your notes safe.

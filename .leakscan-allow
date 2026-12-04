@@ -26,3 +26,17 @@ apps/apple/MidstoryKit/Tests/MidstoryKitTests/TailscaleSetupTests.swift web-addr
 midstory/tailscale_setup.py web-address  # Tailscale's own sign-in page: the one host a link from `tailscale serve` is accepted for
 tests/test_tailscale_setup.py web-address  # tests that only Tailscale's sign-in page is accepted, with look-alike addresses that must be refused
 docs/design/security-read.md web-address  # names Tailscale's sign-in page as the only link the command hands the app
+# History only (12-04, so the full history can go to GitHub, the maintainer's choice): each entry below is one exact old
+# version of a file (path@blob id), reviewed; it covers that content and nothing else. All are invented test values
+# written before the tailnet, web-address and local-host rules got stricter; later versions reword them and pass.
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/MacAppTests.swift@765ae04648c5649a040480ee8eaf7d1397160b2d tailnet  # an invented tailnet address in a cookie test
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PairingLinkTests.swift@7df483bce5052e3bccba4cbd4f0dbe52f8fd610b tailnet  # invented look-alike hosts a pairing link must refuse
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PairingLinkTests.swift@7df483bce5052e3bccba4cbd4f0dbe52f8fd610b web-address  # the same invented look-alike hosts
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift@4cea86965d6de8593e528eb66d31fd798335626a tailnet  # invented tailnets and look-alike hosts in the pairing tests
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift@4cea86965d6de8593e528eb66d31fd798335626a web-address  # the same invented hosts
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift@b9bb8e6b7deea110698727ff0d33da452764a3ed tailnet  # invented tailnets and look-alike hosts in the pairing tests
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift@b9bb8e6b7deea110698727ff0d33da452764a3ed web-address  # the same invented hosts
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift@511757a8920b235b1e366aeb73bcaec8f61e78df tailnet  # invented tailnets and look-alike hosts in the pairing tests
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift@511757a8920b235b1e366aeb73bcaec8f61e78df web-address  # the same invented hosts
+tests/test_report.py@a37898adde9980972e439c315b255ac307c17831 local-host  # an invented home-network host name the report must hide
+midstory/lookout/static/fonts/OFL-VT323.txt@bcb092f7e62f6e0455177e95e75cf8a6b822911f email  # the retired VT323 font's licence names its designer, as every copy of it does; it shipped unchanged

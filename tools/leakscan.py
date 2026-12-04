@@ -24,11 +24,16 @@ are never printed: a names finding shows the path, line, category and names-file
 
 Exceptions for generic rules live in a tracked `.leakscan-allow` file, one entry per line:
 `path rule-id  # reason` (path may be a glob). Names findings cannot be allowed.
+An entry may name one exact version of a file, `path@BLOB rule-id  # reason`, where BLOB is the
+40-character id `git hash-object` gives that content. It covers that content only: an old version
+that was reviewed can go out with the history, while any change to the file is scanned as usual.
+With --pre-push, the pushed tip's `.leakscan-allow` applies to every commit being pushed.
 """
 import argparse
 import base64
 import binascii
 import fnmatch
+import hashlib
 import html
 import os
 import re
@@ -524,6 +529,8 @@ def scan_line(line, basename):
                 pre = line[max(0, m.start() - 8):m.start()].lower()
                 if pre.endswith(HASH_PREFIXES):
                     continue
+                if basename == ALLOW_FILE and pre.endswith("@") and len(m.group(0)) == 40:
+                    continue  # an exact-version entry's blob id, `path@BLOB`
                 out.append(("secret", "long hex string (%s)" % mask(m.group(0))))
             for m in B64_RE.finditer(line):
                 s = m.group(0)
@@ -704,12 +711,15 @@ class Scanner:
         self.findings = []   # (path, line, rule, detail)
         self.warnings = []
         self.display = {}    # path -> printable path, when the path itself holds a names term
+        self.blob = None     # git blob id of the file being scanned, for exact-version allow entries
+        self.finding_blobs = []  # one per finding: the blob id it was found in, or None
 
     def shown(self, path):
         return self.display.get(path, path)
 
     def add(self, path, line, rule, detail):
         self.findings.append((path, line, rule, detail))
+        self.finding_blobs.append(self.blob)
 
     def _names_text(self, path, text, line_offset=0):
         if self.names is None:
@@ -727,6 +737,13 @@ class Scanner:
                 self.display[path] = self.names.redact(path)
 
     def scan_file(self, path, data):
+        self.blob = blob_id(data)
+        try:
+            self._scan_file(path, data)
+        finally:
+            self.blob = None
+
+    def _scan_file(self, path, data):
         self.scan_path_name(path)
         text = decode_text(data)
         if text is None:
@@ -749,6 +766,14 @@ class Scanner:
         for line, rule, detail in scan_text_generic(text, ""):
             self.add(label, line, rule, detail)
         self._names_text(label, text)
+
+
+def blob_id(data):
+    """The id git gives this content as a blob (`git hash-object`, SHA-1 object names)."""
+    return hashlib.sha1(b"blob %d\x00" % len(data) + data).hexdigest()
+
+
+_EXACT = re.compile(r"^(.+)@([0-9a-f]{40})$")
 
 
 def decode_text(data):
@@ -777,6 +802,10 @@ def parse_allow(text, source):
         if len(parts) != 2:
             problems.append((source, n, "allow-file", "expected `path rule-id  # reason`; entry ignored"))
             continue
+        if re.search(r"@[0-9A-Fa-f]+$", parts[0]) and not _EXACT.match(parts[0]):
+            problems.append((source, n, "allow-file",
+                             "an exact version is `path@` and a 40-character lowercase blob id; entry ignored"))
+            continue
         if parts[1] in ("names", "identity", "commit-date"):
             problems.append((source, n, "allow-file", "%s findings cannot be allowed; entry ignored" % parts[1]))
             continue
@@ -788,16 +817,29 @@ def parse_allow(text, source):
     return entries, problems
 
 
-def apply_allow(findings, entries):
+def _entry_matches(pattern, rule, path, f_rule, blob):
+    if rule != f_rule:
+        return False
+    m = _EXACT.match(pattern)
+    if m:  # one exact version of a file: the finding must come from that very blob
+        pattern = m.group(1)
+        if blob != m.group(2):
+            return False
+    return pattern == path or fnmatch.fnmatchcase(path, pattern)
+
+
+def apply_allow(findings, entries, blobs=None):
+    """`blobs`, when given, holds the blob id each finding was found in (None outside a file)."""
     if not entries:
         return findings
     keep = []
-    for f in findings:
+    for i, f in enumerate(findings):
         path, _l, rule, _d = f
         if rule in ("names", "identity", "commit-date", "allow-file"):
             keep.append(f)
             continue
-        if any(r == rule and (p == path or fnmatch.fnmatchcase(path, p)) for p, r in entries):
+        blob = blobs[i] if blobs is not None and i < len(blobs) else None
+        if any(_entry_matches(p, r, path, rule, blob) for p, r in entries):
             continue
         keep.append(f)
     return keep
@@ -1086,7 +1128,7 @@ def main(argv=None):
         allow, problems = run_worktree(scanner)
     else:
         allow, problems = run_paths(scanner, args.paths)
-    findings = apply_allow(scanner.findings, allow) + problems
+    findings = apply_allow(scanner.findings, allow, scanner.finding_blobs) + problems
     seen, uniq = set(), []
     for f in findings:
         if f not in seen:

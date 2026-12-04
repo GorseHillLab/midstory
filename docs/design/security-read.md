@@ -182,7 +182,10 @@ All of this is visible in the repository; none of it replaces an outside read.
   It scans files, commit messages, author and committer identities and ref names for identifying material (real names from a private
   list, home paths, hosts, accounts, postcodes and the like), including disguised forms, and treats any binary file as a finding
   unless `.leakscan-allow` lists it. Its tests are `tests/test_leakscan.py`. Its job is to keep one person's data out of a public
-  repository; it is not a defence against a hostile contributor.
+  repository; it is not a defence against a hostile contributor. A push to a new remote scans every commit under today's rules, so an
+  old file version written before a rule got stricter can be listed by its exact content (`path@<blob id> rule`, "history only"
+  in `.leakscan-allow`): that entry covers that content alone, and any change to the file is scanned as usual. Names findings can
+  never be listed. The full history went to GitHub this way on 12-04 (ten invented test values and a retired font's licence).
 - **Hands-on checks** on real devices are written up in [hands-on-checks.md](hands-on-checks.md); the results are recorded in
   `native-apps.md`.
 
