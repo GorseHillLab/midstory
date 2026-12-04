@@ -37,9 +37,10 @@ battery level, and the status rules say never guess.
   nothing.
 - **Safari 17.0 must run it** (the Mac and iPhone apps show these pages in a web view): colours that follow the system use
   `prefers-color-scheme`, never `light-dark()`. (`color-mix()` is fine.)
-- **Before a device is paired there is no live state:** the pair page and the not-paired page stay plain, with no style sheet.
-  The first-run pages get the look with bare chrome: the screen and the title tab only, with no status line, no strip, no counts
-  and no owl. The static files are served exactly where `lookout.css` always was, behind the same gates.
+- **Before a device is paired there is no live state:** the pair page and the not-paired page get the look with bare chrome, like
+  the first-run pages: the screen and the title tab only, with no clock, status line, strip, counts or owl, and the filled button
+  on the pair page. An unpaired device may load the style sheet and the three fonts, nothing else: they are the same fixed files
+  for everyone and hold no data. The script, the manifest and the icons stay behind pairing.
 - **The page buttons are the one thing fixed to an edge:** the bottom on a phone, the left on a computer. On a phone the strip
   pads itself with the bottom safe-area inset (`env(safe-area-inset-bottom)`), and the page leaves room for it, so nothing hides
   under it.

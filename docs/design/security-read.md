@@ -222,7 +222,7 @@ All of this is visible in the repository; none of it replaces an outside read.
   Funnel flag left over from an earlier `funnel` run.
 - **What the Lookout trusts about the network.** Over Tailscale it relies on Tailscale for transport encryption and for who can
   reach the port; the Lookout itself speaks plain HTTP, and the phone requires an `https` link from `tailscale serve`. Anyone who can
-  reach the port sees only the pairing page and refusals without a valid code or token. On a shared tailnet an attacker can host a
+  reach the port sees only the pairing page, the not-paired page, the style sheet and fonts (the same fixed files for everyone, holding no data) and refusals without a valid code or token. On a shared tailnet an attacker can host a
   `.ts.net` name of their own, which the phone's host prompt is meant to expose to the person. Another user of the same Mac can
   connect to the loopback port; the app's proof check protects an app's token from a fake server, the browser path has no such check
   ([native-apps.md](native-apps.md) section 6). `_is_local` trusts the socket address and forwarding headers, so a local reverse
