@@ -11,7 +11,7 @@ private enum NoteTarget: Hashable {
 
     var label: String {
         switch self {
-        case .line(let l): return l.text
+        case .line(let l): return NoteLineLabel.clean(l.text)
         case .ask(_, _, let title): return title
         }
     }
