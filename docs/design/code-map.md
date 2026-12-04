@@ -264,7 +264,7 @@ For the maintainer and CI.
 
 ## README images
 
-Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills docs/images` (except `iphone-demo.png`). Binary
+Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills docs/images` (except `iphone-demo.png` and `mac-app.png`). Binary
 files, shown in the README.
 
 - `docs/images/phone-decision.png`: A decision card waiting for a yes, in the organizer look (phone, 390 wide).
@@ -272,6 +272,7 @@ files, shown in the README.
 - `docs/images/phone-undo.png`: The Changes page with an Undo button for each change (phone).
 - `docs/images/desktop-lookout.png`: The Lookout's Waiting page as a companion window: four buttons, the waiting list, the decision with its buttons (1280 by 800).
 - `docs/images/iphone-demo.png`: The iPhone app's demo (a real capture from the iOS Simulator, status bar set to 9:41), made by hand, not by `--stills`.
+- `docs/images/mac-app.png`: The Mac app's window on Waiting, in dark mode (Night colours), on the demo's invented notes with its background services running: a real window capture made by hand, not by `--stills`.
 
 ## Docs and project files
 

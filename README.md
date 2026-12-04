@@ -39,6 +39,11 @@ Changed your mind? Every change has an Undo button.
 
 The iPhone app works before you pair it: its demo answers questions on invented notes, with no Mac needed.
 
+<img src="docs/images/mac-app.png" alt="The Midstory Mac app's window in its dark colours: the Waiting page with two waiting questions, a card asking whether to file seven changes from meeting notes with File them and Not these buttons, and Pair a phone at the top right" width="600">
+
+On a Mac, the Midstory app keeps the Lookout in its own window and sets up the background services with one button. In dark mode it uses
+the Night colours.
+
 ## Try it
 
 ```
