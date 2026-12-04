@@ -188,7 +188,8 @@ the leaf's organizational unit; none can be attached to by a debugger (`get-task
 carries `disable-library-validation` (see `apps/apple/Entitlements/entitlements.map`), and nothing carries any other
 entitlement. On the ad hoc build that `build-mac.sh` makes for testing, it fails with a list: no team and no timestamp.
 It does not prove that Apple accepts the app (that is the notarization step) or that the app runs: after a release, run the
-checks in `docs/design/hands-on-checks.md` on the signed build.
+checks in `docs/design/hands-on-checks.md` on the signed build, starting with 5a (the new version installed over the previous
+one), before anyone else gets it.
 
 ### Updates (Sparkle 2)
 

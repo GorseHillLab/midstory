@@ -204,6 +204,7 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchInbox.swift` (190 lines): The phone's side of a recording from the watch.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchOutbox.swift` (160 lines): The watch's outbox (pure logic).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchNoteIDs.swift` (20 lines): Which notes came from the watch (ids only).
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/WaitUntil.swift` (20 lines): Waiting for something that takes a moment to come up (the Lookout after its service is installed or restarted).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift` (308 lines): A stand-in Lookout inside the app, with invented data, for demos. It answers, undoes (the question comes back), dismisses and ticks, in memory.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoFonts.swift` (25 lines): The bundled font files, carried inline in the demo pages.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/NoteLineLabel.swift` (50 lines): A Markdown line as a person reads it (no marker, box or link brackets).

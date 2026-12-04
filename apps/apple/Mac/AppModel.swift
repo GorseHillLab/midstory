@@ -395,7 +395,13 @@ final class AppModel: ObservableObject {
     func connect() async {
         guard let commands = commands else { return }
         let target = Origin.loopback(port: configuredPort)
-        guard await lookoutAnswers(on: target) else {
+        // Just after an install, or a new build restarting the services on its own code, the Lookout takes a moment to listen:
+        // when this home's services are installed, give it up to 20 seconds before saying they aren't running.
+        let installed = FileManager.default.fileExists(atPath: homePath + "/state/service.json")
+        let answers = installed
+            ? await WaitUntil.ready(timeout: 20) { await self.lookoutAnswers(on: target) }
+            : await lookoutAnswers(on: target)
+        guard answers else {
             AppLog.log(.services, "the Lookout does not answer on its port \(configuredPort)")
             phase = .needsServices
             statusLine = "Background services not installed"

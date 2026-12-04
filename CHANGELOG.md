@@ -10,6 +10,13 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - **Waiting's cards are plainer.** The small empty box and the "!" on every question card (and the box on each line of the list
   beside them) are gone: they looked pressable but did nothing, and a mark on every card singled nothing out.
 
+### Fixed
+
+- **The Mac app no longer says the background services aren't running just after it set them up.** After **Install background
+  services**, or when a new copy of the app first opens and restarts the services on its own code, it checked once, a moment
+  before the Lookout was listening, and kept saying they weren't running until you pressed **Check again**. It now gives the
+  Lookout up to 20 seconds to answer.
+
 ## 0.1.4 - 2026-12-04 (preview)
 
 A fifth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.4`. Like 0.1.3 it is for Apple-silicon

@@ -139,6 +139,16 @@ Should happen: two keychain items (the app's, and the one ending `#window`); `de
 window"; no token appears in the output.
 Write down: which keychain holds them (login or another) ___
 
+### 5a. A new version over the previous one (before every release)
+
+With the previous release installed and its services running for a test home, quit it, put the new build in its place (drag it
+into Applications and choose **Replace**) and open it.
+
+Should happen: the window goes straight to the Lookout with no "background services aren't running" line and no keychain
+prompt; within about 20 seconds at most it shows Waiting. `launchctl print gui/$(id -u)/midstory.lookout.<hash>` (or the
+plists in `~/Library/LaunchAgents`) name the new copy's runtime, and the timer still ticks.
+Write down: anything you had to press to get there ___
+
 ### 6. The menu bar count and a banner
 
 Make a question wait in the new home:

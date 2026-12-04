@@ -45,7 +45,8 @@ run through it). If the app can't find the `claude` command it says so in a bann
    carry on. With a home that already exists, the window opens the Lookout.
 6. **Install the background services.** They keep the timer and the Lookout running when the window is closed. If they aren't
    running, the window says so and offers **Install background services** (and **Check again**). It is the same step as the
-   Setup tab's button. If the command line already owns this home's services, the app asks before it takes them over.
+   Setup tab's button. If the command line already owns this home's services, the app asks before it takes them over. Just after
+   an install (or when a new copy of the app first opens) the Lookout takes a few seconds to start; the window waits for it.
 
 ### The window
 
