@@ -15,7 +15,7 @@ struct SettingsView: View {
                     HStack {
                         OrganizerTab(text: "Settings", size: 20)
                         Spacer()
-                        Button("DONE") { isPresented = false }
+                        Button("Done") { isPresented = false }
                             .buttonStyle(OrganizerButtonStyle(minHeight: 44)).frame(width: 110)
                     }
                     VStack(alignment: .leading, spacing: 18) {
@@ -60,7 +60,9 @@ struct SettingsView: View {
             if !model.heldNotes.isEmpty {
                 Text("\(model.heldNotes.count) made for another Mac are held. Open Record, on More, to send or delete them.").font(Organizer.small)
             }
-            HStack { Spacer(); Button("Try again now") { Task { await model.retryNow() } }.buttonStyle(OrganizerButtonStyle()); Spacer() }
+            if !waiting.isEmpty {
+                HStack { Spacer(); Button("Try again now") { Task { await model.retryNow() } }.buttonStyle(OrganizerButtonStyle()); Spacer() }
+            }
         }
     }
 
