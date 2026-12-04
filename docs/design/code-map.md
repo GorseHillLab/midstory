@@ -268,7 +268,7 @@ For the maintainer and CI.
 ## README and guide images
 
 Screenshots of the demo's invented notes, made by `tools/demo_video.py --stills DIR` into a temporary folder and copied in by
-hand after a look (except `iphone-demo.png` and `mac-app.png`; see [testing Midstory](../testing-midstory.md)). Binary files,
+hand after a look (except `iphone-demo.png` and `mac-app.png`; see [the demo video and pictures](../demo-video-and-pictures.md)). Binary files,
 shown in the README and the guides.
 
 - `docs/images/phone-decision.png`: A decision card waiting for a yes, in the organizer look (phone, 390 wide).
@@ -309,7 +309,9 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `docs/lookout-on-your-desktop.md` (150 lines): Answering asks from a desktop.
 - `docs/lookout-on-your-phone.md` (140 lines): Answering asks from a phone.
 - `docs/claude-code-plugin.md` (80 lines): The Claude Code plugin.
-- `docs/testing-midstory.md` (140 lines): For testers: what to try and how to send a report.
+- `docs/testing-midstory.md` (170 lines): For anyone trying Midstory: what to try and how to send a report.
+- `docs/demo-video-and-pictures.md` (80 lines): For contributors: making the demo video, its voiceover and the README pictures.
+- `.github/ISSUE_TEMPLATE/tester-report.yml` (60 lines): The issue form for tester reports.
 - `docs/releasing.md` (270 lines): For the maintainer: version, changelog, signed Mac releases, updates and the iPhone script.
 - `docs/design/security-read.md` (270 lines): A guide for an outside security read.
 - `docs/design/code-map.md` (270 lines): This page.

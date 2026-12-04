@@ -20,6 +20,8 @@ Ground rules:
 - **Tests.** Run `uv run pytest` before you push. Tests never touch the network, your real home folder or a real notes folder.
 - **Finding your way.** [The code map](docs/design/code-map.md) lists every source file (a new one needs a line there; a test checks), and
   [the security-read guide](docs/design/security-read.md) explains the trust boundaries.
+- **Demo video and README pictures.** [How to make them](docs/demo-video-and-pictures.md): the demo video, its voiceover and the
+  pictures in the README and the guides.
 
 Commits:
 

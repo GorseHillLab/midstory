@@ -65,6 +65,8 @@ def test_relative_links_exist(page):
         if re.match(r"^[a-z][a-z0-9+.-]*:", target) or target.startswith("#"):
             continue
         path = target.split("#", 1)[0]
+        if not (page.parent / path).resolve().is_relative_to(ROOT):
+            continue  # a link that climbs out of the repo (../../releases/latest) is resolved by GitHub, not on disk
         assert (page.parent / path).exists(), f"{page.name}: the link {target} points at a file that does not exist"
 
 
