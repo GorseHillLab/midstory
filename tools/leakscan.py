@@ -413,6 +413,11 @@ URL_HOSTS_OK = ("example.com", "example.org", "example.net", "localhost", "127.0
                 "api.wisprflow.ai", "lokalbot.com", "ntfy.sh", "astral.sh", "claude.com", "claude.ai", "anthropic.com",
                 "pypi.org", "pythonhosted.org", "www.apple.com", "www.w3.org", "www.python.org")
 URL_TLDS_OK = ("example", "test", "invalid", "localhost")
+# The one github.com address allowed: a file uploaded to GitHub (the README's demo video), whose path is a random id that names
+# no one. Exactly https, the bare host, the id and nothing after it but the end of the address. Every other github.com address
+# still counts (they usually carry a username).
+GITHUB_UPLOAD_RE = re.compile(r"https://github\.com/user-attachments/assets/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}"
+                              r"-[0-9a-f]{12}(?=$|[\s)\]\"'>,;]|\.(?:\s|$))")
 
 
 # The project's invented tailnets, exact literals only: <name>.tail0000.ts.net, <name>.tail1111.ts.net, <name>.example.ts.net.
@@ -505,6 +510,8 @@ def scan_line(line, basename):
             out.append(("ssh-target", "login target %s" % m.group(0)))
     if "://" in line:
         for m in URL_RE.finditer(line):
+            if GITHUB_UPLOAD_RE.match(line, m.start()):
+                continue
             if not url_ok(m.group(1)):
                 out.append(("web-address", "web address on %s (not in the list of hosts this project uses)" % m.group(1)))
     if "." in line:

@@ -834,3 +834,31 @@ def test_worktree_scan_with_2500_terms_is_fast(tmp_path):
     elapsed = time.monotonic() - start
     assert code == 0, out + err
     assert elapsed < 5, "worktree scan took %.1fs" % elapsed
+
+
+GH = "https://" + "git" + "hub.com/"
+UPLOAD = GH + "user-attachments/assets/" + "b4beb4b9-b4ac-4cfe-af08-fb081072b73b"
+
+
+@pytest.mark.parametrize("text", [UPLOAD, "watch: " + UPLOAD + " (three minutes)", "[video](" + UPLOAD + ")", UPLOAD + ".",
+                                  "<video src=\"" + UPLOAD + "\">"])
+def test_a_github_upload_address_is_fine(tmp_path, text):
+    code, out, _ = scan_text(tmp_path, text + "\n")
+    assert code == 0, out
+
+
+@pytest.mark.parametrize("text", [
+    GH + "pat",                                                     # a username
+    GH + "user-attachments/assets/not-a-random-id",
+    UPLOAD + "/pat",                                                # anything after the id
+    UPLOAD + "?from=pat",
+    UPLOAD + "#pat",
+    UPLOAD + ".evil",
+    UPLOAD.replace("b4beb4b9", "B4BEB4B9"),
+    UPLOAD.replace("https://", "http://"),
+    UPLOAD.replace("https://", "https://pat@"),                     # a login in the address
+    UPLOAD.replace(GH, "https://" + "git" + "hub.com.pats-site.dev/"),
+])
+def test_other_github_addresses_still_count(tmp_path, text):
+    code, out, _ = scan_text(tmp_path, "see " + text + "\n")
+    assert code == 1 and "web-address" in rules(out), out
