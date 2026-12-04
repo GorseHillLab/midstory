@@ -177,7 +177,6 @@ fieldset .opt:first-of-type{border-top:0}
 .item.on{background:var(--ink);color:var(--screen)}
 .item .t{font-size:16px;line-height:1.3}
 .item .s{font-size:13px;margin-top:2px}
-.item .chk{margin-top:2px;border-color:currentColor}
 .ans{display:flex;gap:10px;border-top:1px dotted var(--ink);padding:6px 0;font-size:14px}
 .ans:last-child{border-bottom:1px dotted var(--ink)}
 .ans .r{margin-left:auto;color:var(--ink-2)}
@@ -265,8 +264,8 @@ fieldset .opt:first-of-type{border-top:0}
   <section class="pg" data-pg="waiting">
     <aside class="wlist" aria-label="Waiting cards">
       <div class="lbl">2 waiting on you</div>
-      <a class="item on" href="/?n=1" data-go="waiting"><span class="chk"></span><div><div class="t">File 7 changes from Meeting notes?</div><div class="s">Meeting notes · 8:10</div></div></a>
-      <a class="item" href="/?n=2" data-go="waiting2"><span class="chk"></span><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
+      <a class="item on" href="/?n=1" data-go="waiting"><div><div class="t">File 7 changes from Meeting notes?</div><div class="s">Meeting notes · 8:10</div></div></a>
+      <a class="item" href="/?n=2" data-go="waiting2"><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
       <!-- shown only when the Lookout has these answers at hand; otherwise the label and rows are left out -->
       <div class="lbl">Answered today</div>
       <div><div class="ans"><span>Filed 2 voice notes</span><span class="r">7:20</span></div><div class="ans"><span>Kept Friday for the Q1 numbers</span><span class="r">6:55</span></div></div>
@@ -274,7 +273,7 @@ fieldset .opt:first-of-type{border-top:0}
     </aside>
     <div class="wmain">
     <section class="card" aria-label="Waiting on you, 1 of 2">
-      <div class="meta"><span class="chk"></span><span>1 of 2 · from Meeting notes</span><span class="bang dot" title="Needs an answer">!</span></div>
+      <div class="meta"><span>1 of 2 · from Meeting notes</span></div>
       <h1 class="px">File 7 changes from Meeting notes?</h1>
       <div class="rows">
         <div class="row"><span class="num dot">2</span><span>new notes in <b>Meetings</b></span></div>
@@ -295,7 +294,7 @@ fieldset .opt:first-of-type{border-top:0}
         </ul>
       </details>
     </section>
-    <a class="card next" href="#waiting2" data-go="waiting2" style="text-decoration:none;color:inherit"><span class="chk"></span><span>2 of 2 · Move 3 finished tasks out of Daily?</span></a>
+    <a class="card next" href="#waiting2" data-go="waiting2" style="text-decoration:none;color:inherit"><span>2 of 2 · Move 3 finished tasks out of Daily?</span></a>
     <div class="navrow"><button class="btn sm dot" type="button" data-go="waiting2">◂ Prev</button><svg class="owl" width="42" height="42" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg><button class="btn sm dot" type="button" data-go="waiting2">Next ▸</button></div>
         <div class="reply" id="reply"><label for="rp1">Or write a reply</label><input id="rp1" placeholder="Type here"><button class="btn sm dot" type="button">Send</button></div>
     <div class="grid3"><button class="btn on dot" type="button" data-go="answered">File them</button><button class="btn dot" type="button">Not these</button><a class="btn dot" href="#reply" data-focus="rp1">Reply</a></div>
@@ -306,8 +305,8 @@ fieldset .opt:first-of-type{border-top:0}
   <section class="pg" data-pg="waiting2" hidden>
     <aside class="wlist" aria-label="Waiting cards">
       <div class="lbl">2 waiting on you</div>
-      <a class="item" href="/?n=1" data-go="waiting"><span class="chk"></span><div><div class="t">File 7 changes from Meeting notes?</div><div class="s">Meeting notes · 8:10</div></div></a>
-      <a class="item on" href="/?n=2" data-go="waiting2"><span class="chk"></span><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
+      <a class="item" href="/?n=1" data-go="waiting"><div><div class="t">File 7 changes from Meeting notes?</div><div class="s">Meeting notes · 8:10</div></div></a>
+      <a class="item on" href="/?n=2" data-go="waiting2"><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
       <!-- shown only when the Lookout has these answers at hand; otherwise the label and rows are left out -->
       <div class="lbl">Answered today</div>
       <div><div class="ans"><span>Filed 2 voice notes</span><span class="r">7:20</span></div><div class="ans"><span>Kept Friday for the Q1 numbers</span><span class="r">6:55</span></div></div>
@@ -315,7 +314,7 @@ fieldset .opt:first-of-type{border-top:0}
     </aside>
     <div class="wmain">
     <section class="card" aria-label="Waiting on you, 2 of 2">
-      <div class="meta"><span class="chk"></span><span>2 of 2 · from Commitments</span><span class="bang dot">!</span></div>
+      <div class="meta"><span>2 of 2 · from Commitments</span></div>
       <h1 class="px">Move 3 finished tasks out of Daily?</h1>
       <div class="rows">
         <div class="row"><span class="num dot">3</span><span>done tasks leave <b>Daily</b></span></div>
@@ -333,7 +332,7 @@ fieldset .opt:first-of-type{border-top:0}
         </ul>
       </details>
     </section>
-    <a class="card next" href="#waiting" data-go="waiting" style="text-decoration:none;color:inherit"><span class="chk"></span><span>1 of 2 · File 7 changes from Meeting notes?</span></a>
+    <a class="card next" href="#waiting" data-go="waiting" style="text-decoration:none;color:inherit"><span>1 of 2 · File 7 changes from Meeting notes?</span></a>
     <div class="navrow"><button class="btn sm dot" type="button" data-go="waiting">◂ Prev</button><svg class="owl" width="42" height="42" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-awake"/></svg><button class="btn sm dot" type="button" data-go="waiting">Next ▸</button></div>
         <div class="reply"><label for="rp2">Or write a reply</label><input id="rp2" placeholder="Type here"><button class="btn sm dot" type="button">Send</button></div>
     <div class="grid3"><button class="btn on dot" type="button" data-go="answered">Move them</button><button class="btn dot" type="button">Not these</button><a class="btn dot" href="#waiting2" data-focus="rp2">Reply</a></div>
@@ -344,7 +343,7 @@ fieldset .opt:first-of-type{border-top:0}
   <section class="pg" data-pg="answered" hidden>
     <aside class="wlist" aria-label="Waiting cards">
       <div class="lbl">1 waiting on you</div>
-      <a class="item on" href="/?n=1" data-go="answered"><span class="chk"></span><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
+      <a class="item on" href="/?n=1" data-go="answered"><div><div class="t">Move 3 finished tasks out of Daily?</div><div class="s">Commitments · 7:45</div></div></a>
       <!-- shown only when the Lookout has these answers at hand; otherwise the label and rows are left out -->
       <div class="lbl">Answered today</div>
       <div><div class="ans"><span>Filed 2 voice notes</span><span class="r">7:20</span></div><div class="ans"><span>Kept Friday for the Q1 numbers</span><span class="r">6:55</span></div></div>
@@ -352,7 +351,7 @@ fieldset .opt:first-of-type{border-top:0}
     <div class="wmain">
     <div class="done"><svg class="owl" width="56" height="56" viewBox="0 0 14 14" aria-hidden="true"><use href="#owl-happy"/></svg><span>Filed 7 changes. Undo puts them back.</span><button class="btn sm dot" type="button" style="margin-left:auto">Undo</button></div>
     <section class="card" aria-label="Waiting on you, 1 of 1">
-      <div class="meta"><span class="chk"></span><span>1 of 1 · from Commitments</span><span class="bang dot">!</span></div>
+      <div class="meta"><span>1 of 1 · from Commitments</span></div>
       <h1 class="px">Move 3 finished tasks out of Daily?</h1>
       <div class="rows">
         <div class="row"><span class="num dot">3</span><span>done tasks leave <b>Daily</b></span></div>
