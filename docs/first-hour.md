@@ -302,9 +302,10 @@ In the Mac app: the **Changes** page has an **Undo** button for each run.
 ## 11. After a clean week in shadow
 
 Watch a job in shadow for a week. When it has run cleanly for seven days (at least five good runs, none failed or refused),
-Midstory asks you once whether to let it file its changes: **ask** (it asks before each change), **live** (it files new notes
-and additions on its own; replacing a note still asks) or **not now** (asked again in two weeks). You don't have to wait for
-the offer:
+Midstory asks you whether to let it file its changes: **ask** (it asks before each change), **live** (it files new notes and
+additions on its own; replacing a note still asks) or **not now** (asked again in two weeks). If you don't answer, the
+question closes after a week with nothing changed and is asked again within a day, so after a few weeks away there is still
+one question per job, and the job stays in shadow. You don't have to wait for the offer:
 
 ```
 midstory ask live meeting-notes.daily

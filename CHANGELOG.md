@@ -53,6 +53,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - A second simulated week has Claude Code signed out from Tuesday morning to Thursday noon (and, in a short case, at its usage
   limit): the status names the cause once with the right step, nothing is written, no step fails, each job runs once per slot
   after sign-in, and the clean-week offer waits seven clean days and comes once.
+- Another simulated run leaves the home alone for 22 days with nobody answering: asks past their expiry close as expired with
+  nothing applied, an ignored clean-week offer comes back once a week at most (never two open at once), every job stays in
+  shadow, and the files, size and status stay within limits.
 
 ## 0.1.3 - 2026-12-03 (preview)
 

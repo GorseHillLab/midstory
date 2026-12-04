@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from midstory import asks, homegit, scheduler, status
+from midstory import asks, homegit, jobstate, scheduler, status
 from midstory.cli import background, main
 from midstory.cli.common import open_home
 from test_first_hour import snapshot, write_fake_claude
@@ -78,33 +78,41 @@ def run_records(home: Path):
     return out
 
 
-def test_a_week_left_alone(tmp_path, monkeypatch, capsys):
-    user, midhome, notes, bindir = tmp_path / "user", tmp_path / "midstory-home", tmp_path / "Notes", tmp_path / "bin"
-    for d in (user, bindir, tmp_path / "scratch"):
-        d.mkdir()
-    (tmp_path / "gitconfig").write_text("")
-    (bindir / "git").symlink_to(homegit.git_path())
-    write_fake_claude(bindir)
-    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "scratch"))
-    for k, v in (("HOME", user), ("MIDSTORY_HOME", midhome), ("GIT_CONFIG_GLOBAL", tmp_path / "gitconfig"),
-                 ("GIT_CONFIG_NOSYSTEM", "1"), ("PATH", bindir), ("TZ", "UTC")):
-        monkeypatch.setenv(k, str(v))
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
-    shutil.copytree(DEMO / "notes", notes)
+class Setup:
+    """A throwaway home made as the guide makes it, with every module allowed, and a way to tick it."""
 
-    def run(*argv):
+    def __init__(self, tmp_path, monkeypatch, capsys):
+        user, self.midhome, self.notes, bindir = tmp_path / "user", tmp_path / "midstory-home", tmp_path / "Notes", tmp_path / "bin"
+        for d in (user, bindir, tmp_path / "scratch"):
+            d.mkdir()
+        (tmp_path / "gitconfig").write_text("")
+        (bindir / "git").symlink_to(homegit.git_path())
+        write_fake_claude(bindir)
+        monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "scratch"))
+        for k, v in (("HOME", user), ("MIDSTORY_HOME", self.midhome), ("GIT_CONFIG_GLOBAL", tmp_path / "gitconfig"),
+                     ("GIT_CONFIG_NOSYSTEM", "1"), ("PATH", bindir), ("TZ", "UTC")):
+            monkeypatch.setenv(k, str(v))
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        shutil.copytree(DEMO / "notes", self.notes)
+        self.capsys = capsys
+        self.run("init", self.midhome, "--vault", self.notes, "--zone", "America/New_York")
+        self.run("transcripts", "folder", DEMO / "feeds" / "transcripts")
+        self.home = open_home(self.midhome)
+        for short in re.findall(r"\[([0-9a-z]{6})\] .*?\(question\)", self.run("ask")):  # the person allows each module, as in the guide
+            self.run("ask", "answer", short, "allow")
+        self.notes_before = snapshot(self.notes)
+        self.specs = {j: scheduler.parse_spec(s) for j, s in background._defaults(self.home).items()}
+
+    def run(self, *argv):
         code = main([str(a) for a in argv])
-        out = capsys.readouterr()
+        out = self.capsys.readouterr()
         assert code == 0, out.out + out.err
         return out.out
 
-    run("init", midhome, "--vault", notes, "--zone", "America/New_York")
-    run("transcripts", "folder", DEMO / "feeds" / "transcripts")
-    home = open_home(midhome)
-    for short in re.findall(r"\[([0-9a-z]{6})\] .*?\(question\)", run("ask")):  # the person allows each module, as in the guide
-        run("ask", "answer", short, "allow")
-    notes_before = snapshot(notes)
-    specs = {j: scheduler.parse_spec(s) for j, s in background._defaults(home).items()}
+
+def test_a_week_left_alone(tmp_path, monkeypatch, capsys):
+    setup = Setup(tmp_path, monkeypatch, capsys)
+    midhome, notes, home, specs, notes_before = setup.midhome, setup.notes, setup.home, setup.specs, setup.notes_before
 
     ticks = list(tick_times())
     for t in ticks:
@@ -163,3 +171,67 @@ def test_a_week_left_alone(tmp_path, monkeypatch, capsys):
 
     # ---- the notes are as they were
     assert snapshot(notes) == notes_before, "a job in shadow changed the notes folder"
+
+
+LONG_START = START
+LONG_END = START + timedelta(days=22)
+
+
+def test_three_weeks_left_alone(tmp_path, monkeypatch, capsys):
+    """22 days of hourly ticks and nobody answers: what happens to the clean-week offers when they expire.
+
+    The real cadence: an offer lives 7 days (`asks.raise_ask` default), the tick closes it as expired, and the daily offers review
+    raises the same question again, so an ignored offer comes back about once a week (7 to 8 days apart), never two open at once.
+    Silence is not "not now": nothing is applied, every job stays in shadow and the notes are untouched.
+    """
+    setup = Setup(tmp_path, monkeypatch, capsys)
+    midhome = setup.midhome
+    t, end, step = LONG_START.astimezone(UTC), LONG_END.astimezone(UTC), timedelta(hours=1)
+    ticks = []
+    while t <= end:
+        ticks.append(t)
+        t += step
+    max_open_seen = 0
+    for t in ticks:
+        background.tick_once(setup.home, t, watch_stamp=False)
+        live = asks.list_open(midhome, t)
+        keys = [a.dedupe_key for a in live if str(a.dedupe_key).startswith("offer:")]
+        assert len(keys) == len(set(keys)), f"two offers for the same job open at once at {t}: {keys}"
+        max_open_seen = max(max_open_seen, len(live))
+    capsys.readouterr()
+    last = ticks[-1]
+
+    everything = [json.loads(p.read_text()) for sub in ("open", "done") for p in (midhome / "asks" / sub).glob("*.json")]
+    offers = [a for a in everything if str(a.get("dedupe_key", "")).startswith("offer:")]
+    assert offers, "no clean-week offer in 22 days"
+
+    # ---- every ask that reached its expiry was closed as expired, and nothing was applied by it
+    for a in everything:
+        if datetime.fromisoformat(a["expires"]) <= last:
+            ans = a.get("answer")
+            assert ans and ans.get("expired"), f"an ask past its expiry was not closed as expired: {a['title']} ({a['expires']})"
+            assert ans.get("option") is None, f"expiry chose an option: {a['title']}"
+    for job in setup.specs:
+        assert jobstate.get_state(midhome, job) == "shadow", f"{job} left shadow with nobody answering"
+    assert snapshot(setup.notes) == setup.notes_before, "the notes changed with nobody answering"
+
+    # ---- an ignored offer comes back no more than once a week per job
+    by_job = {}
+    for a in offers:
+        by_job.setdefault(a["dedupe_key"], []).append(datetime.fromisoformat(a["created"]))
+    for key, times in by_job.items():
+        times.sort()
+        gaps = [b - a for a, b in zip(times, times[1:])]
+        assert all(g >= timedelta(days=7) for g in gaps), f"{key} was raised again after {min(gaps)} (a week is 7 days)"
+        assert len(times) <= 3, f"{key} was raised {len(times)} times in 22 days"
+
+    # ---- nothing piles up, and it stays quiet
+    assert max_open_seen <= MAX_OPEN_ASKS, f"{max_open_seen} asks were open at once (limit {MAX_OPEN_ASKS})"
+    assert len(asks.list_open(midhome, last)) <= MAX_OPEN_ASKS
+    files, size, top, top_size = footprint(midhome)
+    assert files <= MAX_FILES * 3 and size <= MAX_BYTES * 3, f"{files} files, {size} bytes after 22 days; largest folder {top}/ {top_size}"
+    log = midhome / "logs" / "tick.log"
+    assert not (log.exists() and log.read_text().strip()), "logs/tick.log has lines"
+    summary = status.summary(midhome, background.job_states(setup.home), last)
+    assert not summary.critical and not summary.problems, f"status is not quiet: {summary.critical} {summary.problems}"
+    print(f"three-weeks-unattended: {len(ticks)} ticks, {len(offers)} offers, {files} files, {size} bytes; gaps {[[str(b - a) for a, b in zip(v, v[1:])] for v in by_job.values()]}")
