@@ -161,7 +161,7 @@ def test_the_first_hour(world, capsys, monkeypatch):
     monkeypatch.setattr(setup_cli.scheduler, "check", lambda *a, **k: ["The ticker for this home is not loaded; run `midstory schedule install` to fix it."])
     code, out, err = run("doctor")
     assert code == 0, out + err
-    assert "PROBLEM:" not in out and "ok: Claude Code is installed" in out
+    assert "PROBLEM:" not in out and re.search(r"ok: Claude Code .*is installed", out)
     assert "note: The timers aren't installed yet" in out and "note: The Meeting notes module is waiting for you" in out
 
     # ---- 3. the demo (recorded answers, no model call)

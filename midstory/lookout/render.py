@@ -359,14 +359,21 @@ def _when(created: str) -> str:
     return f"{moment.hour}:{moment.minute:02d}"
 
 
-def _waiting_list(waiting: list, n: int) -> str:
+def _from_name(module: str, names: dict[str, str] | None) -> str:
+    """Who an ask is from, as a person reads it: the module's name ("Meeting notes"), "Midstory" for the kernel's own asks, else the id."""
+    if module == "kernel":
+        return "Midstory"
+    return (names or {}).get(module) or module
+
+
+def _waiting_list(waiting: list, n: int, names: dict[str, str] | None = None) -> str:
     """The list of waiting cards, one row each linking to its card (`/?n=N`, so it works without the script). Shown beside the
     open card on a computer; hidden on a phone, which has Prev and Next."""
     total = len(waiting)
     rows = "".join(
         f'<a class="item{" on" if i == n else ""}" href="/?n={i}"{" aria-current=" + chr(34) + "true" + chr(34) if i == n else ""}>'
         f'<span class="chk"></span><span><span class="t">{esc(a.title)}</span>'
-        f'<span class="s">{esc(a.module)}{" &middot; " + _when(a.created) if _when(a.created) else ""}</span></span></a>'
+        f'<span class="s">{esc(_from_name(a.module, names))}{" &middot; " + _when(a.created) if _when(a.created) else ""}</span></span></a>'
         for i, a in enumerate(waiting, 1)
     )
     return (
@@ -381,7 +388,9 @@ def _done_row(flash: tuple[str, str] | None) -> str:
     return f'<div class="done" role="status">{owl_svg("happy", "md")}<span>{text}</span></div>'
 
 
-def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: dict | None = None, n: int = 1) -> str:
+def asks_page(
+    asks: Iterable, token: str, flash: tuple[str, str] | None, plans: dict | None = None, n: int = 1, names: dict[str, str] | None = None
+) -> str:
     """The Waiting page: one card at a time. `n` (1-based) is clamped to the cards there are."""
     waiting = list(asks)
     total = len(waiting)
@@ -402,7 +411,7 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
     state = owl_state(total)  # the small owl between Prev and Next; the happy one is in the row that says what was recorded
     out = [f'<section class="card open" aria-label="Waiting on you, {n} of {total}">']
     out.append(
-        f'<div class="meta"><span class="chk"></span><span>{n} of {total} &middot; from {esc(a.module)}</span>'
+        f'<div class="meta"><span class="chk"></span><span>{n} of {total} &middot; from {esc(_from_name(a.module, names))}</span>'
         '<span class="bang" title="Needs an answer">!</span></div>'
     )
     out.append(f"<h2>{esc(a.title)}</h2>")
@@ -439,7 +448,7 @@ def asks_page(asks: Iterable, token: str, flash: tuple[str, str] | None, plans: 
             f'<div class="btns">{buttons}</div></form>'
         )
     main = f'<div class="wmain">{card}{_order_nav(n, total, state)}{form}</div>'
-    return layout("Waiting on you", "/", f'{parts[0]}<div class="waiting">{_waiting_list(waiting, n)}{main}</div>', wide=True)
+    return layout("Waiting on you", "/", f'{parts[0]}<div class="waiting">{_waiting_list(waiting, n, names)}{main}</div>', wide=True)
 
 
 # ------------------------------------------------------------------------------------------------ markdown
@@ -580,6 +589,39 @@ def _dialog(title: str, inner: str, cls: str = "") -> str:
     return f'<section class="{("dlg " + cls).strip()}"><div class="dt"><span>{esc(title)}</span></div>{inner}</section>'
 
 
+def trim_note(text: str, drop_first: bool = True) -> str:
+    """A note for a Today card: leave out its first `#` heading (the card has its own title, and a daily note's is the date) and any
+    heading with nothing under it before the next heading of the same or a higher level (or the end)."""
+    lines = text.split("\n")
+    head = re.compile(r"^(#{1,6})\s+\S")
+    first = next((i for i, ln in enumerate(lines) if ln.strip()), None)
+    if drop_first and first is not None:
+        m = re.match(r"^#\s+\S", lines[first])
+        if m:
+            del lines[first]
+    changed = True
+    while changed:  # dropping an empty sub-heading can leave its parent empty
+        changed = False
+        out: list[str] = []
+        for i, ln in enumerate(lines):
+            m = head.match(ln)
+            if m:
+                level = len(m.group(1))
+                empty = True
+                for nxt in lines[i + 1:]:
+                    if not nxt.strip():
+                        continue
+                    n2 = head.match(nxt)
+                    empty = bool(n2 and len(n2.group(1)) <= level)
+                    break
+                if empty:
+                    changed = True
+                    continue
+            out.append(ln)
+        lines = out
+    return "\n".join(out).strip("\n")
+
+
 def today_page(
     date_text: str, calendar: str | None, daily: str | None, problems: list[str],
     commitments: str | None = None, commitment_links: dict[str, str] | None = None, daily_links: dict[str, str] | None = None,
@@ -589,22 +631,33 @@ def today_page(
     parts += [f'<div class="notice error">{esc(p)}</div>' for p in problems]
     parts.append(_dialog("Calendar", markdown(calendar), "note-body") if calendar else '<p class="muted">No calendar for today.</p>')
     if commitments:
-        parts.append(_dialog("Commitments", markdown(commitments, commitment_links, token), "note-body"))
+        parts.append(_dialog("Commitments", markdown(trim_note(commitments), commitment_links, token), "note-body"))
     parts.append(
-        _dialog("Daily note", markdown(daily, daily_links, token), "note-body") if daily else '<p class="muted">No daily note for today.</p>'
+        _dialog("Daily note", markdown(trim_note(daily), daily_links, token), "note-body") if daily else '<p class="muted">No daily note for today.</p>'
     )
     return layout("Today", "/today", "".join(parts))
 
 
 def status_page(text: str, jobs: Iterable) -> str:
+    """The status text and a Jobs table. On a wide screen a table; on a phone each job is a block (its id on its own line, then
+    state, last run and failures in a row), so no word is split."""
+    jobs = list(jobs)
+
+    def last_run(h) -> str:
+        return "not yet" if h.never_run else (h.last_status or "-")
+
     rows = "".join(
-        f"<tr><td>{esc(h.job)}</td><td>{esc(h.state)}</td><td>{esc('not yet' if h.never_run else (h.last_status or '-'))}</td>"
-        f"<td>{esc(h.consecutive_failures)}</td></tr>"
+        f"<tr><td>{esc(h.job)}</td><td>{esc(h.state)}</td><td>{esc(last_run(h))}</td><td>{esc(h.consecutive_failures)}</td></tr>"
+        for h in jobs
+    )
+    blocks = "".join(
+        f'<div class="jb"><strong>{esc(h.job)}</strong><span>{esc(h.state)}</span><span>Last run: {esc(last_run(h))}</span>'
+        f"<span>Failures in a row: {esc(h.consecutive_failures)}</span></div>"
         for h in jobs
     )
     table = (
-        '<h2>Jobs</h2><div class="list"><table><thead><tr><th>Job</th><th>State</th><th>Last run</th><th>Failures in a row</th></tr></thead>'
-        f"<tbody>{rows}</tbody></table></div>"
+        '<h2>Jobs</h2><div class="list jtable"><table><thead><tr><th>Job</th><th>State</th><th>Last run</th><th>Failures in a row</th></tr></thead>'
+        f'<tbody>{rows}</tbody></table></div><div class="list jblocks">{blocks}</div>'
         if rows
         else ""
     )
@@ -635,7 +688,9 @@ def diff_html(diff: str) -> str:
     return out
 
 
-def changes_page(changes: Iterable, shadows: Iterable[tuple[str, str, list[tuple[str, str]]]], token: str, flash) -> str:
+def changes_page(
+    changes: Iterable, shadows: Iterable[tuple[str, str, list[tuple[str, str]]]], token: str, flash, shadow_jobs: int = 0
+) -> str:
     parts = [flash_html(flash), "<h2>Recent changes</h2>"]
     n = 0
     for c in changes:
@@ -657,7 +712,10 @@ def changes_page(changes: Iterable, shadows: Iterable[tuple[str, str, list[tuple
         body = "".join(f'<p class="muted">{esc(path)}</p>{diff_html(diff)}' for path, diff in diffs) or '<p class="muted">No changes planned.</p>'
         parts.append(f'<section class="card"><h3>{esc(job)}</h3><p class="muted">Run {esc(run_id)}</p>{body}</section>')
     if not m:
-        parts.append('<p class="muted">No jobs are running in shadow.</p>')
+        parts.append(
+            '<p class="muted">Jobs in shadow show here after their first run.</p>' if shadow_jobs
+            else '<p class="muted">No jobs are running in shadow.</p>'
+        )
     return layout("Changes", "/changes", "".join(parts))
 
 

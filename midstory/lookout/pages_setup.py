@@ -138,16 +138,14 @@ def setup_page(env: Env, flash) -> str:
         log.exception("Doctor failed unexpectedly")
         lines = [(False, "The checks could not run; check the Midstory log.", None)]
     parts.append("<h2>What Midstory found</h2>")
-    shown_fix = set()
+    missing = {fix for ok, _t, fix in lines if ok is None and fix in ("timers", "lookout")}
     for ok, text, fix in lines:
         cls = {True: "ok", False: "error", None: ""}[ok]
         label = {True: "ok", False: "problem", None: "note"}[ok]
         extra = ""
         if fix == "modules":
             extra = '<p><a href="/">Allow it in Waiting</a></p>'
-        elif fix in ("timers", "lookout") and fix not in shown_fix:
-            extra = _form(env, "/setup/timers/install", _button("Install the timers and the Lookout service", cls="recommended"))
-        shown_fix.add(fix)
+        # the install button is in "Timers and the Lookout service" below; the notes here keep only their sentence
         parts.append(f'<section class="card line {cls}"><p><strong>{esc(label)}:</strong> {esc(text)}</p>{extra}</section>')
 
     parts.append("<h2>Timers and the Lookout service</h2>")
@@ -155,7 +153,7 @@ def setup_page(env: Env, flash) -> str:
         '<div class="card"><p>The timer runs what is due every minute. The Lookout service keeps this page running in the '
         "background and starts it again after a restart.</p>"
         + _form(env, "/setup/timers/install", _button("Install the timers and the Lookout service", cls="recommended"))
-        + _form(env, "/setup/timers/remove", _button("Remove the timers and the Lookout service"))
+        + ("" if missing == {"timers", "lookout"} else _form(env, "/setup/timers/remove", _button("Remove the timers and the Lookout service")))
         + "</div>"
     )
 
@@ -422,6 +420,10 @@ def _known_kinds(home) -> list[str]:
     return sorted(k for k in kinds if k and set(k) <= _KIND_SAFE)
 
 
+def _cap(text: str) -> str:
+    return text[:1].upper() + text[1:]
+
+
 def privacy_page(env: Env, flash) -> str:
     home, problem = _opened(env)
     parts = [flash_html(flash), _readonly(env)]
@@ -451,7 +453,7 @@ def privacy_page(env: Env, flash) -> str:
             for d in ("claude", "local")
         )
         parts.append(
-            f'<section class="card"><h3>{esc(privacy_mod.kind_name(kind))}</h3><p class="muted">{esc(where)}</p>'
+            f'<section class="card"><h3>{esc(_cap(privacy_mod.kind_name(kind)))}</h3><p class="muted">{esc(where)}</p>'
             + _form(env, "/privacy/save", f'<input type="hidden" name="kind" value="{esc(kind)}">{boxes}' + _button("Save"))
             + "</section>"
         )

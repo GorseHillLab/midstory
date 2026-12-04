@@ -608,3 +608,38 @@ def test_tab_clock_headings_buttons_and_badges_are_atkinson_bold():
         m = re.search(sel + r" \{[^}]*" + bold, css)
         assert m, sel
         assert int(m.group(1)) >= 13
+
+
+# --------------------------------------------------------------------------------------------- UI pass fixes (12-03)
+
+
+def test_status_jobs_have_a_narrow_block_beside_the_table():
+    from midstory.lookout import render
+
+    h = SimpleNamespace(job="commitments.daily", state="shadow", never_run=True, last_status=None, consecutive_failures=0)
+    page = render.status_page("All quiet.", [h])
+    assert '<div class="list jtable"><table>' in page  # the table stays for a wide screen
+    assert '<div class="jb"><strong>commitments.daily</strong><span>shadow</span><span>Last run: not yet</span>' in page
+    css = (STATIC / "lookout.css").read_text()
+    assert "@media (max-width:600px) { .jtable { display:none; } .jblocks { display:block; } }" in css
+
+
+def test_trim_note_leaves_out_the_first_heading_and_empty_headings():
+    from midstory.lookout.render import trim_note
+
+    daily = "# 2026-12-02\n\n## Brief\n\n## Meetings\n- Standup with Pat Example\n\n## Notes\n\n### Later\n"
+    assert trim_note(daily) == "## Meetings\n- Standup with Pat Example"
+    assert trim_note("# Open commitments\n\n- [ ] Send the draft to Pat Example\n") == "- [ ] Send the draft to Pat Example"
+    assert trim_note("## Kept\ntext\n### Sub\n\n## Next\nmore") == "## Kept\ntext\n\n## Next\nmore"
+
+
+def test_waiting_says_the_module_name_and_changes_explains_shadow(env):
+    from midstory.lookout import render
+
+    ask = raise_ask(env)
+    page = render.asks_page([ask], "t", None, names={"demo": "Demo notes"})
+    assert "from Demo notes" in page and '<span class="s">Demo notes' in page
+    assert "from demo<" in render.asks_page([ask], "t", None)  # no match: the id
+    assert render._from_name("kernel", {}) == "Midstory"
+    assert "Jobs in shadow show here after their first run." in render.changes_page([], [], "t", None, shadow_jobs=2)
+    assert "No jobs are running in shadow." in render.changes_page([], [], "t", None)

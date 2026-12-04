@@ -335,7 +335,7 @@ def _scheduler_lines(home: Path) -> list[str]:
 
 def _claude_version(raw_doctor: list[tuple]) -> str:
     for _ok, text, *_ in raw_doctor:
-        if text.startswith("Claude Code is installed"):
+        if re.match(r"Claude Code .*is installed", text):
             m = re.search(r"\d+\.\d+(?:\.\d+)?(?:[-+.\w]*)", text)
             return m.group(0) if m else "unknown"
     return "not found"

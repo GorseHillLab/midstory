@@ -203,3 +203,10 @@ form { margin:0; }
 }
 
 @media (prefers-reduced-motion: reduce) { .org button, .org .btn { transition:none; } .org button:active, .org .btn:active, .org .down { transform:none; } }
+
+/* Status: the Jobs table on a wide screen, a block per job on a phone (no word is split) */
+.jblocks { display:none; }
+.jblocks .jb { display:flex; flex-wrap:wrap; gap:2px 14px; padding:6px 0; border-top:1px dotted var(--ink); }
+.jblocks .jb:first-child { border-top:0; }
+.jblocks .jb strong { flex:1 0 100%; overflow-wrap:anywhere; }
+@media (max-width:600px) { .jtable { display:none; } .jblocks { display:block; } }

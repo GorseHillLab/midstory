@@ -159,7 +159,8 @@ def _claude_static_lines(claude: str | None) -> list[tuple[bool, str]]:
         return [(False, "`claude --version` didn't run; reinstall Claude Code.")]
     if v.returncode != 0:
         return [(False, "`claude --version` failed; reinstall Claude Code.")]
-    out.append((True, f"Claude Code is installed ({v.stdout.strip() or 'version unknown'})."))
+    version = re.sub(r"\s*\(Claude Code\)\s*$", "", v.stdout.strip())  # `claude --version` already ends with "(Claude Code)"
+    out.append((True, f"Claude Code {version} is installed." if version else "Claude Code is installed (version unknown)."))
     try:
         h = _run_quiet([claude, "--help"], 30)
     except (OSError, subprocess.SubprocessError):

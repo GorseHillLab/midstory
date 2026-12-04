@@ -442,7 +442,7 @@ class _Handler(BaseHTTPRequestHandler):
             if "ask" in query:  # a link to one work order; anything but an id still waiting shows the first
                 wanted = (query.get("ask") or [""])[0]
                 n = next((i for i, a in enumerate(open_asks, 1) if a.id == wanted), 1) if is_id(wanted) else 1
-            return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans, n))
+            return self._page(200, render.asks_page(open_asks, self.server.token, flash, plans, n, self._module_names()))
         if path == "/more":
             return self._page(200, render.more_page())
         if path == "/voice":
@@ -695,6 +695,19 @@ class _Handler(BaseHTTPRequestHandler):
         summary = status_mod.summary(self.server.home, ctx.jobs(), ctx.now())
         self._page(200, render.status_page(status_mod.render_text(summary), summary.jobs))
 
+    def _module_names(self) -> dict[str, str]:
+        """Module id -> the module's name, for "from Meeting notes"; empty when the home cannot be opened (the id shows then)."""
+        try:
+            return {mid: m.name for mid, m in self._env().open_home().modules.items()}
+        except Exception:  # noqa: BLE001 - a page is never lost over a name
+            return {}
+
+    def _shadow_job_count(self) -> int:
+        try:
+            return sum(1 for state in self.server.ctx.jobs().values() if state == "shadow")
+        except Exception:  # noqa: BLE001
+            return 0
+
     def _changes(self, flash) -> None:
         home, ctx = self.server.home, self.server.ctx
         try:
@@ -702,7 +715,7 @@ class _Handler(BaseHTTPRequestHandler):
         except MidstoryError as exc:
             changes = []
             flash = flash or ("error", str(exc))
-        self._page(200, render.changes_page(changes, _shadow_runs(home), self.server.token, flash))
+        self._page(200, render.changes_page(changes, _shadow_runs(home), self.server.token, flash, self._shadow_job_count()))
 
 
 def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:

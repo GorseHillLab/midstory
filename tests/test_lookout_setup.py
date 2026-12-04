@@ -559,3 +559,20 @@ def test_the_switch_changes_no_privacy_setting_and_a_phone_cannot_use_it(lk, mon
     status, _, page = req(lk, "POST", "/sources/voice/set", body={"enabled": "1"})
     assert status == 403 and "Change this on your computer" in page
     assert not (lk.home / "state" / "overrides.json").exists() and config_mod.load(lk.home).voice_enabled is False
+
+
+def test_setup_shows_install_once_and_remove_only_when_something_is_installed(lk, monkeypatch):
+    nothing = ["The ticker for this home has no line for this home; run `midstory schedule install`.", "The Lookout service is missing; run `midstory schedule install`."]
+    monkeypatch.setattr(scheduler, "check", lambda *a, **k: nothing)
+    page = req(lk, "GET", "/setup")[2]
+    assert page.count("Install the timers and the Lookout service") == 1
+    assert "Remove the timers and the Lookout service" not in page
+    monkeypatch.setattr(scheduler, "check", lambda *a, **k: [])
+    page = req(lk, "GET", "/setup")[2]
+    assert page.count("Install the timers and the Lookout service") == 1 and "Remove the timers and the Lookout service" in page
+
+
+def test_privacy_card_titles_start_with_a_capital(lk):
+    page = req(lk, "GET", "/privacy")[2]
+    titles = re.findall(r"<h3>([^<]+)</h3>", page)
+    assert titles and all(t[0].isupper() for t in titles)

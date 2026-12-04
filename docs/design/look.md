@@ -60,6 +60,8 @@ battery level, and the status rules say never guess.
   - "Or write a reply" is a text line with a Send button.
   - After an answer the page shows the first card still waiting.
   - `/?ask=<id>` opens that card; an id that is not waiting shows the first.
+- **A card says who it is from by name:** the module's name as the Jobs page shows it ("from Meeting notes"), "from Midstory" for
+  the kernel's own questions, and the id only when no module matches. The desktop list says the same ("Meeting notes · 8:35").
 - **Changes in a monochrome LCD:** an addition is a bold "+", a removal is "−" with the text struck through. No red or green.
 - **The owl** has three states: awake while anything waits, asleep with "All clear. The lookout is napping." when nothing does,
   and happy on the page shown right after an answer succeeded. It is drawn in square cells of the ink colour and is decorative
@@ -76,7 +78,16 @@ battery level, and the status rules say never guess.
   **Settings** at the top, linking to `/app/record` and `/app/settings`. The app intercepts both and opens its native screens.
   No other browser sees them, and the Lookout answers 404 on those paths.
 
+## Status on a phone
+
+- The Jobs table is for a wide screen. At 600px and narrower each job is a block: its id on its own line, then state, last run and
+  failures in a row, so no word is split.
+
 ## Checklist lines on Today
+
+- **The cards leave out what they repeat.** The Commitments and Daily note cards drop the note's first `#` heading (the card has its
+  own title; a daily note's is the date) and any heading with nothing under it before the next heading of the same or a higher
+  level.
 
 - **A real checkbox.** A checklist line in Commitments or the daily note starts with a box that is a button (44 by 44 points to
   tap, no script). Empty when open, filled with a check when done; drawn in CSS in the ink colour (no glyph from the pixel font).

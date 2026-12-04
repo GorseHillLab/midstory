@@ -24,6 +24,15 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- Status, on a phone, shows each job as a block instead of a table, so job names are no longer split across lines.
+- Setup shows "Install the timers and the Lookout service" once, and "Remove the timers and the Lookout service" only when
+  something is installed.
+- The Claude Code check now says "Claude Code 2.1.336 is installed." instead of repeating "(Claude Code)".
+- Waiting names the job's module ("from Meeting notes", "from Midstory" for Midstory's own questions) instead of its id.
+- Changes says "Jobs in shadow show here after their first run." when jobs are in shadow but none has run yet.
+- Today's Daily note and Commitments cards leave out the note's first heading and any heading with nothing under it.
+- Privacy's card titles start with a capital letter.
+
 - When Claude Code signs out (or reaches its usage limit) in the middle of the week, the status now says so once, for all the
   jobs it stopped, with the right step (sign in, or wait for the reset) and that they run again at their next time. It used to
   give one line per job, each ending "Run it again; if it keeps failing, look at its log." The status line under the title
