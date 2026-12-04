@@ -205,6 +205,8 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchOutbox.swift` (160 lines): The watch's outbox (pure logic).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/WatchNoteIDs.swift` (20 lines): Which notes came from the watch (ids only).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoLookout.swift` (308 lines): A stand-in Lookout inside the app, with invented data, for demos. It answers, undoes (the question comes back), dismisses and ticks, in memory.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoFonts.swift` (25 lines): The bundled font files, carried inline in the demo pages.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/NoteLineLabel.swift` (50 lines): A Markdown line as a person reads it (no marker, box or link brackets).
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/DemoPages.swift` (326 lines) **(S)**: The demo's web pages (Waiting, Today, Changes, More, Status) and `DemoAction`, the only `midstory-demo://` links they use.
 - `apps/apple/iOS/App/MidstoryPhoneApp.swift` (40 lines): App entry.
 - `apps/apple/iOS/App/AppModel.swift` (564 lines) **(S)**: The phone's state: pairing, token, outbox, refresh.

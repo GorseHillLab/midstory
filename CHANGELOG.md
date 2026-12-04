@@ -32,7 +32,10 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - Changes says "Jobs in shadow show here after their first run." when jobs are in shadow but none has run yet.
 - Today's Daily note and Commitments cards leave out the note's first heading and any heading with nothing under it.
 - Privacy's card titles start with a capital letter.
-
+- **iPhone app: small look fixes.** Settings' top button reads "Done" and Pair's reads "Cancel" (no capitals). The Record sheet's
+  "What is it about?" list shows each line as you read it (no `-`, no `[ ]`, `[[Name]]` as the name; a done line starts "Done:").
+  The demo's four-button strip now reaches the bottom of the screen, and the demo pages use the app's own font. Settings shows
+  "Try again now" only when a note is waiting.
 - When Claude Code signs out (or reaches its usage limit) in the middle of the week, the status now says so once, for all the
   jobs it stopped, with the right step (sign in, or wait for the reset) and that they run again at their next time. It used to
   give one line per job, each ending "Run it again; if it keeps failing, look at its log." The status line under the title

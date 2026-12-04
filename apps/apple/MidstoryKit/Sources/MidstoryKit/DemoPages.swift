@@ -128,8 +128,8 @@ public enum DemoPages {
 
     /// The organizer look in the page's own inline style (the demo's pages are local, with their own policy): the screen colour with
     /// its faint grid, a title tab, outlined cards, outlined buttons (the suggested one filled), a dark strip of four buttons along
-    /// the bottom and ink text, "Match the system" (Classic, Night in dark mode). Atkinson Hyperlegible is used by name if the
-    /// app registered it (it lists the font in `UIAppFonts`), else the system font.
+    /// the bottom and ink text, "Match the system" (Classic, Night in dark mode). Atkinson Hyperlegible comes inline from the app's
+    /// bundled files (`DemoFonts`) when given, else the system font.
     private static let style = """
         :root{\(variables(dark: false))}
         @media (prefers-color-scheme: dark){:root{\(variables(dark: true))}}
@@ -140,10 +140,10 @@ public enum DemoPages {
         main{max-width:560px;margin:0 auto}
         a{color:inherit;text-decoration:none}
         h1{display:inline-block;margin:0 0 12px;padding:4px 14px 2px;background:var(--ink);color:var(--screen);
-        font:400 20px/1.3 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;border-radius:0 10px 10px 0}
+        font:700 20px/1.3 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;border-radius:0 10px 10px 0}
         h1 .n{display:inline-block;min-width:20px;margin-left:6px;padding:0 6px;background:var(--screen);color:var(--ink);border-radius:10px;
         font-size:16px;text-align:center}
-        h2{font:400 21px/1.3 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;margin:6px 0 10px}
+        h2{font:700 21px/1.3 "Atkinson Hyperlegible",-apple-system,system-ui,sans-serif;margin:6px 0 10px}
         .demo{color:var(--ink-2);font-size:14px;margin:0 0 14px;padding-bottom:8px;border-bottom:2px solid var(--ink)}
         .card{background:var(--tint);border:2px solid var(--ink);border-radius:12px;padding:12px 14px;margin:0 0 10px}
         .meta,.muted{color:var(--ink-2);font-size:14px}
@@ -213,14 +213,14 @@ public enum DemoPages {
         return "<nav class=\"strip\" aria-label=\"Pages\">\(links)</nav>"
     }
 
-    private static func page(_ tab: String, here: Screen, waiting: Int, _ body: String) -> String {
+    private static func page(_ tab: String, here: Screen, waiting: Int, fonts: DemoFonts, _ body: String) -> String {
         let count = here == .waiting && waiting > 0 ? " <span class=\"n\">\(waiting)</span>" : ""
         return """
         <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'\(fonts.isEmpty ? "" : "; font-src data:")">
         <meta name="color-scheme" content="light dark">
         <title>\(escape(tab))</title><style>
-        \(style)
+        \(fonts.css)\(style)
         </style></head><body><main><h1>\(escape(tab))\(count)</h1><div class="demo">Demo: invented notes, no Mac.</div>\(body)</main>\(strip(here: here, waiting: waiting))</body></html>
         """
     }
@@ -240,13 +240,13 @@ public enum DemoPages {
         return "<pre>" + lines.joined(separator: "\n") + "</pre>"
     }
 
-    private static func waitingPage(_ s: DemoSnapshot, n: Int, flash: DemoFlash?) -> String {
+    private static func waitingPage(_ s: DemoSnapshot, n: Int, flash: DemoFlash?, fonts: DemoFonts) -> String {
         let total = s.asks.count
         var out = notice(flash)
         guard total > 0 else {
             out += "<div class=\"nap\">\(owl("asleep", "xl"))<h2>All clear. The lookout is napping.</h2><p class=\"muted\">Nothing is waiting for you. "
                 + "The next question will show up here.</p><a class=\"btn\" href=\"\(href(.show(.today, n: 1)))\">See Today</a></div>"
-            return page("Waiting", here: .waiting, waiting: 0, out)
+            return page("Waiting", here: .waiting, waiting: 0, fonts: fonts, out)
         }
         let at = min(max(n, 1), total)
         let ask = s.asks[at - 1]
@@ -280,12 +280,12 @@ public enum DemoPages {
         } else {
             out += "<div class=\"navrow\">\(owl("awake"))</div>"
         }
-        return page("Waiting", here: .waiting, waiting: total, out)
+        return page("Waiting", here: .waiting, waiting: total, fonts: fonts, out)
     }
 
     private static let calendar = ["9:30 Call with Pat Example about the Q3 numbers", "11:00 Planning with Sam Sample", "15:00 Example Corp: Q3 review"]
 
-    private static func todayPage(_ s: DemoSnapshot, flash: DemoFlash?) -> String {
+    private static func todayPage(_ s: DemoSnapshot, flash: DemoFlash?, fonts: DemoFonts) -> String {
         let events = calendar.map { "<li>\(escape($0))</li>" }.joined()
         let lines = DemoLookout.checklist.enumerated().map { i, text -> String in
             let done = s.ticks.contains(i)
@@ -294,34 +294,34 @@ public enum DemoPages {
         }.joined()
         let body = notice(flash) + "<p class=\"muted\">Wednesday, 2 December</p><section class=\"card\"><h2>Calendar</h2><ul>\(events)</ul></section>"
             + "<section class=\"card\"><h2>To do</h2><ul>\(lines)</ul></section>"
-        return page("Today", here: .today, waiting: s.asks.count, body)
+        return page("Today", here: .today, waiting: s.asks.count, fonts: fonts, body)
     }
 
-    private static func changesPage(_ s: DemoSnapshot, flash: DemoFlash?) -> String {
+    private static func changesPage(_ s: DemoSnapshot, flash: DemoFlash?, fonts: DemoFonts) -> String {
         let rows = s.changes.map { c -> String in
             let tail = c.canUndo ? "<div class=\"acts\"><a class=\"btn sm\" href=\"\(href(.undo(run: c.runId)))\">Undo</a></div>" : " (undone)"
             return "<li class=\"card\">\(escape(c.summary))\(tail)</li>"
         }.joined()
-        return page("Changes", here: .changes, waiting: s.asks.count, notice(flash) + (rows.isEmpty ? "<p>No changes yet.</p>" : "<ul>\(rows)</ul>"))
+        return page("Changes", here: .changes, waiting: s.asks.count, fonts: fonts, notice(flash) + (rows.isEmpty ? "<p>No changes yet.</p>" : "<ul>\(rows)</ul>"))
     }
 
-    private static func morePage(_ s: DemoSnapshot) -> String {
+    private static func morePage(_ s: DemoSnapshot, fonts: DemoFonts) -> String {
         func row(_ action: DemoAction, _ name: String, _ note: String) -> String {
             "<a class=\"card row\" href=\"\(href(action))\"><span><b>\(escape(name))</b><small>\(escape(note))</small></span><span>&#9656;</span></a>"
         }
         let rows = row(.app(.record), "Record", "Record a voice note") + row(.app(.settings), "Settings", "This app and this phone")
             + row(.show(.status, n: 1), "Status", "Is everything running?")
-        return page("More", here: .more, waiting: s.asks.count, "<nav class=\"rows\" aria-label=\"More pages\">\(rows)</nav>")
+        return page("More", here: .more, waiting: s.asks.count, fonts: fonts, "<nav class=\"rows\" aria-label=\"More pages\">\(rows)</nav>")
     }
 
     /// One screen. `n` is the 1-based card on Waiting; `flash` is the sentence a tap just earned.
-    public static func html(_ screen: Screen, _ state: DemoSnapshot, n: Int = 1, flash: DemoFlash? = nil) -> String {
+    public static func html(_ screen: Screen, _ state: DemoSnapshot, n: Int = 1, flash: DemoFlash? = nil, fonts: DemoFonts = .none) -> String {
         switch screen {
-        case .waiting: return waitingPage(state, n: n, flash: flash)
-        case .today: return todayPage(state, flash: flash)
-        case .changes: return changesPage(state, flash: flash)
-        case .more: return morePage(state)
-        case .status: return page("Status", here: .status, waiting: state.asks.count, "<pre>\(escape(state.status))</pre>")
+        case .waiting: return waitingPage(state, n: n, flash: flash, fonts: fonts)
+        case .today: return todayPage(state, flash: flash, fonts: fonts)
+        case .changes: return changesPage(state, flash: flash, fonts: fonts)
+        case .more: return morePage(state, fonts: fonts)
+        case .status: return page("Status", here: .status, waiting: state.asks.count, fonts: fonts, "<pre>\(escape(state.status))</pre>")
         }
     }
 }

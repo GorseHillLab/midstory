@@ -139,8 +139,14 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
     }
 
     private func showDemo(_ result: DemoResult, of lookout: DemoLookout) {
-        webView.loadHTMLString(DemoPages.html(result.screen, lookout.snapshot(), n: result.n, flash: result.flash), baseURL: nil)
+        webView.loadHTMLString(DemoPages.html(result.screen, lookout.snapshot(), n: result.n, flash: result.flash, fonts: Self.demoFonts), baseURL: nil)
     }
+
+    /// The bundled Atkinson Hyperlegible files, read once; the demo's pages carry them inline (`font-src data:`, nothing from outside).
+    private static let demoFonts: DemoFonts = {
+        func file(_ name: String) -> Data? { Bundle.main.url(forResource: name, withExtension: "ttf").flatMap { try? Data(contentsOf: $0) } }
+        return DemoFonts(regular: file("AtkinsonHyperlegible-Regular"), bold: file("AtkinsonHyperlegible-Bold"))
+    }()
 
     /// A tap on a demo page: Record and Settings open the app's own sheets; everything else changes the in-memory demo and loads the page it leads to.
     private func demoTapped(_ action: DemoAction) {
@@ -279,7 +285,9 @@ struct ConsoleView: View {
         } else if let why = controller.failure, !model.isDemo {
             OrganizerErrorView(headline: "That page couldn't be opened.", why: why, offline: model.offline) { Task { await refresh() } }
         } else if ready {
-            WebHost(controller: controller)
+            // The demo's own strip is the page's last thing: let its web view reach the bottom edge so the strip fills the
+            // home-indicator area. The paired pages are left as they were.
+            WebHost(controller: controller).ignoresSafeArea(edges: model.isDemo ? .bottom : [])
         } else {
             OrganizerScreen(title: "Midstory") {
                 Text("Opening the Lookout from your Mac…")

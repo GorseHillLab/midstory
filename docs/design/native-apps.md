@@ -429,9 +429,11 @@ The Mac app's own screens and the iPhone's native screens share the organizer lo
   a page with no strip of its own.
   The iPhone's web-view screens (`WebScreens.swift`) use these names directly, including `OrganizerErrorView`.
 - **The demo's pages** (Today, Changes, Status in demo mode, `DemoPages`) use the organizer look too, in their own inline style: the
-  screen colour with its faint grid, a title tab, outlined cards, ink text, Atkinson Hyperlegible if the web view finds the app's
-  registered font (else the system font), and "Match the system" colours (Classic, Night in dark mode) from the same numbers as
-  `OrganizerPalette`. They hold no script.
+  screen colour with its faint grid, a title tab, outlined cards, ink text, Atkinson Hyperlegible, which the app hands the page inline from its bundled files
+  as `data:` fonts (`DemoFonts`; the policy adds only `font-src data:`, so nothing comes from the network or the file system;
+  the system font stands in if a file is missing; no DotGothic16, as no page has a title of 24 points or more), and "Match the system" colours (Classic, Night in dark mode) from the same numbers as
+  `OrganizerPalette`. They hold no script. The web view in the demo reaches the bottom edge of the screen (it ignores the bottom safe
+  area), so the strip's own padding fills the home-indicator area; the paired pages' web view is unchanged.
 - **Demo mode answers its questions.** The demo shows the paired app's four pages on invented data (Pat Example, Sam Sample, Example
   Corp): Waiting one card at a time ("1 of N", the suggested option filled, Prev and Next, the owl awake while anything waits and
   asleep with "All clear. The lookout is napping." when nothing does), Today (a calendar and a short checklist with tickable lines,

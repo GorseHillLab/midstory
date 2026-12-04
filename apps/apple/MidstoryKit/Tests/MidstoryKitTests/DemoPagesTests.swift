@@ -12,6 +12,16 @@ final class DemoPagesTests: XCTestCase {
         DemoSnapshot(asks: asks, changes: changes, ticks: ticks, status: "x")
     }
 
+    func testFontsComeInlineAndTheNetworkStaysShut() {
+        let none = DemoPages.html(.more, snapshot())
+        XCTAssertFalse(none.contains("font-src") || none.contains("@font-face"), "no fonts given, none allowed")
+        let fonts = DemoFonts(regular: Data([1, 2, 3]), bold: Data([4, 5, 6]))
+        let page = DemoPages.html(.more, snapshot(), fonts: fonts)
+        XCTAssertTrue(page.contains("font-src data:") && page.contains("default-src 'none'"))
+        XCTAssertTrue(page.contains("src:url(data:font/ttf;base64,AQID)") && page.contains("font-weight:700"))
+        XCTAssertFalse(page.contains("http:") || page.contains("https:") || page.contains("file:"), "nothing outside the page")
+    }
+
     func testNoTokenGoesAnywhereAndThePagesAreEscaped() {
         let evil = Change.sample(summary: "<script>alert(1)</script> & \"quote\"")
         let page = DemoPages.html(.changes, snapshot(changes: [evil]))
