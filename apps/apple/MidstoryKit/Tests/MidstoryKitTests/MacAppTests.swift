@@ -138,6 +138,11 @@ final class RuntimeCommandTests: XCTestCase {
         pathFolders: ["/opt/homebrew/bin", "/usr/bin"],
         environment: ["HOME": "/Users/user", "PYTHONPATH": "/evil", "PYTHONHOME": "/evil", "DYLD_INSERT_LIBRARIES": "/evil", "LANG": "en_US.UTF-8"])
 
+    func testTheWindowsServicesCheckAsksForPlainWordsWithNoPaths() {
+        let args = commands.scheduleCheck().arguments
+        XCTAssertEqual(Array(args.dropFirst(4).prefix(3)), ["schedule", "check", "--plain"])
+    }
+
     func testEveryCommandIsAnArgumentListOnTheBundledPython() {
         let all: [RuntimeCommand] = [commands.setupApp(), commands.setupApp(port: 8790), commands.pair(kind: "app", ttl: 120),
                                      commands.revoke(code: "abc_DEF-123"), commands.devices(), commands.forget(deviceId: "ab12cd34"),

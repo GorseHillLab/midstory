@@ -76,7 +76,8 @@ public struct RuntimeCommands: Sendable {
 
     public func devices() -> RuntimeCommand { midstory(["lookout", "devices", "--json"]) }
     public func forget(deviceId: String) -> RuntimeCommand { midstory(["lookout", "forget", deviceId]) }
-    public func scheduleCheck() -> RuntimeCommand { midstory(["schedule", "check"]) }
+    /// `--plain`: the problem in plain words with no file paths, for the window's warning line.
+    public func scheduleCheck() -> RuntimeCommand { midstory(["schedule", "check", "--plain"]) }
     public func scheduleRestart() -> RuntimeCommand { midstory(["schedule", "restart"]) }
     /// "Remove background services."
     public func scheduleUninstall() -> RuntimeCommand { midstory(["schedule", "uninstall"]) }

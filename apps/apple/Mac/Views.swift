@@ -97,7 +97,7 @@ struct QRSheet: View {
 
     var body: some View {
         OrganizerScreen(title: "Pair a phone") {
-            OrganizerCard(title: "Pair a phone", maxWidth: 440) {
+            OrganizerCard(maxWidth: 440) {
                 switch model.qr {
                 case .idle, .working:
                     ProgressView().controlSize(.small).tint(Organizer.ink)
@@ -124,7 +124,7 @@ struct QRSheet: View {
                         .buttonStyle(OrganizerButtonStyle(filled: true))
                         .accessibilityLabel("Set up Tailscale for my phone")
                         .accessibilityHint("Puts the Lookout on your private Tailscale network, then shows the pairing code")
-                    Text("Or do it yourself: run tailscale serve --bg 8765, then add your Tailscale name to allowed_hosts in config.toml. The phone guide has the steps.")
+                    Text("Or do it yourself: run tailscale serve --bg \(model.lookoutPort), then add your Tailscale name to allowed_hosts in config.toml. The phone guide has the steps.")
                         .font(Organizer.body(13)).multilineTextAlignment(.center)
                 case .settingUpTailscale:
                     ProgressView().controlSize(.small).tint(Organizer.ink)
@@ -153,7 +153,7 @@ struct QRSheet: View {
                 Button("Close") { isPresented = false }.keyboardShortcut(.cancelAction).buttonStyle(OrganizerButtonStyle())
             }
         }
-        .frame(minWidth: 480, minHeight: 520)
+        .frame(minWidth: 480, idealWidth: 480, minHeight: 440, idealHeight: 440)
         .onAppear { model.beginQR() }
         .onChange(of: model.closeQR) { _, close in if close { isPresented = false } }
     }
@@ -220,6 +220,7 @@ struct MidstoryMenuItems: View {
         Button("Devices…") { AppLog.log(.ui, "menu: Devices… clicked"); openWindow(id: "devices"); NSApp.activate(ignoringOtherApps: true) }.disabled(!model.devicesMenuEnabled)
         Button("Install the midstory command") { AppLog.log(.ui, "menu: Install the midstory command clicked"); model.installCommandLink() }
         Button("Remove background services") { AppLog.log(.ui, "menu: Remove background services clicked"); Task { await model.removeServices() } }
+            .disabled(!model.removeServicesEnabled)
     }
 }
 

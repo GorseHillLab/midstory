@@ -43,15 +43,19 @@ struct MidstoryApp: App {
         Window("Devices", id: "devices") {
             DevicesView(model: model)
         }
+        .commandsRemoved()  // "Devices…" in the Midstory menu is the one way in, and it is off until the services run
 
         MenuBarExtra {
             MenuBarContent(model: model)
         } label: {
-            if model.waiting > 0 {
-                Label("\(model.waiting)", systemImage: "tray.full")
-            } else {
-                Image(systemName: "tray")
+            Group {
+                if model.waiting > 0 {
+                    Label("\(model.waiting)", systemImage: "tray.full")
+                } else {
+                    Image(systemName: "tray")
+                }
             }
+            .accessibilityLabel(model.menuBarLabel)
         }
     }
 }

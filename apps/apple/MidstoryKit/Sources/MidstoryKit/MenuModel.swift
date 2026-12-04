@@ -19,6 +19,11 @@ public struct MenuStatusItem: Equatable, Sendable {
             action = .none
         }
     }
+
+    /// The menu bar item's name for VoiceOver: the app's name, and how many questions wait.
+    public static func menuBarLabel(waiting: Int) -> String {
+        waiting > 0 ? "Midstory, \(waiting) waiting" : "Midstory"
+    }
 }
 
 /// The Lookout's Waiting page is its front page.

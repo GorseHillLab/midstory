@@ -268,7 +268,7 @@ reach the Lookout when the Mac app is closed, and the timers must run when nobod
 - **Where the app may install from.** The app refuses to install services while it runs from a translocated or temporary
   location (a quarantined app opened from Downloads runs from a random read-only path), and asks to be moved to Applications
   first.
-- **At every launch** the app runs `schedule check`. If the plists point at another path (the app was moved, or an update
+- **At every launch** the app runs `schedule check --plain` (plain words, no file paths, for the window's warning line). If the plists point at another path (the app was moved, or an update
   changed the runtime path), the Setup tab shows the existing fix button. The app never rewrites launch agents silently.
 - **Owner marker.** `schedule install` writes `state/service.json`: `{"schema": "midstory.service/1", "owner": "mac-app" |
   "cli", "runtime": "<python path>", "command": [...], "path": "<PATH>", "claude": "<absolute path, if found>", "installed":

@@ -108,6 +108,12 @@ final class AppModel: ObservableObject {
     /// The items that are disabled until the app is ready; the window's views read these too, so the log can't disagree with them.
     var devicesMenuEnabled: Bool { phase == .ready }
     var pairButtonEnabled: Bool { phase == .ready }
+    /// "Remove background services" has something to remove only when this home's services are installed (the record the install wrote).
+    var removeServicesEnabled: Bool { FileManager.default.fileExists(atPath: homePath + "/state/service.json") }
+    /// The menu bar item's name for VoiceOver (its symbol's own name is "Inbox").
+    var menuBarLabel: String { MenuStatusItem.menuBarLabel(waiting: waiting) }
+    /// The Lookout's port for this home, shown in the "do it yourself" Tailscale line.
+    var lookoutPort: Int { configuredPort }
     var menuStatus: MenuStatusItem { MenuStatusItem(waiting: waiting, statusLine: statusLine) }
 
     /// The menu bar as it is now, written to the log when it changes: the count on its icon and each item and whether it is enabled.
@@ -115,7 +121,7 @@ final class AppModel: ObservableObject {
         let d = devicesMenuEnabled ? "enabled" : "disabled"
         let text = "menu bar: icon \(waiting > 0 ? "shows \(waiting)" : "has no count"); status line \"\(menuStatus.title)\" \(menuStatus.enabled ? "enabled (opens the Waiting page)" : "plain text")"
             + "\(servicesNote.map { "; note \"\($0)\"" } ?? ""); items: Open Midstory enabled, Devices… \(d), "
-            + "Install the midstory command enabled, Remove background services enabled, Quit Midstory enabled; window toolbar: Pair a phone… \(pairButtonEnabled ? "enabled" : "disabled")"
+            + "Install the midstory command enabled, Remove background services \(removeServicesEnabled ? "enabled" : "disabled"), Quit Midstory enabled; window toolbar: Pair a phone… \(pairButtonEnabled ? "enabled" : "disabled")"
         if text != lastMenuLog { lastMenuLog = text; AppLog.log(.ui, text) }
     }
 

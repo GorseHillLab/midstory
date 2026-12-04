@@ -188,6 +188,11 @@ final class MenuStatusItemTests: XCTestCase {
         XCTAssertEqual(item.action, .none)
         XCTAssertEqual(item.title, "All well")
     }
+
+    func testTheMenuBarItemIsNamedForVoiceOver() {
+        XCTAssertEqual(MenuStatusItem.menuBarLabel(waiting: 0), "Midstory")
+        XCTAssertEqual(MenuStatusItem.menuBarLabel(waiting: 2), "Midstory, 2 waiting")
+    }
 }
 
 final class NotificationPlanTests: XCTestCase {

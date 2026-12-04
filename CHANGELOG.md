@@ -30,6 +30,12 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - The clock in the title row keeps time on a page left open.
 - Sources says a missing speech model, voice notes and ntfy in plainer words, and the guide has the speech-model steps.
 - On a computer, a page's column starts under its title instead of being centred.
+- The Mac window's warning about the background services no longer shows a file path; it says in plain words what is wrong. `midstory schedule check --plain` gives the same wording on the command line.
+- Pair a phone's "do it yourself" line uses this home's own Lookout port, not always 8765.
+- Pair a phone shows its title once, and its card no longer floats in empty space.
+- "Remove background services" is greyed out in both menus when nothing is installed.
+- The menu bar item is named "Midstory" for VoiceOver ("Midstory, 2 waiting" when questions wait), not "Inbox".
+- The Devices window can only be opened from "Devices…" (which waits for the services); it is no longer listed in the Window menu.
 - Status, on a phone, shows each job as a block instead of a table, so job names are no longer split across lines.
 - Setup shows "Install the timers and the Lookout service" once, and "Remove the timers and the Lookout service" only when
   something is installed.
