@@ -31,6 +31,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - Sources says a missing speech model, voice notes and ntfy in plainer words, and the guide has the speech-model steps.
 - The Mac window's warning about the background services no longer shows a file path; it says in plain words what is wrong. `midstory schedule check --plain` gives the same wording on the command line.
 - Pair a phone's "do it yourself" line uses this home's own Lookout port, not always 8765.
+- The menu bar's first line says "2 waiting" once, not "2 waiting — 2 waiting".
+- Jobs: the state buttons in a row line up (the second one sat a little lower).
 - Pair a phone shows its title once, and its card no longer floats in empty space.
 - "Remove background services" is greyed out in both menus when nothing is installed.
 - The menu bar item is named "Midstory" for VoiceOver ("Midstory, 2 waiting" when questions wait), not "Inbox".

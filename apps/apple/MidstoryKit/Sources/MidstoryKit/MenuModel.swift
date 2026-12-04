@@ -10,7 +10,9 @@ public struct MenuStatusItem: Equatable, Sendable {
 
     public init(waiting: Int, statusLine: String) {
         if waiting > 0 {
-            title = "\(waiting) waiting — \(statusLine)"
+            // The status line already says "2 waiting" then; say it once.
+            let count = "\(waiting) waiting"
+            title = statusLine.isEmpty || statusLine == count ? count : "\(count) — \(statusLine)"
             enabled = true
             action = .openWaiting
         } else {

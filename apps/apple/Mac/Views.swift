@@ -124,7 +124,7 @@ struct QRSheet: View {
                         .buttonStyle(OrganizerButtonStyle(filled: true))
                         .accessibilityLabel("Set up Tailscale for my phone")
                         .accessibilityHint("Puts the Lookout on your private Tailscale network, then shows the pairing code")
-                    Text("Or do it yourself: run tailscale serve --bg \(model.lookoutPort), then add your Tailscale name to allowed_hosts in config.toml. The phone guide has the steps.")
+                    Text("Or do it yourself: run tailscale serve --bg \(String(model.lookoutPort)), then add your Tailscale name to allowed_hosts in config.toml. The phone guide has the steps.")
                         .font(Organizer.body(13)).multilineTextAlignment(.center)
                 case .settingUpTailscale:
                     ProgressView().controlSize(.small).tint(Organizer.ink)

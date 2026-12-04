@@ -714,3 +714,9 @@ def test_the_script_formats_the_clock_as_the_server_does():
     for (when, zone), got in zip(cases, json.loads(done.stdout)):
         now = datetime.fromisoformat(when).astimezone(ZoneInfo(zone))  # the expressions live.build uses
         assert got == {"day": f"{now:%a} {now.day} {now:%b}", "clock": f"{now.hour}:{now.minute:02d}"}, (when, zone, got)
+
+
+def test_the_jobs_state_buttons_line_up_in_their_row():
+    # `.card form + form` gives a second form a top margin; in the row of state buttons that put the second button lower
+    css = (STATIC / "lookout.css").read_text()
+    assert ".card .state-btns form + form" in css

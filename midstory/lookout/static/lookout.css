@@ -135,7 +135,7 @@ form { margin:0; }
 .page > form { display:flex; flex-direction:column; gap:12px; }
 .page > form > button, .page > form > .btn { align-self:flex-start; }
 .card form + form, .card form > button { margin-top:8px; }
-.state-btns form, .state-btns form > button { margin:0; }  /* one row of state buttons that wraps on a narrow screen */
+.card .state-btns form, .card .state-btns form + form, .card .state-btns form > button { margin:0; }  /* one row of state buttons that wraps on a narrow screen; beats .card form + form, which put the second one lower */
 
 /* form fields: a line to write on */
 .org input[type=text], .org input[type=password], .org textarea { -webkit-appearance:none; appearance:none; font:400 15px/1.4 "Atkinson Hyperlegible",system-ui,sans-serif; color:var(--ink); background:transparent; border:0; border-bottom:2px solid var(--ink); border-radius:0; padding:6px 2px; width:100%; min-height:44px; display:block; }

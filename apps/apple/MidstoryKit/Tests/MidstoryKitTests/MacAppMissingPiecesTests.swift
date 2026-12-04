@@ -178,7 +178,8 @@ final class MenuStatusItemTests: XCTestCase {
         let item = MenuStatusItem(waiting: 1, statusLine: "1 waiting")
         XCTAssertTrue(item.enabled)
         XCTAssertEqual(item.action, .openWaiting)
-        XCTAssertEqual(item.title, "1 waiting — 1 waiting")
+        XCTAssertEqual(item.title, "1 waiting")  // said once, not "1 waiting — 1 waiting"
+        XCTAssertEqual(MenuStatusItem(waiting: 2, statusLine: "Can't reach the Lookout").title, "2 waiting — Can't reach the Lookout")
         XCTAssertEqual(LookoutPages.waitingPath, "/")
     }
 
