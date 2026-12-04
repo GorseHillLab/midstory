@@ -97,8 +97,8 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
 
 ## The iPhone app
 
-The iPhone app (Midstory, from the `apps/apple/iOS` target) is the other way in, instead of the Lookout in the phone's browser
-(steps 1 to 4 above). For now the maintainer installs it on your phone; there is no App Store listing. See
+The iPhone app (Midstory) is the other way in, instead of the Lookout in the phone's browser
+(steps 1 to 4 above). **It is not available to testers yet:** for now only its maker can install it, and there is no App Store listing. If you are testing, use the browser steps above. See
 [the Mac, iPhone and Watch apps](apps.md) for a guide to it, and to the Watch app that records voice notes for it. It needs Tailscale on the phone and
 `tailscale serve` on the Mac, as above. It is the Lookout's own screen, with no native tab bar: the four buttons (Waiting, Today, Changes and More) are along the bottom,
 and **Record** and **Settings** are the first two rows on **More**. **Record** opens the recorder (or a typed note about a line or a

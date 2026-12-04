@@ -3,17 +3,22 @@
 ## What you need
 
 - A Mac or a Linux computer.
-- Python 3.10 or newer.
+- Python 3.10 or newer. (Not Windows, and not Intel Macs, yet.)
 - git. Midstory keeps a history of its changes in your home folder with git. It still works without git, but keeps no history.
-- [Claude Code](https://claude.com/claude-code), installed and signed in. Run `claude` once in a terminal to sign in.
+- [Claude Code](https://claude.com/claude-code), installed and signed in. Run `claude` once in a terminal to sign in. It needs a Claude plan or account that includes Claude Code,
+  and **the jobs use your own Claude usage.**
 
 ## Install
 
 Midstory is not published to a package index yet, so install it from a clone of the repository. With
 [uv](https://docs.astral.sh/uv/):
 
+You need [uv](https://docs.astral.sh/uv/) first. If `uv` is missing, follow that link, or on a Mac run `brew install uv`.
+To clone, open the repository's page on GitHub, press the green **Code** button and copy the address it shows, then use it in
+place of the words in angle brackets:
+
 ```
-git clone <the repository address> midstory
+git clone <the address from the Code button> midstory
 cd midstory
 uv tool install .
 ```
@@ -62,10 +67,10 @@ Nothing runs until you answer. See [your first hour](first-hour.md).
 ## The Mac app
 
 There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The newest release, Midstory 0.1.5, is signed with a Developer ID
-and notarized by Apple. It is an early preview: `Midstory-0.1.5.zip` on the Releases page of the Midstory repository on GitHub.
+and notarized by Apple. It is an early preview: [download `Midstory-0.1.5.zip` from the latest release](../../../releases/latest).
 Open the zip, drag **Midstory** into **Applications**, and open it from there (see [testing Midstory](testing-midstory.md), and
-[the apps](apps.md) for what each screen and menu item does). If you want your own build instead, you build the app yourself,
-unsigned. That needs Xcode.
+[the apps](apps.md) for what each screen and menu item does).
+The iPhone and Watch apps are not available to testers yet; on a phone, use [the Lookout in the browser](lookout-on-your-phone.md).
 
 **Updates ask first.** On its second launch a signed build asks whether it may check for updates by itself (about once a
 day); either way it has **Check for Updates…** in its menu. It looks at the feed its build came with, checks
@@ -73,6 +78,10 @@ that the feed and the download carry the maker's signature, and tells you what i
 and it never installs in the background. A build with no feed leaves the item greyed out, and hovering over it says why. That is the case for anything you build
 yourself, and for previews before 0.1.5, which have no feed: to update one of those, download the 0.1.5 zip once and replace the
 app; from then on updates come through the app. After an update the app brings the background services onto the new version by itself.
+
+### Build it yourself
+
+If you want your own build instead of the download, you build the app yourself, unsigned. That needs Xcode.
 
 ```
 apps/apple/scripts/build-runtime.sh     # makes the bundled Python (downloads one pinned archive; add --from FILE to work offline)

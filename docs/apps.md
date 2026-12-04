@@ -16,8 +16,9 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
 - **The Mac app is an early preview.** The newest release is Midstory 0.1.5, signed with a Developer ID and notarized by Apple,
   for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.5.zip` on the Releases page of the Midstory repository on
   GitHub. Nothing is on a package index.
-- **The iPhone app is installed by the maintainer, for now.** It is not a release. It is built for a particular phone and put on
-  it with `apps/apple/scripts/install-iphone.sh` (see [releasing](releasing.md)). The Watch app is inside it.
+- **The iPhone and Watch apps are not available to testers yet.** Only the maintainer can install them today: the iPhone app is
+  not a release, but built for a particular phone. The Watch app is inside it. On a phone, testers use the Lookout in the
+  phone's browser.
 - **Updates come through the app from 0.1.5.** **Check for Updates…** offers each new version and installs it when you say
   yes; the background services move to the new version by themselves. 0.1.4 and earlier have no feed: install 0.1.5 by hand
   once (quit, drag it into Applications, **Replace**). The first time a version that updates opens, it says nothing about
@@ -124,6 +125,8 @@ The Lookout's own screen, with no native tab bar. Its four buttons (Waiting, Tod
 by itself each time it starts, so there is nothing to paste or press.
 
 <img src="images/iphone-demo.png" alt="The Midstory iPhone app in its demo: a question about moving the Example Corp notes, with Do it and Not now buttons, Prev and Next, and the four buttons along the bottom" width="240">
+
+(The iPhone app is not available to testers yet; this picture shows what it looks like.)
 
 The app's own screens (pairing, Settings, the recorder's sheet and the welcome screen) and the Mac app's own windows use the
 organizer look: a title tab, outlined cards, rounded buttons, in DotGothic16 and Atkinson Hyperlegible. The apps follow the

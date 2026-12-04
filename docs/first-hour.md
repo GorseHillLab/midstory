@@ -3,13 +3,17 @@
 This is the path to follow the first time. Each step says what it does, and what it does not do. Where something is not built
 yet, it says "coming".
 
+**A phone is optional.** Everything here works on the computer alone. To answer from a phone you also need Tailscale on both the
+computer and the phone (step 8 and [the phone guide](lookout-on-your-phone.md)). The iPhone and Watch apps are not available to
+testers yet; on a phone, use the Lookout in the phone's browser.
+
 ## Two ways to follow this page
 
 **In a terminal.** Every step below is a command. [The commands page](commands.md) lists them all.
 
 **In the Mac app.** The app does steps 1, 7 and 8 for you and shows the rest as pages in its window. Where the app does a step
 differently, the step has a line that starts "In the Mac app:". The app is for Apple-silicon Macs with macOS 14 or newer.
-[The apps guide](apps.md) covers its window and menus, and the iPhone and Watch apps.
+[The apps guide](apps.md) covers its window and menus, and the iPhone and Watch apps (which testers can't install yet).
 
 The newest signed release is **Midstory 0.1.5**, signed and notarized by Apple, so it opens like any other app. It is an early
 preview: download `Midstory-0.1.5.zip` from the Releases page of the Midstory repository on GitHub. Open the zip and drag
@@ -258,8 +262,7 @@ that says what is wrong when something needs a look. To keep it as an app with i
 
 In the Mac app: there is nothing to open. The window is the Lookout, and the app has already paired it. It has the same four
 buttons as the browser. The menu bar tray shows how many questions are waiting. To pair a phone, press **Pair a phone…** in the
-toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (see the phone guide; the next
-release adds a button that does it for you). **Devices…** in the app's menu lists what is paired.
+toolbar; it shows a code that works once, for two minutes, and needs a Tailscale name set up first (since 0.1.4 the app has a **Set up Tailscale for my phone** button that does it for you; see the phone guide). **Devices…** in the app's menu lists what is paired.
 
 ## 9. Your first decision
 
@@ -289,7 +292,8 @@ midstory ask confirm meeting-notes.daily
 ```
 
 Or, once you trust a job, **live**: it files new notes and additions on its own (replacing a note still asks), and each run
-prints the id to undo it with (step 10).
+prints the id to undo it with (step 10). **Back up your notes first** (a copy of the folder, or git) before you let a job file
+changes on its own.
 
 ```
 midstory ask live meeting-notes.daily

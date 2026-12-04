@@ -8,7 +8,7 @@ anything else you do with Claude Code.
 
 - **Only what a job declares.** Each job lists what it reads: the calendar, meeting transcripts, notes in certain folders, your
   own earlier answers. It gets copies of just those, and nothing else.
-- **Only kinds you allowed.** Each kind of data (`calendar`, `transcripts`, `notes`, `own_answers`) has a line in `[privacy]` in
+- **Only kinds you allowed.** (`init` allows all four to go to Claude by default; you can change that below.) Each kind of data (`calendar`, `transcripts`, `notes`, `own_answers`) has a line in `[privacy]` in
   your `config.toml` saying where it may go. Before a job runs, Midstory checks every kind it reads. If one is not allowed, the
   job does not run, nothing is sent, and you get a question.
 - **Nothing is sent by default for a kind you did not list.** A kind that is not in `[privacy]` goes nowhere.
@@ -31,9 +31,7 @@ home goes with it, and GitHub sees your Mac's internet address, as any web site 
 no web site about new versions. [The apps guide](apps.md)
 says what else the app and its iPhone and Watch companions do.
 
-A build that does carry an update feed asks once whether it may check by itself. If you say yes, it fetches a small signed update
-feed about once a day, and the site that holds it sees your Mac's address and the app's version. Nothing about your notes or
-your setup is sent. You can also check by hand from the app's menu, and an update is installed only when you say so.
+A build that carries the feed asks once whether it may check by itself. You can also check by hand from the app's menu, and an update is installed only when you say so.
 
 ## Read the report
 
