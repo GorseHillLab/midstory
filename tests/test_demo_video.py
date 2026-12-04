@@ -472,6 +472,7 @@ def test_the_audio_part_of_the_command(tmp_path):
     frames = [tmp_path / "a.png", tmp_path / "b.png"]
     clips = [tmp_path / "a.wav", tmp_path / "b.wav"]
     cmd = dv.ffmpeg_command("ffmpeg", frames, [5.0, 6.0], tmp_path / "o.mp4", clips=clips)
+    assert cmd[cmd.index("-map_metadata") + 1] == "-1"  # no input's tags reach the video
     graph = _graph(cmd)
     assert "amix=inputs=2:normalize=0" in graph and "highpass=f=80" in graph and "loudnorm=I=-16" in graph
     assert cmd[cmd.index("-c:a") + 1] == "aac" and cmd[cmd.index("-ar") + 1] == "48000"
@@ -550,6 +551,8 @@ def test_trim_command_never_writes_to_the_source(tmp_path):
     assert af.count("silenceremove") == 2 and af.count("areverse") == 2  # both ends
     assert f"start_threshold={dv.SILENCE_DB}dB" in af and f"start_silence={dv.KEEP_ROOM}" in af
     assert "detection=rms" in af  # peak detection never finds silence under a microphone's hiss
+    assert f"start_duration={dv.MIN_SOUND}" in af  # the tap that stops a phone recording is not taken for speech
+    assert cmd[cmd.index("-map_metadata") + 1] == "-1"  # a voice memo's tags (its place, its title) are not carried over
     assert cmd[cmd.index("-ar") + 1] == "48000"
 
 

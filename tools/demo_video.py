@@ -71,6 +71,7 @@ LEAD = 0.6  # seconds from a scene's start to its first spoken word (at least FA
 TAIL = 0.8  # seconds of room after the last spoken word
 SILENCE_DB = -45  # average loudness below this is silence: above a laptop microphone's hiss, below soft speech
 KEEP_ROOM = 0.1  # seconds of room kept at each end of a trimmed clip
+MIN_SOUND = 0.1  # a burst of sound shorter than this at either end is trimmed too: the tap that starts or stops a recording
 AUDIO_EXTS = (".wav", ".m4a", ".aif", ".aiff", ".mp3")
 HOLD_TITLE, HOLD_MAC, HOLD_NOTE, HOLD_SHORT = 3.5, 3.0, 3.0, 2.5  # extra seconds on a scene, after the caption's own time
 NARRATED_HOLD = 0.5  # with a voice, a scene holds this share of its hold after the line: the voice sets the pace
@@ -828,7 +829,7 @@ def ffmpeg_command(ffmpeg: str, frames: list[Path], durations: list[float], out:
     graph = ";".join(parts)
     cmd += ["-filter_complex"]
     cmd += [graph, "-map", f"[{last}]", *audio_args, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", str(fps),
-            "-movflags", "+faststart", str(out)]
+            "-map_metadata", "-1", "-movflags", "+faststart", str(out)]
     return cmd
 
 
@@ -860,10 +861,13 @@ def find_ffprobe(ffmpeg: str) -> str | None:
 
 
 def trim_command(ffmpeg: str, src: Path, dest: Path) -> list[str]:
-    """Cut silence off both ends (the end by reversing, trimming and reversing back), keeping KEEP_ROOM at each end. 48 kHz mono
-    WAV, whatever the source was."""
-    one = f"silenceremove=start_periods=1:start_threshold={SILENCE_DB}dB:start_silence={KEEP_ROOM}:detection=rms"
-    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-af", f"{one},areverse,{one},areverse",
+    """Cut silence off both ends (the end by reversing, trimming and reversing back), keeping KEEP_ROOM at each end; a burst
+    shorter than MIN_SOUND at an end (a tap on the phone) goes too. 48 kHz mono WAV, whatever the source was, with none of the
+    source's tags (a voice memo's title can be the place it was recorded)."""
+    one = (f"silenceremove=start_periods=1:start_duration={MIN_SOUND}:start_threshold={SILENCE_DB}dB:"
+           f"start_silence={KEEP_ROOM}:detection=rms")
+    return [ffmpeg, "-y", "-hide_banner", "-loglevel", "error", "-i", str(src), "-map_metadata", "-1", "-af",
+            f"{one},areverse,{one},areverse",
             "-ac", "1", "-ar", "48000", "-c:a", "pcm_s16le", str(dest)]
 
 
