@@ -9,6 +9,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from apply_env import NOON
 from lookout_html import assert_no_inline_code
 from test_lookout import env, follow, origin, raise_ask, req, token  # noqa: F401 - `env` is a fixture
 from test_lookout_api import app  # noqa: F401 - a fixture: an environment with a paired app
@@ -17,7 +18,7 @@ from test_lookout_firstrun import start, world  # noqa: F401 - `world` is a fixt
 from test_lookout_pagecode import cookie_of, page_code, redeem
 
 from midstory.agents import FAILURE_SENTENCES
-from midstory.lookout import live, render, server
+from midstory.lookout import live, pairing, render, server
 
 STATIC = Path(server.__file__).resolve().parent / "static"
 PAGES = ("/", "/today", "/status", "/changes", "/jobs", "/sources", "/privacy", "/setup", "/more")
@@ -520,15 +521,45 @@ def test_the_page_root_carries_the_theme_and_every_page_shows_match_the_system(e
 # --------------------------------------------------------------------------------------------- nothing before pairing
 
 
-def test_an_unpaired_request_sees_no_live_state_and_cannot_fetch_the_files(env, calm):
+LOOK_FILES = [("/static/lookout.css", "text/css")] + [(f"/static/fonts/{n}", "font/woff2") for n in FONTS]
+BEHIND_PAIRING = ("/", "/today", "/status", "/jobs", "/more", "/static/lookout.js", "/manifest.webmanifest", "/icon-180.png",
+                  "/icon-192.png", "/icon-512.png")
+
+
+def test_an_unpaired_request_sees_no_live_state_and_cannot_fetch_the_script_manifest_or_icons(env, calm):
     raise_ask(env, title="Private question")
-    for path in ("/", "/today", "/status", "/jobs", "/more", "/static/lookout.css", "/static/lookout.js",
-                 *(f"/static/fonts/{n}" for n in FONTS), "/manifest.webmanifest"):
+    for path in BEHIND_PAIRING:
         status, headers, page = req(env, "GET", path, paired=False)
         assert status == 401, path
-        assert "Private question" not in page and "stylesheet" not in page and "<script" not in page, path
+        assert "Private question" not in page and "<script" not in page, path
         assert not any(part in page for part in LIVE_PARTS), path
-        assert "woff2" not in headers.get("Content-Type", "") and "javascript" not in headers.get("Content-Type", "")
+        assert "javascript" not in headers.get("Content-Type", "") and "image/png" not in headers.get("Content-Type", "")
+        assert 'href="/static/lookout.css"' in page and "data-bare" in page and 'class="tab"' in page, path
+
+
+@pytest.mark.parametrize("path,ctype", LOOK_FILES)
+def test_an_unpaired_device_may_load_the_style_sheet_and_fonts(env, path, ctype):
+    status, headers, body = req(env, "GET", path, paired=False)
+    assert status == 200 and headers["Content-Type"].startswith(ctype)
+    assert headers["Content-Security-Policy"] == CSP and headers["X-Content-Type-Options"] == "nosniff"
+    assert req(env, "GET", path)[2] == body  # the same fixed file a paired device gets
+    assert req(env, "GET", path, host="evil.example", paired=False)[0] == 421  # a wrong Host is still refused first
+    assert req(env, "POST", path, paired=False)[0] == 401  # only a read
+
+
+def test_the_pair_page_and_the_not_paired_page_have_the_look_with_bare_chrome(env, calm):
+    code = pairing.new_code(env.home, NOON)
+    status, headers, page = req(env, "GET", f"/pair/{code}", paired=False)
+    assert status == 200 and 'href="/static/lookout.css"' in page and '<body class="org" data-theme="system" data-bare>' in page
+    assert '<h1 class="tab">Pair this device</h1>' in page and not any(part in page for part in LIVE_PARTS)
+    assert page.count("<button") == 1 and page.count("<form") == 1
+    assert f'<form method="post" action="/pair/{code}"><button type="submit" class="recommended">Pair this device</button></form>' in page
+    assert_no_inline_code(page) and headers["Content-Security-Policy"] == CSP
+    status, _, page = req(env, "GET", "/", paired=False)
+    assert status == 401 and '<h1 class="tab">Not paired</h1>' in page and "This device isn't paired" in page
+    assert "midstory lookout pair" in page and "<form" not in page and not any(part in page for part in LIVE_PARTS)
+    assert "waiting on you" not in page and "Waiting" not in page
+    assert_no_inline_code(page)
 
 
 def test_an_error_page_for_a_device_that_is_not_paired_has_bare_chrome(env, calm):

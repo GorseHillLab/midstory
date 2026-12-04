@@ -25,6 +25,8 @@ STATIC = {
     "/static/fonts/AtkinsonHyperlegible-Regular.woff2": ("fonts/AtkinsonHyperlegible-Regular.woff2", "font/woff2"),
     "/static/fonts/AtkinsonHyperlegible-Bold.woff2": ("fonts/AtkinsonHyperlegible-Bold.woff2", "font/woff2"),
 }
+# The only files a device that is not paired may load: colours and fonts, never the script, the manifest or the icons.
+PRE_PAIRING_STATIC = frozenset(p for p in STATIC if p != "/static/lookout.js")
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
@@ -268,28 +270,26 @@ def error_page(code: int, sentence: str) -> str:
 
 
 def unpaired_page(sentence: str) -> str:
-    """Shown to any device that has not been paired. Standalone: no tabs, no style sheet, nothing the device could use."""
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Not paired - Midstory</title></head><body><main>"
+    """Shown to any device that has not been paired. The look with bare chrome (the screen and the title tab): no clock, status
+    line, strip or counts, nothing from this computer. The style sheet and fonts are the only files an unpaired device may load."""
+    return layout(
+        "Not paired", "",
         f"<h1>This device isn't paired</h1><p>{esc(sentence)}</p>"
         "<p>On the computer that runs Midstory, run <code>midstory lookout pair</code>. It prints a link that works once, "
-        "for 10 minutes. Open that link on this device.</p></main></body></html>"
+        "for 10 minutes. Open that link on this device.</p>",
+        bare=True,
     )
 
 
 def pair_page(code: str) -> str:
     """The page a pairing link opens: one button that pairs this device. Opening the link spends nothing; pressing the button
-    does, so a chat app that previews the link can't use it up."""
-    return (
-        '<!doctype html><html lang="en"><head><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        "<title>Pair this device - Midstory</title></head><body><main>"
+    does, so a chat app that previews the link can't use it up. The look with bare chrome, like the first-run pages."""
+    return layout(
+        "Pair this device", "",
         "<h1>Pair this device with your Lookout?</h1>"
         "<p>After this, this device can see what is waiting for you and answer it. Only pair a device you use.</p>"
-        f'<form method="post" action="/pair/{esc(code)}"><button type="submit">Pair this device</button></form>'
-        "</main></body></html>"
+        f'<form method="post" action="/pair/{esc(code)}"><button type="submit" class="recommended">Pair this device</button></form>',
+        bare=True,
     )
 
 

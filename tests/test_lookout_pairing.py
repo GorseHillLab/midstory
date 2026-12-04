@@ -10,7 +10,7 @@ from test_lookout import NOON, RUN, asks, env, origin, raise_apply, raise_ask, r
 from midstory.cli import main
 from midstory.lookout import pairing
 
-PAGES = ("/", "/today", "/status", "/changes", "/static/lookout.css", "/manifest.webmanifest", "/icon-180.png", "/nope")
+PAGES = ("/", "/today", "/status", "/changes", "/static/lookout.js", "/manifest.webmanifest", "/icon-180.png", "/nope")
 
 
 def fresh_link(env):

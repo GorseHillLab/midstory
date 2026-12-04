@@ -51,8 +51,8 @@ def test_bare_pages_say_system_whatever_is_saved(env):
     theme.save(env.home, "amber")
     status, _, html = req(env, "GET", "/", host="evil.example", paired=False)  # refused before pairing: a bare error page
     assert status == 421 and root_theme(html) == "system" and "data-bare" in html and "amber" not in html
-    status, _, html = req(env, "GET", "/more", paired=False)  # the not-paired page draws no organizer root at all
-    assert status == 401 and "data-theme" not in html and "amber" not in html
+    status, _, html = req(env, "GET", "/more", paired=False)  # the not-paired page is bare too
+    assert status == 401 and root_theme(html) == "system" and "data-bare" in html and "amber" not in html
 
 
 def test_the_picker_lists_six_choices_in_order_with_the_saved_one_checked(env):
