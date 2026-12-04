@@ -17,9 +17,10 @@ LokalBot is a free, open-source app that records and transcribes your meetings o
 and types what you say wherever your cursor is. Midstory reads the meeting notes LokalBot saves; the steps are in
 [your first hour](docs/first-hour.md#6-choose-where-meeting-transcripts-come-from).
 
-**Status:** pre-release, for macOS and Linux. A signed, notarized Mac app preview (Midstory 0.1.5) goes to invited testers. It is
-still not published to a package index, and there is no public download yet; install it from a clone (see
-[install](docs/install.md)). The built-in jobs' prompts are still being written, so try the demo first.
+**Status:** early preview, for macOS and Linux, shared while it is built. The Mac app (Midstory 0.1.5, signed and notarized,
+for Apple-silicon Macs on macOS 14 or newer) is on this repository's Releases page and updates itself from there. Nothing is on a
+package index; elsewhere, install it from a clone (see [install](docs/install.md)). The built-in jobs have been tuned on invented
+notes but not yet tried by testers on real ones, so expect rough edges and try the demo first.
 
 ## What it looks like
 

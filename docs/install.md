@@ -62,11 +62,10 @@ Nothing runs until you answer. See [your first hour](first-hour.md).
 ## The Mac app
 
 There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The newest release, Midstory 0.1.5, is signed with a Developer ID
-and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.5.zip` on the Releases page of the Midstory
-repository on GitHub, which is private. There is no public download yet. If you have it: open the zip, drag **Midstory** into
-**Applications**, and open it from there (see [testing Midstory](testing-midstory.md), and [the apps](apps.md) for what each
-screen and menu item does). Otherwise, or if you want your own
-build, you build the app yourself, unsigned. That needs Xcode.
+and notarized by Apple. It is an early preview: `Midstory-0.1.5.zip` on the Releases page of the Midstory repository on GitHub.
+Open the zip, drag **Midstory** into **Applications**, and open it from there (see [testing Midstory](testing-midstory.md), and
+[the apps](apps.md) for what each screen and menu item does). If you want your own build instead, you build the app yourself,
+unsigned. That needs Xcode.
 
 **Updates ask first.** On its second launch a signed build asks whether it may check for updates by itself (about once a
 day); either way it has **Check for Updates…** in its menu. It looks at the feed its build came with, checks

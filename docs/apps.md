@@ -13,9 +13,9 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
 ## What isn't available yet
 
 - **No App Store.** There is no listing for any of the apps.
-- **The Mac app goes to invited testers only.** The newest release is Midstory 0.1.5, signed with a Developer ID and notarized by
-  Apple, for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.5.zip` on the Releases page of the Midstory repository
-  on GitHub, which is private for now: you need to be invited. There is no public download and nothing on a package index.
+- **The Mac app is an early preview.** The newest release is Midstory 0.1.5, signed with a Developer ID and notarized by Apple,
+  for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.5.zip` on the Releases page of the Midstory repository on
+  GitHub. Nothing is on a package index.
 - **The iPhone app is installed by the maintainer, for now.** It is not a release. It is built for a particular phone and put on
   it with `apps/apple/scripts/install-iphone.sh` (see [releasing](releasing.md)). The Watch app is inside it.
 - **Updates come through the app from 0.1.5.** **Check for Updates…** offers each new version and installs it when you say

@@ -178,7 +178,7 @@ The two hashes must match. Delete `~/midstory-check` when you are done.
 page on GitHub, make a new release for the tag, tick **Set as a pre-release**, attach the zip, and write short install notes:
 the Mac it needs (Apple silicon, macOS 14 or newer), unzip, quit any older Midstory, drag **Midstory** to Applications and
 choose **Replace**; later versions arrive through the app. Put the zip's SHA-256 in the notes so a
-tester can check it. While the repository is private, only people you invited as collaborators can see the page.
+tester can check it. The repository is public, so anyone can see the page and download the zip.
 
 **What `check-signing.sh APP` proves** (the release script runs it, and you can run it on any app; it only reads):
 every program in the app, found by what is inside it and not by its name, and every nested bundle, is signed with your team by

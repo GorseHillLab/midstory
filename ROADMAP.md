@@ -1,7 +1,7 @@
 # Roadmap
 
 **Where it stands (December 2026):** v0.1 is built. Build phases 0 to 3 are done, and phase 4, getting it ready for testers, is
-under way.
+under way. The repository is public as an early preview; the public release (phase 5) waits for the testers' bar below.
 
 ## v0.1 (built; with testers next)
 

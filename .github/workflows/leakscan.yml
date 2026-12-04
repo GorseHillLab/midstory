@@ -2,6 +2,8 @@ name: leakscan
 on:
   push:
   pull_request:
+permissions:
+  contents: read
 jobs:
   leakscan:
     runs-on: ubuntu-latest

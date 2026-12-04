@@ -7,6 +7,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Changed
 
+- **The repository is public, as an early preview.** No announcement yet. The guides no longer say the repository is private
+  or that you need an invitation: anyone can download the Mac app from the Releases page. Security problems go through
+  GitHub's private vulnerability reporting (see SECURITY.md).
 - **The guides recommend LokalBot for meetings and dictation.** The README, install, first-hour, desktop and testing guides
   name [LokalBot](https://lokalbot.com) (free, open source, transcribes on your computer) as the app to use, with its
   **Meeting note export** first in the first hour's transcripts step and any other app's folder after it.

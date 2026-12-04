@@ -3,9 +3,6 @@
 Please report vulnerabilities privately, through GitHub's private vulnerability reporting on this repository (the "Report a
 vulnerability" button under the Security tab). Do not open a public issue for a security problem.
 
-While the repository is private (the tester preview), that button does not exist yet: GitHub offers it on public repositories
-only. Testers, open an issue in the private repository instead; only invited testers and the maintainer can see it.
-
 In scope:
 - The job runner: anything that lets an agent run tools it should not have, or read data it did not declare.
 - The writer: anything that changes a note outside an approved proposal, bypasses the lock, or makes an undo unsafe.

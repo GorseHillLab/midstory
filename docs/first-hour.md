@@ -11,9 +11,9 @@ yet, it says "coming".
 differently, the step has a line that starts "In the Mac app:". The app is for Apple-silicon Macs with macOS 14 or newer.
 [The apps guide](apps.md) covers its window and menus, and the iPhone and Watch apps.
 
-The newest signed release is **Midstory 0.1.5**, signed and notarized by Apple, so it opens like any other app. It goes to
-invited testers only: download `Midstory-0.1.5.zip` from the Releases page of the Midstory repository on GitHub (the repository
-is private for now, so you need your invitation to see it). Open the zip and drag **Midstory** into **Applications**. If you
+The newest signed release is **Midstory 0.1.5**, signed and notarized by Apple, so it opens like any other app. It is an early
+preview: download `Midstory-0.1.5.zip` from the Releases page of the Midstory repository on GitHub. Open the zip and drag
+**Midstory** into **Applications**. If you
 open it from Downloads instead, it offers to move itself there and asks first; it never moves without your yes. **From 0.1.5
 the app updates itself**: **Check for Updates…** offers each new version and installs it when you say yes.
 

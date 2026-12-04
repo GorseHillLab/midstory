@@ -108,11 +108,10 @@ opens the Lookout instead.
 ## The Mac app
 
 On a Mac with Apple silicon (macOS 14 or newer) there is also a real app, `Midstory.app`. Midstory 0.1.5 is signed with a
-Developer ID and notarized by Apple. It goes only to invited testers, as `Midstory-0.1.5.zip` on the Releases page of the
-Midstory repository on GitHub, which is private for now; there is no public download yet (see
-[the Mac app in the install guide](install.md#the-mac-app)). From 0.1.5 the app updates itself (**Check for Updates…**);
-0.1.4 and earlier need the 0.1.5 zip installed by hand once. [The apps guide](apps.md) covers its window and menus. The app shows the same Lookout pages in its own window, and adds the parts a web
-page can't:
+Developer ID and notarized by Apple. It is an early preview, `Midstory-0.1.5.zip` on the Releases page of the Midstory
+repository on GitHub (see [the Mac app in the install guide](install.md#the-mac-app)). From 0.1.5 the app updates itself
+(**Check for Updates…**); 0.1.4 and earlier need the 0.1.5 zip installed by hand once. [The apps guide](apps.md) covers its
+window and menus. The app shows the same Lookout pages in its own window, and adds the parts a web page can't:
 
 - **It offers to move itself to Applications.** If the app runs from anywhere else (Downloads, a disk image), it asks whether
   to copy itself to `/Applications` (or `~/Applications` if you can't write there), and opens the copy. It never moves
