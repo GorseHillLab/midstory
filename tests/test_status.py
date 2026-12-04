@@ -251,7 +251,6 @@ SIGNED_OUT = "Claude Code is not signed in: run `claude` once and sign in."
 
 
 def test_a_recognised_cause_gives_its_own_next_step(tmp_path):
-    all_ok(tmp_path)
     record(tmp_path, "notes.daily", "failed", 30, reason=SIGNED_OUT)
     record(tmp_path, "notes.daily", "failed", 6, reason=SIGNED_OUT)
     s = status.summary(tmp_path, JOBS, NOW)
@@ -281,7 +280,7 @@ def test_two_causes_and_a_stray_failure_each_keep_their_own_line(tmp_path):
     assert "demo.weekly failed. The agent run failed, so nothing was proposed. Run it again; if it keeps failing, look at its log." in text
     record(tmp_path, "demo.weekly", "failed", 1, reason=limit)
     text = status.render_text(status.summary(tmp_path, JOBS, NOW))
-    assert f"demo.weekly failed. {limit}" in text
+    assert f"demo.weekly failed 2 times in a row, since 3 h ago. {limit}" in text
 
 
 def test_an_unrecognised_failure_keeps_its_wording(tmp_path):
