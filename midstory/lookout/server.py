@@ -715,7 +715,7 @@ class _Handler(BaseHTTPRequestHandler):
         except MidstoryError as exc:
             changes = []
             flash = flash or ("error", str(exc))
-        self._page(200, render.changes_page(changes, _shadow_runs(home), self.server.token, flash, self._shadow_job_count()))
+        self._page(200, render.changes_page(changes, _shadow_runs(home), self.server.token, flash, self._shadow_job_count(), self._module_names()))
 
 
 def _apply_plan(home: Path, ask) -> tuple[str, list[tuple[str, str]]] | None:

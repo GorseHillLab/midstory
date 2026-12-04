@@ -234,7 +234,8 @@ def layout(title: str, here: str, body: str, *, bare: bool = False, wide: bool =
     tab = esc("Waiting" if here == "/" and live is not None else title)
     if live is not None and here == "/" and live.waiting:
         tab += f' <span class="tabn">{live.waiting}</span>'
-    when = f'<span class="clock"><span class="day">{esc(live.day)} &middot; </span>{esc(live.clock)}</span>' if live is not None else ""
+    zone_attr = f' data-zone="{esc(live.zone)}"' if live is not None and live.zone else ""
+    when = f'<span class="clock"{zone_attr}><span class="day">{esc(live.day)} &middot; </span>{esc(live.clock)}</span>' if live is not None else ""
     status = _status_line(live) if live is not None else ""
     strip = _strip(live, here) if live is not None else ""
     screen = get_screen()
@@ -688,18 +689,35 @@ def diff_html(diff: str) -> str:
     return out
 
 
+def _change_time(at: datetime) -> str:
+    """When a change was made, in the Lookout's time zone like every other page ("2026-12-03 22:44"); as given when not known."""
+    live = current_live()
+    if live is not None and live.zone and at.tzinfo is not None:
+        try:
+            at = at.astimezone(ZoneInfo(live.zone))
+        except (ValueError, OverflowError, OSError, KeyError):
+            pass
+    return at.strftime("%Y-%m-%d %H:%M")
+
+
 def changes_page(
-    changes: Iterable, shadows: Iterable[tuple[str, str, list[tuple[str, str]]]], token: str, flash, shadow_jobs: int = 0
+    changes: Iterable,
+    shadows: Iterable[tuple[str, str, list[tuple[str, str]]]],
+    token: str,
+    flash,
+    shadow_jobs: int = 0,
+    names: dict[str, str] | None = None,
 ) -> str:
     parts = [flash_html(flash), "<h2>Recent changes</h2>"]
     n = 0
     for c in changes:
         n += 1
         what = "Undone" if c.kind == "undo" else "Changed"
+        count = len(c.files)
         parts.append(
             f'<section class="card"><h3>{esc(c.summary)}</h3>'
-            f'<p class="muted">{what} {esc(c.at.strftime("%Y-%m-%d %H:%M"))} by {esc(c.module)}, '
-            f"{len(c.files)} file(s){' (earlier copies removed)' if c.pruned else ''}</p>"
+            f'<p class="muted">{what} {esc(_change_time(c.at))} by {esc(_from_name(c.module, names))}, '
+            f"{count} file{'' if count == 1 else 's'}{' (earlier copies removed)' if c.pruned else ''}</p>"
             f'<form method="post" action="/changes/{esc(c.run_id)}/undo">{_token(token)}<button type="submit">Undo</button></form>'
             "</section>"
         )

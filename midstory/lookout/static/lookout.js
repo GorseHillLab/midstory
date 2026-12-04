@@ -86,3 +86,54 @@
   document.addEventListener("pointerup", release);
   document.addEventListener("pointercancel", release);
 })();
+
+/* The clock in the title row keeps time. The server writes it when the page is made; a page left open for hours would show an
+   old time, so once a minute it is redrawn in the Lookout's own zone (the clock's data-zone), in the server's format: "Thu 3 Dec"
+   and "23:12" (24-hour, no leading zero on the hour). A zone the browser doesn't know leaves the clock as served. */
+(function () {
+  "use strict";
+
+  function clockParts(date, zone) {
+    var parts = new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone, weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", hourCycle: "h23"
+    }).formatToParts(date);
+    var p = {};
+    for (var i = 0; i < parts.length; i++) {
+      p[parts[i].type] = parts[i].value;
+    }
+    return { day: p.weekday + " " + p.day + " " + p.month, clock: String(Number(p.hour) % 24) + ":" + p.minute };
+  }
+
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = { clockParts: clockParts }; // for the test that checks the format against the server's
+  }
+  if (typeof document === "undefined") {
+    return;
+  }
+
+  function tick() {
+    var el = document.querySelector(".clock[data-zone]");
+    if (!el) {
+      return;
+    }
+    var now;
+    try {
+      now = clockParts(new Date(), el.getAttribute("data-zone"));
+    } catch (e) {
+      return; // the zone is not one this browser knows
+    }
+    var day = el.querySelector(".day");
+    if (day) {
+      day.textContent = now.day + " · ";
+    }
+    var last = el.lastChild;
+    if (last && last.nodeType === 3) {
+      last.nodeValue = now.clock;
+    }
+  }
+
+  if (document.querySelector(".clock[data-zone]")) {
+    tick();
+    window.setInterval(tick, 60000);
+  }
+})();

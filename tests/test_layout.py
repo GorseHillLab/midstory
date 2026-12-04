@@ -92,6 +92,18 @@ def test_no_page_runs_off_its_card_at_any_width(browser):
     assert not failures, "layout problems:\n" + "\n".join(failures)
 
 
+def test_the_column_starts_under_the_title_on_a_computer(browser):
+    _, driver = browser
+    driver.set_viewport(1280, 800, 1)
+    for page in ("/today", "/changes", "/more", "/status", "/jobs", "/sources", "/privacy", "/setup"):
+        driver.open(page)
+        got = json.loads(driver.cdp.js(
+            "JSON.stringify({tab: document.querySelector('.tab').getBoundingClientRect().left, "
+            "card: (document.querySelector('.page > .card, .page > .rows, .page > h2, .page > form, .page > p') || {getBoundingClientRect: () => ({left: -1})})"
+            ".getBoundingClientRect().left})"))
+        assert got["card"] >= 0 and abs(got["card"] - got["tab"]) <= 1, f"{page}: column at {got['card']}px, title at {got['tab']}px"
+
+
 NARROW = (
     "<!doctype html><meta name=viewport content='width=device-width'><body style='margin:0'>"
     "<div style='border:2px solid #000;width:200px;padding:4px'>"

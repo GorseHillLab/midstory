@@ -74,7 +74,7 @@ def test_the_other_pages_have_no_inline_code_either(env):
 
 def test_the_title_tab_names_the_page_with_the_clock_and_no_battery(env):
     page = req(env, "GET", "/today")[2]
-    assert re.search(r'<header class="hd"><h1 class="tab">Today</h1><span class="clock">', page)
+    assert re.search(r'<header class="hd"><h1 class="tab">Today</h1><span class="clock"[^>]*>', page)
     assert "Wed 2 Dec" in page and "12:00" in page
     assert "attery" not in page  # the Lookout does not know a battery level
     assert page.index('class="hd"') < page.index('class="status"') < page.index("<main") < page.index('class="strip"')
@@ -643,3 +643,57 @@ def test_waiting_says_the_module_name_and_changes_explains_shadow(env):
     assert render._from_name("kernel", {}) == "Midstory"
     assert "Jobs in shadow show here after their first run." in render.changes_page([], [], "t", None, shadow_jobs=2)
     assert "No jobs are running in shadow." in render.changes_page([], [], "t", None)
+
+
+# ------------------------------------------------------------------ Changes in the home's zone; the clock keeps time
+
+
+def _change(kind="change", files=1):
+    return SimpleNamespace(
+        kind=kind, summary="Filed a note", at=datetime(2026, 12, 4, 3, 44, tzinfo=timezone.utc), module="morning-brief",
+        files=["Daily/a.md"] * files, pruned=False, run_id="20261204T034400Z-aaaaaaaa",
+    )
+
+
+def test_changes_say_the_time_in_the_homes_zone_the_module_name_and_one_file_or_two():
+    render.set_live(lambda: render.Live(zone="America/New_York"))
+    try:
+        page = render.changes_page([_change(), _change("undo", 2)], [], "t", None, names={"morning-brief": "Morning brief"})
+        plain = render.changes_page([_change()], [], "t", None)
+    finally:
+        render.set_live(None)
+    assert "Changed 2026-12-03 22:44 by Morning brief, 1 file<" in page
+    assert "Undone 2026-12-03 22:44 by Morning brief, 2 files<" in page
+    assert "file(s)" not in page and "03:44" not in page
+    assert "by morning-brief" in plain  # no name known: the id
+
+
+def test_the_clock_carries_its_zone_and_the_page_policy_is_unchanged(env):
+    page = req(env, "GET", "/today")[2]
+    assert re.search(r'<span class="clock" data-zone="[A-Za-z_/+-]+">', page)
+    assert "connect-src" not in server.CSP and "unsafe" not in server.CSP
+
+
+def test_the_script_formats_the_clock_as_the_server_does():
+    import json
+    import shutil
+    import subprocess
+    from zoneinfo import ZoneInfo
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("no node to run the page script")
+    cases = [("2026-12-04T03:44:00+00:00", "America/New_York"), ("2026-12-03T05:05:00+00:00", "Europe/Berlin"),
+             ("2026-12-03T00:00:00+00:00", "Pacific/Auckland"), ("2026-07-15T23:59:00+00:00", "America/Los_Angeles"),
+             ("2026-12-03T12:00:00+00:00", "UTC")]
+    script = (
+        "const m = {exports: {}}; const doc = {addEventListener() {}, querySelector() { return null; }};"
+        "new Function('module', 'document', require('fs').readFileSync(process.argv[1], 'utf8'))(m, doc);"
+        "const out = JSON.parse(process.argv[2]).map(([t, z]) => m.exports.clockParts(new Date(t), z));"
+        "console.log(JSON.stringify(out));"
+    )
+    done = subprocess.run([node, "-e", script, str(STATIC / "lookout.js"), json.dumps(cases)], capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    for (when, zone), got in zip(cases, json.loads(done.stdout)):
+        now = datetime.fromisoformat(when).astimezone(ZoneInfo(zone))  # the expressions live.build uses
+        assert got == {"day": f"{now:%a} {now.day} {now:%b}", "clock": f"{now.hour}:{now.minute:02d}"}, (when, zone, got)
