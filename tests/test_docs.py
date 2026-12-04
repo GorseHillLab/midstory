@@ -66,7 +66,13 @@ def test_relative_links_exist(page):
             continue
         path = target.split("#", 1)[0]
         if not (page.parent / path).resolve().is_relative_to(ROOT):
-            continue  # a link that climbs out of the repo (../../releases/latest) is resolved by GitHub, not on disk
+            # Only a link to the repository's own GitHub pages may climb out of the repo: GitHub resolves it from the file's
+            # address (/<owner>/<repo>/blob/main/<folders>/<file>), so it must climb its folders plus two, exactly.
+            climb = "../" * (len(page.relative_to(ROOT).parts) - 1 + 2)
+            rest = path[len(climb):] if path.startswith(climb) else ""
+            assert not rest.startswith("../") and re.fullmatch(r"(releases|issues|security)(/[a-z0-9/-]*)?", rest), \
+                f"{page.name}: the link {target} climbs out of the repository but is not one of its GitHub pages"
+            continue
         assert (page.parent / path).exists(), f"{page.name}: the link {target} points at a file that does not exist"
 
 

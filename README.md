@@ -26,6 +26,8 @@ terminal route.
 - **Question (`ask`):** a decision waiting for your yes or no.
 - **Home:** the folder where Midstory keeps its own settings and records, apart from your notes.
 
+## What it promises
+
 - **Local.** Midstory runs on your computer. There is no Midstory cloud service and no account.
 - **You decide.** New jobs only show what they would have done ("shadow") until you move them on.
 - **Reversible.** Each change is recorded before it is made. `midstory undo` puts your notes back, for 30 days by default.
