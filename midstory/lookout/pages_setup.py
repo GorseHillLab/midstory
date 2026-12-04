@@ -76,6 +76,42 @@ def _local_time(env: Env, when: datetime | None, zone: str) -> str:
         return when.strftime("%Y-%m-%d %H:%M")
 
 
+_DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _clock(t) -> str:
+    return f"{t.hour}:{t.minute:02d}"
+
+
+def schedule_words(schedule: str, nxt: datetime | None, now: datetime, zone_note: str = "") -> tuple[str, str]:
+    """A schedule the way a person says it: ("every day at 7:45", "tomorrow at 7:45"). `nxt` and `now` are in the home's zone.
+    A schedule this does not recognise comes back as written; no next time comes back as "unknown". `zone_note` (the zone's
+    name, when it differs from the computer's) is added once, in brackets, after the next time."""
+    try:
+        spec = scheduler.parse_spec(schedule)
+    except Exception:  # noqa: BLE001 - shown as it is
+        spec = None
+    if spec is None:
+        said = schedule
+    elif spec.kind == "hourly":
+        said = "every hour"
+    elif spec.kind == "daily":
+        said = f"every day at {_clock(spec.at)}"
+    else:
+        said = f"{_DAY_NAMES[spec.weekday]}s at {_clock(spec.at)}"
+    if nxt is None:
+        return said, "unknown"
+    days = (nxt.date() - now.date()).days
+    if days == 0:
+        day = "today"
+    elif days == 1:
+        day = "tomorrow"
+    else:
+        day = f"{_DAY_NAMES[nxt.weekday()]} {nxt.day} {nxt:%B}"
+    text = f"{day} at {_clock(nxt)}"
+    return said, f"{text} ({zone_note})" if zone_note else text
+
+
 def _problem(text: str) -> str:
     devlog.ui("banner", f"error {text}")
     return f'<div class="notice error">{esc(text)}</div>'
@@ -287,6 +323,8 @@ def sources_page(env: Env, flash) -> str:
     engine_line = ""
     try:
         engine, why = audio_feed.find_engine(audio_feed.read_settings(home.path))
+        if why == audio_feed.NEEDS_MODEL:  # the command line keeps the exact sentence; the page says it plainly
+            why = "The speech-to-text program is installed, but it has no speech model yet. The Sources guide says how to add one."
         engine_line = f"<p>Speech-to-text found: {esc(engine.name)}.</p>" if engine else f'<p class="muted">{esc(why)}</p>'
     except MidstoryError as exc:
         engine_line = f'<p class="muted">{esc(str(exc))}</p>'
@@ -310,10 +348,9 @@ def sources_page(env: Env, flash) -> str:
     parts.append(
         '<div class="card">'
         + ("<p>Voice notes are on.</p>" if voice_on else "<p>Voice notes are off.</p>")
-        + '<p class="muted">Turning them on lets the Midstory app add what you say to two notes: your Commitments note and '
-        "today's daily note. Those two folders then carry the <code>voice_notes</code> kind. Whether the jobs that read them can "
-        "send them to Claude follows your privacy settings: until you allow it on the Privacy page, those jobs wait. "
-        "Turning voice notes off later keeps the kind, because what was said stays in your notes.</p>"
+        + "<p class=\"muted\">Turning them on lets the Midstory app add what you say to your Commitments note and today's daily note. "
+        "Jobs that read those notes wait until you allow voice notes on the Privacy page. "
+        "Turning voice notes off later doesn't undo that, because what you said stays in your notes.</p>"
         + _form(
             env, "/sources/voice/set",
             f'<input type="hidden" name="enabled" value="{"0" if voice_on else "1"}">'
@@ -331,6 +368,7 @@ def sources_page(env: Env, flash) -> str:
     parts.append(
         '<div class="card">'
         + ("<p>A topic is saved.</p>" if topic_set else "<p>No topic saved yet.</p>")
+        + '<p class="muted">ntfy is a free app that shows Midstory\'s alerts on your phone; the Sources guide has the steps.</p>'
         + '<p class="muted">The topic address is private. Once saved it is never shown again.</p>'
         + _form(
             env, "/sources/notify/set",
@@ -503,6 +541,7 @@ def jobs_page(env: Env, flash) -> str:
     for m, j in jobs:
         state = states[j.full_id]
         spec = specs.get(j.full_id)
+        nxt_at = None
         if sched_problem:
             when, nxt = "unknown", "unknown"
         elif spec is None:
@@ -512,21 +551,25 @@ def jobs_page(env: Env, flash) -> str:
 
             when = background._read_override(home.path, j.full_id) or j.schedule
             try:
-                nxt = scheduler.next_slot(spec, env.now, zone).astimezone(ZoneInfo(zone)).strftime("%Y-%m-%d %H:%M")
+                nxt_at = scheduler.next_slot(spec, env.now, zone).astimezone(ZoneInfo(zone))
+                now_home = env.now.astimezone(ZoneInfo(zone))
+                differs = env.now.astimezone().utcoffset() != now_home.utcoffset()
+                when, nxt = schedule_words(when, nxt_at, now_home, zone if differs else "")
             except Exception:
                 nxt = "unknown"
         h = health.get(j.full_id)
         last = "not yet" if h is None or h.never_run else f"{h.last_status or '-'} ({_local_time(env, h.last_run, zone)})"
         buttons = "".join(
             _form(env, "/jobs/state", f'<input type="hidden" name="job" value="{esc(j.full_id)}">'
-                  + _button(label, name="state", value=value, cls="recommended" if value == "ask" else "", disabled=(value == state)))
+                  + _button(label, name="state", value=value, cls="recommended" if value == "ask" else ""))
             for value, label in JOB_STATES
+            if value != state  # the "State:" line says where the job is; no button for it
         )
         parts.append(
             f'<section class="card"><h3>{esc(m.name)}, {esc(j.id)}</h3>'
             f"<p>State: <strong>{esc(_state_words(state))}</strong></p>"
-            f'<p class="muted">Runs {esc(when)}. Next: {esc(nxt)} ({esc(zone)}). Last result: {esc(last)}.</p>'
-            f"{buttons}</section>"
+            f'<p class="muted">Runs {esc(when)}. Next: {esc(nxt)}. Last result: {esc(last)}.</p>'
+            f'<div class="btns state-btns">{buttons}</div></section>'
         )
     parts.append('<p class="muted">A state button raises a question. Nothing changes until you answer it on the Waiting page.</p>')
     return layout("Jobs", "/jobs", "".join(parts))

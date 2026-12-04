@@ -114,8 +114,15 @@ was considered and turned down; don't add anything like it.
   "Answered today" list, and the owl. Right: the open card in full, its changes open under the same 20-line rule as the phone,
   "Or write a reply", the option buttons, and Prev and Next. One card is open at a time. With nothing waiting, the sleeping
   owl and "All clear. The lookout is napping." sit centred in the screen.
-- **Every other page is one column,** up to about 820px wide, centred in the screen.
+- **Every other page is one column,** up to about 820px wide, starting at the same left edge as the title tab (not centred, so a
+  wide window shows no gap under the title).
 - **The window's own title bar is the computer's,** not the page's: the page does not draw one.
+- **A job's state buttons sit in one row** that wraps on a narrow screen, and there is no button for the state the job is already
+  in (its "State:" line says it); the suggested one stays filled.
+- **Times are said as a person says them:** "Runs Mondays at 8:00. Next: Monday 7 December at 8:00." / "Next: tomorrow at 7:45."
+  ("today", "tomorrow", else weekday and date). The zone's name appears once, in brackets, only when it differs from the
+  computer's. Changes show their time in the home's zone, with the module's name and "1 file" or "2 files".
+- **The clock keeps time:** the page script redraws it once a minute in the Lookout's zone (`data-zone`), in the server's format.
 - Every theme works in the companion layout with the same colours, so the contrast table has no new pairs.
 
 ## Colour and themes

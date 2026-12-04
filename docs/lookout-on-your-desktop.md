@@ -32,12 +32,17 @@ that did not fit on a button are listed on **More** (a **Voice notes** page join
 - **Sources** is where you add a private calendar link (you paste it once and it is never shown again; the page says only
   "2 calendar links saved, last refreshed 06:10" and has **Remove all**), choose the transcripts folder and the app that wrote
   it (any app, or LokalBot), choose the audio drop folder, turn voice notes on or off, and save your ntfy topic (also never shown
-  again).
+  again). Audio recordings need a speech-to-text program, and `whisper-cli` also needs a speech model file: the steps are in
+  [the first hour](first-hour.md) (under "No transcription app?"). ntfy is a free app that shows Midstory's alerts on your
+  phone; the steps are in [the phone guide](lookout-on-your-phone.md) (step 5). Voice notes add what you say to your Commitments
+  note and today's daily note; jobs that read those notes wait until you allow voice notes on the Privacy page, and turning
+  voice notes off later does not undo that, because what you said stays in your notes.
 - **Privacy** shows what each job reads and lets you choose, for each kind of data, where it may go. If you later edit
   `config.toml` for that kind, the file wins, and the page says so.
 - **Jobs** shows each job's state, schedule, next run and last result. **Ask before each change**, **Let it file changes**
   and **Back to shadow** do not change a job: each raises a question on the **Waiting** page, and the job moves only when you
-  answer yes there. This is the same question `midstory ask confirm`, `live` and `shadow` raise.
+  answer yes there. Each job shows only the buttons for the states it is not in, in one row, and says its schedule the way a
+  person would ("Runs Mondays at 8:00. Next: Monday 7 December at 8:00."). This is the same question `midstory ask confirm`, `live` and `shadow` raise.
 
 **Changes are made from this computer only.** The Setup, Sources, Privacy and Jobs pages change things only for a request
 that comes from this computer, through `127.0.0.1` or `localhost`. Open the same pages from your phone, or through Tailscale,

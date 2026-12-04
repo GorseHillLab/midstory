@@ -24,6 +24,12 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
+- Changes show each entry's time in your time zone (not UTC), the module's name instead of its id, and "1 file" or "2 files".
+- Jobs: the state buttons sit in one row, and there is no button for the state the job is already in.
+- Jobs say their schedule in words ("Runs Mondays at 8:00. Next: Monday 7 December at 8:00.").
+- The clock in the title row keeps time on a page left open.
+- Sources says a missing speech model, voice notes and ntfy in plainer words, and the guide has the speech-model steps.
+- On a computer, a page's column starts under its title instead of being centred.
 - Status, on a phone, shows each job as a block instead of a table, so job names are no longer split across lines.
 - Setup shows "Install the timers and the Lookout service" once, and "Remove the timers and the Lookout service" only when
   something is installed.

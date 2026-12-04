@@ -259,8 +259,10 @@ def test_job_buttons_refuse_bad_input(lk):
 def test_the_jobs_page_shows_state_schedule_next_run_and_last_result(lk):
     page = req(lk, "GET", "/jobs")[2]
     assert "meeting-notes" in page and "shadow" in page and "Next:" in page and "Last result: not yet" in page
-    assert page.count('name="state"') >= 3 and "Ask before each change" in page and "Let it file changes" in page and "Back to shadow" in page
-    assert 'disabled>Back to shadow' in page  # it is already in shadow
+    assert page.count('name="state"') == 2 * page.count('<section class="card">') and "Ask before each change" in page and "Let it file changes" in page
+    assert "disabled" not in page  # no dashed button for the state a job is in
+    assert page.count("Back to shadow") < page.count('<section class="card">')  # a job in shadow has none
+    assert '<div class="btns state-btns">' in page and "Next: " in page
 
 
 # ------------------------------------------------------------------------------------------------ sources: secrets
@@ -521,7 +523,7 @@ def test_install_when_everything_is_current_does_not_restart_the_running_lookout
 def test_the_jobs_page_shows_a_schedule_override(lk):
     (lk.home / "schedule.toml").write_text('schema = "midstory.schedule/1"\n[jobs."meeting-notes.daily"]\nschedule = "07:45"\n')
     page = req(lk, "GET", "/jobs")[2]
-    assert "Runs 07:45" in page
+    assert "Runs every day at 7:45." in page
 
 
 # ------------------------------------------------------------------------------------------------ the voice notes switch
@@ -530,7 +532,8 @@ def test_the_jobs_page_shows_a_schedule_override(lk):
 def test_the_sources_page_has_a_voice_switch_with_the_plain_wording_and_no_link_while_voice_is_off(lk):
     page = req(lk, "GET", "/sources")[2]
     assert "Voice notes are off." in page and "Turn voice notes on" in page
-    assert "Commitments note" in page and "voice_notes" in page and "follows your privacy settings" in page
+    assert "Commitments note" in page and "today's daily note" in page and "Privacy page" in page
+    assert "voice_notes" not in page and "the kind" not in page and "what you said stays in your notes" in page
     assert 'href="/voice"' not in page
 
 
@@ -576,3 +579,44 @@ def test_privacy_card_titles_start_with_a_capital(lk):
     page = req(lk, "GET", "/privacy")[2]
     titles = re.findall(r"<h3>([^<]+)</h3>", page)
     assert titles and all(t[0].isupper() for t in titles)
+
+
+# ------------------------------------------------------------------------------------------ plainer words and times
+
+
+def test_the_ntfy_card_says_what_ntfy_is_before_the_field(lk):
+    page = req(lk, "GET", "/sources")[2]
+    assert page.index("ntfy is a free app that shows Midstory") < page.index('id="nt-topic"')
+
+
+def test_the_audio_card_says_a_missing_model_in_plain_words_and_the_command_line_keeps_the_sentence(lk, monkeypatch):
+    from midstory.feeds import audio as audio_feed
+
+    monkeypatch.setattr(audio_feed, "find_engine", lambda settings=None: (None, audio_feed.NEEDS_MODEL))
+    page = req(lk, "GET", "/sources")[2]
+    assert "has no speech model yet" in page and "MIDSTORY_WHISPER_MODEL" not in page
+    assert "MIDSTORY_WHISPER_MODEL" in audio_feed.NEEDS_MODEL and "whisper_model in [audio]" in audio_feed.NEEDS_MODEL
+
+
+def _at(text: str):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.fromisoformat(text).replace(tzinfo=ZoneInfo("America/New_York"))
+
+
+def test_schedule_words_say_a_schedule_as_a_person_would():
+    from midstory.lookout.pages_setup import schedule_words
+
+    now = _at("2026-12-03 23:12")
+    assert schedule_words("07:45", _at("2026-12-04 07:45"), now) == ("every day at 7:45", "tomorrow at 7:45")
+    assert schedule_words("weekly mon 08:00", _at("2026-12-07 08:00"), now) == ("Mondays at 8:00", "Monday 7 December at 8:00")
+    assert schedule_words("hourly", _at("2026-12-03 23:30"), _at("2026-12-03 23:12")) == ("every hour", "today at 23:30")
+    assert schedule_words("18:00", _at("2026-12-03 18:00"), _at("2026-12-03 09:00")) == ("every day at 18:00", "today at 18:00")
+    assert schedule_words("every fortnight", None, now) == ("every fortnight", "unknown")
+
+
+def test_schedule_words_name_the_zone_once_only_when_asked():
+    from midstory.lookout.pages_setup import schedule_words
+
+    assert schedule_words("07:45", _at("2026-12-04 07:45"), _at("2026-12-03 23:12"), "America/New_York")[1] == "tomorrow at 7:45 (America/New_York)"

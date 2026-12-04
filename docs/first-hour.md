@@ -186,6 +186,13 @@ midstory transcripts audio-run
 
 `doctor` says which program it found, or how to install one.
 
+**`whisper-cli` needs a speech model.** Unlike the others it does not come with one. Download a Whisper model file in the
+`ggml` format (the `ggml-base.en.bin` file from the whisper.cpp project's model downloads is a good size to start with), put it
+anywhere on this computer, then tell Midstory where it is, either with the `MIDSTORY_WHISPER_MODEL` environment variable (the
+path to the file) or with `whisper_model = "<path>"` under `[audio]` in `config.toml`. Until you do, the Sources page says "The
+speech-to-text program is installed, but it has no speech model yet", and `doctor` and `transcripts audio-run` give the
+exact setting to add.
+
 In the Mac app: the **Sources** page (on **More**) sets the transcripts folder, the app that wrote it and the audio folder.
 
 ## 7. Start the timers

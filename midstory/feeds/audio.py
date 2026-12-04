@@ -103,6 +103,9 @@ def read_settings(home: Path) -> dict:
     return dict(table)
 
 
+NEEDS_MODEL = "whisper-cli was found but needs a model file; set MIDSTORY_WHISPER_MODEL to its path, or whisper_model in [audio]."
+
+
 def find_engine(settings: dict | None = None) -> tuple[Engine | None, str | None]:
     """The engine to use, or (None, a plain reason). An explicit command in the settings always wins."""
     settings = settings or {}
@@ -125,7 +128,7 @@ def find_engine(settings: dict | None = None) -> tuple[Engine | None, str | None
             args = [str(Path(model).expanduser()) if a == "{model}" else a for a in args]
         return Engine(name, [path, *args]), None
     if saw_cli:
-        return None, "whisper-cli was found but needs a model file; set MIDSTORY_WHISPER_MODEL to its path, or whisper_model in [audio]."
+        return None, NEEDS_MODEL
     return None, no_engine_sentence()
 
 
