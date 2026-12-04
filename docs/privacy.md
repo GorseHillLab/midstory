@@ -25,7 +25,7 @@ goes to after its words: "Join the call (meet.example.com)".
 
 ## Update checks (the Mac app)
 
-Midstory 0.1.3 has updates switched off: it was built with no update feed, so **Check for Updates…** in its menu is greyed out and
+Midstory 0.1.4 has updates switched off: it was built with no update feed, so **Check for Updates…** in its menu is greyed out and
 the app asks no web site about new versions. To get a newer version you download the new zip yourself. [The apps guide](apps.md)
 says what else the app and its iPhone and Watch companions do.
 

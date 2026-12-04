@@ -3,7 +3,12 @@
 Newest first. `tools/release.py changelog` adds a section for each release; a person edits it before the release is made
 (see [releasing](docs/releasing.md)).
 
-## Unreleased
+## 0.1.4 - 2026-12-04 (preview)
+
+A fifth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.4`. Like 0.1.3 it is for Apple-silicon
+Macs on macOS 14 or newer, and **updates are still off**: download `Midstory-0.1.4.zip` from the Releases page of the private
+Midstory repository on GitHub. Testers never got 0.1.2 or 0.1.3, so this build brings everything in them (below) as well as
+these changes:
 
 ### Added
 
@@ -24,31 +29,28 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Fixed
 
-- Changes show each entry's time in your time zone (not UTC), the module's name instead of its id, and "1 file" or "2 files".
-- Jobs: the state buttons sit in one row, and there is no button for the state the job is already in.
-- Jobs say their schedule in words ("Runs Mondays at 8:00. Next: Monday 7 December at 8:00.").
-- The clock in the title row keeps time on a page left open.
-- Sources says a missing speech model, voice notes and ntfy in plainer words, and the guide has the speech-model steps.
-- The Mac window's warning about the background services no longer shows a file path; it says in plain words what is wrong. `midstory schedule check --plain` gives the same wording on the command line.
-- Pair a phone's "do it yourself" line uses this home's own Lookout port, not always 8765.
-- The menu bar's first line says "2 waiting" once, not "2 waiting — 2 waiting".
-- Jobs: the state buttons in a row line up (the second one sat a little lower).
-- Pair a phone shows its title once, and its card no longer floats in empty space.
-- "Remove background services" is greyed out in both menus when nothing is installed.
-- The menu bar item is named "Midstory" for VoiceOver ("Midstory, 2 waiting" when questions wait), not "Inbox".
-- The Devices window can only be opened from "Devices…" (which waits for the services); it is no longer listed in the Window menu.
-- Status, on a phone, shows each job as a block instead of a table, so job names are no longer split across lines.
-- Setup shows "Install the timers and the Lookout service" once, and "Remove the timers and the Lookout service" only when
-  something is installed.
-- The Claude Code check now says "Claude Code 2.1.336 is installed." instead of repeating "(Claude Code)".
-- Waiting names the job's module ("from Meeting notes", "from Midstory" for Midstory's own questions) instead of its id.
-- Changes says "Jobs in shadow show here after their first run." when jobs are in shadow but none has run yet.
-- Today's Daily note and Commitments cards leave out the note's first heading and any heading with nothing under it.
-- Privacy's card titles start with a capital letter.
-- **iPhone app: small look fixes.** Settings' top button reads "Done" and Pair's reads "Cancel" (no capitals). The Record sheet's
-  "What is it about?" list shows each line as you read it (no `-`, no `[ ]`, `[[Name]]` as the name; a done line starts "Done:").
-  The demo's four-button strip now reaches the bottom of the screen, and the demo pages use the app's own font. Settings shows
-  "Try again now" only when a note is waiting.
+- **A look over every screen** (the Lookout's pages, the Mac app and the iPhone app, on invented notes) fixed these:
+  - Waiting says who a question is from by name ("from Meeting notes", or "from Midstory" for Midstory's own questions).
+  - Changes shows each change's time in your time zone (it was UTC), the job's name, and "1 file" or "2 files". With jobs in
+    shadow that haven't run yet, it says they show up after their first run.
+  - Jobs puts its state buttons in one row, with no button for the state a job is already in, and says schedules in words
+    ("Runs Mondays at 8:00. Next: Monday 7 December at 8:00.").
+  - Today's Daily note and Commitments cards leave out the note's own title and empty headings, and the clock in the title row
+    keeps time on a page left open.
+  - Status on a phone shows each job as a block, so job names are no longer split across lines.
+  - Setup shows "Install the timers and the Lookout service" once, and "Remove…" only when something is installed; the Claude
+    Code line reads "Claude Code 2.1.336 is installed."
+  - Sources explains a missing speech model, voice notes and ntfy in plain words, and the first-hour guide has the speech-model
+    steps. Privacy's card titles start with a capital letter.
+  - The Mac window's warning about the background services says what is wrong in plain words, with no file path (`midstory
+    schedule check --plain` gives the same words).
+  - Pair a phone shows its title once, and its "do it yourself" line names this home's own Lookout port, not always 8765.
+  - In the Mac menus, "Remove background services" is greyed out when nothing is installed, the menu bar's first line says
+    "2 waiting" once (not "2 waiting — 2 waiting"), the menu bar item is named "Midstory" for VoiceOver (not "Inbox"), and the
+    Devices window opens only from "Devices…".
+  - The iPhone app's buttons read "Done" and "Cancel", not all capitals; Record's "What is it about?" list shows each line as
+    you read it (no `-`, no `[ ]`, `[[Name]]` as the name); Settings shows "Try again now" only when a note is waiting; and the
+    demo's pages use the app's own font, with the four buttons reaching the bottom of the screen.
 - When Claude Code signs out (or reaches its usage limit) in the middle of the week, the status now says so once, for all the
   jobs it stopped, with the right step (sign in, or wait for the reset) and that they run again at their next time. It used to
   give one line per job, each ending "Run it again; if it keeps failing, look at its log." The status line under the title

@@ -56,7 +56,7 @@ Midstory keeps only scrambled copies of the link code and the device cookie (in 
    Turning on HTTPS for your tailnet publishes your computer's `.ts.net` name in public certificate logs (Tailscale's own
    documentation says so), so anyone can look the name up. Pick a computer name that says nothing private.
 
-   **In the next release this is one step** (it is not in 0.1.3). In the Mac app, press **Set up Tailscale for my phone** in
+   **Since 0.1.4 this is one step.** In the Mac app, press **Set up Tailscale for my phone** in
    **Pair a phone…**; or run:
 
    ```
