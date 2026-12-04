@@ -137,6 +137,7 @@ PLACEHOLDER_OK = "\n".join([
     "call 020 " + "7946 0958", "call 07700 " + "900123", "Springfield, IL 00000", "ZIP CA 12345", "at XX1 1XX",
     "https://example.com/x", "https://a.example.com", "http://localhost:8080", "http://127.0.0.1:9", "https://ntfy.sh/x",
     "https://api.wisprflow.ai/v1", "https://lokalbot.com", "https://www.lokalbot.com/x", "https://x.test/y", "file at a.b.c",
+    "https://login.tailscale.com/a/x", "https://tailscale.com/download",
     "~/notes and ~5 min and ~weekly", "C:" + "\\Us" + "ers\\you\\x", "/Vol" + "umes/Example/x", "~user/x",
     "docs/ho" + "me/page and var/ho" + "me/x", "ssh user@host", "scp a.txt you@server:/tmp/x", "ssh -p 22 user@example.com", "see notes.local.md and CLAUDE.local",
     "threading.local()", "Apple's iPhone and your-MacBook-Pro", "foo@bar baz without a command",
@@ -160,6 +161,18 @@ LOOKALIKE_TS_HOSTS = [_ts("box", "tail1234", "ts", "net"), _ts("mac", "tail00000
                       _ts("xtail0000", "ts", "net"), _ts("mac", "tail0000x", "ts", "net"),
                       _ts("tail0000", "ts", "net"), _ts("mac", "example", "ts", "net", "evil", "com"),
                       _ts("100", "64", "1", "2")]
+
+
+# tailscale.com is a listed host: it and its subdomains pass, and nothing that only looks like it.
+LOOKALIKE_TAILSCALE_URLS = ["https://" + _ts("login", "tailscale", "com", "evil", "net") + "/a/x",
+                            "https://" + _ts("eviltailscale", "com") + "/x", "https://" + _ts("tailscale", "co") + "/x",
+                            "https://" + _ts("tailscale", "com-evil", "net") + "/x"]
+
+
+@pytest.mark.parametrize("url", LOOKALIKE_TAILSCALE_URLS)
+def test_lookalike_tailscale_addresses_are_still_caught(tmp_path, url):
+    code, out, _ = scan_text(tmp_path, "see %s\n" % url)
+    assert code == 1 and "web-address" in rules(out), out
 
 
 @pytest.mark.parametrize("host", RESERVED_TS_HOSTS)

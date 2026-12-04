@@ -21,11 +21,6 @@ docs/images/phone-change.png binary-file  # README screenshot of the demo's inve
 docs/images/phone-undo.png binary-file  # README screenshot of the demo's invented notes; viewed before it was listed
 docs/images/iphone-demo.png binary-file  # README capture of the iPhone app's demo (invented notes, Simulator); viewed before it was listed
 docs/images/mac-app.png binary-file  # README capture of the Mac app's window on the demo's invented notes; viewed before it was listed
-apps/apple/MidstoryKit/Sources/MidstoryKit/CLIOutput.swift web-address  # Tailscale's own sign-in page (the only link the app will open for turning on HTTPS) and its download page
-apps/apple/MidstoryKit/Tests/MidstoryKitTests/TailscaleSetupTests.swift web-address  # tests that only that sign-in page is accepted, with look-alike addresses that must be refused
-midstory/tailscale_setup.py web-address  # Tailscale's own sign-in page: the one host a link from `tailscale serve` is accepted for
-tests/test_tailscale_setup.py web-address  # tests that only Tailscale's sign-in page is accepted, with look-alike addresses that must be refused
-docs/design/security-read.md web-address  # names Tailscale's sign-in page as the only link the command hands the app
 # History only (12-04, so the full history can go to GitHub, the maintainer's choice): each entry below is one exact old
 # version of a file (path@blob id), reviewed; it covers that content and nothing else. All are invented test values
 # written before the tailnet, web-address and local-host rules got stricter; later versions reword them and pass.

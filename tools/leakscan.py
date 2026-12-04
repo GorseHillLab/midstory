@@ -411,7 +411,7 @@ URL_RE = re.compile(r"(?<![\w])(?:https?|wss?|ftp|sftp)://(?:[^/\s@]*@)?([A-Za-z
 # hosts the project really uses; reserved example/test names are always fine
 URL_HOSTS_OK = ("example.com", "example.org", "example.net", "localhost", "127.0.0.1", "0.0.0.0",
                 "api.wisprflow.ai", "lokalbot.com", "ntfy.sh", "astral.sh", "claude.com", "claude.ai", "anthropic.com",
-                "pypi.org", "pythonhosted.org", "www.apple.com", "www.w3.org", "www.python.org")
+                "pypi.org", "pythonhosted.org", "www.apple.com", "www.w3.org", "www.python.org", "tailscale.com")
 URL_TLDS_OK = ("example", "test", "invalid", "localhost")
 # The one github.com address allowed: a file uploaded to GitHub (the README's demo video), whose path is a random id that names
 # no one. Exactly https, the bare host, the id and nothing after it but the end of the address. Every other github.com address
