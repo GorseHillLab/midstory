@@ -148,7 +148,7 @@ def test_report_has_the_facts_and_none_of_the_secrets(env, capsys):
     assert text.startswith("MIDSTORY PROBLEM REPORT\nLeft out on purpose:")
     assert "read this file through before you send it" in text
     assert "Claude Code: 2.3.4" in text
-    assert "Midstory: 0.1.4" in text and "Python: 3." in text and "OS: " in text
+    assert "Midstory: 0.1.5" in text and "Python: 3." in text and "OS: " in text
     assert "Backend: " in text and "Timers: " in text and "Lookout service: " in text
     assert "ok: Python 3." in text and "<home>" in text
     assert "Job meeting-notes.daily: state shadow, schedule " in text

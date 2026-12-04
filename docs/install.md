@@ -61,8 +61,8 @@ Nothing runs until you answer. See [your first hour](first-hour.md).
 
 ## The Mac app
 
-There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The newest release, Midstory 0.1.4, is signed with a Developer ID
-and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.4.zip` on the Releases page of the Midstory
+There is a Mac app for Apple-silicon Macs (macOS 14 or newer). The newest release, Midstory 0.1.5, is signed with a Developer ID
+and notarized by Apple. For now it goes only to invited testers, as `Midstory-0.1.5.zip` on the Releases page of the Midstory
 repository on GitHub, which is private. There is no public download yet. If you have it: open the zip, drag **Midstory** into
 **Applications**, and open it from there (see [testing Midstory](testing-midstory.md), and [the apps](apps.md) for what each
 screen and menu item does). Otherwise, or if you want your own

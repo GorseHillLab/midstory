@@ -1,6 +1,6 @@
 [project]
 name = "midstory"
-version = "0.1.4"
+version = "0.1.5"
 description = "A local-first chief of staff for people who keep their notes in Markdown: scheduled AI jobs propose, you decide, one writer applies, everything can be undone."
 readme = "README.md"
 requires-python = ">=3.10"

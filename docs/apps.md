@@ -13,8 +13,8 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
 ## What isn't available yet
 
 - **No App Store.** There is no listing for any of the apps.
-- **The Mac app goes to invited testers only.** The newest release is Midstory 0.1.4, signed with a Developer ID and notarized by
-  Apple, for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.4.zip` on the Releases page of the Midstory repository
+- **The Mac app goes to invited testers only.** The newest release is Midstory 0.1.5, signed with a Developer ID and notarized by
+  Apple, for Apple-silicon Macs on macOS 14 or newer. It is `Midstory-0.1.5.zip` on the Releases page of the Midstory repository
   on GitHub, which is private for now: you need to be invited. There is no public download and nothing on a package index.
 - **The iPhone app is installed by the maintainer, for now.** It is not a release. It is built for a particular phone and put on
   it with `apps/apple/scripts/install-iphone.sh` (see [releasing](releasing.md)). The Watch app is inside it.
@@ -32,7 +32,7 @@ run through it). If the app can't find the `claude` command it says so in a bann
 
 ### First launch
 
-1. **Open it from the zip.** Unzip `Midstory-0.1.4.zip` and open Midstory.
+1. **Open it from the zip.** Unzip `Midstory-0.1.5.zip` and open Midstory.
 2. **It offers to move itself to Applications.** If the app is somewhere else, it asks: **Move to Applications**, **Not now** or
    **Don't ask again**. Nothing moves unless you say yes. Moving copies the app, puts the old copy in the Trash and opens the new
    one. If the app is running from a temporary place (for example straight out of a download, before you moved it), it can't set

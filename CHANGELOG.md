@@ -3,7 +3,12 @@
 Newest first. `tools/release.py changelog` adds a section for each release; a person edits it before the release is made
 (see [releasing](docs/releasing.md)).
 
-## Unreleased
+## 0.1.5 - 2026-12-04 (preview)
+
+A sixth signed, notarized Mac build for invited testers, made from the commit tagged `v0.1.5`, and the first that updates
+itself. Like 0.1.4 it is for Apple-silicon Macs on macOS 14 or newer. Install it by hand once: download `Midstory-0.1.5.zip`
+from the Releases page of the private Midstory repository on GitHub, quit Midstory, drag the new one into Applications and
+choose **Replace**. Later versions arrive through **Check for Updates…**.
 
 ### Added
 

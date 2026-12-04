@@ -11,7 +11,7 @@ fix it or work out why.
 
 **On a Mac (Apple silicon, macOS 14 or newer):** use the app.
 
-1. On the repository's **Releases** page on GitHub, download `Midstory-0.1.4.zip`. The repository is private for now, so sign
+1. On the repository's **Releases** page on GitHub, download `Midstory-0.1.5.zip`. The repository is private for now, so sign
    in with the GitHub account you were invited with; the invitation email links to the repository.
 2. Open the zip. You get **Midstory**.
 3. Drag **Midstory** into your **Applications** folder *before* you open it. The app won't set up its background services
