@@ -185,7 +185,7 @@ form { margin:0; }
   .lcd { margin-left:108px; margin-bottom:0; min-height:100vh; border-radius:14px 0 0 0; padding:20px 26px 22px; gap:14px; }
   .org[data-bare] .lcd { margin-left:0; }
   .day { display:inline; }
-  .page:not(.wide) { width:100%; max-width:820px; margin:0; }  /* starts under the title, not centred */
+  .page:not(.wide) { width:100%; max-width:820px; margin:0 auto; }
   .waiting { display:grid; grid-template-columns:330px minmax(0,1fr); gap:26px; align-items:start; }
   .wlist { display:flex; flex-direction:column; gap:10px; }
   .wlist .owl { margin-top:14px; }

@@ -114,8 +114,7 @@ was considered and turned down; don't add anything like it.
   "Answered today" list, and the owl. Right: the open card in full, its changes open under the same 20-line rule as the phone,
   "Or write a reply", the option buttons, and Prev and Next. One card is open at a time. With nothing waiting, the sleeping
   owl and "All clear. The lookout is napping." sit centred in the screen.
-- **Every other page is one column,** up to about 820px wide, starting at the same left edge as the title tab (not centred, so a
-  wide window shows no gap under the title).
+- **Every other page is one column,** up to about 820px wide, centred in the screen.
 - **The window's own title bar is the computer's,** not the page's: the page does not draw one.
 - **A job's state buttons sit in one row** that wraps on a narrow screen, and there is no button for the state the job is already
   in (its "State:" line says it); the suggested one stays filled.

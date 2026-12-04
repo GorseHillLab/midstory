@@ -29,7 +29,6 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 - Jobs say their schedule in words ("Runs Mondays at 8:00. Next: Monday 7 December at 8:00.").
 - The clock in the title row keeps time on a page left open.
 - Sources says a missing speech model, voice notes and ntfy in plainer words, and the guide has the speech-model steps.
-- On a computer, a page's column starts under its title instead of being centred.
 - The Mac window's warning about the background services no longer shows a file path; it says in plain words what is wrong. `midstory schedule check --plain` gives the same wording on the command line.
 - Pair a phone's "do it yourself" line uses this home's own Lookout port, not always 8765.
 - Pair a phone shows its title once, and its card no longer floats in empty space.
