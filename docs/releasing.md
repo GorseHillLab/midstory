@@ -338,15 +338,23 @@ app's `Assets.xcassets`, drawn by `tools/app_icon.py`; to change the icon, chang
 
 **Once, in App Store Connect (appstoreconnect.apple.com):**
 
-1. My Apps, **+**, New App. Platform iOS, name Midstory, bundle ID `org.midstory.Midstory.iphone` (it appears in the list after Xcode
-   has made it once; the first archive, or the developer account's Identifiers page, makes it), and a SKU of your choice.
-2. App Privacy: answer as [App Store Connect texts](app-store.md#app-privacy-answers) says (no data collected, no tracking). Put the
+1. Register the two App IDs first, on the developer account's Certificates, Identifiers & Profiles page: Identifiers, **+**, App
+   IDs, App, explicit, no capabilities. `org.midstory.Midstory.iphone` is the iPhone app and `org.midstory.Midstory.iphone.watchkitapp`
+   the Watch app. Installs on your own phone use Xcode's wildcard ID, so neither exists until you register it, and New App lists only
+   registered IDs.
+2. My Apps, **+**, New App. Platform iOS, the iPhone app's bundle ID, a SKU of your choice and a name. Store names are unique across
+   the App Store and "Midstory" is taken, so give a longer one, such as "Midstory by Example Lab"; the name under the icon on the
+   home screen stays Midstory. The listing shows a blank icon until the first build is processed: the icon comes from the build.
+3. TestFlight, **+** next to Internal Testing: a group for your own devices, with automatic distribution on, and yourself as its
+   tester. Internal builds need no beta review: each processed build reaches the TestFlight app on your phone, and the Watch app
+   installs from it to a paired watch (no Developer Mode needed on either).
+4. App Privacy: answer as [App Store Connect texts](app-store.md#app-privacy-answers) says (no data collected, no tracking). Put the
    privacy policy address in App Information. The policy is [this page](iphone-app-privacy.md), hosted where you like.
-3. Export compliance: the build says it uses no non-exempt encryption (`ITSAppUsesNonExemptEncryption` is false in both Info.plists),
+5. Export compliance: the build says it uses no non-exempt encryption (`ITSAppUsesNonExemptEncryption` is false in both Info.plists),
    so nothing is asked per build. If App Store Connect asks anyway, use the answer in the same page.
-4. TestFlight, Test Information: the beta app description, feedback email and contact (the drafts are in the same page), and under
+6. TestFlight, Test Information: the beta app description, feedback email and contact (the drafts are in the same page), and under
    Beta App Review Information the reviewer notes. Sign-in is **not required**, and the notes name the demo button.
-5. TestFlight, **+** next to External Groups: make a group, such as "Public testers", and turn on its public link (set a tester
+7. TestFlight, **+** next to External Groups: make a group, such as "Public testers", and turn on its public link (set a tester
    limit if you want one). The link works once a build in the group has passed beta review.
 
 **Each release:**
