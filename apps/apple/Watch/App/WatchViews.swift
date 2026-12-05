@@ -19,6 +19,11 @@ struct WatchRootView: View {
                 if let why = model.phoneNote { Text(why).font(.footnote).foregroundStyle(.secondary) }
                 if let p = model.outboxProblem { Text(p).font(.footnote).foregroundStyle(.red) }
                 if let m = model.message { Text(m).font(.footnote).foregroundStyle(.secondary) }
+                if model.demo { Text("Demo: invented items. Nothing is saved or sent.").font(.footnote).foregroundStyle(.secondary) }
+                if model.items.isEmpty && !model.demo {
+                    // Nothing from the iPhone yet (or a reviewer with no phone paired): the demo shows every screen with invented items.
+                    Button("Try the demo") { model.startDemo() }.tint(.blue)
+                }
                 Section {
                     ForEach(model.items, id: \.reference) { i in
                         NavigationLink(value: Route.item(i.reference)) {
@@ -28,6 +33,9 @@ struct WatchRootView: View {
                             }
                         }
                     }
+                }
+                if model.demo && !LaunchOptions.demo {
+                    Section { Button("Leave the demo") { path = []; model.leaveDemo() } }
                 }
                 #if DIRECT_PATH_EXPERIMENT
                 Section { NavigationLink("Direct path (debug)") { DirectPathView() } }
