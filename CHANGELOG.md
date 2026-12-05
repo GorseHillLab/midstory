@@ -12,8 +12,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   was paired with is asked about a second time, naming both, with Cancel as the safe choice.
 - **"Voice notes are off" has its own answer.** With voice notes off (the default) the Mac now answers a recording with its own
   status and the sentence "Voice notes are off on your Mac…", and the phone shows it and keeps the note, instead of telling you to
-  pair again. The Mac also records notes from the watch as `voice-watch`, and answers made in the phone's page view as coming from
-  the phone.
+  pair again. The Mac also records notes from the watch as `voice-watch`, and answers, notes and ticks made in the phone's page view
+  as coming from the phone.
 - **The Watch app has a demo.** With no list from the phone, its first screen shows **Try the demo**: invented items, a stand-in
   recording and a pretend phone, so a reviewer without a phone can try it. The reviewer notes say how it starts.
 - **More iPhone and Watch fixes from the pre-TestFlight review.** The app's own buttons come back when no page shows, "Pair

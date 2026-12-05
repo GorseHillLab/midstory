@@ -647,7 +647,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _note_action(self, form: dict) -> None:
         ctx = self.server.ctx
         try:
-            ident, kind, text = pages_notes.post(ctx.writer(), self.server.home, ctx.now(), form)
+            ident, kind, text = pages_notes.post(ctx.writer(), self.server.home, ctx.now(), form, via=self._via)
         except Exception:
             log.exception("Adding a note failed unexpectedly")
             return self._done("/today", "error", _UNKNOWN)
@@ -658,7 +658,7 @@ class _Handler(BaseHTTPRequestHandler):
     def _check_action(self, form: dict) -> None:
         ctx = self.server.ctx
         try:
-            ident, kind, text = pages_notes.check(ctx.writer(), self.server.home, ctx.now(), form)
+            ident, kind, text = pages_notes.check(ctx.writer(), self.server.home, ctx.now(), form, via=self._via)
         except Exception:
             log.exception("Ticking a line failed unexpectedly")
             return self._done("/today", "error", _UNKNOWN)

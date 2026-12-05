@@ -280,3 +280,17 @@ def test_an_answer_made_in_the_phones_web_view_is_recorded_with_the_phone_as_its
     plain = raise_ask(app)
     req(app, "POST", f"/asks/{plain.id}/answer", body={"option": "yes", "nonce": plain.nonce, "token": token(app)}, headers=origin(app))
     assert asks.get(app.home, plain.id).answer.via == "lookout"
+
+
+@pytest.mark.parametrize("route, fn", [("/note", "post"), ("/check", "check")])
+def test_notes_and_ticks_made_in_the_phones_web_view_carry_the_phone_as_their_source(app, monkeypatch, route, fn):  # noqa: F811
+    from test_lookout import origin, token
+
+    from midstory.lookout import pages_notes
+
+    seen = []
+    monkeypatch.setattr(pages_notes, fn, lambda *a, via="lookout", **k: seen.append(via) or ("x", "ok", ""))
+    cookie = cookie_of(redeem(app, page_code(app)))
+    req(app, "POST", route, body={"item": "x", "token": token(app)}, headers={**origin(app), "Cookie": cookie})
+    req(app, "POST", route, body={"item": "x", "token": token(app)}, headers=origin(app))  # a plain browser
+    assert seen == ["app-iphone", "lookout"]

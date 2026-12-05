@@ -85,31 +85,33 @@ def find(writer, home, now: datetime, ident: str) -> itemnotes.Item:
     return itemnotes._find(writer, ident, allowed_paths(today_day(home, now)))[1]
 
 
-def check(writer, home, now: datetime, form: dict) -> tuple[str, str, str]:
-    """Tick or untick one line. Returns (item id after the change, flash kind, flash text); the text is empty on success."""
+def check(writer, home, now: datetime, form: dict, via: str = "lookout") -> tuple[str, str, str]:
+    """Tick or untick one line. Returns (item id after the change, flash kind, flash text); the text is empty on success.
+    `via` is where the tap came from: `lookout` in a browser, `app-<platform>` in an app's web view."""
     ident = (form.get("item") or [""])[0]
     state = (form.get("state") or [""])[0]
     if state not in ("done", "open"):
         return ident, "error", "Midstory could not tell whether to tick or untick that line, so nothing was changed."
     try:
-        _run, new = itemnotes.set_done(writer, ident, state == "done", allowed_paths(today_day(home, now)), via="lookout")
+        _run, new = itemnotes.set_done(writer, ident, state == "done", allowed_paths(today_day(home, now)), via=via)
         return new, "ok", ""
     except MidstoryError as exc:  # Refused is one
         return ident, "error", str(exc)
 
 
-def post(writer, home, now: datetime, form: dict) -> tuple[str, str, str]:
-    """Run the form. Returns (item id, flash kind, flash text); never raises for a refusal or a lock that timed out."""
+def post(writer, home, now: datetime, form: dict, via: str = "lookout") -> tuple[str, str, str]:
+    """Run the form. Returns (item id, flash kind, flash text); never raises for a refusal or a lock that timed out.
+    `via` as for `check`."""
     ident = (form.get("item") or [""])[0]
     kind = (form.get("kind") or [""])[0]
     text = (form.get("text") or [""])[0]
     allowed = allowed_paths(today_day(home, now))
     try:
         if kind == "detail":
-            run_id = itemnotes.add_detail(writer, ident, text, allowed, via="lookout")
+            run_id = itemnotes.add_detail(writer, ident, text, allowed, via=via)
             return ident, "ok", f"Added under that line. You can undo it from Changes (run {run_id})."
         if kind == "reword":
-            itemnotes.request_reword(writer, ident, text, allowed, now, via="lookout")
+            itemnotes.request_reword(writer, ident, text, allowed, now, via=via)
             return ident, "ok", "Kept. The next Commitments run will propose the new wording, and you will see the change before it is made."
         return ident, "error", "Pick one of the two buttons."
     except Refused as exc:
