@@ -45,3 +45,5 @@ midstory/lookout/static/fonts/OFL-VT323.txt@bcb092f7e62f6e0455177e95e75cf8a6b822
 apps/apple/iOS/App/Assets.xcassets/AppIcon.appiconset/*.png binary-file  # the app icon, drawn by tools/app_icon.py from its pixel map; tests/test_app_icon.py checks these bytes are exactly what it draws
 apps/apple/Watch/App/Assets.xcassets/AppIcon.appiconset/*.png binary-file  # the Watch app icon, drawn by tools/app_icon.py; tests/test_app_icon.py checks the bytes
 apps/apple/Mac/Assets.xcassets/AppIcon.appiconset/*.png binary-file  # the Mac app icon in every size, drawn by tools/app_icon.py; tests/test_app_icon.py checks the bytes
+apps/apple/MidstoryKit/Sources/MidstoryKit/TailscaleAddress.swift tailnet  # Tailscale's published address ranges, used to keep a pairing token only for a Mac reached on a tailnet (as server.py's bind check)
+apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift tailnet  # invented addresses inside and just outside Tailscale's ranges, for the pairing address-check tests

@@ -23,6 +23,8 @@ All three talk to Midstory on your own Mac. Midstory has no server of its own.
   yes; the background services move to the new version by themselves. 0.1.4 and earlier have no feed: install 0.1.5 by hand
   once (quit, drag it into Applications, **Replace**). The first time a version that updates opens, it says nothing about
   updates; the second time, it asks "Check for updates automatically?". **Check Automatically** looks about once a day.
+  **0.1.5 can't find later versions:** the address it checks stopped working when the project's repositories moved. If you
+  have 0.1.5, install the next version by hand once, the same way; from then on it updates itself again.
 - **The iPhone and Watch apps do not update themselves.**
 
 ## The Mac app
@@ -156,7 +158,8 @@ today's daily note) or one question. A note is always tied to the thing you pick
 
 **Voice notes are off by default.** Until you turn them on in your Midstory settings (`enabled = true` under `[voice]` in
 `config.toml`, or the switch on the Setup page), your Mac answers a recording with "Voice notes are off on your Mac…" (its own
-answer, not a pairing error). The phone shows that sentence, keeps the note and tries again, so it goes once you turn them on.
+answer, not a pairing error). The phone shows that sentence and keeps the note. It does not send it again by itself (each try
+would upload the whole recording), so once you have turned voice notes on, press **Try again now**.
 Turning them on also adds a data kind to two folders; see [privacy](privacy.md).
 
 A recording waits in the phone's outbox and uploads in the background, even when the app is closed. If your Mac is asleep or
@@ -171,7 +174,8 @@ or was ticked since you tapped it) is never lost: choose **Add to today** or **D
 
 ### Settings
 
-**Settings** (the second row on **More**) shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and
+A small round **Settings** button sits at the top right of the app, in a thin bar of the app's own above the page. It is always
+there, whatever the page shows, so you can always reach **Forget this Mac on this phone**. **Settings** (also the second row on **More**) shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and
 **Forget this Mac on this phone**. It also says how the badge works: the app checks in when iOS lets it, and posts a notice for a
 new question that holds up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md).
 

@@ -42,6 +42,13 @@ public struct PairingPrompt: Equatable, Sendable {
         return text
     }
 
+    /// The last paired host to remember: the stored one, else the host of the paired address (a phone paired on a build that never
+    /// wrote it). Nil when neither is known.
+    public static func lastHost(stored: String?, pairedBase: URL?) -> String? {
+        if let stored = stored, !stored.isEmpty { return stored }
+        return pairedBase?.host
+    }
+
     /// The tailnet this phone was paired with before: the current Mac's, else the last one's (kept after "Forget this Mac").
     /// Nil for a first pairing.
     public static func referenceTailnet(current: URL?, lastHost: String?) -> String? {
@@ -74,19 +81,45 @@ public struct PairedPhone: Equatable, Sendable {
     public let kernel: String
 }
 
+/// Passes requests on and remembers whether every reply came from a Tailscale address. No reply yet counts as not.
+final class AddressRecordingTransport: HTTPTransport, @unchecked Sendable {
+    private let inner: HTTPTransport
+    private let lock = NSLock()
+    private var seen = 0
+    private var bad = 0
+
+    init(_ inner: HTTPTransport) { self.inner = inner }
+
+    var allOnTailscale: Bool { lock.lock(); defer { lock.unlock() }; return seen > 0 && bad == 0 }
+
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        let response = try await inner.send(request)
+        lock.lock()
+        seen += 1
+        if !TailscaleAddress.isTailscale(response.remoteAddress) { bad += 1 }
+        lock.unlock()
+        return response
+    }
+}
+
 public enum PhonePairing {
     /// The keychain account of a Lookout's token is its base address.
     public static func account(for base: URL) -> String { base.absoluteString }
 
-    /// Spends the code (`POST /api/v1/pair`, platform `iphone`), checks that the server can prove it is the Lookout, and only then
-    /// keeps the token. A server that fails the proof leaves nothing in the keychain.
+    /// Spends the code (`POST /api/v1/pair`, platform `iphone`), checks that the connection went to a Tailscale address (a stranger's
+    /// public `.ts.net` name resolves to a public one) and that the server can prove it is the Lookout, and only then keeps the
+    /// token. Either failure leaves nothing in the keychain and the current pairing untouched. An unknown address fails the same way.
     public static func pair(_ prompt: PairingPrompt, transport: HTTPTransport, store: TokenStore,
                             deviceName: String, appVersion: String) async throws -> PairedPhone {
-        let anonymous = try APIClient(base: prompt.base, transport: transport)
+        let recorder = AddressRecordingTransport(transport)
+        let anonymous = try APIClient(base: prompt.base, transport: recorder)
         let paired = try await anonymous.pair(code: prompt.code, name: deviceName, platform: "iphone", appVersion: appVersion)
-        let client = try APIClient(base: prompt.base, token: paired.token, transport: transport)
+        // The code is spent either way; the token is dropped unless the request went to a Tailscale address.
+        guard recorder.allOnTailscale else { throw APIError.notOnTailscale }
+        let client = try APIClient(base: prompt.base, token: paired.token, transport: recorder)
         // Whatever goes wrong here (a refused proof, a 404, bad JSON, a dropped connection) the code is already spent: one message.
         do { try await client.proveServer() } catch { throw APIError.pairingNotProven }
+        guard recorder.allOnTailscale else { throw APIError.notOnTailscale }
         try store.saveToken(paired.token, forAccount: account(for: prompt.base))
         return PairedPhone(base: prompt.base, deviceId: paired.deviceId, kernel: paired.kernel)
     }

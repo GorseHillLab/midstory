@@ -69,6 +69,8 @@ final class WatchModel: NSObject, ObservableObject {
         guard demo, !LaunchOptions.demo else { return }
         demoTimer?.invalidate()
         demoRecording = false
+        currentId = nil // a stand-in recording left over from the demo must never reach the real folder or the phone
+        current = nil
         demo = false
         files = WatchFiles.standard(demo: false)
         let opened = WatchOutbox.open(storage: FileWatchOutboxStorage(files: files))
@@ -154,6 +156,7 @@ final class WatchModel: NSObject, ObservableObject {
     var isRecording: Bool { demo ? demoRecording : recorder.isRecording }
 
     private func demoTick() {
+        guard demo else { demoTimer?.invalidate(); return } // a tick that outlived the demo does nothing
         demoElapsed += 0.25
         objectWillChange.send()
         if RecordingCountdown().isDone(elapsed: demoElapsed) { finishDemo() }
@@ -162,6 +165,7 @@ final class WatchModel: NSObject, ObservableObject {
     private func finishDemo() {
         demoTimer?.invalidate()
         demoRecording = false
+        guard demo else { return } // only the demo makes a stand-in recording
         guard current != nil, let id = currentId else { return }
         let file = files.audioFile(id)
         try? Data("invented audio for the demo".utf8).write(to: file)

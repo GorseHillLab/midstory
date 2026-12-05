@@ -15,6 +15,8 @@ public enum APIError: Error, Equatable, LocalizedError {
     case serverNotProven
     /// The server took the one-time pairing code but could not prove it is the Lookout.
     case pairingNotProven
+    /// The pairing request went to an address that is not a Tailscale address (or the address is unknown): the token was thrown away.
+    case notOnTailscale
     case invalidArgument(String)
 
     public var errorDescription: String? {
@@ -27,6 +29,8 @@ public enum APIError: Error, Equatable, LocalizedError {
         case .serverNotProven: return "This server could not prove it is your Lookout, so the phone did not send it the token."
         case .pairingNotProven:
             return "This server could not prove it is your Lookout. The one-time pairing code was already sent to it, so make a new code on your Mac and run `midstory lookout devices` to check which devices are paired."
+        case .notOnTailscale:
+            return "The Mac for this code isn't on your Tailscale network, so the phone didn't pair. Scan a code from your own Mac, with Tailscale on."
         case .invalidArgument(let message): return message
         }
     }

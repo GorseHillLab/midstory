@@ -67,11 +67,17 @@ final class AppModel: ObservableObject {
 
     private init() {
         // First launch with empty preferences: a token left in the keychain by a deleted install belongs to nothing here.
-        if !LaunchOptions.demo {
+        // Before the first unlock after a restart the keychain and the preferences can't be read: a background launch then would take
+        // a paired phone for a fresh install and wipe its token. The check waits for a launch with protected data available.
+        if !LaunchOptions.demo && UIApplication.shared.isProtectedDataAvailable {
             if FreshInstall.shouldClearKeychain(hasLaunchedBefore: Prefs.hasLaunched, pairedBase: Prefs.baseURL) {
                 try? PhoneKeychainStore().deleteAll()
             }
             Prefs.hasLaunched = true
+            // Phones paired on an earlier build never wrote the last host: fill it in from the paired address.
+            if let filled = PairingPrompt.lastHost(stored: Prefs.lastPairedHost, pairedBase: Prefs.baseURL), filled != Prefs.lastPairedHost {
+                Prefs.lastPairedHost = filled
+            }
         }
         let opened = Outbox.open(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))
         box = opened.outbox
@@ -184,6 +190,13 @@ final class AppModel: ObservableObject {
         demo = nil
         client = nil
         asks = []; summary = nil; changes = []; targets = nil; outbox = []; records = [:]; statuses = [:]
+        // Back to the real files before anything else: with no Mac paired, a watch note handed over now must land in the real outbox,
+        // not in the demo's in-memory one (lost at the next launch).
+        store = PhoneKeychainStore()
+        files = PhoneFiles.standard(demo: false)
+        openBox()
+        watchNotes = WatchNoteIDs(url: files.root.appendingPathComponent("watch-notes.json")).load()
+        outbox = box.items
         mode = .unpaired
         if let base = Prefs.baseURL, let token = try? PhoneKeychainStore().token(forAccount: PhonePairing.account(for: base)) {
             connect(base: base, token: token)
@@ -353,9 +366,10 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Foreground, a network change or a background refresh: everything waiting is tried now.
-    func retryNow() async {
-        try? box.retryNow()
+    /// Foreground, a network change or a background refresh: everything waiting is tried now, except notes the Mac refused because
+    /// voice notes are off there (each try would upload the whole recording again). The person's "Try again now" sends those too.
+    func retryNow(includingVoiceOff: Bool = false) async {
+        try? box.retryNow(includingVoiceOff: includingVoiceOff)
         if let gone = try? box.pruneDelivered() { dropRecords(for: gone) } // delivered more than 7 days ago
         outbox = box.items
         await syncOutbox()

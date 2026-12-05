@@ -200,7 +200,8 @@ The Mac app updates itself with Sparkle, pinned to one exact release in the Xcod
 (`Package.resolved` is committed). Only the Mac target links it. The app checks a feed (`appcast.xml`) that lists each release
 with its size and an EdDSA signature; the feed itself is signed too. The app needs both signatures to verify before it extracts
 anything, and it asks the person before it installs. The feed must be `https`. The feed is a separate public repository
-served by GitHub Pages; its address is `SPARKLE_FEED_URL` in the untracked `Signing.local.xcconfig`. A local checkout of that
+served by GitHub Pages under a custom domain on the maintainer's own domain, so the address no longer changes when a repository
+moves (0.1.5's address broke that way); its address is `SPARKLE_FEED_URL` in the untracked `Signing.local.xcconfig`. A local checkout of that
 repository is the `--appcast` folder, and pushing the checkout publishes the release. The maintainer's private key is a file
 outside this checkout (made the way `make-test-key.sh` makes a test key, so no release ever stops for a keychain prompt), passed
 with `--ed-key-file`; `sparkle-keys.sh` below is the keychain alternative.

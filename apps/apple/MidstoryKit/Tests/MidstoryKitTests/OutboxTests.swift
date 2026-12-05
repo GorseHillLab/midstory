@@ -146,9 +146,30 @@ final class OutboxTests: XCTestCase {
         XCTAssertFalse(VoiceOff.sentence.lowercased().contains("pair"))
         XCTAssertTrue(storage.deletedPayloads.isEmpty, "the audio stays")
         clock.advance(20 * 60)
-        XCTAssertEqual(o.due().map(\.id), [id], "it goes again once voice notes are on")
+        XCTAssertTrue(o.due().isEmpty, "never resent by itself, however long it waits")
+        XCTAssertNil(o.nextWake(), "no background wake for a paused note")
+        try o.retryNow() // foreground, pull to refresh, background refresh
+        XCTAssertTrue(o.due().isEmpty, "the automatic retry skips it")
+        try o.retryNow(includingVoiceOff: true) // "Try again now"
+        XCTAssertEqual(o.due().map(\.id), [id], "it goes again when the person asks")
         try o.record(id: id, outcome: .response(status: 403, sha256: nil))
         XCTAssertEqual(o.items[0].state, .needsPairing, "a real 403 still means pair again")
+    }
+
+    func testAPausedNoteDoesNotHoldBackNewOnesAndAnotherFailureUnpausesIt() throws {
+        let o = try box()
+        let first = newID(), second = newID()
+        try o.enqueue(id: first, sha256: sha, bytes: 10)
+        try o.record(id: first, outcome: .response(status: VoiceOff.status, sha256: nil))
+        try o.enqueue(id: second, sha256: sha, bytes: 10) // a new recording or a watch note
+        XCTAssertEqual(o.due().map(\.id), [second], "only the new note is sent")
+        XCTAssertTrue(o.isPausedForVoiceOff(o.items[0]))
+        // Once the person asks and the Mac is simply unreachable, the ordinary backoff applies again.
+        try o.retryNow(includingVoiceOff: true)
+        try o.record(id: first, outcome: .unreachable("offline"))
+        XCTAssertFalse(o.isPausedForVoiceOff(o.items[0]))
+        clock.advance(20 * 60)
+        XCTAssertTrue(o.due().map(\.id).contains(first))
     }
 
     func testAuthAndRefusals() throws {

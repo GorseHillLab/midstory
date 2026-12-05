@@ -173,7 +173,7 @@ struct NotesView: View {
                 if model.outbox.filter({ $0.state != .delivered }).count > 50 {
                     Text("More than 50 notes are waiting. Nothing is dropped; check that your Mac is on and reachable.").font(.caption)
                 }
-                Button("Try again now") { Task { await model.retryNow() } }
+                Button("Try again now") { Task { await model.retryNow(includingVoiceOff: true) } }
             }
         }
     }

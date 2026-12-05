@@ -11,6 +11,7 @@ struct PairView: View {
     @State private var text = ""
     @State private var prompt: PairingPrompt?
     @State private var second: PairingPrompt?
+    @State private var wantsSecond: PairingPrompt?
     @State private var problem: String?
     @State private var scanning = false
 
@@ -56,23 +57,37 @@ struct PairView: View {
         .alert("Pair this phone?", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { p in
             Button("Pair with \(p.host)") {
                 // A different tailnet than the current or last pairing is asked about a second time; Cancel is the safe default there.
-                if p.secondQuestion(current: model.pairedBase, lastHost: Prefs.lastPairedHost) != nil {
-                    DispatchQueue.main.async { second = p }
+                // The second alert waits for this one to close (see `onChange` below), so it can't be dropped.
+                if p.secondQuestion(current: reference, lastHost: Prefs.lastPairedHost) != nil {
+                    wantsSecond = p
                 } else {
                     pairNow(p)
                 }
             }
             Button("Cancel", role: .cancel) {}
         } message: { p in
-            Text(p.message(replacing: model.pairedBase))
+            Text(p.message(replacing: reference))
+        }
+        .onChange(of: prompt) { _, now in
+            // The first alert has closed (it set `prompt` to nil): only now is the second one shown.
+            guard now == nil, let p = wantsSecond else { return }
+            wantsSecond = nil
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 350_000_000) // let the first alert finish leaving the screen
+                second = p
+            }
         }
         .alert("A different tailnet", isPresented: Binding(get: { second != nil }, set: { if !$0 { second = nil } }), presenting: second) { p in
             Button("Cancel", role: .cancel) {}
             Button("Pair anyway", role: .destructive) { pairNow(p) }
         } message: { p in
-            Text(p.secondQuestion(current: model.pairedBase, lastHost: Prefs.lastPairedHost) ?? "")
+            Text(p.secondQuestion(current: reference, lastHost: Prefs.lastPairedHost) ?? "")
         }
     }
+
+    /// The Mac to compare with: the paired one, else the address kept in the preferences (the token may not be readable, and the
+    /// last host was never written by earlier builds).
+    private var reference: URL? { model.pairedBase ?? Prefs.baseURL }
 
     private func pairNow(_ p: PairingPrompt) {
         Task { await model.confirm(p); if model.mode != .unpaired { isPresented = false } }

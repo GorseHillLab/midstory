@@ -189,7 +189,8 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/Models.swift` (380 lines): JSON models for the API routes.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/Protocols.swift` (40 lines): The token-store shape the app targets implement.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PairingLink.swift` (130 lines) **(S)**: Parses a pairing link or QR payload: https only, no user info, no port, `.ts.net` check.
-- `apps/apple/MidstoryKit/Sources/MidstoryKit/PhonePairing.swift` (60 lines) **(S)**: What the phone shows before pairing: the host and tailnet, and a plain warning.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/PhonePairing.swift` (130 lines) **(S)**: What the phone shows before pairing (the host and tailnet, the own-Mac warning, the second question for a different tailnet), and the pairing itself, which keeps the token only when every reply came from a Tailscale address.
+- `apps/apple/MidstoryKit/Sources/MidstoryKit/TailscaleAddress.swift` (40 lines) **(S)**: Whether an address a connection really used is in Tailscale's ranges; fails closed on anything else.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/Proof.swift` (80 lines) **(S)**: Checks that the server really holds this device's token before the token is sent.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PhoneKeychain.swift` (90 lines) **(S)**: The phone's token store: after first unlock, this device only.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/PagesSignIn.swift` (30 lines) **(S)**: Signing in to the pages with a one-time page code, only on the paired Mac.

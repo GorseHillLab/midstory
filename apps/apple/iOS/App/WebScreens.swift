@@ -251,6 +251,8 @@ struct ConsoleView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // Drawn by the app in every state (opening, failed, a page showing, the demo): no page can hide or cover it.
+            OrganizerSettingsBar { openNative(.settings) }
             content
             // The page's own strip when one is showing; otherwise (opening, failed, error) the app's own, so Record and Settings
             // ("Forget this Mac") stay reachable.

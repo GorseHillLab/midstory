@@ -246,6 +246,32 @@ struct OrganizerStrip: View {
     }
 }
 
+/// The app's own Settings button, drawn in every state of the console. It sits in a thin bar of its own above the page (not on top
+/// of it), so no page can hide it, cover it or draw over it, and it never overlaps the page's title or its strip's buttons. Settings
+/// holds "Forget this Mac", which must stay reachable even when a page offers no way to it. At least 44 points.
+struct OrganizerSettingsBar: View {
+    let openSettings: () -> Void
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 0)
+            Button(action: openSettings) {
+                ZStack {
+                    Circle().strokeBorder(Organizer.ink, lineWidth: contrast == .increased ? 3 : 2)
+                    Image(systemName: "gearshape").font(.system(size: 18, weight: .semibold)).foregroundStyle(Organizer.ink)
+                }
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Settings")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 2)
+        .background(Organizer.screen)
+    }
+}
+
 extension View {
     /// Forms inside native sheets (the note sheet's rows, for one) take the screen's look: the screen colour behind, tinted rows
     /// with ink text.

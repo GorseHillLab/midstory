@@ -111,6 +111,11 @@ question); **Settings** opens the app's settings. On **Today**, tap the box besi
   never pair with a code or link someone else sent. If the code is for a different tailnet than this phone was last paired with,
   it asks a second time, naming both, and Cancel is the safe choice. Before it keeps anything, the phone checks that the server can
   prove it is your Lookout.
+- **Pairing needs Tailscale on, on the phone and on the Mac.** The phone keeps a pairing only when the Mac answered from an address
+  on a Tailscale network. If it says "The Mac for this code isn't on your Tailscale network, so the phone didn't pair", the code
+  came from a Mac that isn't on yours (or Tailscale is off on the phone or the Mac): nothing was kept, and any pairing the phone
+  already had is unchanged. Turn Tailscale on, on both, and scan a code from your own Mac. Because that code was already used, make
+  a new one first.
 - **The pages sign in by themselves.** The Lookout's pages are web pages, and their view is a browser of its own: the
   phone's token never goes into it. Each time the app starts it checks the server, asks the Mac for a short code (it works once,
   for 60 seconds) and the page view uses it. There is nothing to paste or press. The page view's sign-in is a child of the phone:

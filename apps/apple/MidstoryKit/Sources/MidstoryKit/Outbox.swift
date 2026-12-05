@@ -163,6 +163,10 @@ public final class Outbox {
 
     // MARK: sending
 
+    /// True for a note the Mac refused with 423 (voice notes are off there): it is kept but no longer sent on its own. Only the person's
+    /// "Try again now" (`retryNow(includingVoiceOff: true)`) sends it again; the Mac's API doesn't say when voice notes are turned on.
+    public func isPausedForVoiceOff(_ item: OutboxItem) -> Bool { item.state == .waitingForMac && item.lastError == VoiceOff.sentence }
+
     /// True when the note was made for the Mac that is paired now (or no Mac is set).
     public func isForActiveMac(_ item: OutboxItem) -> Bool { activeMac == nil || item.mac == activeMac }
 
@@ -197,7 +201,7 @@ public final class Outbox {
             guard isForActiveMac(item) else { return false }
             switch item.state {
             case .queued: return true
-            case .waitingForMac: return (item.nextAttempt ?? .distantPast) <= now
+            case .waitingForMac: return !isPausedForVoiceOff(item) && (item.nextAttempt ?? .distantPast) <= now
             default: return false
             }
         }.sorted { $0.created < $1.created }
@@ -205,7 +209,7 @@ public final class Outbox {
 
     /// The soonest time anything becomes due (for scheduling a background refresh), or nil.
     public func nextWake() -> Date? {
-        items.filter { $0.state == .waitingForMac && isForActiveMac($0) }.compactMap(\.nextAttempt).min()
+        items.filter { $0.state == .waitingForMac && isForActiveMac($0) && !isPausedForVoiceOff($0) }.compactMap(\.nextAttempt).min()
     }
 
     public func markSending(id: String) throws {
@@ -241,8 +245,10 @@ public final class Outbox {
                         item.nextAttempt = nil
                     }
                 case VoiceOff.status:
-                    // Kept, not rejected and not "pair again": it goes once the person turns voice notes on.
+                    // Kept, not rejected and not "pair again", and not resent by itself (each try would upload the whole recording
+                    // again): the person's "Try again now" sends it once voice notes are on.
                     backoff(&item, now: now, reason: VoiceOff.sentence)
+                    item.nextAttempt = nil
                 case 401, 403:
                     item.state = .needsPairing
                     item.nextAttempt = nil
@@ -266,10 +272,14 @@ public final class Outbox {
         item.lastError = reason
     }
 
-    /// Foreground, a network change or a background refresh: everything waiting is due now. Does not reset the attempt count, so
+    /// Foreground, a network change or a background refresh: everything waiting is due now, except notes the Mac refused because voice
+    /// notes are off there, unless `includingVoiceOff` (the person tapped "Try again now"). Does not reset the attempt count, so
     /// backoff continues if it fails again.
-    public func retryNow() throws {
-        for i in items.indices where items[i].state == .waitingForMac { items[i].nextAttempt = clock.now() }
+    public func retryNow(includingVoiceOff: Bool = false) throws {
+        for i in items.indices where items[i].state == .waitingForMac && (includingVoiceOff || !isPausedForVoiceOff(items[i])) {
+            if isPausedForVoiceOff(items[i]) { items[i].lastError = nil } // the pause ends; a new 423 sets it again
+            items[i].nextAttempt = clock.now()
+        }
         try persist()
     }
 

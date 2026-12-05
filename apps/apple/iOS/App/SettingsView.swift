@@ -61,7 +61,7 @@ struct SettingsView: View {
                 Text("\(model.heldNotes.count) made for another Mac are held. Open Record, on More, to send or delete them.").font(Organizer.small)
             }
             if !waiting.isEmpty {
-                HStack { Spacer(); Button("Try again now") { Task { await model.retryNow() } }.buttonStyle(OrganizerButtonStyle()); Spacer() }
+                HStack { Spacer(); Button("Try again now") { Task { await model.retryNow(includingVoiceOff: true) } }.buttonStyle(OrganizerButtonStyle()); Spacer() }
             }
         }
     }

@@ -41,19 +41,70 @@ final class PhonePairingTests: XCTestCase {
         XCTAssertThrowsError(try PairingPrompt.from(""))
     }
 
-    func pairingServer(token: String, proofToken: String?) -> StubTransport {
+    /// Every reply comes from `address` (a Tailscale address by default), as `URLSessionTaskMetrics` would report it.
+    func pairingServer(token: String, proofToken: String?, address: String? = "100.64.0.7") -> StubTransport {
         StubTransport { req in
+            var r: HTTPResponse
             switch req.url.path {
             case "/api/v1/pair":
-                return reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"\(token)\",\"device_id\":\"\(Proof.deviceId(token: token))\",\"kernel\":\"0.1\",\"api\":1}")
+                r = reply("{\"schema\":\"midstory.api.paired/1\",\"token\":\"\(token)\",\"device_id\":\"\(Proof.deviceId(token: token))\",\"kernel\":\"0.1\",\"api\":1}")
             case "/api/v1/proof":
                 let items = URLComponents(url: req.url, resolvingAgainstBaseURL: false)?.queryItems ?? []
                 let c = items.first { $0.name == "c" }?.value ?? ""
                 let key = proofToken ?? "wrong-token"
-                return reply("{\"schema\":\"midstory.api.proof/1\",\"proof\":\"\(Proof.expectedAnswer(token: key, challenge: c))\"}")
-            default: return reply(404, "{\"error\":\"no\"}")
+                r = reply("{\"schema\":\"midstory.api.proof/1\",\"proof\":\"\(Proof.expectedAnswer(token: key, challenge: c))\"}")
+            default: r = reply(404, "{\"error\":\"no\"}")
             }
+            r.remoteAddress = address
+            return r
         }
+    }
+
+    func testAPairingRequestToAPublicAddressKeepsNoToken() async throws {
+        // A stranger's public `.ts.net` name resolves to a public address (documentation range here).
+        for address in ["192.0.2.10", "2001:db8::1", "100.128.0.1", nil] as [String?] {
+            let t = pairingServer(token: "tok-example-pat-9999", proofToken: "tok-example-pat-9999", address: address)
+            let store = MemoryTokenStore()
+            let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+            do {
+                _ = try await PhonePairing.pair(prompt, transport: t, store: store, deviceName: "Example phone", appVersion: "0.1.0")
+                XCTFail("should not pair with \(address ?? "nil")")
+            } catch let error as APIError {
+                XCTAssertEqual(error, .notOnTailscale)
+                XCTAssertTrue(error.localizedDescription.contains("isn't on your Tailscale network"))
+            }
+            XCTAssertEqual(store.count, 0)
+            XCTAssertEqual(t.requests.map(\.url.path), ["/api/v1/pair"], "no proof request goes to an address that isn't Tailscale")
+        }
+    }
+
+    func testAPhonePairedOnAnEarlierBuildStillGetsTheSecondQuestion() throws {
+        // An earlier build never wrote the last host, and the token may be unreadable: the phone compares with the stored address.
+        let stored = URL(string: "https://desk-example.tail1111.ts.net")!
+        let other = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+        XCTAssertNil(other.secondQuestion(current: nil, lastHost: nil), "nothing to compare with")
+        XCTAssertNotNil(other.secondQuestion(current: stored, lastHost: nil))
+        XCTAssertEqual(other.steps(current: stored, lastHost: nil), 2)
+        XCTAssertEqual(PairingPrompt.lastHost(stored: nil, pairedBase: stored), "desk-example.tail1111.ts.net")
+        XCTAssertEqual(PairingPrompt.lastHost(stored: "", pairedBase: stored), "desk-example.tail1111.ts.net")
+        XCTAssertEqual(PairingPrompt.lastHost(stored: "old-example.tail0000.ts.net", pairedBase: stored), "old-example.tail0000.ts.net")
+        XCTAssertNil(PairingPrompt.lastHost(stored: nil, pairedBase: nil))
+        let filled = PairingPrompt.lastHost(stored: nil, pairedBase: stored)
+        XCTAssertNotNil(other.secondQuestion(current: nil, lastHost: filled), "after forgetting, the filled-in host still asks")
+    }
+
+    func testTailscaleAddressRanges() {
+        let yes = ["100.64.0.0", "100.64.0.1", "100.100.1.1", "100.127.255.255", "fd7a:115c:a1e0::1", "FD7A:115C:A1E0:ab12::5",
+                   "fd7a:115c:a1e0:ffff:ffff:ffff:ffff:ffff", "::ffff:100.64.0.1", "::ffff:100.127.255.255", "[fd7a:115c:a1e0::1]",
+                   "[fd7a:115c:a1e0::1%en0]", "fd7a:115c:a1e0::1%utun3", "[::ffff:100.100.0.1]", " 100.101.102.103 "]
+        let no = ["100.63.255.255", "100.128.0.0", "99.64.0.1", "101.64.0.1", "10.0.0.1", "192.0.2.1", "127.0.0.1", "8.8.8.8",
+                  "fd7a:115c:a1e1::1", "fd7a:115d:a1e0::1", "fd7b:115c:a1e0::1", "fd7a:115c:a1df:ffff::1", "2001:db8::1", "::1", "::",
+                  "::ffff:100.63.0.1", "::ffff:100.128.0.1", "::ffff:192.0.2.1", "::100.64.0.1", "64:ff9b::6440:1",
+                  "", " ", "[]", "%en0", "garbage", "100.64.0", "100.64.0.1.5", "100.64.0.256", "100.64.0.1/10", "fd7a:115c:a1e0::/48",
+                  "mac-example.tail0000.ts.net", "[100.64.0.1", "100.64.0.1]", "http://100.64.0.1", "100.64.0.1:443"]
+        for a in yes { XCTAssertTrue(TailscaleAddress.isTailscale(a), a) }
+        for a in no { XCTAssertFalse(TailscaleAddress.isTailscale(a), a) }
+        XCTAssertFalse(TailscaleAddress.isTailscale(nil))
     }
 
     func testPairingSendsTheCodeThenProvesTheServerThenKeepsTheToken() async throws {
@@ -113,7 +164,7 @@ final class PhonePairingTests: XCTestCase {
             let store = MemoryTokenStore()
             let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
             do {
-                _ = try await PhonePairing.pair(prompt, transport: StubTransport(handler), store: store, deviceName: "Example phone", appVersion: "0.1.0")
+                _ = try await PhonePairing.pair(prompt, transport: StubTransport { var r = try handler($0); r.remoteAddress = "100.64.0.7"; return r }, store: store, deviceName: "Example phone", appVersion: "0.1.0")
                 XCTFail("should not pair")
             } catch let error as APIError {
                 XCTAssertEqual(error, .pairingNotProven)
