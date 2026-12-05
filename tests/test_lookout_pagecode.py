@@ -263,3 +263,20 @@ def test_the_page_code_json_matches_the_golden_file(app, golden):  # noqa: F811
     status, _, body = call(app, "POST", "/api/v1/page-code", {}, token=app.app_token)
     assert status == 200
     golden("api/page-code.json", mask(body, code=body["code"]))
+
+
+def test_an_answer_made_in_the_phones_web_view_is_recorded_with_the_phone_as_its_source(app):  # noqa: F811
+    from test_lookout import origin, raise_ask, token
+
+    from midstory import asks
+
+    cookie = cookie_of(redeem(app, page_code(app)))
+    ask = raise_ask(app)
+    status, _, _ = req(app, "POST", f"/asks/{ask.id}/answer",
+                       body={"option": "yes", "nonce": ask.nonce, "token": token(app)}, headers={**origin(app), "Cookie": cookie})
+    assert status == 303
+    assert asks.get(app.home, ask.id).answer.via == "app-iphone"
+    # a plain browser keeps the plain label
+    plain = raise_ask(app)
+    req(app, "POST", f"/asks/{plain.id}/answer", body={"option": "yes", "nonce": plain.nonce, "token": token(app)}, headers=origin(app))
+    assert asks.get(app.home, plain.id).answer.via == "lookout"

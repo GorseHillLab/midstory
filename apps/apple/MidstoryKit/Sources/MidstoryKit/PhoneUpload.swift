@@ -3,10 +3,14 @@ import Foundation
 /// The voice upload as the iPhone makes it (design, sections 2, 3 and 5): `PUT /api/v1/voice-notes/<id>` with the audio as its body.
 /// The request is built here, in plain code, so it can be tested without a phone; the app hands it to a background `URLSession`
 /// (`uploadTask(with:fromFile:)`) with the audio file as the body.
+/// Set to `watch` on an upload whose recording came from the watch, so the Mac can tell it from a phone's own (`voice-watch`).
+public let voiceNoteOriginHeader = "X-Midstory-Origin"
+
 public enum UploadRequest {
     /// What the background session needs: the request (no body: the file is the body) and the file's length.
     /// - Throws: for a base that isn't `https://`, a bad id, a text body (typed text goes through `note`), or a header over 4 KB.
-    public static func make(base: URL, token: String, metadata: VoiceNoteMetadata, timeZone: TimeZone = .current) throws -> HTTPRequest {
+    public static func make(base: URL, token: String, metadata: VoiceNoteMetadata, fromWatch: Bool = false,
+                            timeZone: TimeZone = .current) throws -> HTTPRequest {
         guard base.scheme?.lowercased() == "https" else {
             throw APIError.insecureBase("The phone only sends to an https:// address.")
         }
@@ -19,13 +23,15 @@ public enum UploadRequest {
         while text.hasSuffix("/") { text.removeLast() }
         guard let url = URL(string: text + "/api/v1/voice-notes/" + metadata.id) else { throw APIError.invalidArgument("Bad address.") }
         let header = try metadata.headerValue(timeZone: timeZone)
-        return HTTPRequest(url: url, method: "PUT", headers: [
+        var headers = [
             "Authorization": "Bearer \(token)",
             voiceNoteMetadataHeader: header,
             "Content-Type": VoiceNoteBody.audioType,
             "Content-Length": String(metadata.body.bytes),
             "Accept": "application/json",
-        ], body: nil)
+        ]
+        if fromWatch { headers[voiceNoteOriginHeader] = "watch" }
+        return HTTPRequest(url: url, method: "PUT", headers: headers, body: nil)
     }
 
     /// What an upload's answer means for the outbox. A 2xx counts as delivery only when it is the Lookout's record of this note and

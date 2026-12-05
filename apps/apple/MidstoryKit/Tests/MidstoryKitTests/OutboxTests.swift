@@ -91,6 +91,23 @@ final class OutboxTests: XCTestCase {
         XCTAssertTrue(storage.deletedPayloads.isEmpty, "the payload stays until the Mac confirms")
     }
 
+    func testVoiceNotesOffKeepsTheNoteAndIsNotPairAgain() throws {
+        let o = try box()
+        let id = newID()
+        try o.enqueue(id: id, sha256: sha, bytes: 10)
+        try o.record(id: id, outcome: .response(status: VoiceOff.status, sha256: nil))
+        XCTAssertEqual(VoiceOff.status, 423)
+        XCTAssertEqual(o.items[0].state, .waitingForMac, "kept and tried again, never needsPairing or rejected")
+        XCTAssertEqual(o.items[0].lastError, VoiceOff.sentence)
+        XCTAssertTrue(VoiceOff.sentence.contains("Voice notes are off"))
+        XCTAssertFalse(VoiceOff.sentence.lowercased().contains("pair"))
+        XCTAssertTrue(storage.deletedPayloads.isEmpty, "the audio stays")
+        clock.advance(20 * 60)
+        XCTAssertEqual(o.due().map(\.id), [id], "it goes again once voice notes are on")
+        try o.record(id: id, outcome: .response(status: 403, sha256: nil))
+        XCTAssertEqual(o.items[0].state, .needsPairing, "a real 403 still means pair again")
+    }
+
     func testAuthAndRefusals() throws {
         let o = try box()
         let a = newID(), b = newID(), c = newID()

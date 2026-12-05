@@ -484,6 +484,7 @@ def _voice_put(h, device: dict, note_id: str) -> tuple[int, dict]:
     status, body = voice.intake(
         h.server.home, device, note_id, header=h.headers.get(VOICE_HEADER), content_type=h.headers.get("Content-Type") or "",
         length_text=h.headers.get("Content-Length"), chunked=h.headers.get("Transfer-Encoding") is not None, rfile=h.rfile, now=ctx.now(),
+        origin=(h.headers.get(ORIGIN_HEADER) or "").strip().lower() or None,
     )
     if status == 201 or body.get("state") == "received":  # the usual path: start the step now; the tick is the backstop
         voice.start_process(h.server.home)

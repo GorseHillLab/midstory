@@ -98,6 +98,13 @@ public enum OutboxError: Error, Equatable, LocalizedError {
     }
 }
 
+/// The Mac answers an upload with this status when voice notes are off in its settings (the default). It is not 401 or 403, which
+/// mean "pair again": the phone keeps the note, shows `sentence` and tries again later.
+public enum VoiceOff {
+    public static let status = 423
+    public static let sentence = "Voice notes are off on your Mac. Turn them on in your Midstory settings; the note is kept on your phone."
+}
+
 /// The result of one upload, as the transport saw it.
 public enum UploadOutcome: Equatable, Sendable {
     /// The Mac answered `status`; `sha256` is the digest it reports for the stored bytes, if any.
@@ -228,6 +235,9 @@ public final class Outbox {
                         item.state = .rejected("The Mac stored different bytes than were sent.")
                         item.nextAttempt = nil
                     }
+                case VoiceOff.status:
+                    // Kept, not rejected and not "pair again": it goes once the person turns voice notes on.
+                    backoff(&item, now: now, reason: VoiceOff.sentence)
                 case 401, 403:
                     item.state = .needsPairing
                     item.nextAttempt = nil

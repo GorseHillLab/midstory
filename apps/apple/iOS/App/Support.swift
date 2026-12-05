@@ -130,7 +130,9 @@ enum NoteWords {
     static func outbox(_ item: OutboxItem) -> String {
         switch item.state {
         case .queued, .sending: return "Sending…"
-        case .waitingForMac: return "Waiting for your Mac (is Tailscale on? is your Mac awake?)"
+        case .waitingForMac:
+            if item.lastError == VoiceOff.sentence { return VoiceOff.sentence } // not "pair again": the note is kept
+            return "Waiting for your Mac (is Tailscale on? is your Mac awake?)"
         case .needsPairing: return "This phone needs to be paired again."
         case .rejected(let why): return why
         case .delivered: return "Delivered."

@@ -53,6 +53,13 @@ final class PhoneUploadTests: XCTestCase {
         XCTAssertLessThanOrEqual(decoded.count, VoiceNoteMetadata.maxEncodedBytes)
     }
 
+    func testOnlyAWatchNoteSaysItCameFromTheWatch() throws {
+        let m = try meta()
+        XCTAssertNil(try UploadRequest.make(base: base, token: token, metadata: m).header(voiceNoteOriginHeader))
+        XCTAssertEqual(voiceNoteOriginHeader, "X-Midstory-Origin")
+        XCTAssertEqual(try UploadRequest.make(base: base, token: token, metadata: m, fromWatch: true).header(voiceNoteOriginHeader), "watch")
+    }
+
     func testABadIdIsRefused() {
         XCTAssertThrowsError(try meta(id: "not-an-id"))
         XCTAssertThrowsError(try meta(id: String(repeating: "A", count: 26)))

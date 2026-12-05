@@ -267,6 +267,18 @@ class _Handler(BaseHTTPRequestHandler):
         except OSError:
             return None
 
+    def _via_for(self, device: dict) -> str:
+        """Where an answer made on a page came from: `app-<platform>` when the page is an app's web view (the page child of a paired
+        phone), so the record says the phone, not the plain `lookout` of a browser. Taken from the device record, never the request."""
+        parent = device.get("parent")
+        if not parent:
+            return "lookout"
+        try:
+            owner = next((d for d in pairing.list_devices(self.server.home) if d["id"] == parent), None)
+        except OSError:
+            owner = None
+        return f"app-{owner['platform']}" if owner else "lookout"
+
     def _pair_page(self, code: str) -> None:
         """GET of a pairing link: show the "Pair this device" button if the code is open. Spends nothing."""
         if not re.fullmatch(r"[A-Za-z0-9_-]{16,128}", code):
@@ -376,6 +388,7 @@ class _Handler(BaseHTTPRequestHandler):
         devlog.bind(self.server.home)  # dev mode: this thread's page work logs to the home's ui.log
         self._action = ""
         self._paired_device = False
+        self._via = "lookout"
         try:
             self._dispatch()
         finally:
@@ -407,6 +420,7 @@ class _Handler(BaseHTTPRequestHandler):
             if device is None:
                 return self._unpaired()
             self._paired_device = True  # from here on the path came from a paired device
+            self._via = self._via_for(device)
             render.set_live(lambda: live.build(self.server.home, self.server.ctx))
             try:
                 chosen = theme.load(self.server.home)
@@ -528,7 +542,9 @@ class _Handler(BaseHTTPRequestHandler):
             return self._undo(path[2])
         if len(path) == 4 and path[1] == "voice" and is_id(path[2]):  # a voice note's own buttons: the person's yes, undoable
             ctx = self.server.ctx
-            kind, text = pages_voice.post(self.server.home, ctx.writer(), ctx.handlers(), ctx.now(), path[2], path[3], form)
+            kind, text = pages_voice.post(
+                self.server.home, ctx.writer(), ctx.handlers(), ctx.now(), path[2], path[3], form, via=self._via
+            )
             return self._done("/voice", kind, text)
         return self._fail(404, "There is nothing at that address.")
 
@@ -567,7 +583,7 @@ class _Handler(BaseHTTPRequestHandler):
             text = (form.get("text") or [""])[0]
             nonce = (form.get("nonce") or [""])[0]
             asks_mod.answer(
-                home, ask_id, option=option, text=text if text.strip() else None, nonce=nonce, via="lookout",
+                home, ask_id, option=option, text=text if text.strip() else None, nonce=nonce, via=self._via,
                 handlers=ctx.handlers(), now=ctx.now(),
             )
             return self._done("/", "ok", "Done. Your answer was recorded.")

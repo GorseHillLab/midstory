@@ -420,7 +420,8 @@ final class AppModel: ObservableObject {
             guard let record = records[item.id], let meta = try? VoiceNoteMetadata(
                 id: item.id, made: record.made, target: record.target, intent: record.intent,
                 body: VoiceNoteBody(type: VoiceNoteBody.audioType, bytes: item.bytes, sha256: item.sha256, seconds: record.seconds)),
-                  let request = try? UploadRequest.make(base: base, token: token, metadata: meta) else { continue }
+                  let request = try? UploadRequest.make(base: base, token: token, metadata: meta,
+                                                                 fromWatch: watchNotes.contains(item.id)) else { continue }
             try? box.markSending(id: item.id)
             await BackgroundUploader.shared.start(item: item, request: request, file: files.audioFile(item.id))
         }
