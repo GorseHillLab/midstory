@@ -8,5 +8,7 @@
 	<string>org.midstory.Midstory.iphone</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Midstory records a voice note only when you tap Record, and hands it to your iPhone, which sends it to your own Mac.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>

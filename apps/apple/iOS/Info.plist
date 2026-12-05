@@ -31,5 +31,7 @@
 	<string>Midstory uses the camera only to scan the pairing code shown on your Mac.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Midstory records a voice note only when you press Record, and sends it to your own Mac.</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 </dict>
 </plist>
