@@ -102,7 +102,7 @@ The iPhone app (Midstory) is the other way in, instead of the Lookout in the pho
 [the Mac, iPhone and Watch apps](apps.md) for a guide to it, and to the Watch app that records voice notes for it. It needs Tailscale on the phone and
 `tailscale serve` on the Mac, as above. It is the Lookout's own screen, with no native tab bar: the four buttons (Waiting, Today, Changes and More) are along the bottom,
 and **Record** and **Settings** are the first two rows on **More**. **Record** opens the recorder (or a typed note about a line or a
-question); **Settings** opens the app's settings. On **Today**, tap the box beside a checklist line to mark it done in the note; tap it again to mark it not done. Done lines stay where they are, ticked and struck through, and every tick can be undone from **Changes**. A web link (`https://`) in a note opens in Safari; no other link does anything.
+question); **Settings** opens the app's settings (you can also press and hold the Midstory icon on the home screen and choose **Settings**, whatever the pages show). On **Today**, tap the box beside a checklist line to mark it done in the note; tap it again to mark it not done. Done lines stay where they are, ticked and struck through, and every tick can be undone from **Changes**. A web link (`https://`) in a note opens in Safari; no other link does anything.
 
 - **Pair it.** On the Mac, open the Mac app's **Pair a phone…** (it shows a QR code that lives 2 minutes), or run
   `midstory lookout pair` and send the link to your phone. In the app tap **Pair with your Mac**, then scan the code or paste the
@@ -132,7 +132,7 @@ question); **Settings** opens the app's settings. On **Today**, tap the box besi
   blocking question when iOS gives it time.
 - **Try it with no Mac.** **Try the demo (no Mac needed)** on the first screen runs every screen on invented data. It touches no
   keychain, camera, microphone or network.
-- **Unpair.** **Forget this Mac on this phone** in the app's **Settings** deletes the token on the phone;
+- **Unpair.** **Forget this Mac on this phone** in the app's **Settings** (under **More**, or press and hold the app icon and choose **Settings**) deletes the token on the phone;
   `midstory lookout forget <id>` ends it on the Mac. **Deleting the app does not unpair the Mac side:** the Mac still lists the
   phone and still honours its token (a reinstalled app clears the old token from the phone's keychain, but the Mac does not
   know). To unpair, run `midstory lookout devices` on the Mac, find the phone, and run `midstory lookout forget <id>`, or forget it

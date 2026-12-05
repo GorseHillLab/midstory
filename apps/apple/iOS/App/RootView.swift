@@ -31,10 +31,20 @@ struct RootView: View {
             Button("OK", role: .cancel) {}
         } message: { Text(model.message ?? "") }
         .onChange(of: model.pendingLink) { _, link in handle(link) }
+        .onChange(of: model.settingsRequests) { _, _ in openSettingsFromQuickAction() }
+        .onAppear { if model.settingsRequests > 0 { openSettingsFromQuickAction() } } // a cold launch sets it before this view exists
         .onChange(of: model.mode) { _, mode in
             if mode != .unpaired, path == nil { path = "/" } // a new console view loads the front page
             handle(model.pendingLink)
         }
+    }
+
+    /// The home-screen "Settings" action: Settings when paired or in the demo, the first screen (where pairing is) when not.
+    private func openSettingsFromQuickAction() {
+        showRecord = false
+        if model.mode == .unpaired { showSettings = false; return }
+        showPair = false
+        showSettings = true
     }
 
     /// `midstory://asks/<id>` loads `/?ask=<id>`; `midstory://` loads `/`.

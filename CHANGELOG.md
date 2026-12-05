@@ -19,8 +19,9 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
   public `.ts.net` name resolves to a public address, so it is refused with one sentence ("The Mac for this code isn't on your
   Tailscale network, so the phone didn't pair…"), nothing is kept and the current pairing is unchanged. The pairing guide says
   Tailscale must be on, on both. This needs a check on a real phone.
-- **The iPhone app always draws its own Settings button.** A small round button in a bar above the page, in every state, so no page
-  can hide the way to "Forget this Mac".
+- **The iPhone app has a home-screen Settings action.** Press and hold the Midstory icon and choose **Settings**: it opens Settings
+  in every state (paired, not paired, the demo), so no page can hide the way to "Forget this Mac". It replaces the always-drawn
+  Settings bar, which cost room on every screen; Settings stays a row under **More**. This needs a check on a real phone.
 - **"Voice notes are off" has its own answer.** With voice notes off (the default) the Mac now answers a recording with its own
   status and the sentence "Voice notes are off on your Mac…", and the phone shows it and keeps the note, instead of telling you to
   pair again. The Mac also records notes from the watch as `voice-watch`, and answers, notes and ticks made in the phone's page view
