@@ -20,6 +20,12 @@ enum Prefs {
         get { d.string(forKey: "base").flatMap(URL.init(string:)) }
         set { d.set(newValue?.absoluteString, forKey: "base") }
     }
+    /// The host of the last Mac this phone paired with. Kept after "Forget this Mac", so a code for another tailnet is still asked
+    /// about twice. Nothing secret.
+    static var lastPairedHost: String? {
+        get { d.string(forKey: "lastPairedHost") }
+        set { d.set(newValue, forKey: "lastPairedHost") }
+    }
     /// When the phone was last paired (saved in `confirm()`): a watch note made earlier was not made for this Mac.
     static var pairedAt: Date? {
         get { d.object(forKey: "pairedAt") as? Date }

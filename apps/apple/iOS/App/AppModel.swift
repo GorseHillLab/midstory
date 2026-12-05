@@ -187,6 +187,7 @@ final class AppModel: ObservableObject {
             let paired = try await PhonePairing.pair(prompt, transport: URLSessionTransport(), store: keychain,
                                                      deviceName: UIDevice.current.name, appVersion: Self.version)
             Prefs.baseURL = paired.base
+            Prefs.lastPairedHost = paired.base.host
             Prefs.pairedAt = Date()
             await PagesSession.shared.reset()  // the pages sign in again, with a code from this pairing's token
             // A different Mac replaces the old one: its uploads stop and its token leaves the keychain.

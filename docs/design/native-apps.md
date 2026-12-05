@@ -17,7 +17,7 @@ one item. Linux keeps the browser Lookout.
 | Background work | launchd keeps the tick and the Lookout running **beside the app**, not as its children. The kernel's own `schedule install` installs them, run with the bundled runtime and the person's login `PATH`. A marker in the home records the owner, the command and the `PATH`. One owner per home. Every long-running kernel process exits cleanly when an update changes the code on disk. The app can remove the services again. |
 | Distribution | Developer ID signing, hardened runtime, notarization, **Sparkle 2** for updates. No sandbox, so not the Mac App Store. **Apple silicon only** in v0.x (decided). Downloads and the update feed have no host yet; the update test serves its feed locally. |
 | Native credential | A **device token** (256 random bits), paired with the same one-time link as a browser. The app sends it as `Authorization: Bearer` on `/api/` only and keeps it in the keychain, never synced and out of backups where the system allows. The server stores only its hash. The app's web view is a **separate browser-kind device** with its own token. |
-| Pairing | The Mac app pairs itself through its bundled command line. The iPhone app scans a **QR code** (valid 2 minutes) that the Mac app shows, or takes a pasted pairing link. The phone shows the host before pairing and accepts only `.ts.net` hosts. Before sending a token, an app checks that the server really holds it. |
+| Pairing | The Mac app pairs itself through its bundled command line. The iPhone app scans a **QR code** (valid 2 minutes) that the Mac app shows, or takes a pasted pairing link. The phone shows the host before pairing, says to pair only with a code the person's own Mac is showing now, asks twice for a different tailnet, and accepts only `.ts.net` hosts (which anyone can publish, so that alone proves nothing). Before sending a token, an app checks that the server really holds it. |
 | API | A small versioned JSON API under `/api/v1/` beside the pages. Cookies are ignored there, any request with an `Origin` header is refused, and no cross-origin permissions are ever sent. It has **no setup route**: setup stays in the local pages and the command line. |
 | Watch to Mac | The watch never talks to the Mac and holds no credential. A recording goes to the iPhone with **WatchConnectivity** (`transferFile`), and the phone uploads it over Tailscale. |
 | Notifications (v0.x) | **ntfy stays the push path**, with a click link into the app. **Private by default** for new homes (decided): only a count, never titles or bodies, status alerts included. The Mac app posts local notifications. The phone app refreshes its badge in the background. No Apple push until a relay is worth running. |
@@ -510,8 +510,10 @@ address):
     open it in Safari.
   - **A QR code lives 2 minutes** (not the 10 of a pasted link) and is revoked as soon as the QR view closes. When a device pairs,
     the Mac app shows "A device just paired: <name>".
-  - **The phone shows the host and asks before pairing,** and accepts only `.ts.net` hosts by default. Otherwise an attacker's
-    QR would send the person's voice audio to the attacker's server.
+  - **The phone shows the host and asks before pairing,** and accepts only `.ts.net` hosts by default. That is a filter, not
+    proof: anyone can get a public `.ts.net` name (Tailscale Funnel), so a stranger's code passes it. Every pairing therefore says
+    to pair only with a code the person's own Mac is showing right now, and a code for a different tailnet than the current or last
+    pairing (the part of the host before `.ts.net`) is asked about a second time, naming both tailnets, with Cancel as the default.
   - The base address is the first of the Lookout's `allowed_hosts`. If there is none, the Mac app explains Tailscale serve
     instead of showing a code (the existing phone guide, steps 2 to 4).
   - **Where the QR is drawn.** The Mac app draws it with Core Image's QR generator, from `lookout pair --json`. The kernel stays
@@ -579,7 +581,7 @@ Mac app reaches them through its web view, where `_is_local` holds. A phone has 
   can't post JSON across sites without a preflight that is never granted, and its requests carry an `Origin` header, which is
   refused.
 - **DNS rebinding still fails on `Host`.**
-- **A stolen phone** is unpaired in one command. The token never leaves that phone's keychain, not even into backups.
+- **A stolen phone** is unpaired in one command. The token is kept in that phone's keychain, never synced and out of backups; the only copy outside it is the header of a background upload while that upload is queued with the system.
 - **A stolen watch** holds no credential. It holds up to 20 short item labels (the application context, section 3) and its own
   undelivered recordings.
 - **Another local program** can't get the app's token through the web view, because the web view never holds it (above).
@@ -894,7 +896,7 @@ So:
 | **A stolen or lost phone** | Answer asks, read waiting items | Device passcode; token in the keychain, this device only, after first unlock; `lookout forget` unpairs at once | Until unpaired, whatever an unlocked phone can do. |
 | **A stolen watch** | Anything | It holds no token; it holds up to 20 item labels and its own undelivered recordings | Those labels and recordings. |
 | **A captured pairing QR or link** (screen share, photo) | Pair a device | QR codes live 2 minutes and are revoked when the view closes (links 10 minutes); one use; the Mac shows "A device just paired" | Whoever scans first in that time is paired, as with links today. |
-| **An attacker's QR** | Send the person's voice audio to the attacker's server | The phone shows the host and asks, and accepts only `.ts.net` hosts | A `.ts.net` host the attacker controls on a shared tailnet. |
+| **An attacker's QR or link** | Send the person's voice audio to the attacker's server and show their pages | The phone shows the host and its tailnet and asks, says on every pairing to pair only with a code the person's own Mac is showing right now, asks a second, explicit time (Cancel is the default) when the tailnet differs from the current or last pairing, and accepts only `.ts.net` hosts | **`.ts.net` does not mean "on your tailnet":** anyone can publish a `.ts.net` name on the internet (Tailscale Funnel), so the host check alone does not stop a stranger's code. A person who ignores both prompts and pairs a stranger's code on a first pairing is paired with the stranger. |
 | **Hostile speech in a recording** (TV, a colleague, read-out mail) | Make Midstory act on it, edit other lines, plant instructions for later jobs | Rules 1 to 6 in section 5; content rules; one line in one of two notes the person picked; a spoken reword is only a request for the Commitments job, which holds no write tools, and a run shown a reword request applies nothing without an ask; `voice_notes` is untrusted and fails closed in privacy | Its words can sit in the note as data. Undo removes them. |
 | **A tampered upload** (a compromised phone app or a stolen token) | Write anywhere, or send huge files | Target checks against the two allowed notes and the storage path rules; size caps before reading; per-device rate cap; spool cap | Unwanted lines in those two notes, each undoable. |
 | **A malicious other app on the phone** | Catch pairing codes, or open links into Midstory | No custom-scheme pairing; the `midstory://` scheme carries only ask ids | It can open the app on an ask. |
