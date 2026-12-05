@@ -74,6 +74,10 @@ PUBLIC = (
 )
 
 
+VOICE_OFF_STATUS = 423  # "Locked": voice notes are off on this Mac. Not 401/403, which a phone reads as "pair again".
+VOICE_OFF_SENTENCE = "Voice notes are off on your Mac. Turn them on in your Midstory settings; the note is kept on your phone."
+
+
 class VoiceError(MidstoryError):
     """A voice request or note that can't go on. `status` is the HTTP status the Lookout answers with; the message is one sentence."""
 
@@ -321,7 +325,7 @@ def _read_body(rfile, length: int) -> bytes:
 
 def intake(
     home: Path, device: dict, note_id: str, *, header: str | None, content_type: str, length_text: str | None,
-    chunked: bool, rfile, now: datetime,
+    chunked: bool, rfile, now: datetime, origin: str | None = None,
 ) -> tuple[int, dict]:
     """Spool one upload. Returns (201 new or 200 again, the note as the API shows it), or raises VoiceError.
 
@@ -335,7 +339,8 @@ def intake(
     except ConfigError as exc:
         raise VoiceError(500, str(exc)) from None
     if not cfg.voice_enabled:
-        raise VoiceError(403, "Voice notes are off. Turn them on in your Midstory settings first.")
+        # Its own status (not 403, which an app reads as "pair again"): the phone keeps the note and says why.
+        raise VoiceError(VOICE_OFF_STATUS, VOICE_OFF_SENTENCE)
     if content_type.split(";")[0].strip().lower() != AUDIO_TYPE:
         raise VoiceError(415, "A voice note carries audio only (audio/mp4); typed text goes through the note route.")
     if chunked or length_text is None or not re.fullmatch(r"[0-9]{1,9}", length_text):
@@ -367,7 +372,7 @@ def intake(
         raise VoiceError(400, "The recording does not match its checksum, so it was not kept.")
     note = dict(meta)
     note.update({
-        "device": device["id"], "via": f"voice-{device.get('platform', 'other')}", "received": _iso(now.astimezone(_zone(cfg))),
+        "device": device["id"], "via": "voice-watch" if origin == "watch" else f"voice-{device.get('platform', 'other')}", "received": _iso(now.astimezone(_zone(cfg))),
         "state": "received",
     })
     if not ensure_tag(home):  # without the mark, turning voice off later would drop the tag from notes that hold spoken text

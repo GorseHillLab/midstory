@@ -1,8 +1,10 @@
 import Foundation
 
-/// What the phone shows before it pairs: the host, so the person can tell it from an attacker's. Only `.ts.net` hosts get this far
-/// (an attacker's QR would send the person's voice audio to the attacker's server). The app never calls
-/// `PairingLink.parse(_, allowOtherHosts: true)`: another host is a refusal, not a question.
+/// What the phone shows before it pairs: the host and its tailnet, so the person can tell it from a stranger's. A `.ts.net` name does
+/// NOT mean "on your tailnet": anyone can publish a `.ts.net` name on the internet (Tailscale Funnel), so a stranger's QR code or link
+/// passes the host check. What protects the person is these prompts: pair only with a code your own Mac is showing right now, and a
+/// second, explicit question when the tailnet differs from the one this phone was paired with. The app never calls
+/// `PairingLink.parse(_, allowOtherHosts: true)`: a host that isn't `.ts.net` is a refusal, not a question.
 public struct PairingPrompt: Equatable, Sendable {
     public let host: String
     public let base: URL
@@ -25,17 +27,45 @@ public struct PairingPrompt: Equatable, Sendable {
         return labels.count > 3 ? labels.suffix(3).joined(separator: ".") : host
     }
 
-    /// What the alert says. When the phone is already paired it says plainly that this replaces that Mac, and shows both names with
-    /// their tailnets, so a code for someone else's Mac can't pass for your own.
+    /// The sentence every pairing confirm carries.
+    public static let ownMacWarning = "Pair only with a code your own Mac is showing right now. A code or link from anyone else, even one that looks right, would let them read what you record."
+
+    /// What the first alert says. When the phone is already paired it says plainly that this replaces that Mac, and shows both names
+    /// with their tailnets.
     public func message(replacing current: URL?) -> String {
         var text = "This phone will pair with\n\(host)\n(tailnet \(Self.tailnet(of: host)))"
         if let current = current, let old = current.host, current != base {
             text += "\n\nThis replaces\n\(old)\n(tailnet \(Self.tailnet(of: old)))."
             text += " Notes made for that Mac wait on this phone until you send or delete them."
         }
-        text += "\n\nOnly continue if that is your own Mac."
+        text += "\n\n" + Self.ownMacWarning
         return text
     }
+
+    /// The tailnet this phone was paired with before: the current Mac's, else the last one's (kept after "Forget this Mac").
+    /// Nil for a first pairing.
+    public static func referenceTailnet(current: URL?, lastHost: String?) -> String? {
+        if let host = current?.host { return tailnet(of: host) }
+        return lastHost.map { tailnet(of: $0) }
+    }
+
+    /// True when this pairing points at a different tailnet than the current or last pairing. A first pairing has none to differ from.
+    public func isDifferentTailnet(current: URL?, lastHost: String?) -> Bool {
+        guard let reference = Self.referenceTailnet(current: current, lastHost: lastHost) else { return false }
+        return reference != Self.tailnet(of: host)
+    }
+
+    /// The second, explicit question for a different tailnet; nil when the tailnet is the same or this is a first pairing. It names
+    /// both tailnets. The alert makes Cancel, the safe choice, the default.
+    public func secondQuestion(current: URL?, lastHost: String?) -> String? {
+        guard let reference = Self.referenceTailnet(current: current, lastHost: lastHost),
+              reference != Self.tailnet(of: host) else { return nil }
+        return "This code is for the tailnet \(Self.tailnet(of: host)), but this phone was paired with the tailnet \(reference). "
+            + "Your own Mac is normally on the same tailnet as before. Continue only if you have moved to a new tailnet yourself."
+    }
+
+    /// How many confirmations the person goes through: one, or two for a different tailnet.
+    public func steps(current: URL?, lastHost: String?) -> Int { secondQuestion(current: current, lastHost: lastHost) == nil ? 1 : 2 }
 }
 
 public struct PairedPhone: Equatable, Sendable {

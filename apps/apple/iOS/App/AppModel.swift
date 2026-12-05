@@ -66,6 +66,13 @@ final class AppModel: ObservableObject {
     var base: URL? { if case .paired(let url) = mode { return url } else if isDemo { return DemoLookout.baseURL } else { return nil } }
 
     private init() {
+        // First launch with empty preferences: a token left in the keychain by a deleted install belongs to nothing here.
+        if !LaunchOptions.demo {
+            if FreshInstall.shouldClearKeychain(hasLaunchedBefore: Prefs.hasLaunched, pairedBase: Prefs.baseURL) {
+                try? PhoneKeychainStore().deleteAll()
+            }
+            Prefs.hasLaunched = true
+        }
         let opened = Outbox.open(storage: FileOutboxStorage(files: PhoneFiles.standard(demo: false)))
         box = opened.outbox
         outboxProblem = opened.problem
@@ -105,10 +112,18 @@ final class AppModel: ObservableObject {
     private func loadRecords() {
         do {
             records = try NoteRecordStore(files: files).loadChecked()
+            if outboxProblem == nil { dropRecords(for: records.keys.filter { id in !box.items.contains { $0.id == id } }) } // pruned notes
         } catch {
             records = [:]
             outboxProblem = OutboxProblem.sentence
         }
+    }
+
+    /// Forgets the record and the status of notes that left the outbox (delivered long ago, or their Mac was forgotten).
+    private func dropRecords(for ids: [String]) {
+        guard !ids.isEmpty else { return }
+        for id in ids { records[id] = nil; statuses[id] = nil }
+        if outboxProblem == nil { NoteRecordStore(files: files).save(records) }
     }
 
     /// The app came to the front: if the list couldn't be read before, try once more (a locked phone can read it after unlock).
@@ -138,6 +153,8 @@ final class AppModel: ObservableObject {
     /// The demo: a Lookout inside the app, with invented data. It holds no token, touches no keychain and writes only to a temporary folder.
     /// Counts the times the demo was started over, so the pages can load Waiting again.
     @Published private(set) var demoResets = 0
+    /// Counts the pairings made in this run, so a console already on screen loads the front page again after "Pair again…".
+    @Published private(set) var pairings = 0
 
     /// "Reset the demo" in Settings: a fresh Lookout with its first questions, an empty outbox, and Waiting on screen.
     func resetDemo() {
@@ -187,11 +204,19 @@ final class AppModel: ObservableObject {
             let paired = try await PhonePairing.pair(prompt, transport: URLSessionTransport(), store: keychain,
                                                      deviceName: UIDevice.current.name, appVersion: Self.version)
             Prefs.baseURL = paired.base
+            Prefs.lastPairedHost = paired.base.host
             Prefs.pairedAt = Date()
             await PagesSession.shared.reset()  // the pages sign in again, with a code from this pairing's token
             // A different Mac replaces the old one: its uploads stop and its token leaves the keychain.
             await PhoneForgetting.replace(old: previous, with: paired.base, effects: PhoneForgetEffects(store: keychain))
+            if let old = previous, old != paired.base, let gone = try? box.removeDelivered(forMac: PhonePairing.account(for: old)) {
+                dropRecords(for: gone)
+            }
             if let token = try keychain.token(forAccount: PhonePairing.account(for: paired.base)) { connect(base: paired.base, token: token) }
+            // The console is already on screen when someone pairs again while paired: sign its pages in with this pairing's token
+            // (the reset above left them signed out) and send it back to the front page.
+            pairings += 1
+            await PagesSession.shared.signIn(model: self)
             try? box.resumeAfterPairing()
             message = "Paired with \(prompt.host)."
             await Self.askForNotificationRights()
@@ -206,6 +231,9 @@ final class AppModel: ObservableObject {
         var base: URL?
         if case .paired(let current) = mode { base = current }
         await PhoneForgetting.forget(base: base, effects: PhoneForgetEffects(store: store))
+        // The delivered notes of a forgotten Mac are only a record of what went there: they go too (undelivered ones stay, held).
+        if let base = base, let gone = try? box.removeDelivered(forMac: PhonePairing.account(for: base)) { dropRecords(for: gone) }
+        outbox = box.items
         Prefs.baseURL = nil
         await PagesSession.shared.reset()
         client = nil
@@ -272,47 +300,6 @@ final class AppModel: ObservableObject {
         }
     }
 
-    // MARK: asks
-
-    func answer(_ ask: Ask, option: String?, text: String?) async -> Bool {
-        guard let client = client else { return false }
-        busy = true
-        defer { busy = false }
-        do {
-            _ = try await client.answer(askId: ask.id, option: option, text: text, nonce: ask.nonce)
-            message = "Answered."
-            await refresh()
-            return true
-        } catch {
-            message = error.localizedDescription
-            await refresh()
-            return false
-        }
-    }
-
-    func dismiss(_ ask: Ask) async -> Bool {
-        guard let client = client else { return false }
-        do {
-            _ = try await client.dismiss(askId: ask.id)
-            await refresh()
-            return true
-        } catch {
-            message = error.localizedDescription
-            return false
-        }
-    }
-
-    func undo(_ change: Change) async {
-        guard let client = client else { return }
-        do {
-            _ = try await client.undo(runId: change.runId)
-            message = "Undone."
-        } catch {
-            message = error.localizedDescription
-        }
-        await refresh()
-    }
-
     // MARK: notes
 
     func sendTyped(item: String, intent: String, text: String) async -> Bool {
@@ -328,28 +315,6 @@ final class AppModel: ObservableObject {
             message = error.localizedDescription
             return false
         }
-    }
-
-    /// A draft reply for a question, from a voice note the Mac turned into text. Shown on the question, with Send.
-    func draft(for askId: String) -> (record: NoteRecord, status: VoiceNoteStatus)? {
-        for (id, record) in records where record.target.kind == .question && record.target.reference == askId {
-            if let s = statuses[id], s.state == "draft_reply" { return (record, s) }
-        }
-        return nil
-    }
-
-    func sendDraft(_ noteId: String, ask: Ask, option: String?) async {
-        guard let client = client else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            _ = try await client.sendReply(id: noteId, nonce: ask.nonce, option: option)
-            message = "Answered."
-        } catch {
-            message = error.localizedDescription
-        }
-        statuses[noteId] = try? await client.voiceNoteStatus(id: noteId)
-        await refresh()
     }
 
     func discardNote(_ noteId: String) async {
@@ -391,6 +356,8 @@ final class AppModel: ObservableObject {
     /// Foreground, a network change or a background refresh: everything waiting is tried now.
     func retryNow() async {
         try? box.retryNow()
+        if let gone = try? box.pruneDelivered() { dropRecords(for: gone) } // delivered more than 7 days ago
+        outbox = box.items
         await syncOutbox()
     }
 
@@ -419,7 +386,8 @@ final class AppModel: ObservableObject {
             guard let record = records[item.id], let meta = try? VoiceNoteMetadata(
                 id: item.id, made: record.made, target: record.target, intent: record.intent,
                 body: VoiceNoteBody(type: VoiceNoteBody.audioType, bytes: item.bytes, sha256: item.sha256, seconds: record.seconds)),
-                  let request = try? UploadRequest.make(base: base, token: token, metadata: meta) else { continue }
+                  let request = try? UploadRequest.make(base: base, token: token, metadata: meta,
+                                                                 fromWatch: watchNotes.contains(item.id)) else { continue }
             try? box.markSending(id: item.id)
             await BackgroundUploader.shared.start(item: item, request: request, file: files.audioFile(item.id))
         }
@@ -480,7 +448,7 @@ final class AppModel: ObservableObject {
     // MARK: badge and notifications
 
     static func askForNotificationRights() async {
-        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.badge, .alert])
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.badge, .alert, .sound])
     }
 
     private func updateBadge(_ summary: SummaryResponse) async {

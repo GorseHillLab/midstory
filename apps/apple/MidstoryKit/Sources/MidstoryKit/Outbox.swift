@@ -33,6 +33,9 @@ public struct OutboxItem: Equatable, Codable, Sendable {
     public var mac: String?
     /// True once the note is more than 7 days old and undelivered: shown as "not delivered", never dropped.
     public var stale: Bool
+    /// When the Mac confirmed it. Absent for a note that is not delivered, and in files written before it was kept (then `created`
+    /// stands in). A delivered note is dropped from the list 7 days after this (`Outbox.pruneDelivered`).
+    public var delivered: Date? = nil
 }
 
 public struct OutboxLimits: Equatable, Sendable {
@@ -98,6 +101,13 @@ public enum OutboxError: Error, Equatable, LocalizedError {
     }
 }
 
+/// The Mac answers an upload with this status when voice notes are off in its settings (the default). It is not 401 or 403, which
+/// mean "pair again": the phone keeps the note, shows `sentence` and tries again later.
+public enum VoiceOff {
+    public static let status = 423
+    public static let sentence = "Voice notes are off on your Mac. Turn them on in your Midstory settings; the note is kept on your phone."
+}
+
 /// The result of one upload, as the transport saw it.
 public enum UploadOutcome: Equatable, Sendable {
     /// The Mac answered `status`; `sha256` is the digest it reports for the stored bytes, if any.
@@ -126,6 +136,7 @@ public final class Outbox {
         self.items = try storage.load()
         recoverInterrupted()
         try refreshStale()
+        try pruneDelivered()
     }
 
     // MARK: adding
@@ -221,6 +232,7 @@ public final class Outbox {
                         backoff(&item, now: now, reason: "Your Mac's reply didn't confirm the recording.")
                     } else if digest == item.sha256 {
                         item.state = .delivered
+                        item.delivered = now
                         item.nextAttempt = nil
                         item.lastError = nil
                         confirmed = true
@@ -228,6 +240,9 @@ public final class Outbox {
                         item.state = .rejected("The Mac stored different bytes than were sent.")
                         item.nextAttempt = nil
                     }
+                case VoiceOff.status:
+                    // Kept, not rejected and not "pair again": it goes once the person turns voice notes on.
+                    backoff(&item, now: now, reason: VoiceOff.sentence)
                 case 401, 403:
                     item.state = .needsPairing
                     item.nextAttempt = nil
@@ -281,6 +296,28 @@ public final class Outbox {
             items[i].stale = now.timeIntervalSince(items[i].created) > limits.staleAfter
         }
         try persist()
+    }
+
+    /// Drops delivered notes more than 7 days after the Mac confirmed them (their audio went when it did). Undelivered notes are
+    /// never dropped. Returns the ids removed, so the caller can drop what it kept beside them.
+    @discardableResult
+    public func pruneDelivered() throws -> [String] {
+        let now = clock.now()
+        let gone = items.filter { $0.state == .delivered && now.timeIntervalSince($0.delivered ?? $0.created) > limits.staleAfter }.map(\.id)
+        guard !gone.isEmpty else { return [] }
+        items.removeAll { gone.contains($0.id) }
+        try persist()
+        return gone
+    }
+
+    /// "Forget this Mac": its delivered notes are only a record of what was sent there, so they go with it. Undelivered ones stay.
+    @discardableResult
+    public func removeDelivered(forMac mac: String) throws -> [String] {
+        let gone = items.filter { $0.state == .delivered && $0.mac == mac }.map(\.id)
+        guard !gone.isEmpty else { return [] }
+        items.removeAll { gone.contains($0.id) }
+        try persist()
+        return gone
     }
 
     public var undeliveredCount: Int { items.filter { $0.state != .delivered }.count }

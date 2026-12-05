@@ -7,6 +7,19 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
+- **The iPhone app warns when you pair.** A `.ts.net` name does not mean your own tailnet (anyone can publish one), so every pairing
+  now says to pair only with a code your own Mac is showing right now, and a code for a different tailnet than the one the phone
+  was paired with is asked about a second time, naming both, with Cancel as the safe choice.
+- **"Voice notes are off" has its own answer.** With voice notes off (the default) the Mac now answers a recording with its own
+  status and the sentence "Voice notes are off on your Mac…", and the phone shows it and keeps the note, instead of telling you to
+  pair again. The Mac also records notes from the watch as `voice-watch`, and answers made in the phone's page view as coming from
+  the phone.
+- **The Watch app has a demo.** With no list from the phone, its first screen shows **Try the demo**: invented items, a stand-in
+  recording and a pretend phone, so a reviewer without a phone can try it. The reviewer notes say how it starts.
+- **More iPhone and Watch fixes from the pre-TestFlight review.** The app's own buttons come back when no page shows, "Pair
+  again…" while paired reopens the pages, a page can no longer open Record or Settings by itself, a reinstalled app clears an
+  old token, delivered notes are dropped after 7 days (or with their Mac), other QR codes no longer stop the scanner, unused send
+  code is gone, and notification sounds can play. The docs say deleting the app does not unpair the Mac side.
 - **The iPhone app is ready for TestFlight.** Both apps carry a privacy manifest (no tracking, no data collected, the two
   required-reason API uses declared) and say they use no non-exempt encryption. `apps/apple/scripts/upload-iphone.sh` archives and
   exports the build and, only with `--upload`, sends it to App Store Connect. [Releasing](docs/releasing.md) has the account

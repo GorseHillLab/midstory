@@ -66,7 +66,7 @@ def page(home, now: datetime, token: str, flash: tuple[str, str] | None) -> str:
     return layout("Voice notes", "/voice", "".join(parts))
 
 
-def post(home, writer, handlers, now: datetime, note_id: str, action: str, form: dict) -> tuple[str, str]:
+def post(home, writer, handlers, now: datetime, note_id: str, action: str, form: dict, via: str = "lookout") -> tuple[str, str]:
     """Run one button. Returns (flash kind, flash text); a refusal is a sentence, never an error page."""
     try:
         if action == "to-today":
@@ -77,7 +77,7 @@ def post(home, writer, handlers, now: datetime, note_id: str, action: str, form:
             return "ok", "Discarded."
         if action == "send":
             nonce = (form.get("nonce") or [""])[0]  # a posted option is ignored: this page never picks one
-            voice.send_reply(home, note_id, nonce=nonce, option=None, via="lookout+voice", handlers=handlers, now=now)
+            voice.send_reply(home, note_id, nonce=nonce, option=None, via=f"{via}+voice", handlers=handlers, now=now)
             return "ok", "Sent. Your reply was recorded."
         return "error", "Pick one of the buttons."
     except Exception as exc:  # noqa: BLE001 - a refusal is a sentence; anything else is a plain apology

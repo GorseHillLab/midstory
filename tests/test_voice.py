@@ -184,11 +184,24 @@ def test_a_target_outside_the_two_notes_gets_422_and_nothing_is_stored(vo):
     assert stored(vo) == []
 
 
-def test_voice_off_gets_403(vo):
+def test_voice_off_has_its_own_status_and_sentence_not_a_pairing_error(vo):
     path = vo.home / "config.toml"
     path.write_text(path.read_text().replace("enabled = true", "enabled = false"))
-    assert error_of(put_note(vo, new_id(), line_target(OPEN, PAT))) == 403
+    status, _, body = put_note(vo, new_id(), line_target(OPEN, PAT))
+    assert status == voice.VOICE_OFF_STATUS == 423 and status not in (401, 403)  # an app reads 401 and 403 as "pair again"
+    assert body == {"error": voice.VOICE_OFF_SENTENCE} and "off" in body["error"] and "kept on your phone" in body["error"]
     assert stored(vo) == []
+
+
+def test_a_note_from_the_watch_is_recorded_with_via_voice_watch_and_a_phone_note_with_the_phone(vo):
+    watch_id, phone_id, other = new_id(), new_id(), new_id()
+    assert put_note(vo, watch_id, line_target(OPEN, PAT), headers={"X-Midstory-Origin": "watch"})[0] == 201
+    assert put_note(vo, phone_id, line_target(OPEN, PAT))[0] == 201
+    assert voice.load_note(vo.home, watch_id)["via"] == "voice-watch"
+    assert voice.load_note(vo.home, phone_id)["via"] == "voice-iphone"
+    # an unknown origin counts as none: the label comes from the paired device
+    assert put_note(vo, other, line_target(OPEN, PAT), headers={"X-Midstory-Origin": "elsewhere"})[0] == 201
+    assert voice.load_note(vo.home, other)["via"] == "voice-iphone"
 
 
 def test_the_upload_takes_audio_only_and_never_a_server_field(vo):

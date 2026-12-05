@@ -16,8 +16,9 @@ final class WatchModel: NSObject, ObservableObject {
     @Published private(set) var outboxProblem: String?
     let recorder = Recorder()
 
-    let demo = LaunchOptions.demo
-    private let files: WatchFiles
+    /// True in the demo: the `--demo` launch option, or "Try the demo" on the empty screen. Nothing in it touches the phone or the real outbox.
+    @Published private(set) var demo = LaunchOptions.demo
+    private var files: WatchFiles
     private var outbox: WatchOutbox
     private var transferrer: FileTransferring?
     private var currentId: String?
@@ -27,7 +28,7 @@ final class WatchModel: NSObject, ObservableObject {
 
     private override init() {
         files = WatchFiles.standard(demo: LaunchOptions.demo)
-        let opened = WatchOutbox.open(storage: demo ? InMemoryWatchOutboxStorage() : FileWatchOutboxStorage(files: files))
+        let opened = WatchOutbox.open(storage: LaunchOptions.demo ? InMemoryWatchOutboxStorage() : FileWatchOutboxStorage(files: files))
         outbox = opened.outbox
         outboxProblem = opened.problem
         super.init()
@@ -46,6 +47,48 @@ final class WatchModel: NSObject, ObservableObject {
         }
     }
 
+
+    /// "Try the demo" on the empty screen: invented items, a recording that is a fake (no microphone), a stand-in for the phone that
+    /// answers on a timer, and an outbox in memory. Nothing is saved and nothing is sent; the real outbox is untouched.
+    func startDemo() {
+        guard !demo, !recorder.isRecording else { return }
+        demo = true
+        files = WatchFiles.standard(demo: true)
+        outbox = WatchOutbox.open(storage: InMemoryWatchOutboxStorage()).outbox
+        outboxProblem = nil
+        notes = outbox.entries
+        items = DemoItems.items
+        phoneNote = nil
+        message = nil
+        transferrer = DemoTransferrer(model: self)
+    }
+
+    /// Back to the real list: the watch's own outbox and the last list the phone sent. What the system reported while the demo ran
+    /// was set aside, so the outstanding transfers are read again now.
+    func leaveDemo() {
+        guard demo, !LaunchOptions.demo else { return }
+        demoTimer?.invalidate()
+        demoRecording = false
+        demo = false
+        files = WatchFiles.standard(demo: false)
+        let opened = WatchOutbox.open(storage: FileWatchOutboxStorage(files: files))
+        outbox = opened.outbox
+        outboxProblem = opened.problem
+        message = nil
+        items = ContextStore.load(from: files.context)?.items ?? []
+        phoneNote = items.isEmpty ? "Open Midstory on your iPhone to get your list." : nil
+        transferrer = nil
+        if WCSession.isSupported(), WCSession.default.activationState == .activated {
+            let s = WCSession.default
+            activated(outstanding: Set(s.outstandingFileTransfers.compactMap { $0.file.metadata?["id"] as? String }),
+                      context: WatchContext(dictionary: s.receivedApplicationContext))
+        } else {
+            notes = outbox.entries
+        }
+    }
+
+    /// The system's own reports (the phone's list and statuses, a finished transfer) are ignored while the demo runs.
+    fileprivate func fromSystem(_ work: () -> Void) { if !demo { work() } }
 
     var canRecord: Bool { !recorder.isRecording && outboxProblem == nil }
 
@@ -216,23 +259,23 @@ extension WatchModel: WCSessionDelegate {
         guard state == .activated else { return }
         let outstanding = Set(session.outstandingFileTransfers.compactMap { $0.file.metadata?["id"] as? String })
         let context = WatchContext(dictionary: session.receivedApplicationContext)
-        Task { @MainActor in self.activated(outstanding: outstanding, context: context) }
+        Task { @MainActor in self.fromSystem { self.activated(outstanding: outstanding, context: context) } }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveApplicationContext applicationContext: [String: Any]) {
         guard let context = WatchContext(dictionary: applicationContext) else { return }
-        Task { @MainActor in self.apply(context) }
+        Task { @MainActor in self.fromSystem { self.apply(context) } }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
         guard let update = WatchStatusUpdate(dictionary: userInfo) else { return }
-        Task { @MainActor in self.apply(update) }
+        Task { @MainActor in self.fromSystem { self.apply(update) } }
     }
 
     /// The system finished a transfer: only now does the watch's copy go.
     nonisolated func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
         guard let id = fileTransfer.file.metadata?["id"] as? String else { return }
         let why = error?.localizedDescription
-        Task { @MainActor in self.transferDone(id: id, error: why) }
+        Task { @MainActor in self.fromSystem { self.transferDone(id: id, error: why) } }
     }
 }

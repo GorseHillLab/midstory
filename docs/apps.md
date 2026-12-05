@@ -104,8 +104,11 @@ Then:
    tailnet, **Open Tailscale's page** takes you to Tailscale's own page).
 2. On the iPhone, open Midstory and tap **Pair with your Mac**, then **Scan the QR code**. (If there is no camera, or camera access
    is off, paste the link instead: run `midstory lookout pair` on the Mac and send yourself the link.)
-3. The phone shows the Mac's host name and asks first. It accepts only `.ts.net` names, so a code from anyone else's server is
-   refused. It also checks that the server can prove it is your Lookout before it keeps anything.
+3. The phone shows the Mac's host name and its tailnet, and says to pair only with a code your own Mac is showing right now. It
+   accepts only `.ts.net` names, but anyone can publish one on the internet, so that is not proof the Mac is yours: do not pair
+   with a code or link someone else sent you. If the code is for a different tailnet than the one this phone was paired with
+   (the part of the name before `.ts.net`), the phone asks a second time, naming both, and **Cancel** is the safe choice. It also
+   checks that the server can prove it is your Lookout before it keeps anything.
 4. The Mac says "A device just paired" with the phone's name, cancels the code and closes the view.
 
 The code works once and runs out after 2 minutes ("That code ran out." then **Make a new one**). Closing the view cancels it too.
@@ -151,9 +154,10 @@ today's daily note) or one question. A note is always tied to the thing you pick
 - **Type it** and press **Send**, for a line. Typed notes go straight to your Mac.
 - **Record a note** is for a voice note, up to 2 minutes. (See [safety](safety.md) for how a voice note is handled.)
 
-**Voice notes are off by default.** A recording is refused until you turn them on in your Midstory settings (`enabled = true`
-under `[voice]` in `config.toml`, or the switch on the Setup page). Turning them on also adds a data kind to two folders; see
-[privacy](privacy.md).
+**Voice notes are off by default.** Until you turn them on in your Midstory settings (`enabled = true` under `[voice]` in
+`config.toml`, or the switch on the Setup page), your Mac answers a recording with "Voice notes are off on your Mac…" (its own
+answer, not a pairing error). The phone shows that sentence, keeps the note and tries again, so it goes once you turn them on.
+Turning them on also adds a data kind to two folders; see [privacy](privacy.md).
 
 A recording waits in the phone's outbox and uploads in the background, even when the app is closed. If your Mac is asleep or
 Tailscale is off, it says "Waiting for your Mac (is Tailscale on? is your Mac awake?)" and tries again. Nothing is thrown away:
@@ -176,7 +180,9 @@ new question that holds up a job. For prompt pushes use ntfy, as described in [t
 The Watch app records a voice note and nothing else. It does not answer questions, and it holds no token and no password.
 
 1. Open Midstory on the watch. The list comes from your iPhone (at most 20 items: waiting questions first, then cards, then
-   lines). If it is empty it says "Open Midstory on your iPhone to get your list."
+   lines). If it is empty it says "Open Midstory on your iPhone to get your list." and shows **Try the demo**: a list of invented
+   items, a recording that is a stand-in (no microphone) and a pretend phone that answers on a timer. Nothing is saved or sent.
+   **Leave the demo** at the bottom of the list goes back.
 2. Tap an item. Choose **Add detail**, or **Reword** (only on lines that can be reworded).
 3. Tap **Record**. A countdown runs down from 2 minutes. Tap **Stop and keep** when you are done. A recording under half a second
    is dropped ("That was too short to keep.").

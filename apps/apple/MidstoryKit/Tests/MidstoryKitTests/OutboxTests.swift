@@ -91,6 +91,66 @@ final class OutboxTests: XCTestCase {
         XCTAssertTrue(storage.deletedPayloads.isEmpty, "the payload stays until the Mac confirms")
     }
 
+    func testDeliveredNotesAreDroppedSevenDaysAfterTheMacConfirmedThemAndUndeliveredNever() throws {
+        let o = try box()
+        let delivered = newID(), waiting = newID()
+        try o.enqueue(id: delivered, sha256: sha, bytes: 10)
+        try o.enqueue(id: waiting, sha256: sha, bytes: 10)
+        try o.record(id: delivered, outcome: .response(status: 200, sha256: sha))
+        XCTAssertNotNil(o.items[0].delivered)
+        clock.advance(6 * 24 * 3600)
+        XCTAssertEqual(try o.pruneDelivered(), [], "not yet 7 days")
+        clock.advance(2 * 24 * 3600)
+        XCTAssertEqual(try o.pruneDelivered(), [delivered])
+        XCTAssertEqual(o.items.map(\.id), [waiting], "an old undelivered note stays")
+        let reopened = try box() // the same on the next launch
+        XCTAssertEqual(reopened.items.map(\.id), [waiting])
+    }
+
+    func testAnOldDeliveredNoteWithoutADeliveredTimeCountsFromWhenItWasMade() throws {
+        let o = try box()
+        let id = newID()
+        try o.enqueue(id: id, sha256: sha, bytes: 10)
+        try o.record(id: id, outcome: .response(status: 200, sha256: sha))
+        let data = try JSONEncoder().encode(o.items) // strip the field, as a file from an older build lacks it
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        for i in json.indices { json[i].removeValue(forKey: "delivered") }
+        let old = try JSONDecoder().decode([OutboxItem].self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(old[0].delivered)
+        try storage.save(old)
+        clock.advance(8 * 24 * 3600)
+        XCTAssertEqual(try box().items.count, 0)
+    }
+
+    func testForgettingAMacDropsItsDeliveredNotesAndKeepsTheRest() throws {
+        let o = try box()
+        o.activeMac = "https://mac-example.tail0000.ts.net"
+        let done = newID(), pending = newID(), other = newID()
+        try o.enqueue(id: done, sha256: sha, bytes: 10)
+        try o.enqueue(id: pending, sha256: sha, bytes: 10)
+        try o.enqueue(id: other, sha256: sha, bytes: 10, mac: "https://desk-example.tail1111.ts.net")
+        try o.record(id: done, outcome: .response(status: 200, sha256: sha))
+        XCTAssertEqual(try o.removeDelivered(forMac: "https://mac-example.tail0000.ts.net"), [done])
+        XCTAssertEqual(Set(o.items.map(\.id)), [pending, other])
+    }
+
+    func testVoiceNotesOffKeepsTheNoteAndIsNotPairAgain() throws {
+        let o = try box()
+        let id = newID()
+        try o.enqueue(id: id, sha256: sha, bytes: 10)
+        try o.record(id: id, outcome: .response(status: VoiceOff.status, sha256: nil))
+        XCTAssertEqual(VoiceOff.status, 423)
+        XCTAssertEqual(o.items[0].state, .waitingForMac, "kept and tried again, never needsPairing or rejected")
+        XCTAssertEqual(o.items[0].lastError, VoiceOff.sentence)
+        XCTAssertTrue(VoiceOff.sentence.contains("Voice notes are off"))
+        XCTAssertFalse(VoiceOff.sentence.lowercased().contains("pair"))
+        XCTAssertTrue(storage.deletedPayloads.isEmpty, "the audio stays")
+        clock.advance(20 * 60)
+        XCTAssertEqual(o.due().map(\.id), [id], "it goes again once voice notes are on")
+        try o.record(id: id, outcome: .response(status: 403, sha256: nil))
+        XCTAssertEqual(o.items[0].state, .needsPairing, "a real 403 still means pair again")
+    }
+
     func testAuthAndRefusals() throws {
         let o = try box()
         let a = newID(), b = newID(), c = newID()

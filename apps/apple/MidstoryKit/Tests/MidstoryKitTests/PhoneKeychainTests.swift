@@ -50,6 +50,24 @@ final class FakeSecItems: KeychainBackend, @unchecked Sendable {
 final class PhoneKeychainTests: XCTestCase {
     let account = "https://mac-example.tail0000.ts.net"
 
+    func testDeleteAllAsksForEveryItemOfTheServiceAndNoOther() throws {
+        let fake = FakeSecItems()
+        try PhoneKeychainStore(backend: fake).deleteAll()
+        let q = try XCTUnwrap(fake.deletes.first)
+        XCTAssertEqual(q[kSecAttrService as String] as? String, "midstory.lookout")
+        XCTAssertEqual(q[kSecClass as String] as? String, kSecClassGenericPassword as String)
+        XCTAssertNil(q[kSecAttrAccount as String], "no account: every Mac's token of an earlier install")
+        fake.failWith = nil
+    }
+
+    func testOnlyAFirstLaunchWithEmptyPreferencesClearsTheKeychain() {
+        let paired = URL(string: "https://mac-example.tail0000.ts.net")
+        XCTAssertTrue(FreshInstall.shouldClearKeychain(hasLaunchedBefore: false, pairedBase: nil))
+        XCTAssertFalse(FreshInstall.shouldClearKeychain(hasLaunchedBefore: true, pairedBase: nil), "a later launch")
+        XCTAssertFalse(FreshInstall.shouldClearKeychain(hasLaunchedBefore: false, pairedBase: paired), "an update of a phone already paired")
+        XCTAssertFalse(FreshInstall.shouldClearKeychain(hasLaunchedBefore: true, pairedBase: paired))
+    }
+
     func testNewItemIsAfterFirstUnlockThisDeviceOnlyAndNeverSynchronised() throws {
         let fake = FakeSecItems()
         let store = PhoneKeychainStore(backend: fake)

@@ -3,12 +3,14 @@ import AVFoundation
 import MidstoryKit
 
 /// Pairing: scan the QR code the Mac shows, or paste its link. Either way the phone shows the host and asks before it does
-/// anything, and only `.ts.net` hosts are accepted (an attacker's code would send your voice notes to the attacker).
+/// anything, and only `.ts.net` hosts are accepted. That is not proof of "your tailnet" (anyone can publish a `.ts.net` name), so
+/// the confirm says to pair only with a code your own Mac is showing now, and a different tailnet is asked about a second time.
 struct PairView: View {
     @ObservedObject var model: AppModel
     @Binding var isPresented: Bool
     @State private var text = ""
     @State private var prompt: PairingPrompt?
+    @State private var second: PairingPrompt?
     @State private var problem: String?
     @State private var scanning = false
 
@@ -53,12 +55,27 @@ struct PairView: View {
         .sheet(isPresented: $scanning) { ScanSheet(isPresented: $scanning) { check($0) } }
         .alert("Pair this phone?", isPresented: Binding(get: { prompt != nil }, set: { if !$0 { prompt = nil } }), presenting: prompt) { p in
             Button("Pair with \(p.host)") {
-                Task { await model.confirm(p); if model.mode != .unpaired { isPresented = false } }
+                // A different tailnet than the current or last pairing is asked about a second time; Cancel is the safe default there.
+                if p.secondQuestion(current: model.pairedBase, lastHost: Prefs.lastPairedHost) != nil {
+                    DispatchQueue.main.async { second = p }
+                } else {
+                    pairNow(p)
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: { p in
             Text(p.message(replacing: model.pairedBase))
         }
+        .alert("A different tailnet", isPresented: Binding(get: { second != nil }, set: { if !$0 { second = nil } }), presenting: second) { p in
+            Button("Cancel", role: .cancel) {}
+            Button("Pair anyway", role: .destructive) { pairNow(p) }
+        } message: { p in
+            Text(p.secondQuestion(current: model.pairedBase, lastHost: Prefs.lastPairedHost) ?? "")
+        }
+    }
+
+    private func pairNow(_ p: PairingPrompt) {
+        Task { await model.confirm(p); if model.mode != .unpaired { isPresented = false } }
     }
 
     private func check(_ raw: String) {
@@ -152,7 +169,9 @@ final class ScannerController: UIViewController, AVCaptureMetadataOutputObjectsD
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        guard !done, let code = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue else { return }
+        // Another kind of QR code (a shop's, a menu's) is ignored and scanning goes on; only a pairing code ends it.
+        guard !done, let code = objects.lazy.compactMap({ ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue })
+            .first(where: { $0.hasPrefix("midstory-pair:") || $0.hasPrefix("https://") }) else { return }
         done = true
         onCode?(code)
     }

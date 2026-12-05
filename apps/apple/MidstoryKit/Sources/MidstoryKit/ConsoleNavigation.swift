@@ -34,8 +34,10 @@ public enum ConsoleNavigation {
             return .refuse
         }
         switch url.path.lowercased() {
-        case recordPath, recordPath + "/": return .native(.record)
-        case settingsPath, settingsPath + "/": return .native(.settings)
+        // Record and Settings open only from a tapped link: a page that loads them by itself (a redirect, a frame, a script's
+        // navigation) opens nothing. WebKit also reports a script's `a.click()` as a tap, so the Lookout's CSP stays the real guard.
+        case recordPath, recordPath + "/": return tappedLink ? .native(.record) : .refuse
+        case settingsPath, settingsPath + "/": return tappedLink ? .native(.settings) : .refuse
         default: return .load
         }
     }

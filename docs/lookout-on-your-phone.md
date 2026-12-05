@@ -106,8 +106,11 @@ question); **Settings** opens the app's settings. On **Today**, tap the box besi
 
 - **Pair it.** On the Mac, open the Mac app's **Pair a phone…** (it shows a QR code that lives 2 minutes), or run
   `midstory lookout pair` and send the link to your phone. In the app tap **Pair with your Mac**, then scan the code or paste the
-  link. The phone shows the host name and asks first; it accepts only `.ts.net` names, so a code from anyone else's server is refused.
-  Before it keeps anything, the phone checks that the server can prove it is your Lookout.
+  link. The phone shows the host name and its tailnet and says to pair only with a code your own Mac is showing right now. It
+  accepts only `.ts.net` names, but anyone can publish one on the internet, so a `.ts.net` name does not prove the Mac is yours:
+  never pair with a code or link someone else sent. If the code is for a different tailnet than this phone was last paired with,
+  it asks a second time, naming both, and Cancel is the safe choice. Before it keeps anything, the phone checks that the server can
+  prove it is your Lookout.
 - **The pages sign in by themselves.** The Lookout's pages are web pages, and their view is a browser of its own: the
   phone's token never goes into it. Each time the app starts it checks the server, asks the Mac for a short code (it works once,
   for 60 seconds) and the page view uses it. There is nothing to paste or press. The page view's sign-in is a child of the phone:
@@ -125,7 +128,14 @@ question); **Settings** opens the app's settings. On **Today**, tap the box besi
 - **Try it with no Mac.** **Try the demo (no Mac needed)** on the first screen runs every screen on invented data. It touches no
   keychain, camera, microphone or network.
 - **Unpair.** **Forget this Mac on this phone** in the app's **Settings** deletes the token on the phone;
-  `midstory lookout forget <id>` ends it on the Mac.
+  `midstory lookout forget <id>` ends it on the Mac. **Deleting the app does not unpair the Mac side:** the Mac still lists the
+  phone and still honours its token (a reinstalled app clears the old token from the phone's keychain, but the Mac does not
+  know). To unpair, run `midstory lookout devices` on the Mac, find the phone, and run `midstory lookout forget <id>`, or forget it
+  in the Mac app's **Devices…**. Do this before deleting the app, or afterwards.
+- **Voice notes off.** With voice notes off (the default) the Mac answers a recording with "Voice notes are off on your Mac…". The phone
+  shows that sentence and keeps the note; it is sent once you turn voice notes on. It is not a sign the phone needs pairing again.
+- **Tidying.** A note the Mac has confirmed is dropped from the phone's list after 7 days, and forgetting a Mac drops its
+  delivered notes; a note not yet delivered is never dropped.
 
 ## For native apps: the JSON API
 

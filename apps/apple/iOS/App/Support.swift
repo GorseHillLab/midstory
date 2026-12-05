@@ -20,10 +20,22 @@ enum Prefs {
         get { d.string(forKey: "base").flatMap(URL.init(string:)) }
         set { d.set(newValue?.absoluteString, forKey: "base") }
     }
+    /// The host of the last Mac this phone paired with. Kept after "Forget this Mac", so a code for another tailnet is still asked
+    /// about twice. Nothing secret.
+    static var lastPairedHost: String? {
+        get { d.string(forKey: "lastPairedHost") }
+        set { d.set(newValue, forKey: "lastPairedHost") }
+    }
     /// When the phone was last paired (saved in `confirm()`): a watch note made earlier was not made for this Mac.
     static var pairedAt: Date? {
         get { d.object(forKey: "pairedAt") as? Date }
         set { d.set(newValue, forKey: "pairedAt") }
+    }
+    /// True after the first launch of this install. Preferences go when the app is deleted (the keychain does not), so a false value
+    /// together with no paired Mac means a fresh install.
+    static var hasLaunched: Bool {
+        get { d.bool(forKey: "hasLaunched") }
+        set { d.set(newValue, forKey: "hasLaunched") }
     }
     /// True once the one-time stamping of notes kept from before the phone recorded a Mac has run.
     static var legacyStamped: Bool {
@@ -124,7 +136,9 @@ enum NoteWords {
     static func outbox(_ item: OutboxItem) -> String {
         switch item.state {
         case .queued, .sending: return "Sending…"
-        case .waitingForMac: return "Waiting for your Mac (is Tailscale on? is your Mac awake?)"
+        case .waitingForMac:
+            if item.lastError == VoiceOff.sentence { return VoiceOff.sentence } // not "pair again": the note is kept
+            return "Waiting for your Mac (is Tailscale on? is your Mac awake?)"
         case .needsPairing: return "This phone needs to be paired again."
         case .rejected(let why): return why
         case .delivered: return "Delivered."

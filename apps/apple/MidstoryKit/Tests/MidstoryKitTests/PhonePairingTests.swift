@@ -137,6 +137,40 @@ final class PhonePairingTests: XCTestCase {
         XCTAssertEqual(PairingPrompt.tailnet(of: "mac-example.tail0000.ts.net"), "tail0000.ts" + ".net")
     }
 
+    func testEveryPairingConfirmSaysToPairOnlyWithYourOwnMacsCode() throws {
+        let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+        for current in [nil, base, URL(string: "https://desk-example.tail1111.ts.net")] as [URL?] {
+            XCTAssertTrue(prompt.message(replacing: current).contains("Pair only with a code your own Mac is showing right now"))
+        }
+    }
+
+    func testFirstPairingIsOneStepWithTheWarning() throws {
+        let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+        XCTAssertEqual(prompt.steps(current: nil, lastHost: nil), 1)
+        XCTAssertNil(prompt.secondQuestion(current: nil, lastHost: nil))
+        XCTAssertTrue(prompt.message(replacing: nil).contains(PairingPrompt.ownMacWarning))
+    }
+
+    func testSameTailnetIsOneStep() throws {
+        let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+        let sameTailnet = URL(string: "https://desk-example.tail0000.ts.net")!
+        XCTAssertEqual(prompt.steps(current: sameTailnet, lastHost: nil), 1)
+        XCTAssertEqual(prompt.steps(current: nil, lastHost: "desk-example.tail0000.ts.net"), 1, "the last pairing counts after Forget")
+        XCTAssertEqual(prompt.steps(current: base, lastHost: nil), 1, "the same Mac again")
+    }
+
+    func testDifferentTailnetIsTwoStepsAndNamesBoth() throws {
+        let prompt = try PairingPrompt.from("https://mac-example.tail0000.ts.net/pair/\(code)")
+        let other = URL(string: "https://desk-example.tail1111.ts.net")!
+        XCTAssertEqual(prompt.steps(current: other, lastHost: nil), 2)
+        XCTAssertEqual(prompt.steps(current: nil, lastHost: "desk-example.tail1111.ts.net"), 2, "a forgotten Mac's tailnet still counts")
+        let second = try XCTUnwrap(prompt.secondQuestion(current: other, lastHost: nil))
+        XCTAssertTrue(second.contains("tail0000.ts" + ".net"))
+        XCTAssertTrue(second.contains("tail1111.ts" + ".net"))
+        // The current pairing wins over an older last one.
+        XCTAssertEqual(prompt.steps(current: base, lastHost: "desk-example.tail1111.ts.net"), 1)
+    }
+
     func testPairingADifferentMacDeletesTheOldToken() async {
         let effects = RecordingEffects()
         let old = URL(string: "https://desk-example.tail1111.ts.net")!

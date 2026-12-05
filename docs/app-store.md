@@ -22,7 +22,8 @@ You can look around without a Mac: on the first screen, tap **Try the demo (no M
 - If you run Midstory on a Mac: pair the phone (**Pair with your Mac**, then scan the code your Mac shows), answer a real
   question, and check the answer reaches your Mac.
 - Record a voice note, then turn on Airplane Mode and record another. Turn it off and check both reach your Mac.
-- If you have an Apple Watch: record a note on the watch and check it reaches your Mac through the phone.
+- If you have an Apple Watch: record a note on the watch and check it reaches your Mac through the phone. With no phone list yet,
+  tap **Try the demo** on the watch's first screen to try it with invented items.
 - Open **Settings** and check **Forget this Mac on this phone** removes the pairing.
 - Tell us what was confusing, slow or broken. Use TestFlight's **Send Beta Feedback**, or the Tester report form on GitHub.
 
@@ -36,6 +37,11 @@ over the person's private Tailscale network, which the app does not set up.
 demo runs the whole app against a small stand-in inside the app, with invented people, notes and questions. It talks to no computer,
 uses no keychain and asks for no camera or microphone (its voice recorder makes a small stand-in file). **Settings** has **Reset the demo** and
 **Leave the demo**.
+
+**The Watch app has its own demo.** Open Midstory on the watch. Until a paired iPhone has sent a list, the watch's first screen is
+empty and shows a **Try the demo** button. It fills the list with invented items; choose one, then **Add detail** and **Record**
+(a stand-in recording, no microphone) and open **Notes** to see a pretend phone move it along. Nothing is saved or sent.
+**Leave the demo** at the bottom of the list goes back.
 
 Live use needs the person's own computer running Midstory and Tailscale, so it cannot be tried without those. The app asks for
 the camera only to scan a pairing code shown on that computer, and for the microphone only when the person taps Record. It asks

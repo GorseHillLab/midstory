@@ -29,6 +29,15 @@ public struct SecItemBackend: KeychainBackend {
     public func delete(_ query: [String: Any]) -> OSStatus { SecItemDelete(query as CFDictionary) }
 }
 
+/// When the app clears what an earlier install left in the keychain. Deleting an app on iOS removes its preferences but not its
+/// keychain items, so empty preferences on a first launch mean any `midstory.lookout` item is left over. A phone that is already
+/// paired (an update from a build that did not keep the flag) never qualifies.
+public enum FreshInstall {
+    public static func shouldClearKeychain(hasLaunchedBefore: Bool, pairedBase: URL?) -> Bool {
+        !hasLaunchedBefore && pairedBase == nil
+    }
+}
+
 public struct KeychainFailure: Error, Equatable, LocalizedError {
     public let status: OSStatus
     public var errorDescription: String? { "The keychain refused (\(status))." }
@@ -80,6 +89,15 @@ public struct PhoneKeychainStore: TokenStore {
         guard update == errSecItemNotFound else { throw KeychainFailure(status: update) }
         let status = backend.add(newItem(account, data))
         guard status == errSecSuccess else { throw KeychainFailure(status: status) }
+    }
+
+    /// Every item of this service, whatever its account. For a fresh install: iOS keeps keychain items when an app is deleted, so a
+    /// token from an earlier install would still be here with nothing in the app that knows about it.
+    public func deleteAll() throws {
+        let status = backend.delete([kSecClass as String: kSecClassGenericPassword,
+                                     kSecAttrService as String: Self.service,
+                                     kSecAttrSynchronizable as String: false])
+        guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainFailure(status: status) }
     }
 
     public func deleteToken(forAccount account: String) throws {

@@ -221,6 +221,7 @@ final class WebController: NSObject, ObservableObject, WKNavigationDelegate, WKU
     private func fail(_ error: Error) {
         if (error as NSError).code == NSURLErrorCancelled { return } // a refused or intercepted navigation is not a failure
         failure = "The Mac couldn't be reached to show this page."
+        pageHasKeys = false // no page is showing: the app's own strip comes back, so Record and Settings stay reachable
     }
 
     /// A link that wants a new window: never a new web view, and nothing is opened.
@@ -245,11 +246,15 @@ struct ConsoleView: View {
     @StateObject private var controller = WebController()
 
     private var ready: Bool { model.isDemo || session.state == .ready }
+    /// True when a page of the Lookout is on screen (not the opening, failed or error screens).
+    private var pageShowing: Bool { ready && (model.isDemo || controller.failure == nil) }
 
     var body: some View {
         VStack(spacing: 0) {
             content
-            if !controller.pageHasKeys && ready {
+            // The page's own strip when one is showing; otherwise (opening, failed, error) the app's own, so Record and Settings
+            // ("Forget this Mac") stay reachable.
+            if !(pageShowing && controller.pageHasKeys) {
                 OrganizerStrip(waiting: model.summary?.waiting ?? 0, current: nil, openPage: { path = $0 }, openNative: openNative)
             }
         }
@@ -263,6 +268,7 @@ struct ConsoleView: View {
             await model.refresh()
         }
         .onReceive(model.$demoResets.dropFirst()) { _ in path = "/" } // "Reset the demo" starts it over at Waiting
+        .onReceive(model.$pairings.dropFirst()) { _ in path = "/" }   // "Pair again…" while paired: front page, once signed in
         .task(id: LoadKey(ready: ready, path: path, resets: model.demoResets)) {
             guard ready, let base = model.base, let p = path else { return }
             if model.isDemo {
