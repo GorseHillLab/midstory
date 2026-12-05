@@ -13,11 +13,15 @@ final class ConsoleNavigationTests: XCTestCase {
         XCTAssertEqual(decide("about:blank"), .load)
     }
 
-    func testNativePiecesAreIntercepted() {
-        XCTAssertEqual(decide(base + "/app/record"), .native(.record))
-        XCTAssertEqual(decide(base + "/app/record/?from=key"), .native(.record))
-        XCTAssertEqual(decide(base + "/app/settings"), .native(.settings))
-        XCTAssertEqual(decide(base + "/APP/Settings"), .native(.settings))
+    func testNativePiecesOpenOnlyFromATap() {
+        XCTAssertEqual(tapped(base + "/app/record/?from=key"), .native(.record))
+        XCTAssertEqual(tapped(base + "/APP/Settings"), .native(.settings))
+        XCTAssertEqual(tapped(base + "/app/recorder"), .load)
+        // Not tapped (a page that loads it by itself): refused, so no sheet opens.
+        XCTAssertEqual(decide(base + "/app/record"), .refuse)
+        XCTAssertEqual(decide(base + "/app/record/?from=key"), .refuse)
+        XCTAssertEqual(decide(base + "/app/settings"), .refuse)
+        XCTAssertEqual(decide(base + "/APP/Settings"), .refuse)
         XCTAssertEqual(decide(base + "/app/recorder"), .load)
     }
 

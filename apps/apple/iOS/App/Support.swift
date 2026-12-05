@@ -31,6 +31,12 @@ enum Prefs {
         get { d.object(forKey: "pairedAt") as? Date }
         set { d.set(newValue, forKey: "pairedAt") }
     }
+    /// True after the first launch of this install. Preferences go when the app is deleted (the keychain does not), so a false value
+    /// together with no paired Mac means a fresh install.
+    static var hasLaunched: Bool {
+        get { d.bool(forKey: "hasLaunched") }
+        set { d.set(newValue, forKey: "hasLaunched") }
+    }
     /// True once the one-time stamping of notes kept from before the phone recorded a Mac has run.
     static var legacyStamped: Bool {
         get { d.bool(forKey: "legacyStamped") }
