@@ -7,6 +7,11 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
+- **The iPhone app is ready for TestFlight.** Both apps carry a privacy manifest (no tracking, no data collected, the two
+  required-reason API uses declared) and say they use no non-exempt encryption. `apps/apple/scripts/upload-iphone.sh` archives and
+  exports the build and, only with `--upload`, sends it to App Store Connect. [Releasing](docs/releasing.md) has the account
+  steps, [App Store Connect texts](docs/app-store.md) the drafts to paste, and [the privacy policy](docs/iphone-app-privacy.md) the
+  policy for the phone app. Still to do: an app icon, the account steps and Apple's beta review.
 - **The README says who Midstory is for and how to get it.** A download line for the Mac app, a short "Who it's for" list (what notes, which computers, Claude Code and your own Claude usage, a phone being optional and needing Tailscale), a list of the words you'll see, and a short "Is it safe for my notes?" block. The iPhone and Watch apps are said plainly not to be available to testers yet, and the install guide says where to find the clone address and how to get `uv`.
 - **A tester report form.** Problem reports go to GitHub issues through a **Tester report** form that asks how you run Midstory, what happened and what you expected, takes the `midstory report` text, and makes you confirm you removed anything private.
 - **The tester guide is for anyone.** [Testing Midstory](docs/testing-midstory.md) no longer assumes an invitation; its "send a report" step now says to use the form, that issues are public and that security problems go to private reporting.

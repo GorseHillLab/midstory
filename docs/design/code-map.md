@@ -247,6 +247,8 @@ Run by the maintainer, never by an automated helper. The tests run them with sta
 - `apps/apple/scripts/check-bundle.sh` (230 lines): Checks a built runtime the way the services use it.
 - `apps/apple/scripts/build-mac.sh` (100 lines): An unsigned (ad hoc) build for testing.
 - `apps/apple/scripts/install-iphone.sh` (200 lines): Builds the iPhone app (with its watch app) for the plugged-in iPhone, installs and launches it with `devicectl`; `--dry-run` changes nothing.
+- `apps/apple/scripts/upload-iphone.sh` (90 lines) **(S)**: Archives and exports the iPhone app for App Store Connect; sends it to TestFlight only with `--upload`, and refuses a dirty tree or mismatched versions.
+- `apps/apple/scripts/ExportOptions-iphone.plist` (20 lines): The export settings for that script (App Store Connect, automatic signing); names no team, which the script adds in a temporary copy.
 - `apps/apple/scripts/adhoc-app.entitlements` (10 lines): The one entitlement the ad hoc test build needs; never for a release.
 - `apps/apple/scripts/midstory-launcher.sh` (10 lines): The small launcher the installed `midstory` command links to.
 - `apps/apple/scripts/serve-test-feed.sh` (20 lines): Serves an update feed on 127.0.0.1 for the hands-on update test.
@@ -304,6 +306,8 @@ Plain Markdown and settings. Read `CONTRACTS.md` before any code.
 - `docs/first-hour.md` (260 lines): Setting up and the first hour.
 - `docs/safety.md` (140 lines): What keeps your notes safe.
 - `docs/privacy.md` (120 lines): What goes to Claude, and what never does.
+- `docs/iphone-app-privacy.md` (60 lines): The privacy policy for the iPhone and Watch apps, to host where the maintainer chooses.
+- `docs/app-store.md` (90 lines): Draft texts and privacy answers to paste into App Store Connect for TestFlight.
 - `docs/writing-a-module.md` (150 lines): How to write a module.
 - `docs/notes-on-items.md` (80 lines): Adding a detail to one line, or asking to reword it.
 - `docs/lookout-on-your-desktop.md` (150 lines): Answering asks from a desktop.

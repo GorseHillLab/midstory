@@ -324,3 +324,43 @@ account); run the script again to renew it.
 
 If the build says no account is signed in, add one in Xcode, Settings, Accounts. After that, `docs/design/hands-on-checks.md`,
 Part 2, has the checks to run on the phone.
+
+## The iPhone app on TestFlight
+
+TestFlight is Apple's way to hand a beta to testers, with a public link. The Watch app rides inside the iPhone app, so there is one
+build to send. The build and the upload need your Apple developer account; no helper run does them. The texts to paste are drafted
+in [App Store Connect texts](app-store.md), and the app's privacy policy is [here](iphone-app-privacy.md). Every value below is invented.
+
+**Before the first upload.** The app has no icon yet: App Store Connect refuses a build without a 1024-pixel App Store icon, and
+the project has no asset catalog. Add the icon and its catalog to the iPhone and Watch targets, and commit that, first.
+
+**Once, in App Store Connect (appstoreconnect.apple.com):**
+
+1. My Apps, **+**, New App. Platform iOS, name Midstory, bundle ID `org.midstory.Midstory.iphone` (it appears in the list after Xcode
+   has made it once; the first archive, or the developer account's Identifiers page, makes it), and a SKU of your choice.
+2. App Privacy: answer as [App Store Connect texts](app-store.md#app-privacy-answers) says (no data collected, no tracking). Put the
+   privacy policy address in App Information. The policy is [this page](iphone-app-privacy.md), hosted where you like.
+3. Export compliance: the build says it uses no non-exempt encryption (`ITSAppUsesNonExemptEncryption` is false in both Info.plists),
+   so nothing is asked per build. If App Store Connect asks anyway, use the answer in the same page.
+4. TestFlight, Test Information: the beta app description, feedback email and contact (the drafts are in the same page), and under
+   Beta App Review Information the reviewer notes. Sign-in is **not required**, and the notes name the demo button.
+5. TestFlight, **+** next to External Groups: make a group, such as "Public testers", and turn on its public link (set a tester
+   limit if you want one). The link works once a build in the group has passed beta review.
+
+**Each release:**
+
+1. Make the release first (`tools/release.py`), so the iPhone, Watch and Mac apps carry one version and one build number.
+   The tree must be clean and the Xcode account signed in (Xcode, Settings, Accounts).
+2. `apps/apple/scripts/upload-iphone.sh --dry-run` prints every step and changes nothing. Then `apps/apple/scripts/upload-iphone.sh`
+   (no `--upload`) archives and exports the `.ipa` into `apps/apple/build/iphone/` so you can look at it; nothing is sent.
+3. `apps/apple/scripts/upload-iphone.sh --upload` sends it to App Store Connect, using the Apple account Xcode is signed in to. Your
+   team comes from `apps/apple/Signing.local.xcconfig`; it is never written into the repository.
+4. Wait for processing (minutes to an hour): the build shows under TestFlight, and Apple emails when it is ready.
+5. Add the build to the external group, fill **What to test** (draft in [App Store Connect texts](app-store.md#what-to-test)) and
+   submit it for beta review. The first build of a version is reviewed by Apple, usually within a day; later builds of the same
+   version are often not.
+6. When it is approved, the public link works. Put the link in the README and the install guide, and in this release's CHANGELOG
+   entry, and say the iPhone app is available.
+
+A build number can be used only once for a version. To send a fixed build of the same version, raise `CURRENT_PROJECT_VERSION` in
+all three targets and commit before running the script again.
