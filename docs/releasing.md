@@ -331,8 +331,9 @@ TestFlight is Apple's way to hand a beta to testers, with a public link. The Wat
 build to send. The build and the upload need your Apple developer account; no helper run does them. The texts to paste are drafted
 in [App Store Connect texts](app-store.md), and the app's privacy policy is [here](iphone-app-privacy.md). Every value below is invented.
 
-**Before the first upload.** The app has no icon yet: App Store Connect refuses a build without a 1024-pixel App Store icon, and
-the project has no asset catalog. Add the icon and its catalog to the iPhone and Watch targets, and commit that, first.
+**The icon.** App Store Connect refuses a build without a 1024-pixel App Store icon. The iPhone and Watch apps carry one, in each
+app's `Assets.xcassets`, drawn by `tools/app_icon.py`; to change the icon, change that script and run it again
+(`uv run python tools/app_icon.py`), and the tests check the committed images match it.
 
 **Once, in App Store Connect (appstoreconnect.apple.com):**
 

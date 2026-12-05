@@ -161,6 +161,7 @@ A native shell around the Lookout's pages. No sandbox. The services run beside t
 - `apps/apple/Mac/Log.swift` (150 lines): App log and dev-mode log.
 - `apps/apple/Mac/OrganizerStyle.swift` (190 lines): The organizer look for native screens: colours, fonts, title tab, cards, buttons.
 - `apps/apple/Mac/QRCodeDrawing.swift` (20 lines): Draws the pairing QR code.
+- `apps/apple/Mac/Assets.xcassets`: The Mac app icon in every size, drawn by `tools/app_icon.py`.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/RuntimeCommand.swift` (100 lines) **(S)**: One call of the bundled kernel: program, arguments, environment; never a shell string.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/NavigationPolicy.swift` (60 lines) **(S)**: Where the web view may go: the exact origin, else the browser, else nowhere.
 - `apps/apple/MidstoryKit/Sources/MidstoryKit/InstallLocation.swift` (50 lines) **(S)**: Where the app may install services from (not a quarantined Downloads copy).
@@ -220,11 +221,13 @@ The phone holds the token; the watch holds none. MidstoryKit is shared with the 
 - `apps/apple/iOS/App/SettingsView.swift` (80 lines): Settings (and, in the demo, Reset the demo).
 - `apps/apple/iOS/App/Support.swift` (150 lines): Launch arguments (`--demo`) and small helpers.
 - `apps/apple/iOS/App/OrganizerStyle.swift` (256 lines): The organizer look for native screens and the dark strip.
+- `apps/apple/iOS/App/Assets.xcassets`: The iPhone app icon (one 1024-pixel image), drawn by `tools/app_icon.py`.
 - `apps/apple/Watch/App/MidstoryWatchApp.swift` (10 lines): App entry.
 - `apps/apple/Watch/App/WatchModel.swift` (240 lines): What the watch screens show; records and hands to the phone; holds no token.
 - `apps/apple/Watch/App/Recorder.swift` (100 lines): One recording, AAC, stops at 2 minutes.
 - `apps/apple/Watch/App/WatchViews.swift` (160 lines): The watch screens.
 - `apps/apple/Watch/App/WatchSupport.swift` (90 lines): Launch arguments for demos.
+- `apps/apple/Watch/App/Assets.xcassets`: The Watch app icon, the same drawing pulled in for the round screen, drawn by `tools/app_icon.py`.
 - `apps/apple/Watch/DirectPath/DirectPathExperiment.swift` (110 lines): A debug-only experiment (compiled only with `DIRECT_PATH_EXPERIMENT`); release builds of the watch app keep no network code.
 
 ## Mac scripts: build, sign, release
@@ -263,6 +266,7 @@ For the maintainer and CI.
 - `tools/release.py` (300 lines): Version bump, changelog section and wheel check; never tags, pushes or publishes.
 - `tools/dev-setup.sh` (30 lines): Installs the pre-push hook that runs the leak scanner.
 - `tools/test-remote.sh` (90 lines): Runs the tests on another machine over ssh.
+- `tools/app_icon.py` (190 lines): Draws the app icon (the pixel grove: a cut through a layered forest, the midstory lit) into the Mac, iPhone and Watch apps' asset catalogs, standard library only; `tests/test_app_icon.py` checks the committed images are exactly what it draws.
 - `tools/demo_video.py` (1060 lines): Makes the demo video from invented notes: captioned and silent, or with a voiceover from `--narration DIR` (one clip per scene, trimmed and mixed into the mp4). Phone scenes and Mac scenes (the real Lookout page in a drawn window frame). Runs the leak check on each live page first. `--stills DIR` makes no video and writes the README's and the guides' pictures instead (the `STILLS` list: Lookout pages at phone and desktop size, and the first-run setup page on a second temporary home), with the same check before each one.
 - `tools/record_narration.py` (230 lines): A terminal recorder for the voiceover: shows each scene's line from `demo_video.STORYBOARD`, records it with `tools/mic_record.swift` (macOS only), plays it back, and offers keep, redo, skip or quit.
 - `tools/mic_record.swift` (30 lines): Records the Mac's sound input to a WAV until told to stop, with macOS's own recorder; `record_narration.py` builds it with `swiftc`. Not ffmpeg, whose Mac capture loses chunks of sound.
