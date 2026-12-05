@@ -174,8 +174,8 @@ or was ticked since you tapped it) is never lost: choose **Add to today** or **D
 
 ### Settings
 
-A small round **Settings** button sits at the top right of the app, in a thin bar of the app's own above the page. It is always
-there, whatever the page shows, so you can always reach **Forget this Mac on this phone**. **Settings** (also the second row on **More**) shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and
+**Settings** is the second row on **More**. Whatever the pages show, press and hold the Midstory icon on the home screen and choose
+**Settings**: it opens the same screen, so you can always reach **Forget this Mac on this phone**. Settings shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and
 **Forget this Mac on this phone**. It also says how the badge works: the app checks in when iOS lets it, and posts a notice for a
 new question that holds up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md).
 

@@ -49,6 +49,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var refusedFromWatch: [String] = []
     @Published var busy = false
     @Published var pendingLink: AppLink?
+    /// Bumped by the home-screen "Settings" quick action; the root view opens the Settings sheet (or, unpaired, the first screen).
+    @Published private(set) var settingsRequests = 0
+    func requestSettings() { settingsRequests += 1 }
 
     private(set) var demo: DemoLookout?
     private var client: APIClient?
