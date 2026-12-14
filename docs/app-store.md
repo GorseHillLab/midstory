@@ -4,6 +4,9 @@ Drafts to paste into App Store Connect when the iPhone app goes on TestFlight (t
 [releasing](releasing.md#the-iphone-app-on-testflight)). Fill the blanks marked **FILL IN** yourself. Edit anything you like:
 the facts below match the app's code, so keep them true if you change the wording.
 
+These texts are drafted for TestFlight. The App Store listing uses the same facts (its steps are in
+[releasing](releasing.md#submitting-to-the-app-store-after-testflight)), so what is true here is true there too.
+
 ## Beta app description
 
 Midstory is a companion to the free, open-source Midstory Mac app, a chief of staff for people who keep their notes in Markdown.

@@ -294,7 +294,8 @@ name, which Sparkle reads relative to the feed, so the zip sits beside `appcast.
 `apps/apple/scripts/install-iphone.sh` builds the iPhone app for the phone plugged in to this Mac, installs it and opens it. It is for
 your own phone: a Debug build signed with your Apple Development certificate and a profile Xcode makes for that phone. It is not a
 release, it is not notarized and it cannot update itself. Run it yourself in a Terminal; no automated helper should. Every value
-below is invented.
+below is invented. To put the app on the App Store, after TestFlight, see
+[Submitting to the App Store](#submitting-to-the-app-store-after-testflight).
 
 **Once:**
 
@@ -374,3 +375,21 @@ app's `Assets.xcassets`, drawn by `tools/app_icon.py`; to change the icon, chang
 
 A build number can be used only once for a version. To send a fixed build of the same version, raise `CURRENT_PROJECT_VERSION` in
 all three targets and commit before running the script again.
+
+## Submitting to the App Store (after TestFlight)
+
+An external TestFlight beta is optional: a build that passed your own internal test can go straight to App Review. The first App Store version is reviewed in full, so allow a few days. The Watch app rides inside the iPhone app, so there is one build and one submission.
+
+**Before you start:** the TestFlight steps above are done once (App IDs, the app record, the icon, App Privacy, export compliance), the privacy policy and a support page are live at public https addresses, and the app's Settings links to the policy (**Privacy policy**, which opens in the phone's browser).
+
+1. **Version and build.** Pick the version people will see (for a first listing, `1.0` reads better than a `0.x`). Set `MARKETING_VERSION` in all three targets, and raise `CURRENT_PROJECT_VERSION` above every build you have uploaded for that version (a build number is used once per version). Make the release as above, then archive and upload with `apps/apple/scripts/upload-iphone.sh --upload`, and wait for processing.
+2. **Create the version.** In App Store Connect, My Apps, the app, **+** next to iOS App: enter the version number.
+3. **Texts.** Paste each from your private listing files (the store name, for example "Midstory by Example Lab", the subtitle, promotional text, keywords, description and What's New). Limits: name and subtitle 30 characters, promotional text 170, keywords 100 (commas, no spaces, none repeated from the name or subtitle), description 4,000 (**TO CHECK** the current limits on Apple's page). Keep every claim true to the app and to [the privacy policy](iphone-app-privacy.md). Support address `https://support.example.com`; privacy policy address `https://privacy.example.com`; marketing address may be empty.
+4. **App Privacy and age rating.** Answer as [App Store Connect texts](app-store.md#app-privacy-answers) and [its age rating](app-store.md#age-rating) say. **TO CHECK** that App Store Connect's current age-rating questionnaire (Apple changed it in 2025) has no question the page doesn't cover.
+5. **Pick the build.** On the version page, under Build, choose the processed build. The Watch app comes with it.
+6. **Screenshots.** Upload the iPhone set and the Watch set (a Watch app needs Watch screenshots). Take them from the demo modes on invented data. **TO CHECK** the exact pixel sizes and which sizes are required on Apple's "Screenshot specifications" page in App Store Connect Help; they have changed between iPhone generations.
+7. **Review information.** Contact name, a phone number and an email App Review can reach (`reviewer@example.com`). Sign-in is not required. Paste the reviewer notes from [App Store Connect texts](app-store.md#notes-for-the-reviewer): the demo first, no Mac needed, the Watch demo, and each permission described in the words of the Info.plist strings.
+8. **Price and availability.** Price: Free. Countries: all, or the ones you choose. **TO CHECK** any region-specific requirements.
+9. **Release setting.** Choose **Manually release this version**, so approval does not publish it by itself.
+10. **Add for Review**, then **Submit to App Review**. Apple emails the result. If rejected, fix what the message names, raise the build number, upload again and resubmit.
+11. **After approval,** press **Release This Version** when you are ready. Then put the App Store link in the README and the install guide and in this release's CHANGELOG entry, and say the iPhone app is available.
