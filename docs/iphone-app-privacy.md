@@ -39,8 +39,9 @@ your choices, made on your computer.
 No analytics. No advertising. No tracking, and no tracking domains. No crash-reporting service. No account. No purchases. No data
 sent to the developer or to any other company. The app has no third-party code that collects anything.
 
-When you tap a web link in a note or calendar event, it opens in your browser, and that site sees the visit. That is the one time
-the app sends you toward anything outside your own computer.
+When you tap a web link in a note or calendar event, it opens in your browser, and that site sees the visit. The same goes for the
+**Privacy policy** link in Settings, which opens this page. These are the only times the app sends you toward anything outside
+your own computer.
 
 ## The demo
 
@@ -62,5 +63,7 @@ The app is not directed at children and collects nothing from anyone.
 
 If this policy changes, the new text will be in the project's repository, with the date it changed. Questions: hello@gorsehilllab.com,
 or the project's issue page.
+
+The app's Settings screen links to this policy; the link opens in the phone's browser.
 
 Last changed: December 14, 2026.
