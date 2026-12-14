@@ -7,6 +7,8 @@ Newest first. `tools/release.py changelog` adds a section for each release; a pe
 
 ### Added
 
+- **The iPhone app's Settings links to the privacy policy.** **Privacy policy** (also in the demo) opens the project's policy page in the
+  phone's browser, not inside the app. This needs a check on a real phone.
 - **Updates come from a new address.** Midstory 0.1.5 looks for updates at an address that stopped working when the
   project's repositories moved, so it won't find this version by itself: if you have 0.1.5, install this one by hand once
   (quit, drag it into Applications, **Replace**). From this version on, the app checks an address on the project's own

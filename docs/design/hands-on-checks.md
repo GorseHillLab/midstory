@@ -554,8 +554,9 @@ Write down: tab, buttons and headings easy to read, Mac and phone (yes/no) ___; 
 ### C.5 The iPhone's Record and Settings
 In the iPhone app, open More, press Record, then close it, then press Settings.
 Should happen: Record opens the native recorder and Settings the native settings, each over the Lookout; the app shows no second
-bar under the Lookout's own buttons.
-Write down: Record (yes/no) ___; Settings (yes/no) ___; one bar only (yes/no) ___
+bar under the Lookout's own buttons. In Settings, tap **Privacy policy** (paired, and again in the demo): it opens the policy page in
+Safari, not inside the app.
+Write down: Record (yes/no) ___; Settings (yes/no) ___; one bar only (yes/no) ___; Privacy policy opens in Safari, paired and in the demo (yes/no) ___
 
 ### C.6 Links
 Put an `https://example.com` link in a note and a `http://` link or other address in another. Tap each in the iPhone app.

@@ -7,6 +7,10 @@ struct SettingsView: View {
     @Binding var showPair: Bool
     @State private var confirmUnpair = false
 
+    /// The project's privacy policy. It opens in the system browser through `Link`, never in the app's web view,
+    /// which loads only the paired Mac. The one place this address is written in the app.
+    static let privacyPolicyURL = URL(string: "https://gorsehilllab.com/midstory/privacy")!
+
     var body: some View {
         ZStack {
             Organizer.screen.ignoresSafeArea()
@@ -24,6 +28,10 @@ struct SettingsView: View {
                         Text("The badge and a notice for a new question that holds up a job come from this app checking in when the system lets it. For prompt pushes, use ntfy as described in the phone guide; tapping one opens this app.")
                             .font(Organizer.small).foregroundStyle(Organizer.ink2)
                         actions
+                        Link("Privacy policy", destination: Self.privacyPolicyURL)
+                            .underline()
+                            .frame(minHeight: 44, alignment: .leading)
+                            .accessibilityHint("Opens in your browser")
                         Text("Midstory \(AppModel.version). Open source (MIT). Your notes stay on your Mac.")
                             .font(Organizer.small)
                     }

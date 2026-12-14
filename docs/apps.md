@@ -177,7 +177,8 @@ or was ticked since you tapped it) is never lost: choose **Add to today** or **D
 **Settings** is the second row on **More**. Whatever the pages show, press and hold the Midstory icon on the home screen and choose
 **Settings**: it opens the same screen, so you can always reach **Forget this Mac on this phone**. Settings shows which Mac the phone is paired with, the notes waiting to go, **Pair again…** and
 **Forget this Mac on this phone**. It also says how the badge works: the app checks in when iOS lets it, and posts a notice for a
-new question that holds up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md).
+new question that holds up a job. For prompt pushes use ntfy, as described in [the phone guide](lookout-on-your-phone.md). Under the buttons,
+**Privacy policy** opens the project's [policy](iphone-app-privacy.md) in the phone's browser (it is there in the demo too).
 
 ## The Watch app
 
