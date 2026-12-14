@@ -47,3 +47,4 @@ apps/apple/Watch/App/Assets.xcassets/AppIcon.appiconset/*.png binary-file  # the
 apps/apple/Mac/Assets.xcassets/AppIcon.appiconset/*.png binary-file  # the Mac app icon in every size, drawn by tools/app_icon.py; tests/test_app_icon.py checks the bytes
 apps/apple/MidstoryKit/Sources/MidstoryKit/TailscaleAddress.swift tailnet  # Tailscale's published address ranges, used to keep a pairing token only for a Mac reached on a tailnet (as server.py's bind check)
 apps/apple/MidstoryKit/Tests/MidstoryKitTests/PhonePairingTests.swift tailnet  # invented addresses inside and just outside Tailscale's ranges, for the pairing address-check tests
+docs/iphone-app-privacy.md email  # the project's public contact address, which the App Store privacy policy must give

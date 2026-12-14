@@ -60,7 +60,7 @@ The app is not directed at children and collects nothing from anyone.
 
 ## Changes and contact
 
-If this policy changes, the new text will be in the project's repository, with the date it changed. Questions: **FILL IN** (an
-email address or the project's issue page).
+If this policy changes, the new text will be in the project's repository, with the date it changed. Questions: hello@gorsehilllab.com,
+or the project's issue page.
 
-Last changed: **FILL IN** (the date you publish it).
+Last changed: December 14, 2026.
