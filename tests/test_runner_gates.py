@@ -131,8 +131,8 @@ def test_answering_the_privacy_ask_lets_the_job_run(tmp_path):
 
     env = Env(tmp_path, privacy="[privacy]\ncalendar = ['claude']\nnotes = ['claude']\nown_answers = ['claude']\n")
     assert go(env).status == "blocked_privacy"
-    (ask,) = asks.list_open(env.home)
-    asks.answer(env.home, ask.id, option="allow", nonce=ask.nonce, via="test", handlers=actions.handlers(env.home, env.modules))
+    (ask,) = asks.list_open(env.home, NOW)    # on the tests' own clock: the ask was raised on it, and the wall clock finds it expired after a week
+    asks.answer(env.home, ask.id, option="allow", nonce=ask.nonce, via="test", handlers=actions.handlers(env.home, env.modules), now=NOW)
     assert go(env).status == "ok"
 
 
@@ -142,6 +142,6 @@ def test_answering_the_approval_ask_lets_the_module_run(tmp_path):
     env = Env(tmp_path)
     (env.home / "state" / "modules.json").unlink()
     assert go(env).status == "stopped"
-    (ask,) = asks.list_open(env.home)
-    asks.answer(env.home, ask.id, option="allow", nonce=ask.nonce, via="test", handlers=actions.handlers(env.home, env.modules))
+    (ask,) = asks.list_open(env.home, NOW)    # on the tests' own clock: the ask was raised on it, and the wall clock finds it expired after a week
+    asks.answer(env.home, ask.id, option="allow", nonce=ask.nonce, via="test", handlers=actions.handlers(env.home, env.modules), now=NOW)
     assert go(env).status == "ok"

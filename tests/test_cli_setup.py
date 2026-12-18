@@ -557,6 +557,15 @@ def test_the_module_questions_after_init_name_the_models(env, capsys):
 
 
 @needs_git
+def test_the_demo_home_is_set_up_on_the_clock_it_is_given_not_the_wall_clock(tmp_path):
+    # The demo video fixes its clock at a day in the past; answering the module questions on the wall clock found them expired,
+    # so the test run broke once that day was a week old (2026-12-17). A date far in the past must work whatever today is.
+    from datetime import datetime, timezone
+    from midstory import data
+    env = setup_cli.DemoEnv(tmp_path, data.demo_dir(), say=lambda *a, **k: None, now=datetime(2020, 1, 6, 8, 30, tzinfo=timezone.utc))
+    assert all(approvals.is_approved(env.home_dir, m) for m in env.home.modules.values())
+
+
 def test_demo_without_a_home_says_to_make_one(env, capsys):
     code, out, err = run(capsys, "demo", "--yes")
     assert code == 0 and "Next: midstory init <your home> --vault <your notes folder>" in out

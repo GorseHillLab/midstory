@@ -412,8 +412,9 @@ def _snapshot(notes: Path) -> dict[str, bytes | None]:
     return out
 
 
-def _answer(home_path: Path, ask: asks.Ask, option: str, handlers: dict) -> None:
-    asks.answer(home_path, ask.id, option=option, nonce=ask.nonce, via="demo", handlers=handlers)
+def _answer(home_path: Path, ask: asks.Ask, option: str, handlers: dict, now: datetime) -> None:
+    # On the demo's own clock: the ask was raised on it, so answering on the wall clock finds it expired once the demo's day is a week old.
+    asks.answer(home_path, ask.id, option=option, nonce=ask.nonce, via="demo", handlers=handlers, now=now)
 
 
 def cmd_demo(args: argparse.Namespace) -> int:
@@ -469,7 +470,7 @@ class DemoEnv:
         approvals.review(self.home_dir, self.home.modules, now=self.now, models=self.home.config.models)
         for ask in asks.list_open(self.home_dir, self.now):
             if ask.action is not None and ask.action.do == "approve_module_change":
-                _answer(self.home_dir, ask, "allow", self.handlers)  # as if you had pressed Allow on the module question
+                _answer(self.home_dir, ask, "allow", self.handlers, self.now)  # as if you had pressed Allow on the module question
         if any(not approvals.is_approved(self.home_dir, m) for m in self.home.modules.values()):
             raise Refused("The demo's modules could not be allowed; reinstall Midstory.")
         say(f"The built-in modules ({', '.join(sorted(self.home.modules))}) are allowed here, as if you had said yes.")
@@ -510,7 +511,7 @@ def _demo(tmp: Path, src: Path, *, assume_yes: bool, keep: bool, say=print, colo
                 go = input("Apply these changes to the demo notes? [y/N] ").strip().lower() in ("y", "yes")
             except EOFError:
                 go = False
-        _answer(home_dir, asks.get(home_dir, rec.ask_id), "yes" if go else "no", handlers)  # the same ask path the Lookout uses
+        _answer(home_dir, asks.get(home_dir, rec.ask_id), "yes" if go else "no", handlers, env.now)  # the same ask path the Lookout uses
         if go:
             applied += 1
             say(f"{full_id}: applied.")
