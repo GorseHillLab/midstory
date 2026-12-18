@@ -366,10 +366,14 @@ class Rig:
             orig(fs, *args, clock=clock or (lambda: rig.clock), **kwargs)
 
         storage_files.FileStorage.__init__ = storage_init
-        self.env = DemoEnv(self.tmp, data.demo_dir(), say=lambda *a, **k: None, now=self.clock)
-        ctx = dataclasses.replace(background._lookout_context(self.env.home), now=lambda: self.clock)
-        self.server = make_server(self.env.home_dir, ctx, port=0)
-        threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        try:
+            self.env = DemoEnv(self.tmp, data.demo_dir(), say=lambda *a, **k: None, now=self.clock)
+            ctx = dataclasses.replace(background._lookout_context(self.env.home), now=lambda: self.clock)
+            self.server = make_server(self.env.home_dir, ctx, port=0)
+            threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True).start()
+        except BaseException:
+            self.__exit__()     # `with` does not call __exit__ when __enter__ raises; the demo's clock would stay on for the rest of the process
+            raise
         return self
 
     def __exit__(self, *exc) -> None:

@@ -88,6 +88,22 @@ def test_the_storyboard_has_the_agreed_scenes_and_lines():
     assert all(s.shows for s in dv.STORYBOARD)  # the recorder tells the reader what is on screen
 
 
+def test_a_rig_that_fails_to_start_puts_the_real_clock_back(tmp_path, monkeypatch):
+    from midstory.cli import setup as setup_cli
+    from midstory.storage import files as storage_files
+
+    real_init = storage_files.FileStorage.__init__
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("the demo could not start")
+
+    monkeypatch.setattr(setup_cli, "DemoEnv", boom)
+    with pytest.raises(RuntimeError, match="could not start"):
+        with dv.Rig(tmp_path):
+            pass
+    assert storage_files.FileStorage.__init__ is real_init  # the frozen demo clock must not leak into the rest of the test run
+
+
 def test_the_mac_after_line_matches_the_page(tmp_path):
     with dv.Rig(tmp_path) as rig:
         driver = dv.HttpDriver(rig.base)
